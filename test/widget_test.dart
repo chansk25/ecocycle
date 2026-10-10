@@ -94,6 +94,47 @@ void main() {
     );
   });
 
+  testWidgets('Switching login mode preserves entered details', (tester) async {
+    await start(tester, FakeAuthService());
+    await tester.enterText(field('Email address'), 'customer@example.com');
+    await tester.enterText(field('Password'), 'GoodPass9');
+    await tapVisible(tester, find.text('Staff'));
+    expect(
+      find.text('Admin and collector accounts are issued by EcoCycle.'),
+      findsOneWidget,
+    );
+    expect(find.text('Create account'), findsNothing);
+    await tapVisible(tester, find.text('Customer'));
+    expect(find.text('Create account'), findsOneWidget);
+    expect(
+      tester.widget<TextFormField>(field('Email address')).controller!.text,
+      'customer@example.com',
+    );
+    expect(
+      tester.widget<TextFormField>(field('Password')).controller!.text,
+      'GoodPass9',
+    );
+  });
+
+  testWidgets('Login animations respect reduced motion', (tester) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: EcoCycleApp(authService: FakeAuthService()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AnimatedPositioned>(find.byType(AnimatedPositioned))
+          .duration,
+      Duration.zero,
+    );
+    await tapVisible(tester, find.text('Staff'));
+    expect(find.byType(AnimatedSize), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Unconfirmed login offers resend and email verification', (
     tester,
   ) async {
@@ -277,6 +318,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tapVisible(tester, find.text('Create account'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Service choice remains readable on a narrow screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final auth = FakeAuthService();
+    auth.profile = auth.makeProfile();
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+        child: EcoCycleApp(authService: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Valuable E-Waste'), findsOneWidget);
+    expect(find.text('Smart Bin Reward'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

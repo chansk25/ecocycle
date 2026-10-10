@@ -30,6 +30,83 @@ database password in the Flutter app.
    password recovery, invalid/expired OTP, resending, and login with the new
    password. Set up rate limits before a public release.
 
+## Customer profile and pickup address
+
+After `auth_setup.sql`, run `profile_setup.sql` in the same project's SQL
+Editor. It adds the `customer` table from Project 1 section 4.2.2, backfills
+existing customer accounts, and creates new customer records automatically
+after registration. The mobile app reads the non-secret User/Customer fields,
+allows changes to name and phone, and stores the pickup address, preferred
+contact and selected map point. `set_customer_pickup_address` saves both
+`profiles.address` and `customer.default_address` in one transaction.
+
+The dictionary mapping and all 20 required entity attribute lists are in
+`data_dictionary_contract.md`. The only new customer attributes here are
+`pickup_lat` and `pickup_lng`; `customer_status` defaults to `active` for newly
+created customer records. Password hashes remain managed by Supabase Auth.
+
+To verify, register or log in as a customer, open either subsystem's Me tab,
+edit personal details, add an address and choose a map point, then reopen Me.
+Repeat with a second account to confirm that profiles do not cross over.
+
+## Profile photos
+
+Run `avatar_setup.sql` after `profile_setup.sql`. This adds the new
+`profiles.avatar_path` attribute and a private `ecocycle-avatars` Storage
+bucket. Each customer may upload, view and delete PNG files only within their
+own user-ID folder. The mobile app stores the Storage path in the profile and
+uses a short-lived signed URL for display. Photos can be selected from the
+gallery or camera, cropped and resized, replaced or removed. The added
+`avatar_path` attribute is outside the Project 1 section 4.2.2 `User` table;
+none of the original attributes are removed.
+
+## AI-Based Price Appraisal (self-developed rule-based prototype)
+
+After `auth_setup.sql` and `profile_setup.sql`, run these files in the **same**
+Supabase project's SQL Editor, in this order:
+
+1. `appraisal_setup.sql` creates the catalog, versioned A-D rules, the complete
+   Project 1 `e_waste_item` and `price_appraisal` entities, private photo bucket,
+   RLS and an authenticated, server-side appraisal RPC.
+2. `appraisal_catalog_seed.sql` loads 2,714 phone/tablet configurations (2,253
+   smartphones and 461 tablets). The October 2026 iTworld trade-in credit
+   ceilings are **reference anchors only**, not cash offers. The customer quote
+   is a simulated FYP buyback estimate: A = 100%, B = 85%, C = 70%, D = 40% of
+   that anchor, rounded to RM1. The seed is repeatable and does not reactivate
+   models that were deactivated later.
+
+The app asks for the exact model and capacity, appearance, battery condition,
+power, main functions and activation-lock state. The database derives a single
+grade and factor; weak battery or heavy wear yields D, visible wear or reduced
+battery yields C, light wear yields B, otherwise A. The factor already includes
+condition, so the app does not subtract battery or screen amounts a second time.
+Cracks, activation lock, failure to power on, or broken main functions produce
+`manual_review` with no numeric estimate. No external AI/valuation API or key
+is used. A later administrator inspection may set `final_price`; marketplace
+resale pricing remains separate.
+
+Optional photos are stored as JPEG objects in the private `ecocycle-appraisals`
+bucket under the authenticated user's ID. `e_waste_item.image_url` holds the
+stable object path. The reference catalog is readable by active customers but
+cannot be changed by the mobile client. Device and appraisal records can be
+read only by their owner or an active admin. The privileged pricing function
+lives in a non-exposed `private` schema; the public RPC is an invoker wrapper.
+Never put a service-role key in Flutter.
+
+To verify: run both SQL files, sign in as a customer, open Appraise, select a
+phone and capacity, and submit a normal condition. Confirm both new rows and
+the RM estimate in Supabase; repeat with a cracked device to verify
+`manual_review` and no made-up price. Check a second account cannot read the
+first account's records or photos. Existing Book and Market screens are not yet
+linked to these new appraisal records.
+
+The seed can be regenerated with `tool/generate_appraisal_seed.py` and the
+corresponding source PDF. Source: https://www.itworld.com.my/Trade-in-program
+and https://www.itworld.com.my/pdf/trade-in/iTworld%20Trade-in_Oct%202026.pdf .
+Its trade-in credits are not equivalent to confirmed EcoCycle cash payments.
+The dictionary mapping and new attributes are documented in
+`data_dictionary_contract.md`.
+
 No redirect/deep-link configuration is required for the code-entry flow.
 The Reset password template must send a code, not only a recovery link.
 

@@ -14,7 +14,7 @@ class AuthValidators {
   static String? name(String? value) {
     final name = value?.trim() ?? '';
     if (name.length < 2) return 'Enter your full name.';
-    if (name.length > 100) return 'Use 100 characters or fewer.';
+    if (name.length > 255) return 'Use 255 characters or fewer.';
     return null;
   }
 

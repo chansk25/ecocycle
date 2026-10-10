@@ -11,95 +11,172 @@ class AuthLayout extends StatelessWidget {
     required this.children,
     this.onBack,
     this.step,
+    this.focused = false,
+    this.animateSubtitle = false,
   });
   final String title;
   final String subtitle;
   final List<Widget> children;
   final VoidCallback? onBack;
   final int? step;
+  final bool focused;
+  final bool animateSubtitle;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF7FAF8),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    final reducedMotion = MediaQuery.of(context).disableAnimations;
+    final content = <Widget>[
+      Row(
+        children: [
+          if (onBack != null) ...[
+            IconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+            ),
+            const SizedBox(width: 4),
+          ],
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppColors.green,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.recycling_rounded,
+              color: Colors.white,
+              size: 27,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    if (onBack != null) ...[
-                      IconButton(
-                        tooltip: 'Back',
-                        onPressed: onBack,
-                        icon: const Icon(Icons.arrow_back),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppColors.green,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'EC',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text(
-                        'EcoCycle',
-                        style: TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 23,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const Icon(Icons.eco_outlined, color: AppColors.green),
-                  ],
-                ),
-                const SizedBox(height: 32),
                 Text(
-                  title,
-                  style: const TextStyle(
+                  'EcoCycle',
+                  style: TextStyle(
                     color: AppColors.ink,
-                    fontSize: 28,
-                    height: 1.2,
+                    fontSize: 22,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 8),
                 Text(
-                  subtitle,
-                  style: const TextStyle(
+                  'SMART E-WASTE',
+                  style: TextStyle(
                     color: AppColors.muted,
-                    fontSize: 14,
-                    height: 1.5,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 28),
-                if (step != null) ...[
-                  RecoverySteps(current: step!),
-                  const SizedBox(height: 28),
-                ],
-                ...children,
               ],
             ),
           ),
+        ],
+      ),
+      SizedBox(height: focused ? 28 : 32),
+      Text(
+        title,
+        style: const TextStyle(
+          color: AppColors.ink,
+          fontSize: 28,
+          height: 1.2,
+          fontWeight: FontWeight.w800,
         ),
+      ),
+      const SizedBox(height: 8),
+      if (animateSubtitle)
+        AnimatedSwitcher(
+          duration: reducedMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          child: Align(
+            key: ValueKey(subtitle),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              subtitle,
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+          ),
+        )
+      else
+        Text(
+          subtitle,
+          style: const TextStyle(
+            color: AppColors.muted,
+            fontSize: 14,
+            height: 1.5,
+          ),
+        ),
+      SizedBox(height: focused ? 22 : 28),
+      if (step != null) ...[
+        RecoverySteps(current: step!),
+        const SizedBox(height: 28),
+      ],
+      ...children,
+    ];
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF7FAF8),
+      body: SafeArea(
+        child: focused
+            ? LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: 1),
+                            duration: reducedMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 280),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, progress, child) => Opacity(
+                              opacity: progress,
+                              child: Transform.translate(
+                                offset: Offset(0, 12 * (1 - progress)),
+                                child: child,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: content,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    children: content,
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -193,14 +270,19 @@ class AuthSubmitButton extends StatelessWidget {
     required this.icon,
     required this.loading,
     required this.onPressed,
+    this.backgroundColor,
   });
   final String label;
   final IconData icon;
   final bool loading;
   final VoidCallback onPressed;
+  final Color? backgroundColor;
   @override
   Widget build(BuildContext context) => FilledButton.icon(
     onPressed: loading ? null : onPressed,
+    style: backgroundColor == null
+        ? null
+        : FilledButton.styleFrom(backgroundColor: backgroundColor),
     icon: loading
         ? const SizedBox(
             width: 19,

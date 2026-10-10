@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../app_routes.dart';
 import '../../data/mock_data.dart';
+import '../../models/account_data.dart';
 import '../../models/app_models.dart';
-import '../../services/eco_repository.dart';
+import '../../services/account_store.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/realtime_sections.dart';
+import 'appraisal_page.dart';
+import 'profile_page.dart';
 
 class CustomerShell extends StatefulWidget {
-  const CustomerShell({super.key, required this.subsystem});
+  const CustomerShell({super.key, required this.subsystem, this.accountStore});
 
   final Subsystem subsystem;
+  final AccountStore? accountStore;
 
   @override
   State<CustomerShell> createState() => _CustomerShellState();
@@ -19,6 +24,27 @@ class CustomerShell extends StatefulWidget {
 
 class _CustomerShellState extends State<CustomerShell> {
   int index = 0;
+  late Future<AccountDetails> _account;
+
+  @override
+  void initState() {
+    super.initState();
+    _account = _loadAccount();
+  }
+
+  Future<AccountDetails> _loadAccount() => Future.sync(
+    () =>
+        (widget.accountStore ?? SupabaseAccountStore(Supabase.instance.client))
+            .load(),
+  );
+
+  void _accountUpdated(AccountDetails details) {
+    if (mounted) {
+      setState(() {
+        _account = Future.value(details);
+      });
+    }
+  }
 
   bool get isHomeCollection => widget.subsystem == Subsystem.homeCollection;
 
@@ -85,25 +111,38 @@ class _CustomerShellState extends State<CustomerShell> {
   List<Widget> get pages {
     if (isHomeCollection) {
       return [
-        CollectionHomePage(onNavigate: _setIndex),
-        const AppraisalPage(),
+        CollectionHomePage(onNavigate: _setIndex, account: _account),
+        AppraisalPage(active: index == 1),
         const BookingPage(),
         const MarketplacePage(),
-        ProfilePage(subsystem: widget.subsystem),
+        ProfilePage(
+          subsystem: widget.subsystem,
+          active: index == 4,
+          store: widget.accountStore,
+          onAccountUpdated: _accountUpdated,
+        ),
       ];
     }
 
     return [
-      SmartBinHomePage(onNavigate: _setIndex),
+      SmartBinHomePage(onNavigate: _setIndex, account: _account),
       const SmartBinsPage(),
       const DisposePage(),
       const RewardsPage(),
-      ProfilePage(subsystem: widget.subsystem),
+      ProfilePage(
+        subsystem: widget.subsystem,
+        active: index == 4,
+        store: widget.accountStore,
+        onAccountUpdated: _accountUpdated,
+      ),
     ];
   }
 
   void _setIndex(int value) {
-    setState(() => index = value);
+    setState(() {
+      index = value;
+      if (value == 0) _account = _loadAccount();
+    });
   }
 
   @override
@@ -125,19 +164,51 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 }
 
+class _HomeProfileButton extends StatelessWidget {
+  const _HomeProfileButton({required this.account, required this.onTap});
+
+  final Future<AccountDetails> account;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<AccountDetails>(
+    future: account,
+    builder: (context, snapshot) {
+      final details = snapshot.data;
+      return Tooltip(
+        message: 'Open profile',
+        child: AccountAvatar(
+          name: details?.user.fullName ?? '',
+          imageUrl: details?.avatarUrl,
+          size: 44,
+          onTap: onTap,
+        ),
+      );
+    },
+  );
+}
+
 class CollectionHomePage extends StatelessWidget {
-  const CollectionHomePage({super.key, required this.onNavigate});
+  const CollectionHomePage({
+    super.key,
+    required this.onNavigate,
+    required this.account,
+  });
 
   final ValueChanged<int> onNavigate;
+  final Future<AccountDetails> account;
 
   @override
   Widget build(BuildContext context) {
     return AppPage(
       children: [
-        const ScreenTitle(
+        ScreenTitle(
           title: 'EcoCycle',
-          subtitle: '',
-          trailing: StatusBadge('Segamat', color: AppColors.green),
+          subtitle: 'Home collection and marketplace',
+          trailing: _HomeProfileButton(
+            account: account,
+            onTap: () => onNavigate(4),
+          ),
         ),
         const SearchPill(
           text: 'Search iPhone, iPad, MacBook, refurbished devices',
@@ -220,74 +291,6 @@ class CollectionHomePage extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         const _ProductGrid(limit: 2),
-      ],
-    );
-  }
-}
-
-class AppraisalPage extends StatelessWidget {
-  const AppraisalPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPage(
-      children: [
-        const ScreenTitle(
-          title: 'AI Device\nAppraisal',
-          subtitle: 'Rule-Based AI Decision Engine',
-          trailing: StatusBadge('Step 2/4', color: AppColors.muted),
-        ),
-        const SizedBox(height: 22),
-        const _ChoiceCard(
-          title: 'Device Type',
-          choices: ['Smartphone', 'Tablet'],
-          selected: ['Smartphone'],
-        ),
-        const SizedBox(height: 18),
-        const _ValuePanel(
-          title: 'Brand & Model',
-          value: 'Apple iPhone 12 128GB',
-        ),
-        const SizedBox(height: 18),
-        const _ChoiceCard(
-          title: 'Physical Condition',
-          choices: ['Like New', 'Good', 'Cracked'],
-          selected: ['Good'],
-        ),
-        const SizedBox(height: 18),
-        const _ChoiceCard(
-          title: 'Functional Status',
-          choices: ['Power On', 'Face ID OK', 'Battery Weak'],
-          selected: ['Power On', 'Face ID OK'],
-        ),
-        const SizedBox(height: 18),
-        const SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Estimated Value',
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  StatusBadge('Transparent', color: AppColors.green),
-                ],
-              ),
-              Divider(height: 24, color: AppColors.line),
-              InfoRow(label: 'Base price', value: 'RM 1,050'),
-              InfoRow(label: 'Battery adjustment', value: '- RM 120'),
-              InfoRow(label: 'Screen condition', value: '- RM 60'),
-              InfoRow(label: 'App estimate', value: 'RM 870'),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -399,18 +402,26 @@ class MarketplacePage extends StatelessWidget {
 }
 
 class SmartBinHomePage extends StatelessWidget {
-  const SmartBinHomePage({super.key, required this.onNavigate});
+  const SmartBinHomePage({
+    super.key,
+    required this.onNavigate,
+    required this.account,
+  });
 
   final ValueChanged<int> onNavigate;
+  final Future<AccountDetails> account;
 
   @override
   Widget build(BuildContext context) {
     return AppPage(
       children: [
-        const ScreenTitle(
+        ScreenTitle(
           title: 'EcoCycle Bin',
-          subtitle: '',
-          trailing: StatusBadge('Teammate', color: AppColors.muted),
+          subtitle: 'Smart bins and rewards',
+          trailing: _HomeProfileButton(
+            account: account,
+            onTap: () => onNavigate(4),
+          ),
         ),
         const SearchPill(
           text: 'Search Smart Bin, cable, charger, mouse',
@@ -718,172 +729,6 @@ class RewardsPage extends StatelessWidget {
         SizedBox(height: 16),
         VoucherCard(title: 'RM 5 Marketplace Voucher', points: '500 pts'),
       ],
-    );
-  }
-}
-
-class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.subsystem});
-
-  final Subsystem subsystem;
-
-  @override
-  Widget build(BuildContext context) {
-    final current = subsystem == Subsystem.homeCollection
-        ? 'EcoCycle member - 1,240 points'
-        : 'Smart Bin recycler - 1,860 points';
-
-    return AppPage(
-      children: [
-        const ScreenTitle(
-          title: 'Profile',
-          subtitle: 'Account, rewards, orders, and saved addresses',
-          trailing: SoftIcon(
-            icon: Icons.qr_code_scanner_outlined,
-            color: AppColors.green,
-            size: 42,
-          ),
-        ),
-        const SizedBox(height: 16),
-        _ProfileBanner(
-          initials: 'CS',
-          title: 'Chan Soon Kit',
-          subtitle: current,
-        ),
-        const SizedBox(height: 16),
-        ShortcutStrip(
-          items: [
-            ActionData(
-              title: 'Rewards',
-              subtitle: '',
-              icon: Icons.card_giftcard_outlined,
-              color: AppColors.green,
-              onTap: () {},
-            ),
-            ActionData(
-              title: 'Orders',
-              subtitle: '',
-              icon: Icons.inventory_2_outlined,
-              color: AppColors.amber,
-              onTap: () {},
-            ),
-            ActionData(
-              title: 'Bookings',
-              subtitle: '',
-              icon: Icons.calendar_month_outlined,
-              color: AppColors.blue,
-              onTap: () {},
-            ),
-            ActionData(
-              title: 'Settings',
-              subtitle: '',
-              icon: Icons.tune_outlined,
-              color: AppColors.purple,
-              onTap: () {},
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        const SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Recent Activity',
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    'View All',
-                    style: TextStyle(
-                      color: AppColors.ink,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 12),
-              InfoRow(label: 'Pickup completed', value: 'iPhone 12'),
-              InfoRow(label: 'Order shipping', value: 'iPhone 13'),
-              InfoRow(label: 'Voucher redeemed', value: 'RM 5 off'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(
-            context,
-          ).pushNamedAndRemoveUntil(AppRoutes.subsystem, (_) => false),
-          icon: const Icon(Icons.swap_horiz),
-          label: const Text('Switch subsystem'),
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: () async {
-            await EcoRepository.instance.signOut();
-            if (!context.mounted) return;
-            Navigator.of(
-              context,
-            ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-          },
-          icon: const Icon(Icons.logout),
-          label: const Text('Log out'),
-        ),
-      ],
-    );
-  }
-}
-
-class _ChoiceCard extends StatelessWidget {
-  const _ChoiceCard({
-    required this.title,
-    required this.choices,
-    required this.selected,
-  });
-
-  final String title;
-  final List<String> choices;
-  final List<String> selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SurfaceCard(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: choices
-                .map(
-                  (choice) => StatusBadge(
-                    choice,
-                    color: selected.contains(choice)
-                        ? AppColors.green
-                        : AppColors.muted,
-                  ),
-                )
-                .toList(),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -102,45 +102,29 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) => AuthLayout(
     title: 'Welcome back',
-    subtitle: 'Sign in to your EcoCycle account.',
+    subtitle: _staff
+        ? 'Sign in to manage EcoCycle operations.'
+        : 'Sign in to continue your EcoCycle journey.',
+    focused: true,
+    animateSubtitle: true,
     children: [
-      SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(
-            value: false,
-            icon: Icon(Icons.person_outline),
-            label: Text('Customer'),
-          ),
-          ButtonSegment(
-            value: true,
-            icon: Icon(Icons.badge_outlined),
-            label: Text('Staff'),
-          ),
-        ],
-        selected: {_staff},
-        showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
-          minimumSize: const Size(0, 48),
-          selectedBackgroundColor: AppColors.greenSoft,
-          selectedForegroundColor: AppColors.green,
-          side: const BorderSide(color: AppColors.line),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-        onSelectionChanged: _loading
-            ? null
-            : (value) => setState(() {
-                _staff = value.first;
-                _error = null;
-                _unconfirmedEmail = null;
-              }),
+      _LoginModeToggle(
+        staff: _staff,
+        enabled: !_loading,
+        onChanged: (staff) => setState(() {
+          _staff = staff;
+          _error = null;
+          _unconfirmedEmail = null;
+        }),
       ),
-      if (_staff) ...[
-        const SizedBox(height: 14),
+      const SizedBox(height: 18),
+      _reveal(
+        context,
+        _staff,
         const AuthNotice(
           message: 'Admin and collector accounts are issued by EcoCycle.',
         ),
-      ] else
-        const SizedBox(height: 24),
+      ),
       if (widget.message != null) AuthNotice(message: widget.message!),
       if (_error != null) AuthNotice(message: _error!, error: true),
       if (_unconfirmedEmail != null) ...[
@@ -196,34 +180,154 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              AuthSubmitButton(
-                label: 'Log in',
-                icon: Icons.login,
-                loading: _loading,
-                onPressed: _login,
+              TweenAnimationBuilder<Color?>(
+                tween: ColorTween(
+                  begin: AppColors.green,
+                  end: _staff ? AppColors.blue : AppColors.green,
+                ),
+                duration: MediaQuery.of(context).disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 240),
+                builder: (context, color, _) => AuthSubmitButton(
+                  label: 'Log in',
+                  icon: Icons.login,
+                  loading: _loading,
+                  onPressed: _login,
+                  backgroundColor: color,
+                ),
               ),
             ],
           ),
         ),
       ),
-      if (!_staff) ...[
-        const SizedBox(height: 24),
-        const Divider(color: AppColors.line),
-        const SizedBox(height: 16),
-        const Text(
-          'New to EcoCycle?',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.muted),
+      _reveal(
+        context,
+        !_staff,
+        Padding(
+          padding: const EdgeInsets.only(top: 22),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text(
+                'New to EcoCycle?',
+                style: TextStyle(color: AppColors.muted),
+              ),
+              TextButton(
+                onPressed: _loading
+                    ? null
+                    : () => Navigator.of(context).pushNamed(AppRoutes.register),
+                child: const Text('Create account'),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _loading
-              ? null
-              : () => Navigator.of(context).pushNamed(AppRoutes.register),
-          icon: const Icon(Icons.person_add_outlined, size: 20),
-          label: const Text('Create account'),
-        ),
-      ],
+      ),
     ],
+  );
+
+  Widget _reveal(BuildContext context, bool visible, Widget child) {
+    if (MediaQuery.of(context).disableAnimations) {
+      return visible ? child : const SizedBox.shrink();
+    }
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeInOutCubic,
+      alignment: Alignment.topCenter,
+      child: visible ? child : const SizedBox.shrink(),
+    );
+  }
+}
+
+class _LoginModeToggle extends StatelessWidget {
+  const _LoginModeToggle({
+    required this.staff,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final bool staff;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.of(context).disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFECF3F0),
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            AnimatedPositioned(
+              duration: duration,
+              curve: Curves.easeInOutCubic,
+              left: staff ? constraints.maxWidth / 2 : 0,
+              width: constraints.maxWidth / 2,
+              top: 0,
+              bottom: 0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: staff ? AppColors.blue : AppColors.green,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                _modeButton(
+                  'Customer',
+                  Icons.person_outline,
+                  false,
+                  compact: constraints.maxWidth < 320,
+                ),
+                _modeButton(
+                  'Staff',
+                  Icons.badge_outlined,
+                  true,
+                  compact: constraints.maxWidth < 320,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _modeButton(
+    String label,
+    IconData icon,
+    bool value, {
+    required bool compact,
+  }) => Expanded(
+    child: TextButton(
+      onPressed: enabled ? () => onChanged(value) : null,
+      style: TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(44),
+        padding: EdgeInsets.zero,
+        foregroundColor: staff == value ? Colors.white : AppColors.ink,
+        disabledForegroundColor: AppColors.muted,
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!compact) ...[Icon(icon, size: 19), const SizedBox(width: 7)],
+            Text(label),
+          ],
+        ),
+      ),
+    ),
   );
 }

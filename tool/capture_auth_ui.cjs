@@ -65,6 +65,22 @@ async function main() {
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(output, `register-${viewport.width}.png`) });
   }
+  const selectionPage = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1.5 });
+  selectionPage.on('pageerror', error => errors.push(error.message));
+  await enableSemantics(selectionPage);
+  await selectionPage.locator('input').nth(0).click();
+  await selectionPage.locator('input').nth(0).pressSequentially('customer@example.com');
+  await selectionPage.locator('input').nth(1).click();
+  await selectionPage.locator('input').nth(1).pressSequentially('GoodPass9');
+  await selectionPage.getByRole('button', { name: 'Log in', exact: true }).click();
+  await selectionPage.getByText('Choose your service', { exact: true }).waitFor();
+  await selectionPage.waitForTimeout(450);
+  await selectionPage.screenshot({ path: path.join(output, '08-service-choice.png') });
+  for (const viewport of [{ width: 320, height: 640 }, { width: 1440, height: 900 }]) {
+    await selectionPage.setViewportSize(viewport);
+    await selectionPage.waitForTimeout(250);
+    await selectionPage.screenshot({ path: path.join(output, `service-choice-${viewport.width}.png`) });
+  }
   console.log(JSON.stringify({ screenshots: fs.readdirSync(output), browserErrors: errors }, null, 2));
   await browser.close();
   if (errors.length) process.exitCode = 1;
