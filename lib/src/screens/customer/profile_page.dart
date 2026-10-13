@@ -1,0 +1,524 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../app_routes.dart';
+import '../../models/account_data.dart';
+import '../../models/app_models.dart';
+import '../../services/account_store.dart';
+import '../../services/auth_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/account_avatar.dart';
+import '../../widgets/app_widgets.dart';
+import 'profile_edit_screens.dart';
+import 'profile_photo_editor.dart';
+
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({
+    super.key,
+    required this.subsystem,
+    this.active = true,
+    this.store,
+    this.onAccountUpdated,
+  });
+
+  final Subsystem subsystem;
+  final bool active;
+  final AccountStore? store;
+  final ValueChanged<AccountDetails>? onAccountUpdated;
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  AccountStore? _store;
+  Future<AccountDetails>? _details;
+  bool _signingOut = false;
+  bool _photoBusy = false;
+
+  AccountStore get store =>
+      _store ??= widget.store ?? SupabaseAccountStore(Supabase.instance.client);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _details = store.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) _store = null;
+    if (widget.active &&
+        (!oldWidget.active || oldWidget.store != widget.store)) {
+      _details = store.load();
+    }
+  }
+
+  void _refresh() => setState(() {
+    _details = store.load();
+  });
+
+  Future<void> _editDetails(AccountDetails details) async {
+    final updated = await Navigator.of(context).push<AccountDetails>(
+      MaterialPageRoute(
+        builder: (_) =>
+            EditPersonalDetailsScreen(details: details, store: store),
+      ),
+    );
+    if (mounted && updated != null) {
+      _showUpdated(updated);
+    }
+  }
+
+  Future<void> _editAddress(AccountDetails details) async {
+    final updated = await Navigator.of(context).push<AccountDetails>(
+      MaterialPageRoute(
+        builder: (_) => EditPickupAddressScreen(details: details, store: store),
+      ),
+    );
+    if (mounted && updated != null) {
+      _showUpdated(updated);
+    }
+  }
+
+  void _showUpdated(AccountDetails updated) {
+    setState(() {
+      _details = Future.value(updated);
+    });
+    widget.onAccountUpdated?.call(updated);
+  }
+
+  Future<void> _changePhoto(AccountDetails details) async {
+    if (_photoBusy) return;
+    final action = await showModalBottomSheet<_PhotoAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(sheetContext, _PhotoAction.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take photo'),
+              onTap: () => Navigator.pop(sheetContext, _PhotoAction.camera),
+            ),
+            if (details.user.avatarPath != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: AppColors.red),
+                title: const Text('Remove photo'),
+                onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
+              ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    setState(() => _photoBusy = true);
+    try {
+      if (action == _PhotoAction.remove) {
+        final updated = await store.removeAvatar();
+        if (mounted) _showUpdated(updated);
+        return;
+      }
+      final picked = await ImagePicker().pickImage(
+        source: action == _PhotoAction.camera
+            ? ImageSource.camera
+            : ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 90,
+      );
+      if (picked == null || !mounted) return;
+      final sourceBytes = await picked.readAsBytes();
+      if (sourceBytes.lengthInBytes > 12 * 1024 * 1024) {
+        throw const AccountDataException('Choose a photo smaller than 12 MB.');
+      }
+      if (!mounted) return;
+      final png = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(
+          builder: (_) => ProfilePhotoEditor(imageBytes: sourceBytes),
+        ),
+      );
+      if (png == null || !mounted) return;
+      final updated = await store.saveAvatar(png);
+      if (mounted) _showUpdated(updated);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is PlatformException
+                  ? 'Photo access is unavailable. Check camera and photo permissions.'
+                  : accountErrorMessage(error),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await AuthScope.of(context).signOut();
+      if (!mounted) return;
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active && _details == null) return const SizedBox.shrink();
+    return AppPage(
+      children: [
+        ScreenTitle(
+          title: 'My account',
+          subtitle: 'Profile and collection details',
+          trailing: IconButton(
+            tooltip: 'Refresh profile',
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh, color: AppColors.green),
+          ),
+        ),
+        const SizedBox(height: 18),
+        FutureBuilder<AccountDetails>(
+          future: _details,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 90),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (snapshot.hasError || !snapshot.hasData) {
+              return SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_outlined,
+                      color: AppColors.muted,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      snapshot.hasError
+                          ? accountErrorMessage(snapshot.error!)
+                          : 'Account data is unavailable.',
+                      style: const TextStyle(color: AppColors.ink),
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton.icon(
+                      onPressed: _refresh,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return Column(
+              children: [
+                _ProfileContent(
+                  details: snapshot.data!,
+                  onEditDetails: () => _editDetails(snapshot.data!),
+                  onEditAddress: () => _editAddress(snapshot.data!),
+                  onEditPhoto: () => _changePhoto(snapshot.data!),
+                  photoBusy: _photoBusy,
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 20),
+        const Divider(color: AppColors.line),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.swap_horiz, color: AppColors.blue),
+          title: const Text('Switch subsystem'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(
+            context,
+          ).pushNamedAndRemoveUntil(AppRoutes.subsystem, (_) => false),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.logout, color: AppColors.muted),
+          title: Text(_signingOut ? 'Signing out...' : 'Log out'),
+          onTap: _signingOut ? null : _signOut,
+        ),
+      ],
+    );
+  }
+}
+
+enum _PhotoAction { gallery, camera, remove }
+
+class _ProfileContent extends StatelessWidget {
+  const _ProfileContent({
+    required this.details,
+    required this.onEditDetails,
+    required this.onEditAddress,
+    required this.onEditPhoto,
+    required this.photoBusy,
+  });
+
+  final AccountDetails details;
+  final VoidCallback onEditDetails;
+  final VoidCallback onEditAddress;
+  final VoidCallback onEditPhoto;
+  final bool photoBusy;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = details.user;
+    final customer = details.customer;
+    final address = customer.defaultAddress?.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.green,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AccountAvatar(
+                    name: user.fullName,
+                    imageUrl: details.avatarUrl,
+                    size: 56,
+                    light: true,
+                    semanticLabel: 'Edit profile photo',
+                    onTap: photoBusy ? null : onEditPhoto,
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const Key('profile-camera-badge'),
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.green,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_outlined,
+                          size: 12,
+                          color: AppColors.green,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user.fullName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      user.email,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      'Member since ${_date(user.createdAt)}',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _SectionHeading(
+          title: 'Personal details',
+          action: 'Edit',
+          icon: Icons.edit_outlined,
+          onPressed: onEditDetails,
+        ),
+        const SizedBox(height: 10),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ProfileField(label: 'FULL NAME', value: user.fullName),
+              const Divider(height: 24, color: AppColors.line),
+              _ProfileField(label: 'EMAIL ADDRESS', value: user.email),
+              const Divider(height: 24, color: AppColors.line),
+              _ProfileField(
+                label: 'PHONE NUMBER',
+                value: user.phoneNo?.isNotEmpty == true
+                    ? user.phoneNo!
+                    : 'Not added',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _SectionHeading(
+          title: 'Pickup address',
+          action: address == null || address.isEmpty ? 'Add' : 'Edit',
+          icon: Icons.edit_location_alt_outlined,
+          onPressed: onEditAddress,
+        ),
+        const SizedBox(height: 10),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ProfileField(
+                label: 'DEFAULT PICKUP ADDRESS',
+                value: address == null || address.isEmpty
+                    ? 'Add an address for home collection'
+                    : address,
+              ),
+              if (customer.pickupPoint != null) ...[
+                const Divider(height: 24, color: AppColors.line),
+                _ProfileField(
+                  label: 'MAP PIN',
+                  value:
+                      '${customer.pickupLat!.toStringAsFixed(5)}, '
+                      '${customer.pickupLng!.toStringAsFixed(5)}',
+                ),
+              ],
+              if (customer.preferredContact != null) ...[
+                const Divider(height: 24, color: AppColors.line),
+                _ProfileField(
+                  label: 'PREFERRED CONTACT',
+                  value: customer.preferredContact == 'phone'
+                      ? 'Phone'
+                      : 'Email',
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _date(DateTime date) {
+    final local = date.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/'
+        '${local.month.toString().padLeft(2, '0')}/${local.year}';
+  }
+}
+
+class _ProfileField extends StatelessWidget {
+  const _ProfileField({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(
+          color: AppColors.muted,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 5),
+      Text(
+        value,
+        softWrap: true,
+        style: const TextStyle(
+          color: AppColors.ink,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+      ),
+    ],
+  );
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({
+    required this.title,
+    required this.action,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String title;
+  final String action;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(
+            color: AppColors.ink,
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ),
+      TextButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        label: Text(action),
+      ),
+    ],
+  );
+}

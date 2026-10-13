@@ -1,0 +1,215 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/appraisal_data.dart';
+
+abstract class AppraisalStore {
+  Future<List<String>> brands(String category);
+  Future<List<String>> models({
+    required String category,
+    required String brand,
+    required String query,
+  });
+  Future<List<AppraisalCatalogItem>> variants({
+    required String category,
+    required String brand,
+    required String model,
+  });
+  Future<AppraisalRecord> submit(AppraisalSubmission submission);
+  Future<List<AppraisalRecord>> recent();
+}
+
+class SupabaseAppraisalStore implements AppraisalStore {
+  SupabaseAppraisalStore(this._client);
+
+  final SupabaseClient _client;
+  final Map<(String, String), Future<List<String>>> _modelCatalogs = {};
+
+  static const _recordColumns =
+      'appraisal_id,estimated_price,final_price,appraisal_status,appraised_at,'
+      'admin_note,grade,reference_price,rule_version,condition_answers,'
+      'calculation_breakdown,'
+      'e_waste_item!inner(brand,model,capacity)';
+
+  @override
+  Future<List<String>> brands(String category) async {
+    final rows = await _client.rpc(
+      'appraisal_brands',
+      params: {'p_category': category},
+    );
+    return (rows as List)
+        .map((row) => (row as Map<String, dynamic>)['brand'] as String)
+        .toList();
+  }
+
+  @override
+  Future<List<String>> models({
+    required String category,
+    required String brand,
+    required String query,
+  }) async {
+    final key = (category, brand);
+    try {
+      final catalog = await _modelCatalogs.putIfAbsent(
+        key,
+        () => _fetchModels(category: category, brand: brand),
+      );
+      final search = query.trim().toLowerCase();
+      return search.isEmpty
+          ? catalog
+          : catalog
+                .where((model) => model.toLowerCase().contains(search))
+                .toList();
+    } catch (_) {
+      _modelCatalogs.remove(key);
+      rethrow;
+    }
+  }
+
+  Future<List<String>> _fetchModels({
+    required String category,
+    required String brand,
+  }) async {
+    const pageSize = 1000;
+    final names = <String>{};
+    for (var offset = 0; ; offset += pageSize) {
+      final rows = await _client
+          .from('appraisal_price_reference')
+          .select('model')
+          .eq('category', category)
+          .eq('brand', brand)
+          .eq('active', true)
+          .order('model')
+          .range(offset, offset + pageSize - 1);
+      names.addAll(rows.map((row) => row['model'] as String));
+      if (rows.length < pageSize) break;
+    }
+    return names.toList();
+  }
+
+  @override
+  Future<List<AppraisalCatalogItem>> variants({
+    required String category,
+    required String brand,
+    required String model,
+  }) async {
+    final rows = await _client
+        .from('appraisal_price_reference')
+        .select(
+          'reference_id,category,brand,model,capacity,trade_in_reference_rm',
+        )
+        .eq('category', category)
+        .eq('brand', brand)
+        .eq('model', model)
+        .eq('active', true)
+        .order('capacity')
+        .limit(20);
+    return rows.map(AppraisalCatalogItem.fromMap).toList();
+  }
+
+  @override
+  Future<AppraisalRecord> submit(AppraisalSubmission submission) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      throw const AppraisalException('Please log in again.');
+    }
+    final photo = submission.photoJpeg;
+    String? path;
+    if (photo != null) {
+      if (photo.lengthInBytes > 4194304 ||
+          photo.lengthInBytes < 4 ||
+          photo[0] != 0xff ||
+          photo[1] != 0xd8) {
+        throw const AppraisalException(
+          'Choose a JPEG photo smaller than 4 MB.',
+        );
+      }
+      path = '$userId/${const Uuid().v4()}.jpg';
+    }
+    try {
+      if (path != null) {
+        await _client.storage
+            .from('ecocycle-appraisals')
+            .uploadBinary(
+              path,
+              photo!,
+              fileOptions: const FileOptions(
+                contentType: 'image/jpeg',
+                upsert: false,
+              ),
+            );
+      }
+      final id = await _client.rpc(
+        'create_customer_appraisal_v2',
+        params: {
+          'p_reference_id': submission.device.referenceId,
+          'p_unlocked': submission.answers.unlocked,
+          'p_screen_condition': submission.answers.screenCondition,
+          'p_body_condition': submission.answers.bodyCondition,
+          'p_battery': submission.answers.battery,
+          'p_biometric_ok': submission.answers.biometricOk,
+          'p_core_functions_ok': submission.answers.coreFunctionsOk,
+          'p_cameras_ok': submission.answers.camerasOk,
+          'p_issues': submission.answers.issues,
+          'p_image_path': path,
+        },
+      );
+      final row = await _client
+          .from('price_appraisal')
+          .select(_recordColumns)
+          .eq('appraisal_id', id as String)
+          .single();
+      return AppraisalRecord.fromMap(row);
+    } catch (_) {
+      if (path != null) {
+        // Keep the image if the RPC committed but the follow-up read failed.
+        try {
+          final saved = await _client
+              .from('e_waste_item')
+              .select('item_id')
+              .eq('image_url', path)
+              .limit(1);
+          if (saved.isEmpty) {
+            await _client.storage.from('ecocycle-appraisals').remove([path]);
+          }
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<AppraisalRecord>> recent() async {
+    final rows = await _client
+        .from('price_appraisal')
+        .select(_recordColumns)
+        .order('appraised_at', ascending: false)
+        .limit(5);
+    return rows.map(AppraisalRecord.fromMap).toList();
+  }
+}
+
+class AppraisalException implements Exception {
+  const AppraisalException(this.message);
+  final String message;
+}
+
+String appraisalErrorMessage(Object error) {
+  if (error is AppraisalException) return error.message;
+  if (error is AuthException) {
+    return 'Your session expired. Please log in again.';
+  }
+  if (error is StorageException) {
+    return 'Unable to upload the device photo. Try again.';
+  }
+  if (error is PostgrestException) {
+    if (error.code == 'PGRST202') {
+      return 'The appraisal function is missing. Run appraisal_v2.sql in Supabase.';
+    }
+    if (error.code == 'PGRST205') {
+      return 'The appraisal catalog is missing. Run appraisal_setup.sql and appraisal_catalog_seed.sql in Supabase.';
+    }
+    return error.message;
+  }
+  return 'Unable to connect. Check your internet connection and try again.';
+}
