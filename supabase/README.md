@@ -70,20 +70,49 @@ Supabase project's SQL Editor, in this order:
    RLS and an authenticated, server-side appraisal RPC.
 2. `appraisal_catalog_seed.sql` loads 2,714 phone/tablet configurations (2,253
    smartphones and 461 tablets). The October 2026 iTworld trade-in credit
-   ceilings are **reference anchors only**, not cash offers. The customer quote
-   is a simulated FYP buyback estimate: A = 100%, B = 85%, C = 70%, D = 40% of
-   that anchor, rounded to RM1. The seed is repeatable and does not reactivate
-   models that were deactivated later.
+   ceilings are **reference anchors only**, not cash offers. The seed is
+   repeatable and does not reactivate models that were deactivated later.
+3. `appraisal_v2.sql` adds the guided-condition quote endpoint. If the first
+   two files were run previously, run only this file.
+4. `appraisal_all_estimates.sql` installs the per-answer pricing rules and
+   reprices existing, unconfirmed V2 quotes. If the first three files have
+   already run, run **only this file**. It also supersedes the older optional
+   `appraisal_quote_fix.sql`; do not rerun that older file afterward.
 
-The app asks for the exact model and capacity, appearance, battery condition,
-power, main functions and activation-lock state. The database derives a single
-grade and factor; weak battery or heavy wear yields D, visible wear or reduced
-battery yields C, light wear yields B, otherwise A. The factor already includes
-condition, so the app does not subtract battery or screen amounts a second time.
-Cracks, activation lock, failure to power on, or broken main functions produce
-`manual_review` with no numeric estimate. No external AI/valuation API or key
-is used. A later administrator inspection may set `final_price`; marketplace
-resale pricing remains separate.
+The guided flow selects category, brand, model and capacity, then asks about
+activation lock, screen, body, biometric unlock, main functions, cameras,
+battery and faults. Every valid combination receives an indicative RM amount:
+model reference multiplied by the selected factors, rounded to RM1. The
+factors are FYP assumptions, **not** CompAsia's unpublished quote schedule.
+
+| Condition | Answer and retained reference factor |
+| --- | --- |
+| Account unlocked | Yes 100%; No 6% |
+| Screen | Flawless 100%; light scratches 96%; heavy scratches 85%; cracked 62%; not working 40% |
+| Body | Flawless 100%; light scratches 98%; heavy scratches 88%; dented 78%; cracked 68% |
+| Battery | Healthy 100%; reduced 90%; weak 75% |
+| Fingerprint / face unlock | Works 100%; fails 83% |
+| Sound, buttons, Wi-Fi, Bluetooth | Work 100%; fail 72% |
+| Cameras | Work 100%; fail 82% |
+| Issues | None of these 100%; swollen battery 55%; liquid damage 55%; no power 28%; non-genuine parts 87%; rooted/jailbroken 80% |
+
+Selected factors multiply rather than add; the minimum combined factor is 3%
+of the reference value. If a device does not power on, untestable camera,
+biometric and core-function answers are not deducted again, and a screen marked
+"not working" is not double-counted. If the battery is swollen, its separate
+battery-health factor is not deducted again. For example, the catalog's
+iPhone 16e 512GB reference is RM1,370. Light body scratches, reduced battery
+and liquid damage give RM1,370 x 0.98 x 0.90 x 0.55 = **RM665** after rounding.
+
+The server saves the amount in `price_appraisal.estimated_price`, the selected
+answers in `condition_answers`, and each factor in `calculation_breakdown`.
+`appraisal_condition_rule` holds the editable factors for rule version 2.
+An account-locked device still receives an indicative amount, but it must be
+unlocked and ownership verified before any purchase. Swollen batteries need
+special handling. These warnings do not change the final-price workflow:
+physical inspection may change or reject the offer; an admin later records
+`final_price`. Marketplace resale pricing remains separate. No external
+AI/valuation API or key is used.
 
 Optional photos are stored as JPEG objects in the private `ecocycle-appraisals`
 bucket under the authenticated user's ID. `e_waste_item.image_url` holds the
@@ -93,17 +122,23 @@ read only by their owner or an active admin. The privileged pricing function
 lives in a non-exposed `private` schema; the public RPC is an invoker wrapper.
 Never put a service-role key in Flutter.
 
-To verify: run both SQL files, sign in as a customer, open Appraise, select a
-phone and capacity, and submit a normal condition. Confirm both new rows and
-the RM estimate in Supabase; repeat with a cracked device to verify
-`manual_review` and no made-up price. Check a second account cannot read the
-first account's records or photos. Existing Book and Market screens are not yet
-linked to these new appraisal records.
+To verify: run the four SQL files listed above, sign in as a customer, open
+Appraise and submit normal, liquid-damaged, locked and unpowered devices. Each
+must show an RM amount; `appraisal_status` is `estimated`, and the breakdown
+contains `condition_factors_v2`. Confirm the saved iPhone 16e example is
+repriced, then check a second account cannot read the first account's records
+or photos. Existing Book and Market screens are not yet linked to these new
+appraisal records.
 
 The seed can be regenerated with `tool/generate_appraisal_seed.py` and the
 corresponding source PDF. Source: https://www.itworld.com.my/Trade-in-program
 and https://www.itworld.com.my/pdf/trade-in/iTworld%20Trade-in_Oct%202026.pdf .
 Its trade-in credits are not equivalent to confirmed EcoCycle cash payments.
+CompAsia's public sell-device page and trade-in terms demonstrate the
+preliminary-quote-then-inspection workflow, but their interactive quote prices
+are not used as EcoCycle reference data:
+https://compasia.my/pages/sell-your-devices and
+https://compasia.my/pages/terms-conditions-integrated-trade-in .
 The dictionary mapping and new attributes are documented in
 `data_dictionary_contract.md`.
 
