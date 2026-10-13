@@ -78,6 +78,8 @@ Supabase project's SQL Editor, in this order:
    reprices existing, unconfirmed V2 quotes. If the first three files have
    already run, run **only this file**. It also supersedes the older optional
    `appraisal_quote_fix.sql`; do not rerun that older file afterward.
+5. `appraisal_preview.sql` adds the read-only quote endpoint. If the earlier
+   appraisal files are already installed, run **only this new file**.
 
 The guided flow selects category, brand, model and capacity, then asks about
 activation lock, screen, body, biometric unlock, main functions, cameras,
@@ -104,8 +106,10 @@ battery-health factor is not deducted again. For example, the catalog's
 iPhone 16e 512GB reference is RM1,370. Light body scratches, reduced battery
 and liquid damage give RM1,370 x 0.98 x 0.90 x 0.55 = **RM665** after rounding.
 
-The server saves the amount in `price_appraisal.estimated_price`, the selected
-answers in `condition_answers`, and each factor in `calculation_breakdown`.
+The first quote is a server-calculated preview and creates no database row or
+photo upload. Selecting **Continue to pickup details** saves the device and
+quote: the amount goes into `price_appraisal.estimated_price`, the answers into
+`condition_answers`, and each factor into `calculation_breakdown`.
 `appraisal_condition_rule` holds the editable factors for rule version 2.
 An account-locked device still receives an indicative amount, but it must be
 unlocked and ownership verified before any purchase. Swollen batteries need
@@ -122,13 +126,53 @@ read only by their owner or an active admin. The privileged pricing function
 lives in a non-exposed `private` schema; the public RPC is an invoker wrapper.
 Never put a service-role key in Flutter.
 
-To verify: run the four SQL files listed above, sign in as a customer, open
-Appraise and submit normal, liquid-damaged, locked and unpowered devices. Each
-must show an RM amount; `appraisal_status` is `estimated`, and the breakdown
-contains `condition_factors_v2`. Confirm the saved iPhone 16e example is
-repriced, then check a second account cannot read the first account's records
-or photos. Existing Book and Market screens are not yet linked to these new
-appraisal records.
+To verify: run the five SQL files listed above, sign in as a customer, open
+the central Book action and preview normal, liquid-damaged, locked and unpowered
+devices. Each must show an RM amount. Leaving without continuing must leave
+Recent estimates and Activity unchanged. Continue to pickup details for one
+device and confirm that the saved `appraisal_status` is `estimated` and the
+breakdown contains `condition_factors_v2`. Check a second account cannot read
+the first account's records or photos. Market remains separate.
+
+To remove older quotes created before preview mode, review and run
+`cleanup_unbooked_appraisals.sql` for a specific login email. The script keeps
+all items with any booking or confirmed/rejected appraisal; it does not remove
+Storage photos automatically.
+
+## Booking and appointment
+
+After the appraisal files above, run `booking_setup.sql` in the same Supabase
+project. This creates `booking_appointment` with all eight Project 1 section
+4.2.2 attributes, customer-only RLS, customer booking/cancellation/reschedule
+RPCs, and Realtime publication membership. No additional booking columns are
+introduced. The old prototype `bookings` table is not used by this flow.
+
+The customer navigation is Home, Market, central Book, Activity, Me. In Book,
+the customer selects a device, answers condition questions, previews an
+indicative RM quote, then saves it by continuing to pickup details. The customer
+enters a pickup address and requests a date and two-hour slot. The slot starts
+as `pending` and requires staff confirmation. Activity
+shows quotes and live booking-status updates, and permits cancellation or
+rescheduling before assignment. The quote is provisional; staff inspection
+sets `price_appraisal.final_price` later. Collector assignment and location
+tracking are separate future modules and are not simulated here.
+
+Verify with two customer accounts: create a quote and booking as the first,
+confirm it appears in Activity after reopening the app, reschedule and cancel,
+then confirm the second account cannot see or change the first account's
+booking. Try booking the same item twice and booking without a quote; both
+must be rejected by Supabase.
+
+## Marketplace examples
+
+The Market tab currently has four local example phone/tablet listings with
+search, filters, sorting, detail views and an in-memory demo cart. The home
+product cards open Market. The seven Project 1 `marketplace_product` fields
+are present in the demo model, but its IDs are synthetic and it writes no
+Supabase rows. Prices, stock, grades, warranty and product photos are
+illustrative; checkout and payment are intentionally disabled. The next
+marketplace phase should connect admin-approved refurbishment records and
+published inventory to Supabase before enabling order and payment flows.
 
 The seed can be regenerated with `tool/generate_appraisal_seed.py` and the
 corresponding source PDF. Source: https://www.itworld.com.my/Trade-in-program

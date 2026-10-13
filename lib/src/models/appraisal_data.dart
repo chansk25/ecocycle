@@ -67,6 +67,7 @@ class AppraisalSubmission {
 class AppraisalRecord {
   const AppraisalRecord({
     required this.appraisalId,
+    this.itemId,
     required this.deviceName,
     required this.status,
     required this.estimatedPrice,
@@ -82,6 +83,7 @@ class AppraisalRecord {
   });
 
   final String appraisalId;
+  final String? itemId;
   final String deviceName;
   final String status;
   final double? estimatedPrice;
@@ -166,6 +168,7 @@ class AppraisalRecord {
     final breakdown = row['calculation_breakdown'] as Map<String, dynamic>;
     return AppraisalRecord(
       appraisalId: row['appraisal_id'] as String,
+      itemId: row['item_id'] as String?,
       deviceName: '${item['brand']} ${item['model']} ${item['capacity']}',
       status: row['appraisal_status'] as String,
       estimatedPrice: (row['estimated_price'] as num?)?.toDouble(),
@@ -178,6 +181,28 @@ class AppraisalRecord {
       adminNote: row['admin_note'] as String?,
       conditionAnswers:
           (row['condition_answers'] as Map<String, dynamic>?) ?? const {},
+      calculationBreakdown: breakdown,
+    );
+  }
+
+  factory AppraisalRecord.fromPreview(
+    AppraisalSubmission submission,
+    Map<String, dynamic> quote,
+  ) {
+    final breakdown = quote['calculation_breakdown'] as Map<String, dynamic>;
+    return AppraisalRecord(
+      appraisalId: '',
+      deviceName: submission.device.displayName,
+      status: 'preview',
+      estimatedPrice: (quote['estimated_price'] as num).toDouble(),
+      finalPrice: null,
+      referencePrice: (quote['reference_price'] as num).toDouble(),
+      grade: quote['grade'] as String,
+      factor: (breakdown['factor'] as num).toDouble(),
+      ruleVersion: (quote['rule_version'] as num).toInt(),
+      appraisedAt: DateTime.now(),
+      adminNote: null,
+      conditionAnswers: quote['condition_answers'] as Map<String, dynamic>,
       calculationBreakdown: breakdown,
     );
   }

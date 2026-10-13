@@ -74,6 +74,15 @@ class AppraisalFixture {
         body = {'Key': path.substring('/storage/v1/object/'.length)};
       } else if (path.endsWith('/create_customer_appraisal_v2')) {
         body = quoteId;
+      } else if (path.endsWith('/preview_customer_appraisal_v2')) {
+        body = {
+          'estimated_price': 893,
+          'reference_price': 1050,
+          'grade': 'B',
+          'rule_version': 2,
+          'condition_answers': {'unlocked': true, 'issues': <String>[]},
+          'calculation_breakdown': {'factor': 0.85},
+        };
       } else if (path.endsWith('/price_appraisal')) {
         body = {
           'appraisal_id': quoteId,
@@ -141,6 +150,49 @@ void main() {
       throwsA(isA<AppraisalException>()),
     );
     expect(fixture.requests, isEmpty);
+  });
+
+  test('Preview uses server pricing without saving a quote or photo', () async {
+    final fixture = AppraisalFixture();
+    addTearDown(fixture.client.dispose);
+    await fixture.signIn();
+    final store = SupabaseAppraisalStore(fixture.client);
+    final quote = await store.preview(
+      AppraisalSubmission(
+        device: const AppraisalCatalogItem(
+          referenceId: 42,
+          category: 'Smartphone',
+          brand: 'Apple',
+          model: 'iPhone 12',
+          capacity: '128GB',
+          tradeInReferenceRm: 1050,
+        ),
+        answers: const AppraisalAnswers(
+          unlocked: true,
+          screenCondition: 'minor_scratches',
+          bodyCondition: 'flawless',
+          battery: 'healthy',
+          biometricOk: true,
+          coreFunctionsOk: true,
+          camerasOk: true,
+          issues: [],
+        ),
+        photoJpeg: Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]),
+      ),
+    );
+    expect(quote.estimatedPrice, 893);
+    expect(quote.appraisalId, isEmpty);
+    expect(quote.itemId, isNull);
+    final requests = fixture.requests.skip(1).toList();
+    expect(requests, hasLength(1));
+    expect(
+      requests.single.url.path,
+      endsWith('/preview_customer_appraisal_v2'),
+    );
+    final payload = jsonDecode(requests.single.body) as Map<String, dynamic>;
+    expect(payload['p_reference_id'], 42);
+    expect(payload.keys, isNot(contains('p_image_path')));
+    expect(payload.keys, isNot(contains('estimated_price')));
   });
 
   test(

@@ -12,10 +12,16 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
 class AppraisalPage extends StatefulWidget {
-  const AppraisalPage({super.key, this.active = true, this.store});
+  const AppraisalPage({
+    super.key,
+    this.active = true,
+    this.store,
+    this.onContinue,
+  });
 
   final bool active;
   final AppraisalStore? store;
+  final ValueChanged<AppraisalRecord>? onContinue;
 
   @override
   State<AppraisalPage> createState() => _AppraisalPageState();
@@ -38,6 +44,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
   AppraisalCatalogItem? _device;
   List<AppraisalRecord> _history = [];
   AppraisalRecord? _result;
+  AppraisalSubmission? _pendingSubmission;
   Uint8List? _photo;
   String? _catalogMessage;
   String? _message;
@@ -154,6 +161,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _model = null;
       _device = null;
       _result = null;
+      _pendingSubmission = null;
       _brands = [];
       _models = [];
       _variants = [];
@@ -235,6 +243,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _model = null;
       _device = null;
       _result = null;
+      _pendingSubmission = null;
       _models = [];
       _variants = [];
       _message = null;
@@ -291,6 +300,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _model = model;
       _device = null;
       _result = null;
+      _pendingSubmission = null;
       _variants = [];
       _loadingVariants = true;
       _message = null;
@@ -325,6 +335,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _device = null;
       _variants = [];
       _result = null;
+      _pendingSubmission = null;
       _modelSearch.clear();
     });
     _loadModels();
@@ -406,28 +417,55 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _message = null;
     });
     try {
-      final record = await store.submit(
-        AppraisalSubmission(
-          device: device,
-          answers: AppraisalAnswers(
-            unlocked: _answers['unlocked'] == 'yes',
-            screenCondition: _answers['screen']!,
-            bodyCondition: _answers['body']!,
-            battery: _answers['battery']!,
-            biometricOk: _answers['biometric'] == 'yes',
-            coreFunctionsOk: _answers['functions'] == 'yes',
-            camerasOk: _answers['cameras'] == 'yes',
-            issues: _issues.toList()..sort(),
-          ),
-          photoJpeg: _photo,
+      final submission = AppraisalSubmission(
+        device: device,
+        answers: AppraisalAnswers(
+          unlocked: _answers['unlocked'] == 'yes',
+          screenCondition: _answers['screen']!,
+          bodyCondition: _answers['body']!,
+          battery: _answers['battery']!,
+          biometricOk: _answers['biometric'] == 'yes',
+          coreFunctionsOk: _answers['functions'] == 'yes',
+          camerasOk: _answers['cameras'] == 'yes',
+          issues: _issues.toList()..sort(),
         ),
+        photoJpeg: _photo,
       );
+      final record = await store.preview(submission);
       if (!mounted) return;
       setState(() {
         _result = record;
-        _history = [record, ..._history].take(5).toList();
+        _pendingSubmission = submission;
         _step = 2;
       });
+    } catch (error) {
+      if (mounted) setState(() => _message = appraisalErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _continueToPickup() async {
+    if (_submitting || widget.onContinue == null) return;
+    final pending = _pendingSubmission;
+    if (pending == null) {
+      final saved = _result;
+      if (saved != null && saved.itemId != null) widget.onContinue!(saved);
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _message = null;
+    });
+    try {
+      final saved = await store.submit(pending);
+      if (!mounted) return;
+      setState(() {
+        _result = saved;
+        _pendingSubmission = null;
+        _history = [saved, ..._history].take(5).toList();
+      });
+      widget.onContinue!(saved);
     } catch (error) {
       if (mounted) setState(() => _message = appraisalErrorMessage(error));
     } finally {
@@ -447,6 +485,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _models = [];
       _variants = [];
       _result = null;
+      _pendingSubmission = null;
       _photo = null;
       _answers.clear();
       _issues.clear();
@@ -607,6 +646,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   onSelected: (_) => setState(() {
                     _device = variant;
                     _result = null;
+                    _pendingSubmission = null;
                     _message = null;
                   }),
                 ),
@@ -658,6 +698,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
             child: InkWell(
               onTap: () => setState(() {
                 _result = record;
+                _pendingSubmission = null;
                 _step = 2;
               }),
               child: Row(
@@ -945,17 +986,18 @@ class _AppraisalPageState extends State<AppraisalPage> {
                 : 'Your final buyback price',
           ),
         ),
-        IconButton(
-          tooltip: 'Refresh quote',
-          onPressed: _refreshingHistory ? null : _refreshHistory,
-          icon: _refreshingHistory
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh),
-        ),
+        if (_pendingSubmission == null)
+          IconButton(
+            tooltip: 'Refresh quote',
+            onPressed: _refreshingHistory ? null : _refreshHistory,
+            icon: _refreshingHistory
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+          ),
       ],
     ),
     const SizedBox(height: 12),
@@ -970,11 +1012,15 @@ class _AppraisalPageState extends State<AppraisalPage> {
     TimelineStep(
       title: _result!.finalPrice != null
           ? 'Final price confirmed'
+          : _pendingSubmission != null
+          ? 'Estimate ready'
           : _result!.hasEstimate
           ? 'Quote recorded'
           : 'Details recorded',
       subtitle: _result!.finalPrice != null
           ? 'The inspected amount is saved to your account.'
+          : _pendingSubmission != null
+          ? 'Continue to pickup details to save this estimate.'
           : _result!.hasEstimate
           ? 'This estimate is saved to your account.'
           : 'This older record needs a fresh estimate.',
@@ -982,7 +1028,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     const TimelineStep(
       title: 'Arrange home collection',
-      subtitle: 'Choose a pickup slot in Book when booking is available.',
+      subtitle: 'Choose a pickup date and preferred time slot.',
     ),
     TimelineStep(
       title: 'Inspection and final price',
@@ -990,8 +1036,31 @@ class _AppraisalPageState extends State<AppraisalPage> {
       active: _result!.finalPrice != null,
     ),
     const SizedBox(height: 16),
+    if (widget.onContinue != null &&
+        (_pendingSubmission != null || _result!.itemId != null) &&
+        _result!.hasEstimate) ...[
+      FilledButton.icon(
+        key: const Key('continue-booking'),
+        onPressed: _submitting ? null : _continueToPickup,
+        icon: _submitting
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.calendar_month_outlined),
+        label: Text(
+          _submitting ? 'Saving estimate...' : 'Continue to pickup details',
+        ),
+      ),
+      const SizedBox(height: 10),
+    ],
+    if (_message != null) ...[
+      Text(_message!, style: const TextStyle(color: AppColors.red)),
+      const SizedBox(height: 10),
+    ],
     OutlinedButton.icon(
-      onPressed: _startAnother,
+      onPressed: _submitting ? null : _startAnother,
       icon: const Icon(Icons.refresh),
       label: const Text('Appraise another device'),
     ),

@@ -112,3 +112,42 @@ table. `calculation_breakdown` stores the individual factors, total factor,
 floor and method `condition_factors_v2`. `final_price` remains independent and
 nullable until physical inspection; `marketplace_product.price` remains a
 separate resale decision.
+
+`appraisal_preview.sql` adds only an authenticated, read-only pricing RPC.
+It introduces no table or column. A quote preview stays in app memory; the
+existing `e_waste_item` and `price_appraisal` attributes are written only when
+the customer continues to pickup details. Recent estimates and Activity
+continue to read saved rows only.
+
+## Booking and appointment implementation
+
+`booking_setup.sql` implements all eight Project 1 `booking_appointment`
+attributes with the same names and adds no columns. `customer_id` references
+`customer.customer_id`, and `item_id` references the already appraised
+`e_waste_item.item_id`. The selected `pickup_time` is one of four preferred
+two-hour slots. `booking_status` starts as `pending`; the selected slot is not
+confirmed until an administrator changes the status. An item can have only
+one non-cancelled, non-rejected booking. Customers can read only their own
+appointments and can cancel or reschedule a pending or confirmed booking
+through authenticated RPCs. The app does not write booking rows directly.
+
+`estimated_price` is still read from `price_appraisal`; the provisional quote
+is not copied into `booking_appointment`. `final_price` remains a separate
+inspection result. The previous prototype `bookings` table is not used by the
+customer booking flow. Collector assignment, live location and pickup-task
+tracking require the later `collector` and `pickup_task` implementations;
+the current Activity screen shows real booking status, not a simulated map.
+
+## Marketplace example UI
+
+`lib/src/models/marketplace_data.dart` represents all seven Project 1
+`marketplace_product` attributes as `productId`, `itemId`, `refurbishmentId`,
+`productName`, `price`, `productStatus` and `stockQuantity`. The four example
+products in `marketplace_demo_data.dart` use synthetic `demo-` IDs and are not
+Supabase rows or real stock. The local cart cannot create an order or payment.
+
+The additional `category`, `brand`, `grade`, `capacity`, `warrantyMonths`,
+`batteryHealth`, `diagnostics` and `imageAsset` fields exist only in the demo
+presentation model. A real product detail implementation will need these
+attributes documented or mapped to joined item/refurbishment data before
+persistence. Generated images are illustrative, not actual inspected devices.

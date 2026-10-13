@@ -12,30 +12,6 @@ class MockData {
   static const campusBlockB = LatLng(2.5215, 102.7984);
   static const collectorNow = LatLng(2.5095, 102.8197);
 
-  static const products = [
-    ProductData(
-      title: 'Certified iPhone 13',
-      subtitle: 'Grade A - 128GB - 6-month warranty',
-      price: 'RM 899',
-      color: AppColors.blue,
-      icon: Icons.phone_iphone,
-    ),
-    ProductData(
-      title: 'Lenovo ThinkPad T480',
-      subtitle: 'Grade B - office-ready laptop',
-      price: 'RM 760',
-      color: AppColors.green,
-      icon: Icons.laptop_mac_outlined,
-    ),
-    ProductData(
-      title: 'Samsung Tablet S6',
-      subtitle: 'Grade A - stylus included',
-      price: 'RM 680',
-      color: AppColors.amber,
-      icon: Icons.tablet_mac_outlined,
-    ),
-  ];
-
   static const bins = [
     BinData(
       name: 'Segamat Central',

@@ -1,0 +1,274 @@
+import 'dart:typed_data';
+
+import 'package:ecocycle/src/models/account_data.dart';
+import 'package:ecocycle/src/models/app_models.dart';
+import 'package:ecocycle/src/models/appraisal_data.dart';
+import 'package:ecocycle/src/models/booking_data.dart';
+import 'package:ecocycle/src/screens/customer/activity_page.dart';
+import 'package:ecocycle/src/screens/customer/booking_page.dart';
+import 'package:ecocycle/src/services/account_store.dart';
+import 'package:ecocycle/src/services/appraisal_store.dart';
+import 'package:ecocycle/src/services/booking_store.dart';
+import 'package:ecocycle/src/theme/app_theme.dart';
+import 'package:ecocycle/src/widgets/app_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+final quote = AppraisalRecord(
+  appraisalId: 'quote-1',
+  itemId: 'item-1',
+  deviceName: 'Apple iPhone 12 128GB',
+  status: 'estimated',
+  estimatedPrice: 820,
+  finalPrice: null,
+  referencePrice: 1000,
+  grade: 'B',
+  factor: 0.82,
+  ruleVersion: 2,
+  appraisedAt: DateTime.utc(2026, 10, 1),
+  adminNote: null,
+);
+
+class _MemoryAccountStore implements AccountStore {
+  final details = AccountDetails(
+    user: UserAccountData(
+      userId: 'user-1',
+      fullName: 'Alice',
+      email: 'alice@example.com',
+      phoneNo: null,
+      address: null,
+      userType: 'customer',
+      status: 'active',
+      createdAt: DateTime.utc(2026, 10, 1),
+      rewardPoints: 0,
+    ),
+    customer: CustomerAccountData(
+      customerId: 'customer-1',
+      userId: 'user-1',
+      defaultAddress: '18 Jalan Maju, Segamat, Johor',
+      preferredContact: 'email',
+      customerStatus: 'active',
+      createdAt: DateTime.utc(2026, 10, 1),
+      pickupLat: null,
+      pickupLng: null,
+    ),
+  );
+
+  @override
+  Future<AccountDetails> load() async => details;
+  @override
+  Future<AccountDetails> removeAvatar() async => details;
+  @override
+  Future<AccountDetails> saveAvatar(Uint8List pngBytes) async => details;
+  @override
+  Future<AccountDetails> savePersonalInfo({
+    required String fullName,
+    String? phoneNo,
+  }) async => details;
+  @override
+  Future<AccountDetails> savePickupAddress({
+    required String address,
+    required LatLng point,
+    required String preferredContact,
+  }) async => details;
+}
+
+class _MemoryAppraisalStore implements AppraisalStore {
+  @override
+  Future<List<String>> brands(String category) async => ['Apple'];
+  @override
+  Future<List<String>> models({
+    required String category,
+    required String brand,
+    required String query,
+  }) async => ['iPhone 12'];
+  @override
+  Future<List<AppraisalCatalogItem>> variants({
+    required String category,
+    required String brand,
+    required String model,
+  }) async => [];
+  @override
+  Future<List<AppraisalRecord>> recent({int limit = 5}) async => [quote];
+  @override
+  Future<AppraisalRecord> preview(AppraisalSubmission submission) async =>
+      quote;
+  @override
+  Future<AppraisalRecord> submit(AppraisalSubmission submission) async => quote;
+}
+
+class _MemoryBookingStore implements BookingStore {
+  String? itemId;
+  String? address;
+  DateTime? date;
+  String? time;
+
+  @override
+  Future<String> create({
+    required String itemId,
+    required String pickupAddress,
+    required DateTime pickupDate,
+    required String pickupTime,
+  }) async {
+    this.itemId = itemId;
+    address = pickupAddress;
+    date = pickupDate;
+    time = pickupTime;
+    return 'booking-1';
+  }
+
+  @override
+  Future<void> cancel(String bookingId) async {}
+  @override
+  Future<void> reschedule({
+    required String bookingId,
+    required DateTime pickupDate,
+    required String pickupTime,
+  }) async {}
+  @override
+  Stream<List<BookingAppointment>> watch() => Stream.value([]);
+}
+
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('Booking record retains every Project 1 field', () {
+    final record = BookingAppointment.fromMap({
+      'booking_id': 'b1',
+      'customer_id': 'c1',
+      'item_id': 'i1',
+      'pickup_address': '18 Jalan Maju',
+      'pickup_date': '2026-10-15',
+      'pickup_time': '09:00-11:00',
+      'booking_status': 'pending',
+      'created_at': '2026-10-13T02:00:00Z',
+    });
+    expect(record.bookingId, 'b1');
+    expect(record.customerId, 'c1');
+    expect(record.itemId, 'i1');
+    expect(record.pickupAddress, '18 Jalan Maju');
+    expect(record.pickupDate.day, 15);
+    expect(record.pickupTime, '09:00-11:00');
+    expect(record.bookingStatus, 'pending');
+    expect(record.createdAt, isA<DateTime>());
+    expect(record.canChange, true);
+  });
+
+  testWidgets(
+    'Home collection nav places Market left and Activity right of Book',
+    (tester) async {
+      final selected = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: EcoPrimaryBottomNav(
+              items: const [
+                EcoNavItem(
+                  label: 'Home',
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home,
+                ),
+                EcoNavItem(
+                  label: 'Market',
+                  icon: Icons.storefront_outlined,
+                  activeIcon: Icons.storefront,
+                ),
+                EcoNavItem(
+                  label: 'Book',
+                  icon: Icons.calendar_month_outlined,
+                  activeIcon: Icons.calendar_month,
+                ),
+                EcoNavItem(
+                  label: 'Activity',
+                  icon: Icons.history_outlined,
+                  activeIcon: Icons.history,
+                ),
+                EcoNavItem(
+                  label: 'Me',
+                  icon: Icons.person_outline,
+                  activeIcon: Icons.person,
+                ),
+              ],
+              selectedIndex: 0,
+              onSelected: selected.add,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('primary-book-nav')));
+      expect(selected, [2]);
+      expect(find.text('Market'), findsOneWidget);
+      expect(find.text('Activity'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Saved estimate leads to a real pickup request', (tester) async {
+    final bookingStore = _MemoryBookingStore();
+    String? booked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: BookingPage(
+            active: true,
+            requestedQuote: quote,
+            accountStore: _MemoryAccountStore(),
+            appraisalStore: _MemoryAppraisalStore(),
+            bookingStore: bookingStore,
+            onBooked: (value) => booked = value,
+            onOpenProfile: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Apple iPhone 12 128GB'), findsOneWidget);
+    expect(find.textContaining('Estimated buyback'), findsOneWidget);
+    expect(find.text('18 Jalan Maju, Segamat, Johor'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('booking-date')));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, '09:00 - 11:00'));
+    await tapVisible(tester, find.byType(CheckboxListTile));
+    await tapVisible(tester, find.byKey(const Key('confirm-booking')));
+    expect(bookingStore.itemId, 'item-1');
+    expect(bookingStore.address, '18 Jalan Maju, Segamat, Johor');
+    expect(bookingStore.time, '09:00-11:00');
+    expect(bookingStore.date, isNotNull);
+    expect(booked, 'booking-1');
+  });
+
+  testWidgets('Activity shows empty pickup state without fabricated records', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: ActivityPage(
+            active: true,
+            bookingStore: _MemoryBookingStore(),
+            appraisalStore: _MemoryAppraisalStore(),
+            onBook: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No pickups yet'), findsOneWidget);
+    expect(find.text('Appointment #EC-1042'), findsNothing);
+  });
+}

@@ -94,7 +94,11 @@ class _PreviewStore implements AppraisalStore {
       .toList();
 
   @override
-  Future<List<AppraisalRecord>> recent() async => [];
+  Future<List<AppraisalRecord>> recent({int limit = 5}) async => [];
+
+  @override
+  Future<AppraisalRecord> preview(AppraisalSubmission submission) =>
+      submit(submission);
 
   @override
   Future<AppraisalRecord> submit(AppraisalSubmission submission) async {

@@ -15,8 +15,9 @@ abstract class AppraisalStore {
     required String brand,
     required String model,
   });
+  Future<AppraisalRecord> preview(AppraisalSubmission submission);
   Future<AppraisalRecord> submit(AppraisalSubmission submission);
-  Future<List<AppraisalRecord>> recent();
+  Future<List<AppraisalRecord>> recent({int limit = 5});
 }
 
 class SupabaseAppraisalStore implements AppraisalStore {
@@ -26,7 +27,7 @@ class SupabaseAppraisalStore implements AppraisalStore {
   final Map<(String, String), Future<List<String>>> _modelCatalogs = {};
 
   static const _recordColumns =
-      'appraisal_id,estimated_price,final_price,appraisal_status,appraised_at,'
+      'appraisal_id,item_id,estimated_price,final_price,appraisal_status,appraised_at,'
       'admin_note,grade,reference_price,rule_version,condition_answers,'
       'calculation_breakdown,'
       'e_waste_item!inner(brand,model,capacity)';
@@ -107,6 +108,33 @@ class SupabaseAppraisalStore implements AppraisalStore {
     return rows.map(AppraisalCatalogItem.fromMap).toList();
   }
 
+  Map<String, dynamic> _quoteParams(AppraisalSubmission submission) => {
+    'p_reference_id': submission.device.referenceId,
+    'p_unlocked': submission.answers.unlocked,
+    'p_screen_condition': submission.answers.screenCondition,
+    'p_body_condition': submission.answers.bodyCondition,
+    'p_battery': submission.answers.battery,
+    'p_biometric_ok': submission.answers.biometricOk,
+    'p_core_functions_ok': submission.answers.coreFunctionsOk,
+    'p_cameras_ok': submission.answers.camerasOk,
+    'p_issues': submission.answers.issues,
+  };
+
+  @override
+  Future<AppraisalRecord> preview(AppraisalSubmission submission) async {
+    if (_client.auth.currentUser == null) {
+      throw const AppraisalException('Please log in again.');
+    }
+    final quote = await _client.rpc(
+      'preview_customer_appraisal_v2',
+      params: _quoteParams(submission),
+    );
+    return AppraisalRecord.fromPreview(
+      submission,
+      quote as Map<String, dynamic>,
+    );
+  }
+
   @override
   Future<AppraisalRecord> submit(AppraisalSubmission submission) async {
     final userId = _client.auth.currentUser?.id;
@@ -141,18 +169,7 @@ class SupabaseAppraisalStore implements AppraisalStore {
       }
       final id = await _client.rpc(
         'create_customer_appraisal_v2',
-        params: {
-          'p_reference_id': submission.device.referenceId,
-          'p_unlocked': submission.answers.unlocked,
-          'p_screen_condition': submission.answers.screenCondition,
-          'p_body_condition': submission.answers.bodyCondition,
-          'p_battery': submission.answers.battery,
-          'p_biometric_ok': submission.answers.biometricOk,
-          'p_core_functions_ok': submission.answers.coreFunctionsOk,
-          'p_cameras_ok': submission.answers.camerasOk,
-          'p_issues': submission.answers.issues,
-          'p_image_path': path,
-        },
+        params: {..._quoteParams(submission), 'p_image_path': path},
       );
       final row = await _client
           .from('price_appraisal')
@@ -179,12 +196,12 @@ class SupabaseAppraisalStore implements AppraisalStore {
   }
 
   @override
-  Future<List<AppraisalRecord>> recent() async {
+  Future<List<AppraisalRecord>> recent({int limit = 5}) async {
     final rows = await _client
         .from('price_appraisal')
         .select(_recordColumns)
         .order('appraised_at', ascending: false)
-        .limit(5);
+        .limit(limit);
     return rows.map(AppraisalRecord.fromMap).toList();
   }
 }
@@ -204,7 +221,9 @@ String appraisalErrorMessage(Object error) {
   }
   if (error is PostgrestException) {
     if (error.code == 'PGRST202') {
-      return 'The appraisal function is missing. Run appraisal_v2.sql in Supabase.';
+      return error.message.contains('preview_customer_appraisal_v2')
+          ? 'The preview function is missing. Run appraisal_preview.sql in Supabase.'
+          : 'The appraisal function is missing. Run appraisal_v2.sql in Supabase.';
     }
     if (error.code == 'PGRST205') {
       return 'The appraisal catalog is missing. Run appraisal_setup.sql and appraisal_catalog_seed.sql in Supabase.';

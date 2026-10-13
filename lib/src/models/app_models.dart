@@ -42,22 +42,6 @@ class ActionData {
   final VoidCallback onTap;
 }
 
-class ProductData {
-  const ProductData({
-    required this.title,
-    required this.subtitle,
-    required this.price,
-    required this.color,
-    required this.icon,
-  });
-
-  final String title;
-  final String subtitle;
-  final String price;
-  final Color color;
-  final IconData icon;
-}
-
 class BinData {
   const BinData({
     required this.name,
@@ -128,44 +112,6 @@ class UserProfile {
       'admin' => LoginRole.admin,
       _ => LoginRole.customer,
     };
-  }
-}
-
-class BookingRecord {
-  const BookingRecord({
-    required this.id,
-    required this.bookingNo,
-    required this.itemSummary,
-    required this.pickupAddress,
-    required this.pickupDate,
-    required this.pickupTimeSlot,
-    required this.status,
-    this.estimatedValue,
-    this.finalValue,
-  });
-
-  final String id;
-  final String bookingNo;
-  final String itemSummary;
-  final String pickupAddress;
-  final DateTime pickupDate;
-  final String pickupTimeSlot;
-  final String status;
-  final double? estimatedValue;
-  final double? finalValue;
-
-  factory BookingRecord.fromMap(Map<String, dynamic> map) {
-    return BookingRecord(
-      id: map['id'] as String,
-      bookingNo: map['booking_no'] as String,
-      itemSummary: map['item_summary'] as String,
-      pickupAddress: map['pickup_address'] as String,
-      pickupDate: DateTime.parse(map['pickup_date'] as String),
-      pickupTimeSlot: map['pickup_time_slot'] as String,
-      status: map['status'] as String,
-      estimatedValue: (map['estimated_value'] as num?)?.toDouble(),
-      finalValue: (map['final_value'] as num?)?.toDouble(),
-    );
   }
 }
 

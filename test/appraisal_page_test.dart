@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeAppraisalStore implements AppraisalStore {
+  AppraisalSubmission? previewed;
   AppraisalSubmission? submitted;
   AppraisalRecord? response;
+  Object? submitError;
   List<AppraisalRecord> history = [];
   int loadCount = 0;
   bool emptyCatalog = false;
@@ -54,14 +56,15 @@ class FakeAppraisalStore implements AppraisalStore {
   }) async => model == 'iPhone 12' ? [device] : [];
 
   @override
-  Future<List<AppraisalRecord>> recent() async => history;
+  Future<List<AppraisalRecord>> recent({int limit = 5}) async =>
+      history.take(limit).toList();
 
   @override
-  Future<AppraisalRecord> submit(AppraisalSubmission submission) async {
-    submitted = submission;
+  Future<AppraisalRecord> preview(AppraisalSubmission submission) async {
+    previewed = submission;
     return response ??
         AppraisalRecord(
-          appraisalId: 'appraisal-1',
+          appraisalId: '',
           deviceName: submission.device.displayName,
           status: 'estimated',
           estimatedPrice: 893,
@@ -74,16 +77,44 @@ class FakeAppraisalStore implements AppraisalStore {
           adminNote: null,
         );
   }
+
+  @override
+  Future<AppraisalRecord> submit(AppraisalSubmission submission) async {
+    submitted = submission;
+    if (submitError != null) throw submitError!;
+    final previewRecord = await preview(submission);
+    final saved = AppraisalRecord(
+      appraisalId: 'appraisal-1',
+      itemId: 'item-1',
+      deviceName: previewRecord.deviceName,
+      status: previewRecord.status,
+      estimatedPrice: previewRecord.estimatedPrice,
+      finalPrice: previewRecord.finalPrice,
+      referencePrice: previewRecord.referencePrice,
+      grade: previewRecord.grade,
+      factor: previewRecord.factor,
+      ruleVersion: previewRecord.ruleVersion,
+      appraisedAt: previewRecord.appraisedAt,
+      adminNote: previewRecord.adminNote,
+      conditionAnswers: previewRecord.conditionAnswers,
+      calculationBreakdown: previewRecord.calculationBreakdown,
+    );
+    history.insert(0, saved);
+    return saved;
+  }
 }
 
 Future<void> showAppraisal(
   WidgetTester tester,
-  FakeAppraisalStore store,
-) async {
+  FakeAppraisalStore store, {
+  ValueChanged<AppraisalRecord>? onContinue,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
-      home: Scaffold(body: AppraisalPage(store: store)),
+      home: Scaffold(
+        body: AppraisalPage(store: store, onContinue: onContinue),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -216,9 +247,7 @@ void main() {
     expect(find.text('iPhone 12'), findsNothing);
   });
 
-  testWidgets('Customer completes guided appraisal and gets saved quote', (
-    tester,
-  ) async {
+  testWidgets('Customer gets a preview without saving a quote', (tester) async {
     final store = FakeAppraisalStore();
     await showAppraisal(tester, store);
     await selectDevice(tester);
@@ -229,12 +258,72 @@ void main() {
     );
     await answerAll(tester);
     await tapSubmit(tester);
-    expect(store.submitted?.device.referenceId, 42);
-    expect(store.submitted?.answers.screenCondition, 'minor_scratches');
-    expect(store.submitted?.answers.unlocked, isTrue);
-    expect(store.submitted?.answers.issues, isEmpty);
+    expect(store.previewed?.device.referenceId, 42);
+    expect(store.previewed?.answers.screenCondition, 'minor_scratches');
+    expect(store.previewed?.answers.unlocked, isTrue);
+    expect(store.previewed?.answers.issues, isEmpty);
+    expect(store.submitted, isNull);
+    expect(store.history, isEmpty);
     expect(find.text('RM 893'), findsOneWidget);
     expect(find.text('85%'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Estimate ready'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Estimate ready'), findsOneWidget);
+    await tapAfterScroll(tester, find.text('Appraise another device'));
+    expect(store.history, isEmpty);
+    await tester.scrollUntilVisible(
+      find.text('No estimates yet.'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('No estimates yet.'), findsOneWidget);
+  });
+
+  testWidgets('Quote is saved only when continuing to pickup details', (
+    tester,
+  ) async {
+    final store = FakeAppraisalStore();
+    AppraisalRecord? continued;
+    await showAppraisal(
+      tester,
+      store,
+      onContinue: (record) => continued = record,
+    );
+    await selectDevice(tester);
+    await answerAll(tester);
+    await tapSubmit(tester);
+    expect(store.submitted, isNull);
+    expect(store.history, isEmpty);
+    expect(continued, isNull);
+    await tapAfterScroll(tester, find.byKey(const Key('continue-booking')));
+    expect(store.submitted?.device.referenceId, 42);
+    expect(store.history, hasLength(1));
+    expect(continued?.itemId, 'item-1');
+  });
+
+  testWidgets('Failed save keeps preview and permits retry', (tester) async {
+    final store = FakeAppraisalStore()
+      ..submitError = const AppraisalException('Save failed. Try again.');
+    AppraisalRecord? continued;
+    await showAppraisal(
+      tester,
+      store,
+      onContinue: (record) => continued = record,
+    );
+    await selectDevice(tester);
+    await answerAll(tester);
+    await tapSubmit(tester);
+    await tapAfterScroll(tester, find.byKey(const Key('continue-booking')));
+    expect(find.text('Save failed. Try again.'), findsOneWidget);
+    expect(store.history, isEmpty);
+    expect(continued, isNull);
+    store.submitError = null;
+    await tapAfterScroll(tester, find.byKey(const Key('continue-booking')));
+    expect(store.history, hasLength(1));
+    expect(continued?.itemId, 'item-1');
   });
 
   testWidgets('Earlier unpriced record asks for a new estimate', (
@@ -259,10 +348,9 @@ void main() {
           'issues': ['no_power'],
         },
       );
+    store.history = [store.response!];
     await showAppraisal(tester, store);
-    await selectDevice(tester);
-    await answerAll(tester);
-    await tapSubmit(tester);
+    await tapAfterScroll(tester, find.text('Reappraise'));
     expect(find.text('Estimate unavailable'), findsOneWidget);
     expect(find.textContaining('older record'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -376,7 +464,7 @@ void main() {
       find.widgetWithText(FilterChip, 'Liquid damage'),
     );
     await tapSubmit(tester);
-    expect(store.submitted?.answers.issues, ['liquid_damage']);
+    expect(store.previewed?.answers.issues, ['liquid_damage']);
     expect(find.text('RM 509'), findsOneWidget);
     expect(find.text('49%'), findsOneWidget);
     expect(find.textContaining('Internal damage'), findsOneWidget);
@@ -399,7 +487,7 @@ void main() {
       find.widgetWithText(FilterChip, 'Does not power on'),
     );
     await tapSubmit(tester);
-    expect(store.submitted?.answers.issues, ['no_power']);
+    expect(store.previewed?.answers.issues, ['no_power']);
   });
 
   testWidgets('Narrow screen with larger text has no layout errors', (

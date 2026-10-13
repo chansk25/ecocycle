@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../data/mock_data.dart';
 import '../../models/account_data.dart';
 import '../../models/app_models.dart';
+import '../../models/appraisal_data.dart';
+import '../../models/marketplace_data.dart';
 import '../../services/account_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/realtime_sections.dart';
-import 'appraisal_page.dart';
+import 'activity_page.dart';
+import 'booking_page.dart';
+import 'marketplace_page.dart';
 import 'profile_page.dart';
 
 class CustomerShell extends StatefulWidget {
@@ -24,6 +27,10 @@ class CustomerShell extends StatefulWidget {
 
 class _CustomerShellState extends State<CustomerShell> {
   int index = 0;
+  AppraisalRecord? _quoteForBooking;
+  int _quoteRequestVersion = 0;
+  String? _marketProductId;
+  int _marketRequestVersion = 0;
   late Future<AccountDetails> _account;
 
   @override
@@ -57,9 +64,9 @@ class _CustomerShellState extends State<CustomerShell> {
           label: 'Home',
         ),
         EcoNavItem(
-          icon: Icons.calculate_outlined,
-          activeIcon: Icons.calculate,
-          label: 'Appraise',
+          icon: Icons.storefront_outlined,
+          activeIcon: Icons.storefront,
+          label: 'Market',
         ),
         EcoNavItem(
           icon: Icons.calendar_month_outlined,
@@ -67,9 +74,9 @@ class _CustomerShellState extends State<CustomerShell> {
           label: 'Book',
         ),
         EcoNavItem(
-          icon: Icons.storefront_outlined,
-          activeIcon: Icons.storefront,
-          label: 'Market',
+          icon: Icons.history_outlined,
+          activeIcon: Icons.history,
+          label: 'Activity',
         ),
         EcoNavItem(
           icon: Icons.person_outline,
@@ -111,10 +118,25 @@ class _CustomerShellState extends State<CustomerShell> {
   List<Widget> get pages {
     if (isHomeCollection) {
       return [
-        CollectionHomePage(onNavigate: _setIndex, account: _account),
-        AppraisalPage(active: index == 1),
-        const BookingPage(),
-        const MarketplacePage(),
+        CollectionHomePage(
+          onNavigate: _setIndex,
+          onOpenProduct: _openMarketProduct,
+          account: _account,
+        ),
+        MarketplacePage(
+          active: index == 1,
+          requestedProductId: _marketProductId,
+          requestVersion: _marketRequestVersion,
+        ),
+        BookingPage(
+          active: index == 2,
+          accountStore: widget.accountStore,
+          requestedQuote: _quoteForBooking,
+          requestVersion: _quoteRequestVersion,
+          onOpenProfile: () => _setIndex(4),
+          onBooked: (_) => _setIndex(3),
+        ),
+        ActivityPage(active: index == 3, onBook: _startBooking),
         ProfilePage(
           subsystem: widget.subsystem,
           active: index == 4,
@@ -145,6 +167,22 @@ class _CustomerShellState extends State<CustomerShell> {
     });
   }
 
+  void _startBooking(AppraisalRecord? quote) {
+    setState(() {
+      _quoteForBooking = quote;
+      _quoteRequestVersion++;
+      index = 2;
+    });
+  }
+
+  void _openMarketProduct(MarketplaceProduct product) {
+    setState(() {
+      _marketProductId = product.productId;
+      _marketRequestVersion++;
+      index = 1;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = isHomeCollection ? AppColors.green : AppColors.blue;
@@ -154,12 +192,18 @@ class _CustomerShellState extends State<CustomerShell> {
         bottom: false,
         child: IndexedStack(index: index, children: pages),
       ),
-      bottomNavigationBar: EcoBottomNav(
-        selectedIndex: index,
-        onSelected: _setIndex,
-        items: destinations,
-        activeColor: color,
-      ),
+      bottomNavigationBar: isHomeCollection
+          ? EcoPrimaryBottomNav(
+              selectedIndex: index,
+              onSelected: _setIndex,
+              items: destinations,
+            )
+          : EcoBottomNav(
+              selectedIndex: index,
+              onSelected: _setIndex,
+              items: destinations,
+              activeColor: color,
+            ),
     );
   }
 }
@@ -193,10 +237,12 @@ class CollectionHomePage extends StatelessWidget {
     super.key,
     required this.onNavigate,
     required this.account,
+    this.onOpenProduct,
   });
 
   final ValueChanged<int> onNavigate;
   final Future<AccountDetails> account;
+  final ValueChanged<MarketplaceProduct>? onOpenProduct;
 
   @override
   Widget build(BuildContext context) {
@@ -210,39 +256,27 @@ class CollectionHomePage extends StatelessWidget {
             onTap: () => onNavigate(4),
           ),
         ),
-        const SearchPill(
-          text: 'Search iPhone, iPad, MacBook, refurbished devices',
-        ),
-        const SizedBox(height: 14),
         ModuleHero(
-          title: 'Smart Appraisal,\nHome Pickup',
-          subtitle: 'View a transparent quote before choosing a pickup slot.',
-          icon: Icons.calculate_outlined,
+          title: 'Sell your device\nfrom home',
+          subtitle: 'Get an indicative buyback price, then request collection.',
+          icon: Icons.calendar_month_outlined,
           color: AppColors.green,
-          badge: 'Your Part',
+          badge: 'Home collection',
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: () => onNavigate(2),
+          icon: const Icon(Icons.calendar_month_outlined),
+          label: const Text('Book a home pickup'),
         ),
         const SizedBox(height: 18),
         ShortcutStrip(
           items: [
             ActionData(
-              title: 'Appraisal',
-              subtitle: 'Quote',
-              icon: Icons.calculate_outlined,
-              color: AppColors.green,
-              onTap: () => onNavigate(1),
-            ),
-            ActionData(
-              title: 'Booking',
+              title: 'Book',
               subtitle: 'Pickup',
               icon: Icons.calendar_month_outlined,
-              color: AppColors.amber,
-              onTap: () => onNavigate(2),
-            ),
-            ActionData(
-              title: 'Tracking',
-              subtitle: 'Route',
-              icon: Icons.local_shipping_outlined,
-              color: AppColors.blue,
+              color: AppColors.green,
               onTap: () => onNavigate(2),
             ),
             ActionData(
@@ -250,152 +284,27 @@ class CollectionHomePage extends StatelessWidget {
               subtitle: 'Store',
               icon: Icons.shopping_bag_outlined,
               color: AppColors.purple,
+              onTap: () => onNavigate(1),
+            ),
+            ActionData(
+              title: 'Activity',
+              subtitle: 'History',
+              icon: Icons.history_outlined,
+              color: AppColors.blue,
               onTap: () => onNavigate(3),
             ),
           ],
         ),
         const SizedBox(height: 18),
-        const SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'In Progress',
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  StatusBadge('ETA 18 min', color: AppColors.blue),
-                ],
-              ),
-              Divider(height: 24, color: AppColors.line),
-              InfoRow(label: 'Appointment #EC-1042', value: 'iPhone 12'),
-              InfoRow(label: 'Collector', value: 'Amir H.'),
-              InfoRow(label: 'Estimated value', value: 'RM 820'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        const SectionTitle(
+        SectionTitle(
           title: 'Certified Refurbished Picks',
-          action: Text(
-            'View All',
-            style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w900),
+          action: TextButton(
+            onPressed: () => onNavigate(1),
+            child: const Text('View all'),
           ),
         ),
         const SizedBox(height: 10),
-        const _ProductGrid(limit: 2),
-      ],
-    );
-  }
-}
-
-class BookingPage extends StatelessWidget {
-  const BookingPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPage(
-      children: [
-        const ScreenTitle(
-          title: 'Book Home Pickup',
-          subtitle: 'Choose address, date, and time slot',
-          trailing: StatusBadge('RM 870', color: AppColors.muted),
-        ),
-        const SizedBox(height: 22),
-        const _ValuePanel(
-          title: 'Pickup Address',
-          value: 'No. 18, Jalan Sia Her Yam',
-        ),
-        const SizedBox(height: 16),
-        const Row(
-          children: [
-            Expanded(
-              child: _ValuePanel(title: 'Date', value: '21 Aug'),
-            ),
-            SizedBox(width: 16),
-            Expanded(
-              child: _ValuePanel(title: 'Slot', value: '2-4 PM'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        const SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Booking Summary',
-                      style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  StatusBadge('Pending', color: AppColors.amber),
-                ],
-              ),
-              Divider(height: 24, color: AppColors.line),
-              InfoRow(label: 'Device', value: 'iPhone 12'),
-              InfoRow(label: 'Quote valid until', value: '23 Aug'),
-              InfoRow(label: 'Payment method', value: 'Bank Transfer'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        const CreateBookingButton(label: 'Confirm Booking', icon: Icons.check),
-        const SizedBox(height: 12),
-        OutlinedButton(onPressed: () {}, child: const Text('Save as Draft')),
-        const SizedBox(height: 18),
-        const BookingRealtimePanel(),
-      ],
-    );
-  }
-}
-
-class MarketplacePage extends StatelessWidget {
-  const MarketplacePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPage(
-      children: const [
-        ScreenTitle(
-          title: 'Refurbished Market',
-          subtitle: '',
-          trailing: SoftIcon(
-            icon: Icons.shopping_cart_outlined,
-            color: AppColors.green,
-            size: 50,
-          ),
-        ),
-        SearchPill(
-          text: 'Search certified refurbished phone / tablet',
-          icon: Icons.search,
-        ),
-        SizedBox(height: 22),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            StatusBadge('Recommended', color: AppColors.green),
-            StatusBadge('Apple', color: AppColors.muted),
-            StatusBadge('Android', color: AppColors.muted),
-            StatusBadge('Tablet', color: AppColors.muted),
-          ],
-        ),
-        SizedBox(height: 18),
-        _ProductGrid(),
+        MarketplacePreview(onOpen: onOpenProduct ?? (_) => onNavigate(1)),
       ],
     );
   }
@@ -733,43 +642,6 @@ class RewardsPage extends StatelessWidget {
   }
 }
 
-class _ValuePanel extends StatelessWidget {
-  const _ValuePanel({required this.title, required this.value});
-
-  final String title;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return SurfaceCard(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: const TextStyle(
-              color: AppColors.ink,
-              fontSize: 18,
-              height: 1.15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _FillMeter extends StatelessWidget {
   const _FillMeter({required this.value});
 
@@ -819,39 +691,6 @@ class _MiniStat extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProductGrid extends StatelessWidget {
-  const _ProductGrid({this.limit});
-
-  final int? limit;
-
-  @override
-  Widget build(BuildContext context) {
-    final products = limit == null
-        ? MockData.products
-        : MockData.products.take(limit!).toList();
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = 14.0;
-        final width = (constraints.maxWidth - gap) / 2;
-
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: products
-              .map(
-                (product) => SizedBox(
-                  width: width,
-                  child: ProductTile(data: product),
-                ),
-              )
-              .toList(),
-        );
-      },
     );
   }
 }

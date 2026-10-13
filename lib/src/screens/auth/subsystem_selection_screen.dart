@@ -50,7 +50,7 @@ class SubsystemSelectionScreen extends StatelessWidget {
       _ServiceChoice(
         title: 'Valuable E-Waste',
         subtitle: 'Home Collection & Marketplace',
-        details: 'Appraise  ·  Book pickup  ·  Marketplace',
+        details: 'Estimate & book pickup  ·  Marketplace',
         icon: Icons.local_shipping_outlined,
         color: AppColors.green,
         softColor: AppColors.greenSoft,
