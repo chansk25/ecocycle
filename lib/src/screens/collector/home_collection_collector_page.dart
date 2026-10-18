@@ -1,0 +1,1571 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../app_routes.dart';
+import '../../models/app_models.dart';
+import '../../models/home_collection_data.dart';
+import '../../models/pickup_tracking_data.dart';
+import '../../services/auth_service.dart';
+import '../../services/collector_position_source.dart';
+import '../../services/home_collection_store.dart';
+import '../../services/onsite_collection_store.dart';
+import '../../services/pickup_exception_store.dart';
+import '../../services/pickup_tracking_store.dart';
+import '../../services/road_routing_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_widgets.dart';
+import '../../widgets/eco_map.dart';
+import '../../widgets/road_route_map.dart';
+import 'onsite_inspection_page.dart';
+import 'collector_navigation_page.dart';
+import 'pickup_exception_report_page.dart';
+
+class HomeCollectionCollectorPage extends StatefulWidget {
+  const HomeCollectionCollectorPage({
+    super.key,
+    required this.view,
+    this.store,
+    this.trackingStore,
+    this.positionSource,
+    this.onsiteStore,
+    this.exceptionStore,
+    this.routingService,
+  });
+
+  final int view;
+  final HomeCollectionStore? store;
+  final PickupTrackingStore? trackingStore;
+  final CollectorPositionSource? positionSource;
+  final OnsiteCollectionStore? onsiteStore;
+  final PickupExceptionStore? exceptionStore;
+  final RoadRoutingService? routingService;
+
+  @override
+  State<HomeCollectionCollectorPage> createState() =>
+      _HomeCollectionCollectorPageState();
+}
+
+class _HomeCollectionCollectorPageState
+    extends State<HomeCollectionCollectorPage> {
+  HomeCollectionStore get store =>
+      widget.store ??
+      SupabaseHomeCollectionStore(
+        Supabase.instance.client,
+        CollectionRole.collector,
+      );
+
+  PickupTrackingStore get trackingStore =>
+      widget.trackingStore ??
+      SupabasePickupTrackingStore(Supabase.instance.client);
+
+  OnsiteCollectionStore get onsiteStore =>
+      widget.onsiteStore ??
+      SupabaseOnsiteCollectionStore(Supabase.instance.client);
+
+  PickupExceptionStore get exceptionStore =>
+      widget.exceptionStore ??
+      SupabasePickupExceptionStore(Supabase.instance.client);
+
+  CollectorPositionSource get positionSource =>
+      widget.positionSource ?? const DeviceCollectorPositionSource();
+
+  Stream<List<CollectionJob>>? _jobs;
+  Future<CollectorAccount?>? _profile;
+  String? _busyId;
+  String? _sharingTaskId;
+  String? _selectedRouteBookingId;
+  PositionSample? _lastPosition;
+  PositionSample? _routePreviewPosition;
+  bool _locatingRoute = false;
+  StreamSubscription<PositionSample>? _positionSubscription;
+  DateTime? _lastPublishedAt;
+  bool _publishing = false;
+  Future<void>? _pendingPublish;
+  bool _locationErrorShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  void _refresh() {
+    setState(() {
+      _jobs = store.watchJobs();
+      _profile = store.loadMyCollectorProfile();
+    });
+  }
+
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  @override
+  void dispose() {
+    final taskId = _sharingTaskId;
+    final subscription = _positionSubscription;
+    final pending = _pendingPublish;
+    unawaited(
+      () async {
+        await subscription?.cancel();
+        await pending;
+        if (taskId != null) await trackingStore.pause(taskId);
+      }().catchError((Object _) {}),
+    );
+    super.dispose();
+  }
+
+  Future<void> _startSharing(String taskId, {PositionSample? initial}) async {
+    if (_sharingTaskId == taskId) return;
+    if (_sharingTaskId != null) await _pauseSharing();
+    final position = initial ?? await positionSource.current();
+    await trackingStore.publish(taskId, position);
+    if (!mounted) return;
+    setState(() {
+      _sharingTaskId = taskId;
+      _lastPosition = position;
+      _lastPublishedAt = DateTime.now();
+      _locationErrorShown = false;
+    });
+    _positionSubscription = positionSource.updates().listen(
+      (sample) => _publishPosition(taskId, sample),
+      onError: (Object error) {
+        if (mounted) _message(_positionError(error));
+        unawaited(_pauseSharing().catchError((Object _) {}));
+      },
+    );
+  }
+
+  void _publishPosition(String taskId, PositionSample position) {
+    if (_sharingTaskId != taskId || _publishing) return;
+    final now = DateTime.now();
+    if (_lastPublishedAt != null &&
+        now.difference(_lastPublishedAt!).inSeconds < 9) {
+      return;
+    }
+    _lastPublishedAt = now;
+    _publishing = true;
+    final pending = () async {
+      try {
+        await trackingStore.publish(taskId, position);
+        if (mounted) {
+          setState(() {
+            _lastPosition = position;
+            _locationErrorShown = false;
+          });
+        }
+      } catch (error) {
+        if (mounted && !_locationErrorShown) {
+          _locationErrorShown = true;
+          _message(pickupTrackingErrorMessage(error));
+        }
+      } finally {
+        _publishing = false;
+        _pendingPublish = null;
+      }
+    }();
+    _pendingPublish = pending;
+    unawaited(pending);
+  }
+
+  Future<void> _stopLocalSharing() async {
+    final subscription = _positionSubscription;
+    _positionSubscription = null;
+    if (mounted) {
+      setState(() {
+        _sharingTaskId = null;
+        _lastPosition = null;
+        _lastPublishedAt = null;
+      });
+    } else {
+      _sharingTaskId = null;
+    }
+    await subscription?.cancel();
+  }
+
+  Future<void> _pauseSharing() async {
+    final taskId = _sharingTaskId;
+    final stop = _stopLocalSharing();
+    try {
+      await _pendingPublish;
+      if (taskId != null) await trackingStore.pause(taskId);
+    } finally {
+      await stop;
+    }
+  }
+
+  Future<void> _toggleSharing(CollectionJob job) async {
+    final taskId = job.pickupTaskId;
+    if (taskId == null) return;
+    setState(() => _busyId = taskId);
+    try {
+      if (_sharingTaskId == taskId) {
+        await _pauseSharing();
+      } else {
+        await _startSharing(taskId);
+      }
+    } catch (error) {
+      if (mounted) _message(_positionError(error));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  String _positionError(Object error) => error is PositionSourceException
+      ? error.message
+      : pickupTrackingErrorMessage(error);
+
+  Future<void> _previewRouteFromGps() async {
+    if (_locatingRoute) return;
+    setState(() => _locatingRoute = true);
+    try {
+      final position = await positionSource.current();
+      if (mounted) setState(() => _routePreviewPosition = position);
+    } catch (error) {
+      if (mounted) _message(_positionError(error));
+    } finally {
+      if (mounted) setState(() => _locatingRoute = false);
+    }
+  }
+
+  Future<bool> _advance(CollectionJob job, String next) async {
+    final taskId = job.pickupTaskId;
+    if (taskId == null) return false;
+    PositionSample? firstPosition;
+    if (next == 'en_route') {
+      try {
+        firstPosition = await positionSource.current();
+      } catch (error) {
+        if (mounted) _message(_positionError(error));
+        return false;
+      }
+      if (!mounted) return false;
+    }
+    setState(() => _busyId = taskId);
+    try {
+      await store.advancePickup(taskId, next);
+      if (next == 'en_route') {
+        try {
+          await _startSharing(taskId, initial: firstPosition);
+        } catch (error) {
+          if (mounted) {
+            _message('Journey started, but ${_positionError(error)}');
+          }
+        }
+      }
+      if (mounted) _refresh();
+      return true;
+    } catch (error) {
+      if (mounted) _message(collectionErrorMessage(error));
+      return false;
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _navigateTo(CollectionJob job) async {
+    if (job.pickupPoint == null || job.pickupTaskId == null) {
+      _message(
+        'This pickup has no confirmed map point. Ask the customer to update it.',
+      );
+      return;
+    }
+    if (job.taskStatus == 'assigned' && !await _advance(job, 'en_route')) {
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CollectorNavigationPage(
+          job: job,
+          positionSource: positionSource,
+          routingService: widget.routingService,
+          onMarkArrival: () => _advance(job, 'arrived'),
+          jobsStream: store.watchJobs(),
+          onTaskClosed: _stopLocalSharing,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _inspect(CollectionJob job) async {
+    final submitted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => OnsiteInspectionPage(
+          job: job,
+          store: onsiteStore,
+          chooseProof: _chooseProof,
+        ),
+      ),
+    );
+    if (submitted == true && mounted) {
+      if (_sharingTaskId == job.pickupTaskId) await _stopLocalSharing();
+      _message('Inspection sent. Waiting for the customer\'s decision.');
+      _refresh();
+    }
+  }
+
+  Future<void> _reportException(CollectionJob job) async {
+    final submitted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PickupExceptionReportPage(
+          job: job,
+          store: exceptionStore,
+          positionSource: positionSource,
+        ),
+      ),
+    );
+    if (submitted == true && mounted) {
+      if (_sharingTaskId == job.pickupTaskId) await _stopLocalSharing();
+      _message('Visit exception sent for customer review.');
+      _refresh();
+    }
+  }
+
+  Future<Uint8List?> _chooseProof() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('Pickup proof photo'),
+              subtitle: Text('Photograph the device during inspection.'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take photo'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose photo'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return null;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null) return null;
+      final bytes = await picked.readAsBytes();
+      if (bytes.lengthInBytes > 12 * 1024 * 1024) {
+        throw const CollectionException('Choose a photo smaller than 12 MB.');
+      }
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) {
+        throw const CollectionException('This photo could not be opened.');
+      }
+      final resized = decoded.width > 1280
+          ? img.copyResize(decoded, width: 1280)
+          : decoded;
+      final jpeg = Uint8List.fromList(img.encodeJpg(resized, quality: 78));
+      if (jpeg.lengthInBytes > 4194304) {
+        throw const CollectionException('Choose a smaller photo.');
+      }
+      return jpeg;
+    } on PlatformException {
+      if (mounted) {
+        _message('Photo access is unavailable. Check device permissions.');
+      }
+      return null;
+    } catch (error) {
+      if (mounted) _message(collectionErrorMessage(error));
+      return null;
+    }
+  }
+
+  Future<void> _editProfile(CollectorAccount profile) async {
+    final vehicle = TextEditingController(text: profile.vehicleNo);
+    final area = TextEditingController(text: profile.assignedArea);
+    var available = profile.availabilityStatus == 'available';
+    try {
+      final result = await showDialog<(String, String, bool)>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Shift details'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: vehicle,
+                    maxLength: 50,
+                    decoration: const InputDecoration(
+                      labelText: 'Vehicle number',
+                    ),
+                  ),
+                  TextField(
+                    controller: area,
+                    maxLength: 100,
+                    decoration: const InputDecoration(
+                      labelText: 'Assigned area',
+                    ),
+                  ),
+                  SwitchListTile.adaptive(
+                    title: const Text('Available for assignment'),
+                    contentPadding: EdgeInsets.zero,
+                    value: available,
+                    onChanged: (value) => update(() => available = value),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (vehicle.text.trim().length < 2 ||
+                      area.text.trim().length < 2) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(
+                        content: Text('Enter a vehicle and assigned area.'),
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.pop(dialogContext, (
+                    vehicle.text.trim(),
+                    area.text.trim(),
+                    available,
+                  ));
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (result == null || !mounted) return;
+      await store.updateCollectorProfile(
+        vehicleNo: result.$1,
+        assignedArea: result.$2,
+        available: result.$3,
+      );
+      if (mounted) _refresh();
+    } catch (error) {
+      if (mounted) _message(collectionErrorMessage(error));
+    } finally {
+      vehicle.dispose();
+      area.dispose();
+    }
+  }
+
+  Future<void> _viewProof(String path) async {
+    if (path.startsWith('demo://')) {
+      _message('Demo collection record: no real pickup photo exists.');
+      return;
+    }
+    try {
+      final url = await store.signedProofUrl(path);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Pickup proof'),
+          content: Image.network(
+            url,
+            width: 400,
+            errorBuilder: (_, _, _) => const Text('Photo could not be loaded.'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) _message(collectionErrorMessage(error));
+    }
+  }
+
+  Future<void> _logout() async {
+    try {
+      await _pauseSharing();
+      if (!mounted) return;
+      await AuthScope.of(context).signOut();
+      if (!mounted) return;
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+    } catch (error) {
+      if (mounted) _message(collectionErrorMessage(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+    maxWidth: 640,
+    children: [
+      ScreenTitle(
+        title: switch (widget.view) {
+          0 => "Today's pickups",
+          1 => 'Route',
+          2 => 'Pickup verification',
+          3 => 'Pickup history',
+          _ => 'Collector profile',
+        },
+        subtitle: switch (widget.view) {
+          0 => 'Assigned jobs and collection progress',
+          1 => 'Pickup stops and appointment details',
+          2 => 'On-site device and handover check',
+          3 => 'Completed collections and proof',
+          _ => 'Shift, vehicle and availability',
+        },
+        trailing: IconButton(
+          tooltip: 'Refresh',
+          onPressed: _refresh,
+          icon: const Icon(Icons.refresh, color: AppColors.green),
+        ),
+      ),
+      const SizedBox(height: 18),
+      switch (widget.view) {
+        1 => _routeView(),
+        2 => _verifyView(),
+        4 => _profileView(),
+        _ => _jobsView(),
+      },
+    ],
+  );
+
+  Widget _jobsView() => StreamBuilder<List<CollectionJob>>(
+    stream: _jobs,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _CollectorStatePanel(
+          collectionErrorMessage(snapshot.error!),
+          onRetry: _refresh,
+        );
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final jobs = snapshot.data!
+          .where(
+            (job) => widget.view == 0
+                ? job.isActive || job.bookingStatus == 'exception_review'
+                : const {'completed', 'cancelled'}.contains(job.bookingStatus),
+          )
+          .toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.view == 0) ...[
+            _ShiftBanner(activeCount: jobs.length),
+            const SizedBox(height: 20),
+            const Text(
+              'Assigned tasks',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 12),
+          ] else ...[
+            _HistorySummary(jobs: jobs),
+            const SizedBox(height: 18),
+          ],
+          if (jobs.isEmpty)
+            _CollectorStatePanel(
+              widget.view == 0
+                  ? 'No pickups assigned yet.'
+                  : 'No completed pickups yet.',
+              onRetry: _refresh,
+            ),
+          for (final job in jobs) ...[
+            _CollectorJobCard(
+              job: job,
+              busy: _busyId == job.pickupTaskId,
+              onAdvance:
+                  const {
+                    'awaiting_customer',
+                    'exception_review',
+                  }.contains(job.taskStatus)
+                  ? null
+                  : job.taskStatus == 'arrived'
+                  ? () => _inspect(job)
+                  : () => _advance(
+                      job,
+                      job.taskStatus == 'assigned' ? 'en_route' : 'arrived',
+                    ),
+              onViewProof: job.proofImageUrl == null
+                  ? null
+                  : () => _viewProof(job.proofImageUrl!),
+              sharing: _sharingTaskId == job.pickupTaskId,
+              onReportException: job.taskStatus == 'arrived'
+                  ? () => _reportException(job)
+                  : null,
+              onNavigate:
+                  job.pickupPoint != null &&
+                      const {'assigned', 'en_route'}.contains(job.taskStatus)
+                  ? () => _navigateTo(job)
+                  : null,
+              onToggleSharing:
+                  job.taskStatus == 'en_route' || job.taskStatus == 'arrived'
+                  ? () => _toggleSharing(job)
+                  : null,
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      );
+    },
+  );
+
+  Widget _routeView() => StreamBuilder<List<CollectionJob>>(
+    stream: _jobs,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _CollectorStatePanel(
+          collectionErrorMessage(snapshot.error!),
+          onRetry: _refresh,
+        );
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final jobs = snapshot.data!.where((job) => job.isActive).toList()
+        ..sort((a, b) {
+          final dateOrder = a.pickupDate.compareTo(b.pickupDate);
+          return dateOrder != 0
+              ? dateOrder
+              : a.pickupTime.compareTo(b.pickupTime);
+        });
+      final mappedJobs = jobs.where((job) => job.pickupPoint != null).toList();
+      final mapJob = mappedJobs.isEmpty
+          ? null
+          : mappedJobs.firstWhere(
+              (job) => _selectedRouteBookingId == null
+                  ? job.pickupTaskId == _sharingTaskId
+                  : job.bookingId == _selectedRouteBookingId,
+              orElse: () => mappedJobs.first,
+            );
+      final pickupPoint = mapJob?.pickupPoint;
+      final sharingThisTask = mapJob?.pickupTaskId == _sharingTaskId;
+      final collectorPosition = sharingThisTask
+          ? _lastPosition
+          : _routePreviewPosition;
+      final collectorPoint = collectorPosition?.point;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _ShiftBanner(activeCount: jobs.length),
+          const SizedBox(height: 20),
+          const Text(
+            'Scheduled stops',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Stops are ordered by appointment time.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 14),
+          if (pickupPoint != null) ...[
+            OutlinedButton.icon(
+              onPressed: _locatingRoute ? null : _previewRouteFromGps,
+              icon: _locatingRoute
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.my_location),
+              label: Text(
+                _locatingRoute
+                    ? 'Locating...'
+                    : collectorPoint == null
+                    ? 'Measure route from my GPS'
+                    : 'Refresh my GPS point',
+              ),
+            ),
+            if (!sharingThisTask && collectorPosition != null)
+              const Padding(
+                padding: EdgeInsets.only(top: 5),
+                child: Text(
+                  'One-time GPS preview. Start the journey to share live location.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ),
+            const SizedBox(height: 10),
+            Text(
+              '${mapJob!.customerName} · ${mapJob.pickupTime}',
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink,
+              ),
+            ),
+            if (const {'assigned', 'en_route'}.contains(mapJob.taskStatus)) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _busyId == mapJob.pickupTaskId
+                      ? null
+                      : () => _navigateTo(mapJob),
+                  icon: const Icon(Icons.navigation_outlined),
+                  label: Text(
+                    mapJob.taskStatus == 'assigned'
+                        ? 'Start journey & navigate'
+                        : 'Navigate in EcoCycle',
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            if (collectorPoint != null &&
+                (collectorPosition?.accuracyMeters ?? 1000) <=
+                    maxApproximateRouteAccuracyMeters)
+              RoadRouteMap(
+                key: ValueKey('route-${mapJob.bookingId}'),
+                origin: collectorPoint,
+                destination: pickupPoint,
+                routingService: widget.routingService,
+                originAccuracyMeters: collectorPosition?.accuracyMeters,
+                height: 240,
+                pins: [
+                  MapPinData(
+                    title: 'Pickup address',
+                    subtitle: mapJob.pickupAddress,
+                    point: pickupPoint,
+                    icon: Icons.home_outlined,
+                    color: AppColors.blue,
+                  ),
+                  MapPinData(
+                    title: sharingThisTask
+                        ? 'Your live position'
+                        : 'Your GPS position',
+                    subtitle: sharingThisTask
+                        ? 'Sharing with the customer'
+                        : 'Route preview only',
+                    point: collectorPoint,
+                    icon: Icons.local_shipping_outlined,
+                    color: AppColors.green,
+                  ),
+                ],
+              )
+            else
+              EcoMap(
+                center: collectorPoint == null
+                    ? pickupPoint
+                    : LatLng(
+                        (pickupPoint.latitude + collectorPoint.latitude) / 2,
+                        (pickupPoint.longitude + collectorPoint.longitude) / 2,
+                      ),
+                pins: [
+                  MapPinData(
+                    title: 'Pickup address',
+                    subtitle: mapJob.pickupAddress,
+                    point: pickupPoint,
+                    icon: Icons.home_outlined,
+                    color: AppColors.blue,
+                  ),
+                  if (collectorPoint != null)
+                    MapPinData(
+                      title: 'Your GPS position',
+                      subtitle: 'Accuracy is improving',
+                      point: collectorPoint,
+                      icon: Icons.local_shipping_outlined,
+                      color: AppColors.green,
+                    ),
+                ],
+                height: 240,
+                zoom: 14,
+                fitPins: true,
+              ),
+            if (collectorPoint != null &&
+                (collectorPosition?.accuracyMeters ?? 1000) >
+                    maxApproximateRouteAccuracyMeters)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'GPS accuracy is about +/-${collectorPosition!.accuracyMeters.round()} m. '
+                  'An approximate road route appears when accuracy improves.',
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ),
+            const SizedBox(height: 14),
+          ],
+          if (jobs.isEmpty)
+            _CollectorStatePanel(
+              'No route stops assigned yet.',
+              onRetry: _refresh,
+            )
+          else
+            SurfaceCard(
+              child: Column(
+                children: [
+                  for (var i = 0; i < jobs.length; i++) ...[
+                    if (i > 0) const Divider(height: 22, color: AppColors.line),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 15,
+                          backgroundColor: i == 0
+                              ? AppColors.green
+                              : AppColors.greenSoft,
+                          child: Text(
+                            '${i + 1}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              color: i == 0 ? Colors.white : AppColors.green,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                jobs[i].customerName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                jobs[i].deviceName,
+                                style: const TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_outlined,
+                                    size: 16,
+                                    color: AppColors.green,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      jobs[i].pickupAddress,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          jobs[i].pickupTime,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.green,
+                          ),
+                        ),
+                        if (jobs[i].pickupPoint != null)
+                          IconButton(
+                            tooltip: 'Show stop on map',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(
+                              () => _selectedRouteBookingId = jobs[i].bookingId,
+                            ),
+                            icon: const Icon(
+                              Icons.map_outlined,
+                              color: AppColors.green,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _verifyView() => StreamBuilder<List<CollectionJob>>(
+    stream: _jobs,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _CollectorStatePanel(
+          collectionErrorMessage(snapshot.error!),
+          onRetry: _refresh,
+        );
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final active = snapshot.data!.where((job) => job.isActive).toList();
+      final arrived = active
+          .where((job) => job.taskStatus == 'arrived')
+          .toList();
+      final job = arrived.isNotEmpty
+          ? arrived.first
+          : (active.isNotEmpty ? active.first : null);
+      if (job == null) {
+        return _CollectorStatePanel(
+          'No pickup ready for verification.',
+          onRetry: _refresh,
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.verified_user_outlined,
+                      color: AppColors.green,
+                    ),
+                    const SizedBox(width: 9),
+                    const Expanded(
+                      child: Text(
+                        'Current handover',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    StatusBadge(
+                      collectionStatusLabel(
+                        job.taskStatus ?? job.bookingStatus,
+                      ),
+                      color: AppColors.blue,
+                    ),
+                  ],
+                ),
+                const Divider(height: 24, color: AppColors.line),
+                Text(
+                  job.deviceName,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                InfoRow(label: 'Customer', value: job.customerName),
+                InfoRow(label: 'Pickup time', value: job.pickupTime),
+                if (job.estimatedPrice != null)
+                  InfoRow(
+                    label: 'Estimated value',
+                    value: 'RM ${job.estimatedPrice!.toStringAsFixed(0)}',
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'On-site checklist',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 12),
+          SurfaceCard(
+            child: Column(
+              children: [
+                _CheckLine(
+                  Icons.lock_open_outlined,
+                  'Account and activation locks',
+                  job.inspectionStatus == null ? 'Check required' : 'Recorded',
+                ),
+                const Divider(height: 22, color: AppColors.line),
+                _CheckLine(
+                  Icons.devices_outlined,
+                  'Device condition',
+                  job.inspectionStatus == null ? 'Check required' : 'Recorded',
+                ),
+                const Divider(height: 22, color: AppColors.line),
+                _CheckLine(
+                  Icons.photo_camera_outlined,
+                  'Handover proof',
+                  job.proofImageUrl == null ? 'Photo required' : 'Uploaded',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (job.taskStatus == 'arrived')
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _busyId == job.pickupTaskId
+                    ? null
+                    : () => _inspect(job),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Inspect and send final offer'),
+              ),
+            ),
+          if (job.taskStatus == 'arrived') ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busyId == job.pickupTaskId
+                    ? null
+                    : () => _reportException(job),
+                icon: const Icon(Icons.report_outlined),
+                label: const Text('Unable to inspect'),
+              ),
+            ),
+          ],
+          if (job.taskStatus == 'awaiting_customer')
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Awaiting customer decision',
+                    style: TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  if (job.proposedPrice != null)
+                    InfoRow(
+                      label: 'Offer',
+                      value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
+                    ),
+                  if (job.inspectionReport != null) Text(job.inspectionReport!),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _profileView() => FutureBuilder<CollectorAccount?>(
+    future: _profile,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _CollectorStatePanel(
+          collectionErrorMessage(snapshot.error!),
+          onRetry: _refresh,
+        );
+      }
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final profile = snapshot.data;
+      if (profile == null) {
+        return _CollectorStatePanel(
+          'Collector record missing. Ask an admin to check your role.',
+          onRetry: _refresh,
+        );
+      }
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.green,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 26,
+                  backgroundColor: Colors.white.withValues(alpha: 0.18),
+                  child: Text(
+                    profile.name.isEmpty ? 'C' : profile.name[0].toUpperCase(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        profile.name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        profile.assignedArea ?? 'Area not set',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.local_shipping_outlined, color: Colors.white),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Shift details',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 12),
+                InfoRow(
+                  label: 'Vehicle',
+                  value: profile.vehicleNo ?? 'Not set',
+                ),
+                InfoRow(
+                  label: 'Area',
+                  value: profile.assignedArea ?? 'Not set',
+                ),
+                InfoRow(
+                  label: 'Availability',
+                  value: profile.availabilityStatus,
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () => _editProfile(profile),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit shift details'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _logout,
+            icon: const Icon(Icons.logout),
+            label: const Text('Log out'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _CollectorJobCard extends StatelessWidget {
+  const _CollectorJobCard({
+    required this.job,
+    required this.busy,
+    required this.onAdvance,
+    required this.sharing,
+    this.onToggleSharing,
+    this.onViewProof,
+    this.onReportException,
+    this.onNavigate,
+  });
+  final CollectionJob job;
+  final bool busy;
+  final VoidCallback? onAdvance;
+  final bool sharing;
+  final VoidCallback? onToggleSharing;
+  final VoidCallback? onViewProof;
+  final VoidCallback? onReportException;
+  final VoidCallback? onNavigate;
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      job.deviceName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Booking ${job.bookingId.substring(0, 8).toUpperCase()}',
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusBadge(
+                collectionStatusLabel(job.taskStatus ?? job.bookingStatus),
+                color: job.bookingStatus == 'completed'
+                    ? AppColors.green
+                    : AppColors.blue,
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: AppColors.line),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (job.isActive) ...[
+                _TaskProgress(status: job.taskStatus ?? 'assigned'),
+                const SizedBox(height: 14),
+              ],
+              Row(
+                children: [
+                  const Icon(
+                    Icons.person_outline,
+                    color: AppColors.muted,
+                    size: 17,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      job.customerName,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  Text(
+                    job.pickupTime,
+                    style: const TextStyle(
+                      color: AppColors.green,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    color: AppColors.muted,
+                    size: 17,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      job.pickupAddress,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.event_outlined,
+                    color: AppColors.muted,
+                    size: 17,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${job.pickupDate.day}/${job.pickupDate.month}/${job.pickupDate.year}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+              if (job.estimatedPrice != null) ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(left: 25),
+                  child: Text(
+                    'RM ${job.estimatedPrice!.toStringAsFixed(0)} estimated',
+                    style: const TextStyle(
+                      color: AppColors.green,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+              if (job.customerPhone?.isNotEmpty == true) ...[
+                const SizedBox(height: 9),
+                InfoRow(label: 'Phone', value: job.customerPhone!),
+              ],
+              if (job.finalPrice != null)
+                InfoRow(
+                  label: 'Final price',
+                  value: 'RM ${job.finalPrice!.toStringAsFixed(2)}',
+                ),
+              if (job.proposedPrice != null && job.finalPrice == null)
+                InfoRow(
+                  label: 'On-site offer',
+                  value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
+                ),
+              if (job.declineReason?.isNotEmpty == true)
+                InfoRow(label: 'Decline reason', value: job.declineReason!),
+              if (job.processRating != null && job.collectorRating != null)
+                InfoRow(
+                  label: 'Customer ratings',
+                  value:
+                      'Visit ${job.processRating}/5 · Collector ${job.collectorRating}/5',
+                ),
+              const SizedBox(height: 14),
+              if (onNavigate != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: busy ? null : onNavigate,
+                    icon: const Icon(Icons.navigation_outlined),
+                    label: Text(
+                      job.taskStatus == 'assigned'
+                          ? 'Start journey & navigate'
+                          : 'Navigate to pickup',
+                    ),
+                  ),
+                ),
+              ] else if (job.isActive && onAdvance != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: busy ? null : onAdvance,
+                    icon: Icon(
+                      job.taskStatus == 'arrived'
+                          ? Icons.fact_check_outlined
+                          : job.taskStatus == 'en_route'
+                          ? Icons.location_on_outlined
+                          : Icons.navigation_outlined,
+                    ),
+                    label: Text(switch (job.taskStatus) {
+                      'assigned' => 'Start journey',
+                      'en_route' => 'Mark arrival',
+                      _ => 'Inspect and send offer',
+                    }),
+                  ),
+                ),
+              if (job.taskStatus == 'awaiting_customer')
+                const Text(
+                  'Inspection sent. Do not take the device until the customer accepts.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              if (job.taskStatus == 'exception_review')
+                const Text(
+                  'Visit exception reported. Awaiting customer response or admin review.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              if (onReportException != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : onReportException,
+                    icon: const Icon(Icons.report_outlined),
+                    label: const Text('Unable to inspect'),
+                  ),
+                ),
+              ],
+              if (onToggleSharing != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : onToggleSharing,
+                    icon: Icon(
+                      sharing ? Icons.pause_circle_outline : Icons.sensors,
+                    ),
+                    label: Text(
+                      sharing ? 'Pause live location' : 'Share live location',
+                    ),
+                  ),
+                ),
+              ],
+              if (onViewProof != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: onViewProof,
+                    icon: const Icon(Icons.image_outlined),
+                    label: const Text('View proof'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ShiftBanner extends StatelessWidget {
+  const _ShiftBanner({required this.activeCount});
+  final int activeCount;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.fromLTRB(18, 18, 18, 17),
+    decoration: BoxDecoration(
+      color: AppColors.green,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      children: [
+        const Icon(
+          Icons.local_shipping_outlined,
+          color: Colors.white,
+          size: 29,
+        ),
+        const SizedBox(width: 13),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Collection shift',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              Text(
+                '$activeCount active ${activeCount == 1 ? 'pickup' : 'pickups'}',
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        const Icon(Icons.route_outlined, color: Colors.white70),
+      ],
+    ),
+  );
+}
+
+class _HistorySummary extends StatelessWidget {
+  const _HistorySummary({required this.jobs});
+  final List<CollectionJob> jobs;
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    child: Row(
+      children: [
+        const Icon(Icons.task_alt_outlined, color: AppColors.green, size: 26),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${jobs.length}',
+                style: const TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const Text(
+                'Past visits',
+                style: TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        const Icon(Icons.history, color: AppColors.muted),
+      ],
+    ),
+  );
+}
+
+class _TaskProgress extends StatelessWidget {
+  const _TaskProgress({required this.status});
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = switch (status) {
+      'en_route' => 2,
+      'arrived' => 3,
+      _ => 1,
+    };
+    return Row(
+      children: [
+        for (var i = 1; i <= 3; i++) ...[
+          Expanded(
+            child: Container(
+              height: 5,
+              decoration: BoxDecoration(
+                color: i <= stage ? AppColors.green : AppColors.line,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+          if (i < 3) const SizedBox(width: 5),
+        ],
+      ],
+    );
+  }
+}
+
+class _CheckLine extends StatelessWidget {
+  const _CheckLine(this.icon, this.label, this.status);
+  final IconData icon;
+  final String label;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, color: AppColors.muted, size: 20),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      Text(
+        status,
+        style: const TextStyle(color: AppColors.muted, fontSize: 11),
+      ),
+    ],
+  );
+}
+
+class _CollectorStatePanel extends StatelessWidget {
+  const _CollectorStatePanel(this.message, {required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    child: Column(
+      children: [
+        Text(message, style: const TextStyle(color: AppColors.muted)),
+        const SizedBox(height: 8),
+        TextButton.icon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Refresh'),
+        ),
+      ],
+    ),
+  );
+}

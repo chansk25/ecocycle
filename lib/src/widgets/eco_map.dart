@@ -14,6 +14,7 @@ class EcoMap extends StatelessWidget {
     this.route = const [],
     this.height = 220,
     this.zoom = 13.2,
+    this.fitPins = false,
   });
 
   final LatLng center;
@@ -21,6 +22,7 @@ class EcoMap extends StatelessWidget {
   final List<LatLng> route;
   final double height;
   final double zoom;
+  final bool fitPins;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +35,14 @@ class EcoMap extends StatelessWidget {
           options: MapOptions(
             initialCenter: center,
             initialZoom: zoom,
+            initialCameraFit: fitPins && pins.length + route.length > 1
+                ? CameraFit.coordinates(
+                    coordinates: [...pins.map((pin) => pin.point), ...route],
+                    padding: const EdgeInsets.all(56),
+                    maxZoom: 14,
+                    minZoom: 4,
+                  )
+                : null,
             minZoom: 4,
             maxZoom: 18,
           ),

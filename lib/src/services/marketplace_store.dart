@@ -1,0 +1,348 @@
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/marketplace_data.dart';
+import '../models/marketplace_order.dart';
+
+class MarketplaceCheckoutException implements Exception {
+  const MarketplaceCheckoutException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+abstract class MarketplaceStore {
+  Future<List<MarketplaceProduct>> loadProducts({bool admin = false});
+  Future<List<RefurbishmentCandidate>> loadCandidates();
+  Future<String> uploadPhoto(Uint8List bytes);
+  Future<void> publish({
+    required String itemId,
+    required String conditionAfter,
+    required String repairNote,
+    required double refurbishmentCost,
+    required String productName,
+    required double price,
+    required String grade,
+    required int? batteryHealth,
+    required String diagnostics,
+    required int warrantyMonths,
+    String? imagePath,
+  });
+  Future<void> updateProduct({
+    required MarketplaceProduct product,
+    required String name,
+    required double price,
+    required String diagnostics,
+    required int warrantyMonths,
+    required String grade,
+    required int? batteryHealth,
+    required bool archived,
+    String? imagePath,
+  });
+  Future<String> loadDeliveryAddress();
+  Future<MarketplaceCheckoutLink> startCheckout(
+    Map<String, int> cart,
+    String deliveryAddress, {
+    required int expectedTotalCents,
+  });
+  Future<MarketplaceCheckoutState> syncCheckout({String? checkoutId});
+  Future<MarketplaceCheckoutState> cancelCheckout(String checkoutId);
+  Future<List<MarketplaceOrder>> loadOrders({bool admin = false});
+  Future<void> advanceOrder(String orderId, String status);
+}
+
+class SupabaseMarketplaceStore implements MarketplaceStore {
+  const SupabaseMarketplaceStore(this.client);
+
+  final SupabaseClient client;
+
+  String get _userId =>
+      client.auth.currentUser?.id ?? (throw StateError('Please log in again.'));
+
+  @override
+  Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async {
+    _userId;
+    var query = client.from('marketplace_product').select();
+    if (!admin) query = query.eq('product_status', 'available');
+    final rows = await query.order('created_at', ascending: false);
+    return rows.map((row) {
+      final path = row['image_path'] as String?;
+      return MarketplaceProduct.fromMap(
+        row,
+        imageUrl: path == null
+            ? null
+            : client.storage.from('ecocycle-marketplace').getPublicUrl(path),
+        imageAsset: switch (row['product_id']) {
+          'ec0c0000-0000-4000-8000-000000000601' =>
+            'assets/marketplace/phone_graphite.png',
+          'ec0c0000-0000-4000-8000-000000000602' =>
+            'assets/marketplace/phone_blue.png',
+          'ec0c0000-0000-4000-8000-000000000603' =>
+            'assets/marketplace/tablet_graphite.png',
+          _ => '',
+        },
+      );
+    }).toList();
+  }
+
+  @override
+  Future<List<RefurbishmentCandidate>> loadCandidates() async {
+    _userId;
+    final rows =
+        await client.rpc('admin_marketplace_candidates') as List<dynamic>;
+    return rows
+        .map(
+          (row) => RefurbishmentCandidate.fromMap(
+            Map<String, dynamic>.from(row as Map),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<String> uploadPhoto(Uint8List bytes) async {
+    final source = img.decodeImage(bytes);
+    if (source == null) throw const FormatException('Choose a valid image.');
+    final oriented = img.bakeOrientation(source);
+    final scaled = oriented.width > 1200
+        ? img.copyResize(oriented, width: 1200)
+        : oriented;
+    final jpeg = Uint8List.fromList(img.encodeJpg(scaled, quality: 82));
+    if (jpeg.lengthInBytes > 5242880) {
+      throw const FormatException('Product photo must be under 5 MB.');
+    }
+    final path = '$_userId/${const Uuid().v4()}.jpg';
+    await client.storage
+        .from('ecocycle-marketplace')
+        .uploadBinary(
+          path,
+          jpeg,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+    return path;
+  }
+
+  @override
+  Future<void> publish({
+    required String itemId,
+    required String conditionAfter,
+    required String repairNote,
+    required double refurbishmentCost,
+    required String productName,
+    required double price,
+    required String grade,
+    required int? batteryHealth,
+    required String diagnostics,
+    required int warrantyMonths,
+    String? imagePath,
+  }) async {
+    _userId;
+    await client.rpc(
+      'admin_publish_marketplace_product',
+      params: {
+        'p_item_id': itemId,
+        'p_condition_after': conditionAfter,
+        'p_repair_note': repairNote,
+        'p_refurbishment_cost': refurbishmentCost,
+        'p_product_name': productName,
+        'p_price': price,
+        'p_grade': grade,
+        'p_battery_health_pct': batteryHealth,
+        'p_diagnostics': diagnostics,
+        'p_warranty_months': warrantyMonths,
+        'p_image_path': imagePath,
+      },
+    );
+  }
+
+  @override
+  Future<void> updateProduct({
+    required MarketplaceProduct product,
+    required String name,
+    required double price,
+    required String diagnostics,
+    required int warrantyMonths,
+    required String grade,
+    required int? batteryHealth,
+    required bool archived,
+    String? imagePath,
+  }) async {
+    _userId;
+    await client.rpc(
+      'admin_update_marketplace_product',
+      params: {
+        'p_product_id': product.productId,
+        'p_product_name': name,
+        'p_price': price,
+        'p_diagnostics': diagnostics,
+        'p_warranty_months': warrantyMonths,
+        'p_image_path': imagePath ?? product.imagePath,
+        'p_grade': grade,
+        'p_battery_health_pct': batteryHealth,
+        'p_archive': archived,
+      },
+    );
+  }
+
+  @override
+  Future<String> loadDeliveryAddress() async {
+    final row = await client
+        .from('customer')
+        .select('default_address')
+        .eq('user_id', _userId)
+        .single();
+    return row['default_address'] as String? ?? '';
+  }
+
+  @override
+  Future<MarketplaceCheckoutLink> startCheckout(
+    Map<String, int> cart,
+    String deliveryAddress, {
+    required int expectedTotalCents,
+  }) async {
+    _userId;
+    late final FunctionResponse response;
+    try {
+      response = await client.functions.invoke(
+        'marketplace-checkout',
+        body: {
+          'items': [
+            for (final entry in cart.entries)
+              {'product_id': entry.key, 'quantity': entry.value},
+          ],
+          'delivery_address': deliveryAddress.trim(),
+          'expected_total_cents': expectedTotalCents,
+        },
+      );
+    } on FunctionsHttpException catch (error) {
+      if (error.status == 404) {
+        throw const MarketplaceCheckoutException(
+          'Payment service is not deployed in this Supabase project yet. '
+          'Deploy marketplace-checkout before trying again.',
+        );
+      }
+      final details = error.details;
+      throw MarketplaceCheckoutException(
+        details is Map && details['error'] is String
+            ? details['error'] as String
+            : 'Could not start secure payment. Please try again.',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      final data = response.data;
+      throw MarketplaceCheckoutException(
+        data is Map && data['error'] is String
+            ? data['error'] as String
+            : 'Could not start secure payment. Please try again.',
+      );
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return MarketplaceCheckoutLink(
+      data['checkout_id'] as String,
+      Uri.parse(data['url'] as String),
+    );
+  }
+
+  @override
+  Future<MarketplaceCheckoutState> syncCheckout({String? checkoutId}) async {
+    _userId;
+    late final FunctionResponse response;
+    try {
+      response = await client.functions.invoke(
+        'marketplace-sync',
+        body: {'checkout_id': ?checkoutId},
+      );
+    } on FunctionsHttpException catch (error) {
+      if (error.status == 404 &&
+          !(error.details is Map && error.details['error'] is String)) {
+        throw const MarketplaceCheckoutException(
+          'Payment status service is not deployed yet. Deploy marketplace-sync '
+          'to verify the Stripe payment before paying again.',
+        );
+      }
+      final details = error.details;
+      throw MarketplaceCheckoutException(
+        details is Map && details['error'] is String
+            ? details['error'] as String
+            : 'Could not verify payment. Do not pay again; retry shortly.',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      final data = response.data;
+      throw MarketplaceCheckoutException(
+        data is Map && data['error'] is String
+            ? data['error'] as String
+            : 'Could not verify payment. Do not pay again; retry shortly.',
+      );
+    }
+    return MarketplaceCheckoutState.fromMap(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  @override
+  Future<MarketplaceCheckoutState> cancelCheckout(String checkoutId) async {
+    _userId;
+    late final FunctionResponse response;
+    try {
+      response = await client.functions.invoke(
+        'marketplace-cancel',
+        body: {'checkout_id': checkoutId},
+      );
+    } on FunctionsHttpException catch (error) {
+      if (error.status == 404 &&
+          !(error.details is Map && error.details['error'] is String)) {
+        throw const MarketplaceCheckoutException(
+          'Checkout cancellation is not deployed yet. '
+          'Deploy marketplace-cancel before trying again.',
+        );
+      }
+      final details = error.details;
+      throw MarketplaceCheckoutException(
+        details is Map && details['error'] is String
+            ? details['error'] as String
+            : 'Could not cancel checkout. Please try again.',
+      );
+    }
+    if (response.status < 200 || response.status >= 300) {
+      final data = response.data;
+      throw MarketplaceCheckoutException(
+        data is Map && data['error'] is String
+            ? data['error'] as String
+            : 'Could not cancel checkout. Please try again.',
+      );
+    }
+    return MarketplaceCheckoutState.fromMap(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  @override
+  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async {
+    _userId;
+    final rows = await client
+        .from('orders')
+        .select(
+          'order_id,customer_id,total_amount,order_status,created_at,delivery_address,'
+          'checkout_id,shipped_at,completed_at,'
+          'order_item(order_item_id,order_id,product_id,quantity,price,subtotal,marketplace_product(product_name)),'
+          'payment(payment_id,order_id,payment_method,amount,payment_status,paid_at,transaction_ref)',
+        )
+        .order('created_at', ascending: false);
+    return rows.map(MarketplaceOrder.fromMap).toList();
+  }
+
+  @override
+  Future<void> advanceOrder(String orderId, String status) async {
+    _userId;
+    await client.rpc(
+      'admin_advance_marketplace_order',
+      params: {'p_order_id': orderId, 'p_next_status': status},
+    );
+  }
+}

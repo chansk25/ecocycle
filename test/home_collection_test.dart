@@ -1,0 +1,573 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:ecocycle/src/models/home_collection_data.dart';
+import 'package:ecocycle/src/models/pickup_tracking_data.dart';
+import 'package:ecocycle/src/screens/admin/home_collection_admin_page.dart';
+import 'package:ecocycle/src/screens/admin/admin_shell.dart';
+import 'package:ecocycle/src/screens/collector/home_collection_collector_page.dart';
+import 'package:ecocycle/src/screens/collector/collector_shell.dart';
+import 'package:ecocycle/src/services/home_collection_store.dart';
+import 'package:ecocycle/src/services/collector_position_source.dart';
+import 'package:ecocycle/src/services/pickup_tracking_store.dart';
+import 'package:ecocycle/src/services/road_routing_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+const bookingId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const collectorId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const taskId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+
+CollectionJob jobWithStatus(
+  String status, {
+  bool withPoint = false,
+}) => CollectionJob.fromMap({
+  'booking_id': bookingId,
+  'customer_id': 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+  'item_id': 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
+  'pickup_address': '18 Jalan Maju, Segamat',
+  if (withPoint) 'pickup_lat': 2.5200,
+  if (withPoint) 'pickup_lng': 102.8200,
+  'pickup_date': '2026-10-20',
+  'pickup_time': '09:00-11:00',
+  'booking_status': status,
+  'created_at': '2026-10-18T02:00:00Z',
+  'customer_name': 'Customer A',
+  'customer_phone': '0123456789',
+  'device_name': 'Apple iPhone 16 128GB',
+  'estimated_price': 788,
+  'final_price': null,
+  'pickup_task_id':
+      const {'assigned', 'en_route', 'arrived', 'completed'}.contains(status)
+      ? taskId
+      : null,
+  'collector_id':
+      const {'assigned', 'en_route', 'arrived', 'completed'}.contains(status)
+      ? collectorId
+      : null,
+  'task_status':
+      const {'assigned', 'en_route', 'arrived', 'completed'}.contains(status)
+      ? status
+      : null,
+  'collector_name': 'Collector B',
+});
+
+class FakeCollectionStore implements HomeCollectionStore {
+  FakeCollectionStore(this.job);
+  CollectionJob job;
+  List<CollectionJob> otherJobs = [];
+  final calls = <String>[];
+  int collectorLoads = 0;
+  CollectorAccount collector = const CollectorAccount(
+    collectorId: collectorId,
+    userId: bookingId,
+    name: 'Collector B',
+    vehicleNo: 'EC-22',
+    availabilityStatus: 'available',
+    assignedArea: 'Segamat',
+  );
+
+  @override
+  Stream<List<CollectionJob>> watchJobs() => Stream.value([job, ...otherJobs]);
+  @override
+  Future<List<CollectionJob>> loadJobs() async => [job, ...otherJobs];
+  @override
+  Future<List<CollectorAccount>> loadCollectors() async {
+    collectorLoads++;
+    return [collector];
+  }
+
+  @override
+  Future<CollectorAccount?> loadMyCollectorProfile() async =>
+      (await loadCollectors()).first;
+  @override
+  Future<void> updateCollectorProfile({
+    required String vehicleNo,
+    required String assignedArea,
+    required bool available,
+  }) async {}
+  @override
+  Future<void> decideBooking(String bookingId, String action) async {
+    calls.add('decide:$action');
+    job = jobWithStatus(action == 'confirm' ? 'confirmed' : 'rejected');
+  }
+
+  @override
+  Future<void> assignPickup(String bookingId, String collectorId) async {
+    calls.add('assign:$collectorId');
+    job = jobWithStatus('assigned');
+  }
+
+  @override
+  Future<void> advancePickup(
+    String taskId,
+    String nextStatus, {
+    Uint8List? proof,
+  }) async {
+    calls.add('advance:$nextStatus');
+    job = jobWithStatus(nextStatus, withPoint: job.pickupPoint != null);
+  }
+
+  @override
+  Future<void> finalizePrice(
+    String bookingId,
+    double price,
+    String note,
+  ) async {}
+  @override
+  Future<String> signedProofUrl(String path) async =>
+      'https://example.com/proof';
+}
+
+class FakePositionSource implements CollectorPositionSource {
+  final updatesController = StreamController<PositionSample>.broadcast();
+  Object? currentError;
+  double currentAccuracy = 8;
+  int currentCalls = 0;
+
+  @override
+  Future<PositionSample> current() async {
+    currentCalls++;
+    if (currentError != null) throw currentError!;
+    return PositionSample(
+      point: const LatLng(2.5149, 102.8158),
+      accuracyMeters: currentAccuracy,
+      sampledAt: DateTime.now(),
+    );
+  }
+
+  @override
+  Stream<PositionSample> updates() => updatesController.stream;
+}
+
+class FakeTrackingStore implements PickupTrackingStore {
+  final published = <String>[];
+  final paused = <String>[];
+
+  @override
+  Stream<PickupTrackingDetails?> watchDetails(String bookingId) =>
+      const Stream.empty();
+  @override
+  Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
+      const Stream.empty();
+  @override
+  Future<void> publish(String pickupTaskId, PositionSample position) async {
+    published.add(pickupTaskId);
+  }
+
+  @override
+  Future<void> pause(String pickupTaskId) async {
+    paused.add(pickupTaskId);
+  }
+}
+
+class FakeDirections implements RoadRoutingService {
+  @override
+  Future<RoadRoute?> route(LatLng origin, LatLng destination) async =>
+      directions(origin, destination);
+
+  @override
+  Future<RoadRoute?> directions(LatLng origin, LatLng destination) async =>
+      RoadRoute(
+        points: [origin, destination],
+        distanceMeters: 1200,
+        durationSeconds: 240,
+        steps: [
+          RoadStep(type: 'depart', point: origin, distanceMeters: 1200),
+          RoadStep(type: 'arrive', point: destination, distanceMeters: 0),
+        ],
+      );
+}
+
+void main() {
+  test('dictionary booking and pickup fields parse without losing values', () {
+    final job = jobWithStatus('en_route');
+    expect(job.bookingId, bookingId);
+    expect(job.customerId, isNotEmpty);
+    expect(job.itemId, isNotEmpty);
+    expect(job.pickupAddress, '18 Jalan Maju, Segamat');
+    expect(job.pickupDate, DateTime(2026, 10, 20));
+    expect(job.pickupTime, '09:00-11:00');
+    expect(job.bookingStatus, 'en_route');
+    expect(job.createdAt, isA<DateTime>());
+    expect(job.pickupTaskId, taskId);
+    expect(job.collectorId, collectorId);
+    expect(job.taskStatus, 'en_route');
+    expect(job.estimatedPrice, 788);
+    expect(job.isActive, isTrue);
+  });
+
+  test('collector needs vehicle, area and availability to be assigned', () {
+    const incomplete = CollectorAccount(
+      collectorId: collectorId,
+      userId: bookingId,
+      name: 'Collector B',
+      availabilityStatus: 'available',
+    );
+    expect(incomplete.readyForAssignment, isFalse);
+    expect(incomplete.missingAssignmentDetails, [
+      'vehicle number is missing',
+      'assigned area is missing',
+    ]);
+    expect(collectionStatusLabel('arrived'), 'At pickup');
+  });
+
+  testWidgets('admin reloads collector status before every assignment', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(jobWithStatus('confirmed'));
+    store.collector = const CollectorAccount(
+      collectorId: collectorId,
+      userId: bookingId,
+      name: 'Collector B',
+      availabilityStatus: 'unavailable',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(store.collectorLoads, 1);
+    store.collector = const CollectorAccount(
+      collectorId: collectorId,
+      userId: bookingId,
+      name: 'Collector B',
+      vehicleNo: 'EC-22',
+      availabilityStatus: 'available',
+      assignedArea: 'Segamat',
+    );
+    await tester.ensureVisible(find.text('Assign collector'));
+    await tester.tap(find.text('Assign collector'));
+    await tester.pumpAndSettle();
+    expect(store.collectorLoads, 2);
+    expect(find.text('Available collector'), findsOneWidget);
+    await tester.tap(find.text('Assign').last);
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('assign:$collectorId'));
+  });
+
+  testWidgets('admin cannot assign a collector in a conflicting slot', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(jobWithStatus('confirmed'));
+    store.otherJobs = [
+      CollectionJob(
+        bookingId: 'another-booking',
+        customerId: 'another-customer',
+        itemId: 'another-item',
+        pickupAddress: '20 Jalan Maju, Segamat',
+        pickupDate: DateTime(2026, 10, 20),
+        pickupTime: '09:00-11:00',
+        bookingStatus: 'assigned',
+        createdAt: DateTime(2026, 10, 18),
+        customerName: 'Customer B',
+        deviceName: 'Samsung Galaxy S22',
+        collectorId: collectorId,
+        taskStatus: 'assigned',
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Assign collector'));
+    await tester.tap(find.text('Assign collector'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('All available collectors already have a pickup in this slot.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Assign'))
+          .onPressed,
+      isNull,
+    );
+    expect(store.calls, isNot(contains('assign:$collectorId')));
+  });
+
+  testWidgets('admin sees the missing collector shift details', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(jobWithStatus('confirmed'));
+    store.collector = const CollectorAccount(
+      collectorId: collectorId,
+      userId: bookingId,
+      name: 'Collector B',
+      availabilityStatus: 'unavailable',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Assign collector'));
+    await tester.tap(find.text('Assign collector'));
+    await tester.pumpAndSettle();
+    expect(find.text('No collector ready for assignment'), findsOneWidget);
+    expect(
+      find.textContaining('availability is not Available'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('vehicle number is missing'), findsOneWidget);
+    expect(find.textContaining('assigned area is missing'), findsOneWidget);
+  });
+
+  testWidgets('admin confirms a pending booking and can then assign it', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(jobWithStatus('pending'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Customer A'), findsOneWidget);
+    await tester.ensureVisible(find.text('Confirm'));
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('decide:confirm'));
+    expect(find.text('Assign collector'), findsOneWidget);
+  });
+
+  testWidgets('collector advances only the assigned task', (tester) async {
+    final store = FakeCollectionStore(jobWithStatus('assigned'));
+    final position = FakePositionSource();
+    final tracking = FakeTrackingStore();
+    addTearDown(position.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: tracking,
+            positionSource: position,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('18 Jalan Maju, Segamat'), findsOneWidget);
+    await tester.ensureVisible(find.text('Start journey'));
+    await tester.tap(find.text('Start journey'));
+    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    expect(store.calls, contains('advance:en_route'));
+    expect(find.textContaining('Journey started, but'), findsNothing);
+    expect(find.text('Mark arrival'), findsOneWidget);
+    expect(tracking.published, [taskId]);
+    expect(find.text('Pause live location'), findsOneWidget);
+    await tester.ensureVisible(find.text('Pause live location'));
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.ancestor(
+              of: find.text('Pause live location'),
+              matching: find.byType(OutlinedButton),
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.text('Pause live location'));
+    await tester.pumpAndSettle();
+    expect(tracking.paused, [taskId]);
+    expect(find.text('Share live location'), findsOneWidget);
+  });
+
+  testWidgets('collector cannot start tracking without device location', (
+    tester,
+  ) async {
+    final store = FakeCollectionStore(jobWithStatus('assigned'));
+    final position = FakePositionSource()
+      ..currentError = const PositionSourceException('Location is off.');
+    final tracking = FakeTrackingStore();
+    addTearDown(position.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: tracking,
+            positionSource: position,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start journey'));
+    await tester.tap(find.text('Start journey'));
+    await tester.pump();
+    expect(store.calls, isEmpty);
+    expect(tracking.published, isEmpty);
+    expect(find.text('Location is off.'), findsOneWidget);
+  });
+
+  testWidgets('collector starts sharing and opens in-app pickup navigation', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(
+      jobWithStatus('assigned', withPoint: true),
+    );
+    final position = FakePositionSource();
+    final tracking = FakeTrackingStore();
+    addTearDown(position.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: tracking,
+            positionSource: position,
+            routingService: FakeDirections(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start journey & navigate'));
+    await tester.tap(find.text('Start journey & navigate'));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('advance:en_route'));
+    expect(tracking.published, [taskId]);
+    expect(find.text('Navigate to pickup'), findsOneWidget);
+    expect(find.text('Arrive at the pickup point'), findsOneWidget);
+  });
+
+  testWidgets('collector previews actual GPS without publishing it', (
+    tester,
+  ) async {
+    final source = FakePositionSource()..currentAccuracy = 150;
+    final tracking = FakeTrackingStore();
+    addTearDown(source.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 1,
+            store: FakeCollectionStore(
+              jobWithStatus('assigned', withPoint: true),
+            ),
+            trackingStore: tracking,
+            positionSource: source,
+            routingService: FakeDirections(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Measure route from my GPS'));
+    await tester.pumpAndSettle();
+    expect(source.currentCalls, 1);
+    expect(tracking.published, isEmpty);
+    expect(
+      find.text(
+        'One-time GPS preview. Start the journey to share live location.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Refresh my GPS point'), findsOneWidget);
+    expect(find.textContaining('Approx. 1.2 km by road'), findsOneWidget);
+  });
+
+  testWidgets('staff pages fit a narrow phone viewport', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final store = FakeCollectionStore(jobWithStatus('assigned'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(view: 0, store: store),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('collector navigation opens the five designed work views', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final store = FakeCollectionStore(jobWithStatus('assigned'));
+    await tester.pumpWidget(
+      MaterialApp(home: CollectorShell(collectionStore: store)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text("Today's pickups"), findsOneWidget);
+    await tester.tap(find.text('Route').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Scheduled stops'), findsOneWidget);
+    await tester.tap(find.text('Verify').first);
+    await tester.pumpAndSettle();
+    expect(find.text('On-site checklist'), findsOneWidget);
+    await tester.tap(find.text('History').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Pickup history'), findsOneWidget);
+    await tester.tap(find.text('Me').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Shift details'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('admin desktop dashboard opens live collection dispatch', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final store = FakeCollectionStore(jobWithStatus('pending'));
+    await tester.pumpWidget(
+      MaterialApp(home: AdminShell(collectionStore: store)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Operations Dashboard'), findsOneWidget);
+    await tester.tap(find.text('Home Collection').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Collection Dispatch'), findsOneWidget);
+    expect(find.text('Pickup assignment queue'), findsOneWidget);
+    expect(find.text('Confirm'), findsOneWidget);
+    await tester.tap(find.text('Collectors').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Collector Team'), findsOneWidget);
+    expect(find.text('Collector B'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

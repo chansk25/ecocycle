@@ -1,20 +1,128 @@
-import 'package:ecocycle/src/data/marketplace_demo_data.dart';
+import 'package:ecocycle/src/models/marketplace_data.dart';
+import 'package:ecocycle/src/models/marketplace_order.dart';
 import 'package:ecocycle/src/screens/customer/marketplace_page.dart';
+import 'package:ecocycle/src/services/marketplace_store.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> showMarket(WidgetTester tester) async {
+const products = [
+  MarketplaceProduct(
+    productId: 'p1',
+    itemId: 'i1',
+    refurbishmentId: 'r1',
+    productName: 'Apple iPhone 13 128GB',
+    price: 1199,
+    productStatus: 'available',
+    stockQuantity: 1,
+    category: 'Smartphone',
+    brand: 'Apple',
+    grade: 'A',
+    capacity: '128GB',
+    warrantyMonths: 3,
+    batteryHealth: 90,
+    diagnostics: 'All basic checks passed',
+  ),
+  MarketplaceProduct(
+    productId: 'p2',
+    itemId: 'i2',
+    refurbishmentId: 'r2',
+    productName: 'Samsung Galaxy Tab S7',
+    price: 899,
+    productStatus: 'available',
+    stockQuantity: 1,
+    category: 'Tablet',
+    brand: 'Samsung',
+    grade: 'B',
+    capacity: '128GB',
+    warrantyMonths: 3,
+    batteryHealth: 85,
+    diagnostics: 'Screen and battery checked',
+  ),
+];
+
+class FakeMarketplaceStore implements MarketplaceStore {
+  FakeMarketplaceStore({
+    this.listings = products,
+    this.checkoutFailure,
+    this.syncState = const MarketplaceCheckoutState(
+      kind: MarketplaceCheckoutStateKind.none,
+    ),
+    this.cancelState = const MarketplaceCheckoutState(
+      kind: MarketplaceCheckoutStateKind.expired,
+    ),
+    this.orders = const [],
+  });
+  final List<MarketplaceProduct> listings;
+  final Object? checkoutFailure;
+  MarketplaceCheckoutState syncState;
+  MarketplaceCheckoutState cancelState;
+  final List<MarketplaceOrder> orders;
+  int checkoutCalls = 0;
+  int cancelCalls = 0;
+  int? lastExpectedTotalCents;
+
+  @override
+  Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async =>
+      listings;
+
+  @override
+  Future<String> loadDeliveryAddress() async => '33 Jalan Setia Jaya';
+
+  @override
+  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async =>
+      orders;
+
+  @override
+  Future<MarketplaceCheckoutState> syncCheckout({String? checkoutId}) async =>
+      syncState;
+
+  @override
+  Future<MarketplaceCheckoutState> cancelCheckout(String checkoutId) async {
+    cancelCalls++;
+    return cancelState;
+  }
+
+  @override
+  Future<MarketplaceCheckoutLink> startCheckout(
+    Map<String, int> cart,
+    String deliveryAddress, {
+    required int expectedTotalCents,
+  }) async {
+    checkoutCalls++;
+    lastExpectedTotalCents = expectedTotalCents;
+    if (checkoutFailure != null) throw checkoutFailure!;
+    return MarketplaceCheckoutLink(
+      'checkout-1',
+      Uri.parse('https://checkout.stripe.com/test'),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> showMarket(
+  WidgetTester tester,
+  FakeMarketplaceStore store, {
+  String? requestedProductId,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.light,
-      home: const Scaffold(body: MarketplacePage()),
+      home: Scaffold(
+        body: MarketplacePage(
+          store: store,
+          requestedProductId: requestedProductId,
+          requestVersion: 1,
+        ),
+      ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
-Future<void> tapMarket(WidgetTester tester, Finder finder) async {
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(
     finder,
     180,
@@ -26,160 +134,351 @@ Future<void> tapMarket(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  test('Every example retains Project 1 marketplace_product fields', () {
-    expect(MarketplaceDemoData.products, hasLength(4));
-    for (final product in MarketplaceDemoData.products) {
-      expect(product.productId, isNotEmpty);
-      expect(product.itemId, isNotEmpty);
-      expect(product.refurbishmentId, isNotEmpty);
-      expect(product.productName, isNotEmpty);
-      expect(product.price, greaterThan(0));
-      expect(product.productStatus, isNotEmpty);
-      expect(product.stockQuantity, greaterThanOrEqualTo(0));
-      expect(product.productId, startsWith('demo-'));
-    }
+  test('Checkout state maps server-verified status and resume link', () {
+    final state = MarketplaceCheckoutState.fromMap({
+      'state': 'open',
+      'checkout_id': 'checkout-1',
+      'url': 'https://checkout.stripe.com/test',
+    });
+    expect(state.kind, MarketplaceCheckoutStateKind.open);
+    expect(state.checkoutId, 'checkout-1');
+    expect(state.url?.host, 'checkout.stripe.com');
   });
 
-  testWidgets('Search and category filters narrow example catalog', (
-    tester,
-  ) async {
-    await showMarket(tester);
-    expect(find.text('4 example devices'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('market-search')), 'galaxy');
-    await tester.pumpAndSettle();
-    expect(find.text('2 example devices'), findsOneWidget);
-    await tester.ensureVisible(find.text('Tablet'));
-    await tester.tap(find.text('Tablet'));
-    await tester.pumpAndSettle();
-    expect(find.text('1 example device'), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const Key('market-search')),
-      'not a model',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('No matching example devices.'), findsOneWidget);
-    await tapMarket(tester, find.text('Clear filters'));
-    expect(find.text('4 example devices'), findsOneWidget);
+  test(
+    'Supabase product mapping retains every Project 1 marketplace field',
+    () {
+      final product = MarketplaceProduct.fromMap({
+        'product_id': 'p',
+        'item_id': 'i',
+        'refurbishment_id': 'r',
+        'product_name': 'Apple iPhone 13',
+        'price': 1199.0,
+        'product_status': 'available',
+        'stock_quantity': 1,
+        'category': 'Smartphone',
+        'brand': 'Apple',
+        'grade': 'A',
+        'capacity': '128GB',
+        'warranty_months': 3,
+        'battery_health_pct': 90,
+        'diagnostics': 'All checks passed',
+        'image_path': 'photo.jpg',
+      });
+      expect(product.itemId, 'i');
+      expect(product.refurbishmentId, 'r');
+      expect(product.stockQuantity, 1);
+      expect(product.imagePath, 'photo.jpg');
+      expect(product.available, true);
+    },
+  );
+
+  test('Displayed listing price keeps the checkout cents', () {
+    final product = MarketplaceProduct.fromMap({
+      'product_id': 'p',
+      'item_id': 'i',
+      'refurbishment_id': 'r',
+      'product_name': 'Example phone',
+      'price': 1199.50,
+      'product_status': 'available',
+      'stock_quantity': 1,
+      'category': 'Smartphone',
+      'brand': 'Example',
+      'grade': 'A',
+      'capacity': '128GB',
+      'warranty_months': 3,
+      'battery_health_pct': 90,
+      'diagnostics': 'All checks passed',
+    });
+    expect(product.priceLabel, 'RM 1199.50');
   });
 
-  testWidgets('Product detail and demo cart enforce example stock', (
+  test('One-to-one payment payload maps to a paid order', () {
+    final order = MarketplaceOrder.fromMap({
+      'order_id': 'o1',
+      'total_amount': 1199,
+      'order_status': 'processing',
+      'created_at': '2026-10-18T08:00:00Z',
+      'delivery_address': '33 Jalan Setia Jaya',
+      'order_item': [
+        {
+          'product_id': 'p1',
+          'quantity': 1,
+          'price': 1199,
+          'subtotal': 1199,
+          'marketplace_product': {'product_name': 'iPhone 13'},
+        },
+      ],
+      'payment': {'payment_status': 'paid', 'transaction_ref': 'pi_123'},
+    });
+    expect(order.paymentStatus, 'paid');
+    expect(order.items.single.productName, 'iPhone 13');
+  });
+
+  testWidgets('Search and category filters use live store data', (
     tester,
   ) async {
-    await showMarket(tester);
-    await tapMarket(
-      tester,
-      find.byKey(const Key('market-product-demo-product-01')),
-    );
+    await showMarket(tester, FakeMarketplaceStore());
+    expect(find.text('2 available devices'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('market-search')), 'samsung');
+    await tester.pumpAndSettle();
+    expect(find.text('1 available device'), findsOneWidget);
+    await tester.tap(find.text('Phones'));
+    await tester.pumpAndSettle();
+    expect(find.text('No devices match your search.'), findsOneWidget);
+  });
+
+  testWidgets('Cart opens a review page before starting payment', (
+    tester,
+  ) async {
+    final store = FakeMarketplaceStore();
+    await showMarket(tester, store);
+    await tapVisible(tester, find.byKey(const Key('market-product-p1')));
     expect(find.text('Product detail'), findsOneWidget);
-    expect(
-      find.text('Illustrative image for this example listing'),
-      findsOneWidget,
-    );
-    await tapMarket(tester, find.byKey(const Key('market-add-cart')));
+    await tapVisible(tester, find.byKey(const Key('market-add-cart')));
     await tester.scrollUntilVisible(
-      find.byKey(const Key('market-open-cart')),
+      find.byTooltip('Open cart'),
       -180,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byKey(const Key('market-open-cart')));
+    await tester.tap(find.byTooltip('Open cart'));
     await tester.pumpAndSettle();
-    expect(find.text('Demo cart'), findsOneWidget);
-    expect(find.text('RM 1199'), findsWidgets);
-    await tapMarket(
-      tester,
-      find.byKey(const Key('cart-increase-demo-product-01')),
+    expect(find.text('Cart'), findsOneWidget);
+    expect(find.text('RM 1199.00'), findsNWidgets(2));
+    final review = tester.widget<FilledButton>(
+      find.byKey(const Key('market-checkout')),
     );
-    expect(find.text('RM 2398'), findsOneWidget);
-    expect(
-      tester
-          .widget<IconButton>(
-            find.byKey(const Key('cart-increase-demo-product-01')),
-          )
-          .onPressed,
-      isNull,
-    );
-    expect(
-      tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Checkout unavailable'),
-          )
-          .onPressed,
-      isNull,
-    );
-    await tapMarket(
-      tester,
-      find.byKey(const Key('cart-decrease-demo-product-01')),
-    );
-    expect(find.text('RM 1199'), findsWidgets);
-  });
-
-  testWidgets('Sold-out example cannot be added to cart', (tester) async {
-    await showMarket(tester);
-    await tapMarket(
-      tester,
-      find.byKey(const Key('market-product-demo-product-04')),
-    );
+    expect(review.onPressed, isNotNull);
+    expect(store.checkoutCalls, 0);
+    expect(store.lastExpectedTotalCents, isNull);
+    await tapVisible(tester, find.byKey(const Key('market-checkout')));
+    expect(find.text('Review order'), findsOneWidget);
+    expect(find.text('33 Jalan Setia Jaya'), findsOneWidget);
+    expect(find.text('RM 0.00'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.byKey(const Key('market-add-cart')),
+      find.byKey(const Key('market-confirm-payment')),
       180,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Sold out'), findsWidgets);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const Key('market-add-cart')))
-          .onPressed,
-      isNull,
-    );
+    expect(find.text('Continue to secure payment'), findsOneWidget);
+    expect(store.checkoutCalls, 0);
   });
 
-  testWidgets('System back returns from detail to catalog', (tester) async {
-    await showMarket(tester);
-    await tapMarket(
-      tester,
-      find.byKey(const Key('market-product-demo-product-01')),
-    );
-    expect(find.text('Product detail'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Refurbished Market'), findsOneWidget);
-  });
-
-  testWidgets('Home product preview opens its matching detail', (tester) async {
-    await showMarket(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: const Scaffold(
-          body: MarketplacePage(
-            requestedProductId: 'demo-product-02',
-            requestVersion: 1,
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Product detail'), findsOneWidget);
-    expect(find.text('Samsung Galaxy S22 128GB'), findsOneWidget);
-  });
-
-  testWidgets('Marketplace fits a narrow screen with larger text', (
+  testWidgets('Missing payment service keeps the order review intact', (
     tester,
   ) async {
+    final store = FakeMarketplaceStore(
+      checkoutFailure: const MarketplaceCheckoutException(
+        'Payment service is not deployed in this Supabase project yet.',
+      ),
+    );
+    await showMarket(tester, store);
+    await tapVisible(tester, find.byKey(const Key('market-product-p1')));
+    await tapVisible(tester, find.byKey(const Key('market-add-cart')));
+    await tester.scrollUntilVisible(
+      find.byTooltip('Open cart'),
+      -180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byTooltip('Open cart'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('market-checkout')));
+    await tapVisible(tester, find.byKey(const Key('market-confirm-payment')));
+    expect(store.checkoutCalls, 1);
+    expect(store.lastExpectedTotalCents, 119900);
+    expect(find.byKey(const ValueKey('market-review')), findsOneWidget);
+    expect(
+      find.text(
+        'Payment service is not deployed in this Supabase project yet.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Review requires a valid delivery address before payment', (
+    tester,
+  ) async {
+    final store = FakeMarketplaceStore();
+    await showMarket(tester, store);
+    await tapVisible(tester, find.byKey(const Key('market-product-p1')));
+    await tapVisible(tester, find.byKey(const Key('market-add-cart')));
+    await tester.scrollUntilVisible(
+      find.byTooltip('Open cart'),
+      -180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byTooltip('Open cart'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('market-checkout')));
+    await tester.enterText(
+      find.byKey(const Key('market-delivery-address')),
+      'Too short',
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('market-confirm-payment')),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final payment = tester.widget<FilledButton>(
+      find.byKey(const Key('market-confirm-payment')),
+    );
+    expect(payment.onPressed, isNull);
+    expect(store.checkoutCalls, 0);
+  });
+
+  testWidgets('Review stays usable on a narrow phone', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(1.2)),
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: const Scaffold(body: MarketplacePage()),
+    await showMarket(tester, FakeMarketplaceStore());
+    await tapVisible(tester, find.byKey(const Key('market-product-p1')));
+    await tapVisible(tester, find.byKey(const Key('market-add-cart')));
+    await tester.scrollUntilVisible(
+      find.byTooltip('Open cart'),
+      -180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byTooltip('Open cart'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('market-checkout')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('market-confirm-payment')),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('No fake stock is displayed when catalog is empty', (
+    tester,
+  ) async {
+    await showMarket(tester, FakeMarketplaceStore(listings: []));
+    expect(find.text('No refurbished devices are listed yet.'), findsOneWidget);
+  });
+
+  testWidgets('Requested product opens its detail', (tester) async {
+    await showMarket(tester, FakeMarketplaceStore(), requestedProductId: 'p2');
+    expect(find.text('Product detail'), findsOneWidget);
+    expect(find.text('Samsung Galaxy Tab S7'), findsOneWidget);
+  });
+
+  testWidgets('Orders show paid-only empty state', (tester) async {
+    await showMarket(tester, FakeMarketplaceStore());
+    await tester.tap(find.byKey(const Key('market-orders')));
+    await tester.pumpAndSettle();
+    expect(find.text('No paid orders yet.'), findsOneWidget);
+  });
+
+  testWidgets('Recovered Stripe payment opens the paid order', (tester) async {
+    final store = FakeMarketplaceStore(
+      syncState: MarketplaceCheckoutState(
+        kind: MarketplaceCheckoutStateKind.open,
+        checkoutId: 'checkout-1',
+        url: Uri.parse('https://checkout.stripe.com/test'),
+      ),
+      orders: [
+        MarketplaceOrder(
+          orderId: 'order-1234',
+          checkoutId: 'checkout-1',
+          totalAmount: 1199,
+          status: 'processing',
+          createdAt: DateTime(2026, 10, 18),
+          deliveryAddress: '33 Jalan Setia Jaya',
+          items: const [],
+        ),
+      ],
+    );
+    await showMarket(tester, store);
+    expect(find.text('Previous checkout'), findsOneWidget);
+    store.syncState = const MarketplaceCheckoutState(
+      kind: MarketplaceCheckoutStateKind.paid,
+      checkoutId: 'checkout-1',
+    );
+    await tapVisible(tester, find.byKey(const Key('market-recover-payment')));
+    expect(find.text('My orders'), findsOneWidget);
+    expect(find.text('Order ORDER-12'), findsOneWidget);
+    expect(store.checkoutCalls, 0);
+  });
+
+  testWidgets('Cancel reconciles a completed payment instead of releasing it', (
+    tester,
+  ) async {
+    final store = FakeMarketplaceStore(
+      syncState: MarketplaceCheckoutState(
+        kind: MarketplaceCheckoutStateKind.open,
+        checkoutId: 'checkout-1',
+        url: Uri.parse('https://checkout.stripe.com/test'),
+      ),
+      cancelState: const MarketplaceCheckoutState(
+        kind: MarketplaceCheckoutStateKind.paid,
+        checkoutId: 'checkout-1',
+      ),
+    );
+    await showMarket(tester, store);
+    await tapVisible(tester, find.text('Cancel unpaid checkout'));
+    expect(store.cancelCalls, 1);
+    expect(find.text('My orders'), findsOneWidget);
+    expect(
+      find.text('Checkout cancelled. Stock is available again.'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Processing payment cannot be resumed or cancelled', (
+    tester,
+  ) async {
+    await showMarket(
+      tester,
+      FakeMarketplaceStore(
+        syncState: const MarketplaceCheckoutState(
+          kind: MarketplaceCheckoutStateKind.processing,
+          checkoutId: 'checkout-1',
         ),
       ),
     );
+    expect(find.text('Previous checkout'), findsOneWidget);
+    expect(find.text('Cancel unpaid checkout'), findsNothing);
+    expect(find.text('Resume secure payment'), findsNothing);
+  });
+
+  testWidgets('An earlier checkout blocks a second payment attempt', (
+    tester,
+  ) async {
+    final store = FakeMarketplaceStore(
+      syncState: MarketplaceCheckoutState(
+        kind: MarketplaceCheckoutStateKind.open,
+        checkoutId: 'checkout-1',
+        url: Uri.parse('https://checkout.stripe.com/test'),
+      ),
+    );
+    await showMarket(tester, store);
+    await tapVisible(tester, find.byKey(const Key('market-product-p1')));
+    await tapVisible(tester, find.byKey(const Key('market-add-cart')));
+    await tester.scrollUntilVisible(
+      find.byTooltip('Open cart'),
+      -180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byTooltip('Open cart'));
     await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('market-checkout')));
+    await tester.scrollUntilVisible(
+      find.text('Check previous payment'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Check previous payment'), findsOneWidget);
+    expect(find.byKey(const Key('market-confirm-payment')), findsNothing);
+    expect(store.checkoutCalls, 0);
+  });
+
+  testWidgets('Marketplace fits a narrow screen', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await showMarket(tester, FakeMarketplaceStore());
     expect(tester.takeException(), isNull);
   });
 }

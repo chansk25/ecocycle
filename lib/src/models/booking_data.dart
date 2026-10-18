@@ -1,3 +1,5 @@
+import 'package:latlong2/latlong.dart';
+
 class BookingAppointment {
   const BookingAppointment({
     required this.bookingId,
@@ -11,6 +13,11 @@ class BookingAppointment {
     this.deviceName,
     this.estimatedPrice,
     this.finalPrice,
+    this.pickupPoint,
+    this.inspectionStatus,
+    this.exceptionStatus,
+    this.exceptionReason,
+    this.rebookedBookingId,
   });
 
   final String bookingId;
@@ -24,14 +31,25 @@ class BookingAppointment {
   final String? deviceName;
   final double? estimatedPrice;
   final double? finalPrice;
+  final LatLng? pickupPoint;
+  final String? inspectionStatus;
+  final String? exceptionStatus;
+  final String? exceptionReason;
+  final String? rebookedBookingId;
 
   bool get canChange =>
       bookingStatus == 'pending' || bookingStatus == 'confirmed';
+  bool get canCancelBeforeInspection =>
+      const {'assigned', 'en_route', 'arrived'}.contains(bookingStatus) &&
+      inspectionStatus == null &&
+      exceptionStatus == null;
 
   factory BookingAppointment.fromMap(
     Map<String, dynamic> row, {
     Map<String, dynamic>? item,
     Map<String, dynamic>? appraisal,
+    Map<String, dynamic>? inspection,
+    Map<String, dynamic>? pickupException,
   }) => BookingAppointment(
     bookingId: row['booking_id'] as String,
     customerId: row['customer_id'] as String,
@@ -46,5 +64,15 @@ class BookingAppointment {
         : '${item['brand']} ${item['model']} ${item['capacity']}',
     estimatedPrice: (appraisal?['estimated_price'] as num?)?.toDouble(),
     finalPrice: (appraisal?['final_price'] as num?)?.toDouble(),
+    inspectionStatus: inspection?['offer_status'] as String?,
+    exceptionStatus: pickupException?['case_status'] as String?,
+    exceptionReason: pickupException?['reason_code'] as String?,
+    rebookedBookingId: pickupException?['rebooked_booking_id'] as String?,
+    pickupPoint: row['pickup_lat'] == null || row['pickup_lng'] == null
+        ? null
+        : LatLng(
+            (row['pickup_lat'] as num).toDouble(),
+            (row['pickup_lng'] as num).toDouble(),
+          ),
   );
 }

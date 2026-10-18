@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../models/account_data.dart';
 import '../../models/appraisal_data.dart';
@@ -9,6 +10,7 @@ import '../../services/booking_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import 'appraisal_page.dart';
+import 'pickup_map_picker.dart';
 
 class BookingPage extends StatefulWidget {
   const BookingPage({
@@ -119,6 +121,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   String? _slot;
   String? _accountError;
   String? _savedAddress;
+  LatLng? _pickupPoint;
   bool _loadingAccount = true;
   bool _acknowledged = false;
   bool _saving = false;
@@ -159,6 +162,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           account.customer.defaultAddress ?? account.user.address ?? '';
       if (_address.text.trim().isEmpty || _address.text == _savedAddress) {
         _address.text = savedAddress;
+        _pickupPoint = account.customer.pickupPoint;
       }
       _savedAddress = savedAddress;
     } catch (error) {
@@ -184,6 +188,27 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     if (mounted && date != null) setState(() => _date = date);
   }
 
+  Future<void> _pickPoint() async {
+    final selection = await Navigator.of(context).push<PickupMapSelection>(
+      MaterialPageRoute(
+        builder: (_) => PickupMapPicker(initialPoint: _pickupPoint),
+      ),
+    );
+    if (mounted && selection != null) {
+      setState(() {
+        _pickupPoint = selection.point;
+        if (selection.suggestedAddress != null) {
+          _address.text = selection.suggestedAddress!;
+        }
+      });
+      if (selection.lookupFailed || selection.suggestedAddress == null) {
+        _showMessage(
+          'No address found for this pin. Check the address before booking.',
+        );
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_date == null || _slot == null) {
@@ -192,6 +217,10 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     }
     if (!_acknowledged) {
       _showMessage('Confirm that the quote is provisional.');
+      return;
+    }
+    if (_pickupPoint == null) {
+      _showMessage('Select the pickup point on the map.');
       return;
     }
     if (widget.quote.itemId == null) {
@@ -205,6 +234,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       final bookingId = await store.create(
         itemId: widget.quote.itemId!,
         pickupAddress: _address.text,
+        pickupPoint: _pickupPoint!,
         pickupDate: _date!,
         pickupTime: _slot!,
       );
@@ -312,6 +342,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           validator: (value) => (value?.trim().length ?? 0) < 10
               ? 'Enter a complete pickup address.'
               : null,
+          onChanged: (_) => setState(() {}),
         ),
       ),
       if (_loadingAccount) const LinearProgressIndicator(),
@@ -328,6 +359,24 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         icon: const Icon(Icons.edit_location_alt_outlined),
         label: const Text('Manage default address in Me'),
       ),
+      OutlinedButton.icon(
+        key: const Key('booking-pickup-point'),
+        onPressed: _pickPoint,
+        icon: const Icon(Icons.place_outlined),
+        label: Text(
+          _pickupPoint == null
+              ? 'Select pickup point on map'
+              : 'Pickup point selected · Edit',
+        ),
+      ),
+      if (_pickupPoint == null)
+        const Padding(
+          padding: EdgeInsets.only(top: 7),
+          child: Text(
+            'A map point is required for collector navigation and live tracking.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ),
       const SizedBox(height: 14),
       OutlinedButton.icon(
         key: const Key('booking-date'),

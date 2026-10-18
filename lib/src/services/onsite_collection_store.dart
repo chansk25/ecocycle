@@ -1,0 +1,130 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/onsite_collection_data.dart';
+import 'home_collection_store.dart';
+
+abstract class OnsiteCollectionStore {
+  Future<void> submitInspection(OnsiteInspectionSubmission submission);
+  Future<CollectionReview?> loadReview(String bookingId);
+  Future<void> respond(
+    String bookingId, {
+    required bool accept,
+    String? reason,
+  });
+  Future<void> rate(
+    String bookingId, {
+    required int processRating,
+    required int collectorRating,
+    String? comment,
+  });
+  Future<String> signedProofUrl(String path);
+}
+
+class SupabaseOnsiteCollectionStore implements OnsiteCollectionStore {
+  const SupabaseOnsiteCollectionStore(this._client);
+
+  final SupabaseClient _client;
+
+  String get _userId =>
+      _client.auth.currentUser?.id ??
+      (throw const CollectionException('Please log in again.'));
+
+  @override
+  Future<void> submitInspection(OnsiteInspectionSubmission submission) async {
+    final userId = _userId;
+    if (submission.report.trim().length < 20 ||
+        submission.report.trim().length > 2000 ||
+        !submission.proposedPrice.isFinite ||
+        submission.proposedPrice <= 0 ||
+        submission.proposedPrice > 99999999.99 ||
+        submission.proofJpeg.isEmpty ||
+        submission.proofJpeg.lengthInBytes > 4194304) {
+      throw const CollectionException('Complete the report, price and photo.');
+    }
+    final path = '$userId/${submission.taskId}/${const Uuid().v4()}.jpg';
+    await _client.storage
+        .from('ecocycle-pickup-proofs')
+        .uploadBinary(
+          path,
+          submission.proofJpeg,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+    try {
+      await _client.rpc(
+        'collector_submit_inspection',
+        params: {
+          'p_pickup_task_id': submission.taskId,
+          'p_condition_answers': submission.conditionAnswers,
+          'p_battery_health_pct': submission.batteryHealthPct,
+          'p_inspection_report': submission.report.trim(),
+          'p_proposed_price': submission.proposedPrice,
+          'p_proof_image_url': path,
+        },
+      );
+    } catch (_) {
+      try {
+        await _client.storage.from('ecocycle-pickup-proofs').remove([path]);
+      } catch (_) {
+        // Preserve the original database error.
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<CollectionReview?> loadReview(String bookingId) async {
+    _userId;
+    final result = await _client.rpc(
+      'customer_collection_review',
+      params: {'p_booking_id': bookingId},
+    );
+    return result == null
+        ? null
+        : CollectionReview.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
+  @override
+  Future<void> respond(
+    String bookingId, {
+    required bool accept,
+    String? reason,
+  }) async {
+    _userId;
+    await _client.rpc(
+      'customer_respond_inspection',
+      params: {
+        'p_booking_id': bookingId,
+        'p_accept': accept,
+        'p_decline_reason': reason?.trim(),
+      },
+    );
+  }
+
+  @override
+  Future<void> rate(
+    String bookingId, {
+    required int processRating,
+    required int collectorRating,
+    String? comment,
+  }) async {
+    _userId;
+    await _client.rpc(
+      'customer_rate_collection',
+      params: {
+        'p_booking_id': bookingId,
+        'p_process_rating': processRating,
+        'p_collector_rating': collectorRating,
+        'p_comment': comment?.trim(),
+      },
+    );
+  }
+
+  @override
+  Future<String> signedProofUrl(String path) async {
+    _userId;
+    return _client.storage
+        .from('ecocycle-pickup-proofs')
+        .createSignedUrl(path, 60);
+  }
+}

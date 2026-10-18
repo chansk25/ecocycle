@@ -6,6 +6,7 @@ import '../../models/app_models.dart';
 import '../../models/appraisal_data.dart';
 import '../../models/marketplace_data.dart';
 import '../../services/account_store.dart';
+import '../../services/marketplace_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
@@ -16,10 +17,16 @@ import 'marketplace_page.dart';
 import 'profile_page.dart';
 
 class CustomerShell extends StatefulWidget {
-  const CustomerShell({super.key, required this.subsystem, this.accountStore});
+  const CustomerShell({
+    super.key,
+    required this.subsystem,
+    this.accountStore,
+    this.marketplaceStore,
+  });
 
   final Subsystem subsystem;
   final AccountStore? accountStore;
+  final MarketplaceStore? marketplaceStore;
 
   @override
   State<CustomerShell> createState() => _CustomerShellState();
@@ -122,11 +129,13 @@ class _CustomerShellState extends State<CustomerShell> {
           onNavigate: _setIndex,
           onOpenProduct: _openMarketProduct,
           account: _account,
+          marketplaceStore: widget.marketplaceStore,
         ),
         MarketplacePage(
           active: index == 1,
           requestedProductId: _marketProductId,
           requestVersion: _marketRequestVersion,
+          store: widget.marketplaceStore,
         ),
         BookingPage(
           active: index == 2,
@@ -238,11 +247,13 @@ class CollectionHomePage extends StatelessWidget {
     required this.onNavigate,
     required this.account,
     this.onOpenProduct,
+    this.marketplaceStore,
   });
 
   final ValueChanged<int> onNavigate;
   final Future<AccountDetails> account;
   final ValueChanged<MarketplaceProduct>? onOpenProduct;
+  final MarketplaceStore? marketplaceStore;
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +315,10 @@ class CollectionHomePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        MarketplacePreview(onOpen: onOpenProduct ?? (_) => onNavigate(1)),
+        MarketplacePreview(
+          store: marketplaceStore,
+          onOpen: onOpenProduct ?? (_) => onNavigate(1),
+        ),
       ],
     );
   }

@@ -134,20 +134,195 @@ through authenticated RPCs. The app does not write booking rows directly.
 `estimated_price` is still read from `price_appraisal`; the provisional quote
 is not copied into `booking_appointment`. `final_price` remains a separate
 inspection result. The previous prototype `bookings` table is not used by the
-customer booking flow. Collector assignment, live location and pickup-task
-tracking require the later `collector` and `pickup_task` implementations;
-the current Activity screen shows real booking status, not a simulated map.
+customer booking flow. `home_collection_setup.sql` adds staff dispatch and
+pickup-task progress. `live_tracking_setup.sql` adds a nullable pickup-point
+snapshot to the booking. Activity can then open a genuine Collector GPS map
+for an assigned pickup; no simulated coordinates are used.
 
-## Marketplace example UI
+## Home collection implementation
 
-`lib/src/models/marketplace_data.dart` represents all seven Project 1
-`marketplace_product` attributes as `productId`, `itemId`, `refurbishmentId`,
-`productName`, `price`, `productStatus` and `stockQuantity`. The four example
-products in `marketplace_demo_data.dart` use synthetic `demo-` IDs and are not
-Supabase rows or real stock. The local cart cannot create an order or payment.
+`home_collection_setup.sql` creates `admin` (five attributes), `collector`
+(five attributes) and `pickup_task` (seven attributes) with the exact Project
+1 section 4.2.2 names. It adds **no columns** to these entities or to
+`booking_appointment`. Their UUID relationships follow the ERD: Admin and
+Collector each reference `profiles.id`; Pickup_Task references one Booking
+and one Collector. Staff rows are created after a trusted role promotion.
 
-The additional `category`, `brand`, `grade`, `capacity`, `warrantyMonths`,
-`batteryHealth`, `diagnostics` and `imageAsset` fields exist only in the demo
-presentation model. A real product detail implementation will need these
-attributes documented or mapped to joined item/refurbishment data before
-persistence. Generated images are illustrative, not actual inspected devices.
+The Collector controls `vehicle_no`, `assigned_area` and
+`availability_status` through a guarded RPC; the Admin can assign only an
+available Collector with vehicle and area set. `task_status` progresses from
+assigned to en_route, arrived and completed in order. `started_at` and
+`completed_at` are server timestamps. `proof_image_url` is a private Storage
+object path, not a public URL; a completed task requires a proof photo. The
+separate `price_appraisal.final_price` is set by an Admin after pickup. No
+new data-dictionary attributes were required for this phase. A private
+`ecocycle-pickup-proofs` Storage bucket is new infrastructure, not an entity
+attribute. GPS coordinates and a location history table are **not** part of
+this phase; realtime status should not be described as location tracking.
+
+## Live tracking additions to the FYP2 dictionary
+
+`live_tracking_setup.sql` leaves the original eight `booking_appointment`
+attributes, seven `pickup_task` attributes and all other Project 1 fields
+unchanged. Add these two optional fields to the FYP2 Booking_Appointment
+dictionary and ERD:
+
+| Added attribute | Type | Meaning |
+| --- | --- | --- |
+| `pickup_lat` | `double precision`, nullable | Latitude selected for this specific appointment. |
+| `pickup_lng` | `double precision`, nullable | Longitude selected for this specific appointment. |
+
+Add `Pickup_Tracking` as a new implementation entity linked one-to-one to
+`Pickup_Task` and `Booking_Appointment`:
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `pickup_task_id` | UUID, PK/FK | Assigned pickup task. |
+| `booking_id` | UUID, unique FK | Appointment being tracked. |
+| `latitude` | `double precision`, nullable | Latest Collector GPS latitude. |
+| `longitude` | `double precision`, nullable | Latest Collector GPS longitude. |
+| `accuracy_m` | `double precision`, nullable | Device-reported accuracy in metres. |
+| `sampled_at` | `timestamptz`, nullable | Time the device measured the point. |
+| `updated_at` | `timestamptz` | Time Supabase accepted the latest point. |
+| `sharing_active` | `boolean` | Whether a current point is shared. |
+
+The table stores only the latest position, not a location history. The
+original `customer.pickup_lat`/`pickup_lng` remain the default-address point;
+the booking fields preserve the point chosen for that particular appointment.
+On pause or completion, GPS coordinates are cleared. The FYP2 class diagram
+should likewise add a `PickupTracking` class and associate it with one
+`PickupTask` and one `BookingAppointment`.
+
+## On-site collection additions to the FYP2 dictionary
+
+`onsite_collection_setup.sql` retains every Project 1 section 4.2.2 field.
+The seven original `pickup_task` attributes, eight `booking_appointment`
+attributes and existing `price_appraisal` attributes remain present. The
+booking and task status domains gain `awaiting_customer`; task status also
+gains `cancelled`. The existing `pickup_task.proof_image_url` records the
+inspection photo path before the customer decides. The existing
+`price_appraisal.final_price` is written only if the customer accepts the
+inspected offer; marketplace resale price remains independent.
+
+Add `Pickup_Inspection` (one per `Pickup_Task` and `Booking_Appointment`):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `pickup_task_id` | UUID, PK/FK | Task inspected at the customer's location. |
+| `booking_id` | UUID, unique FK | Appointment linked to the inspection. |
+| `condition_answers` | JSONB | Same eight structured check categories used by AI appraisal: unlock, screen, body, battery, biometric, core functions, cameras and issues. |
+| `battery_health_pct` | smallint, nullable | Measured battery-health percentage, if available. |
+| `inspection_report` | text | Collector's written findings and offer rationale. |
+| `proposed_price` | numeric(10,2) | RM buyback offer after physical inspection. |
+| `proof_image_url` | text | Private Storage object path for the device photo. |
+| `offer_status` | text | `pending_customer`, `accepted` or `declined`. |
+| `decline_reason` | text, nullable | Customer's reason for declining. |
+| `inspected_at` | timestamptz | Server time the report was submitted. |
+| `responded_at` | timestamptz, nullable | Server time of the customer's decision. |
+
+Add `Collection_Feedback` (at most one per `Booking_Appointment`):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `booking_id` | UUID, PK/FK | Visited appointment being rated. |
+| `process_rating` | smallint | Customer's collection-process score, 1-5. |
+| `collector_rating` | smallint | Customer's Collector score, 1-5. |
+| `comment` | text, nullable | Optional customer feedback, at most 1000 characters. |
+| `created_at` | timestamptz | Server time the feedback was submitted. |
+
+The class diagram should add `PickupInspection` and `CollectionFeedback`
+with one-to-one links to their booking/task, plus `submitInspection()`,
+`respondToOffer()` and `rateVisit()` operations. The map route is computed
+from a live Collector GPS point and the booked pickup point; road geometry
+and ETA are **not** stored as new database attributes. Collector in-app
+navigation also computes visual maneuver steps and route progress transiently;
+no extra dictionary fields or SQL migration are required. Customer map pin
+selection still cannot independently verify a typed street address: the
+pin is a confirmed coordinate, not a proof of residence.
+
+## Pre-inspection visit exception additions to the FYP2 dictionary
+
+`pickup_exception_setup.sql` retains every Project 1 section 4.2.2
+attribute. Add `exception_review` to Booking_Appointment and Pickup_Task
+status domains. Add `pickup_task.arrived_at` (`timestamptz`, nullable), the
+server time of marked arrival, and
+`booking_appointment.rescheduled_from_booking_id` (UUID, nullable self-FK),
+the old visit when a closed exception is rebooked. These are additions, not
+replacements of the original fields.
+
+Add `Pickup_Exception` (at most one per Booking_Appointment and Pickup_Task):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `exception_id` | UUID, PK | Exception record identifier. |
+| `booking_id` | UUID, unique FK | Original appointment. |
+| `pickup_task_id` | UUID, unique FK | Assigned collection task. |
+| `reported_by` | UUID, FK | Profile that submitted the report or cancellation. |
+| `reason_code` | text | Refusal, no answer, unreachable address, or customer cancellation. |
+| `collector_note`, `customer_note` | text, nullable | Separate written accounts. |
+| `reported_at` | timestamptz | Server report time. |
+| `gps_lat`, `gps_lng`, `gps_accuracy_m`, `gps_sampled_at` | double precision / timestamptz, nullable | Fresh Collector GPS evidence for Collector reports. |
+| `distance_to_pickup_m` | double precision, nullable | Server-computed distance to the booked pin. |
+| `case_status` | text | Awaiting Customer, disputed, or closed. |
+| `customer_response`, `customer_responded_at` | text / timestamptz, nullable | Customer decision and server time. |
+| `resolution`, `admin_note`, `resolved_by`, `resolved_at` | text / UUID / timestamptz, nullable | Final finding, rationale, Admin profile and time. |
+| `rebooked_booking_id` | UUID, unique FK, nullable | New appointment following closure. |
+
+Add `Pickup_Contact_Attempt` (many per Pickup_Task):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `attempt_id` | UUID, PK | Contact log identifier. |
+| `pickup_task_id` | UUID, FK | Arrived task. |
+| `actor_user_id` | UUID, FK | Collector profile that logged the attempt. |
+| `method` | text | Manually logged call, message or doorbell. |
+| `attempted_at` | timestamptz | Server log time; not proof of actual delivery. |
+
+The FYP2 ERD and class diagram should show Booking_Appointment 1-to-0..1
+Pickup_Exception, Pickup_Task 1-to-0..1 Pickup_Exception, and Pickup_Task
+1-to-many Pickup_Contact_Attempt. Customer and Admin actions are guarded
+RPC operations; they do not require extra Project 1 entity attributes.
+
+## Marketplace additions to the FYP2 dictionary
+
+`marketplace_setup.sql` implements every Project 1 attribute of
+`refurbishment_record`, `marketplace_product`, `orders`, `order_item` and
+`payment` in the tables of the same names. The previously generated
+`marketplace_demo_data.dart` is no longer used by the running app. These are
+the *additional* attributes, not replacements for the Project 1 fields:
+
+| Entity | Added attributes | Purpose |
+| --- | --- | --- |
+| `refurbishment_record` | `created_at` | Server time of the refurbishing record. |
+| `marketplace_product` | `category`, `brand`, `model`, `capacity`, `grade`, `battery_health_pct`, `diagnostics`, `warranty_months`, `image_path`, `created_at`, `updated_at`, `reservation_checkout_id` | Inspected product detail, actual public listing photo path, and a one-unit reservation. |
+| `orders` | `delivery_address`, `checkout_id`, `shipped_at`, `completed_at` | Fulfilment destination, unique checkout link and status timestamps. |
+
+Add `Marketplace_Checkout` (`checkout_id` PK, `customer_id` FK,
+`total_amount`, `delivery_address`, `checkout_status`, `stripe_session_id`,
+`created_at`, `expires_at`) and `Marketplace_Checkout_Item` (`checkout_id`
+and `product_id` composite PK/FK, `quantity`, `price`) to the FYP2 ERD/class
+diagram. Both are temporary prepayment reservation records; they are not paid
+orders. A Stripe-signed successful Checkout event, or an authenticated
+server-side Stripe session verification after the customer returns, atomically
+creates the
+Project 1 `orders`, `order_item` and `payment` records and changes product
+stock to sold. One `marketplace_product` represents one refurbished physical
+device, so `stock_quantity` is 1 until sold and 0 afterward. Repeated
+webhooks return the same `order_id` without duplicate rows.
+
+`marketplace_product.price` is set by Admin after refurbishment and is not
+copied from the earlier buyback `price_appraisal.final_price`. Product photos
+are uploaded by Admin to the public `ecocycle-marketplace` bucket; this is
+separate from the private pickup inspection proof. `payment.transaction_ref`
+stores the Stripe PaymentIntent or Checkout Session ID, not a card number or
+secret. `payment.payment_method = stripe_checkout` identifies the payment
+channel without falsely claiming every eligible card, FPX or GrabPay payment
+was a card. No new Project 1 payment attribute is needed. Update the FYP2
+report/diagrams with the added fields and two checkout
+entities; Project 1 diagrams are historical and remain unchanged.
+## Reverse geocoding (FYP2 operations)
+
+`reverse_geocode_cache` stores rounded coordinates, an optional suggested
+address and its refresh time. The private throttle table stores the next
+permitted upstream request time. Neither table replaces the Project 1
+User/Customer address or saved pickup latitude/longitude fields.

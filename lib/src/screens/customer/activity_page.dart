@@ -5,8 +5,13 @@ import '../../models/appraisal_data.dart';
 import '../../models/booking_data.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
+import '../../services/pickup_tracking_store.dart';
+import '../../services/pickup_exception_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import 'live_tracking_page.dart';
+import 'collection_review_page.dart';
+import 'pickup_exception_page.dart';
 
 class ActivityPage extends StatefulWidget {
   const ActivityPage({
@@ -15,12 +20,16 @@ class ActivityPage extends StatefulWidget {
     required this.onBook,
     this.bookingStore,
     this.appraisalStore,
+    this.trackingStore,
+    this.exceptionStore,
   });
 
   final bool active;
   final ValueChanged<AppraisalRecord?> onBook;
   final BookingStore? bookingStore;
   final AppraisalStore? appraisalStore;
+  final PickupTrackingStore? trackingStore;
+  final PickupExceptionStore? exceptionStore;
 
   @override
   State<ActivityPage> createState() => _ActivityPageState();
@@ -36,6 +45,9 @@ class _ActivityPageState extends State<ActivityPage> {
       widget.bookingStore ?? SupabaseBookingStore(Supabase.instance.client);
   AppraisalStore get appraisalStore =>
       widget.appraisalStore ?? SupabaseAppraisalStore(Supabase.instance.client);
+  PickupExceptionStore get exceptionStore =>
+      widget.exceptionStore ??
+      SupabasePickupExceptionStore(Supabase.instance.client);
 
   @override
   void initState() {
@@ -83,6 +95,58 @@ class _ActivityPageState extends State<ActivityPage> {
       if (mounted) _showMessage('Pickup cancelled.');
     } catch (error) {
       if (mounted) _showMessage(bookingErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _cancelAfterAssignment(BookingAppointment booking) async {
+    var reason = '';
+    final note = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Cancel this pickup?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'The assigned collector will be notified through the '
+                  'booking status. No inspection or sale will be recorded.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  maxLines: 3,
+                  maxLength: 500,
+                  onChanged: (value) => update(() => reason = value.trim()),
+                  decoration: const InputDecoration(labelText: 'Reason'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Keep pickup'),
+            ),
+            FilledButton(
+              onPressed: reason.length < 10
+                  ? null
+                  : () => Navigator.pop(dialogContext, reason),
+              child: const Text('Cancel pickup'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (note == null || !mounted) return;
+    setState(() => _busyId = booking.bookingId);
+    try {
+      await exceptionStore.cancelBeforeInspection(booking.bookingId, note);
+      if (mounted) _refresh();
+    } catch (error) {
+      if (mounted) _showMessage(pickupExceptionErrorMessage(error));
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -150,6 +214,36 @@ class _ActivityPageState extends State<ActivityPage> {
   void _showMessage(String value) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(value)));
+
+  void _track(BookingAppointment booking) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LiveTrackingPage(
+        bookingId: booking.bookingId,
+        store: widget.trackingStore,
+      ),
+    ),
+  );
+
+  Future<void> _reviewCollection(BookingAppointment booking) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CollectionReviewPage(bookingId: booking.bookingId),
+      ),
+    );
+    if (mounted) _refresh();
+  }
+
+  Future<void> _reviewException(BookingAppointment booking) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PickupExceptionPage(
+          bookingId: booking.bookingId,
+          store: widget.exceptionStore,
+        ),
+      ),
+    );
+    if (mounted) _refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,8 +325,26 @@ class _ActivityPageState extends State<ActivityPage> {
           _BookingCard(
             booking: row,
             busy: _busyId == row.bookingId,
-            onCancel: row.canChange ? () => _cancel(row) : null,
+            onCancel: row.canChange
+                ? () => _cancel(row)
+                : row.canCancelBeforeInspection
+                ? () => _cancelAfterAssignment(row)
+                : null,
             onReschedule: row.canChange ? () => _reschedule(row) : null,
+            onTrack:
+                const {
+                  'assigned',
+                  'en_route',
+                  'arrived',
+                }.contains(row.bookingStatus)
+                ? () => _track(row)
+                : null,
+            onReview: row.inspectionStatus == null
+                ? null
+                : () => _reviewCollection(row),
+            onException: row.exceptionStatus == null
+                ? null
+                : () => _reviewException(row),
           ),
           const SizedBox(height: 12),
         ],
@@ -327,12 +439,18 @@ class _BookingCard extends StatelessWidget {
     required this.busy,
     this.onCancel,
     this.onReschedule,
+    this.onTrack,
+    this.onReview,
+    this.onException,
   });
 
   final BookingAppointment booking;
   final bool busy;
   final VoidCallback? onCancel;
   final VoidCallback? onReschedule;
+  final VoidCallback? onTrack;
+  final VoidCallback? onReview;
+  final VoidCallback? onException;
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
@@ -377,20 +495,64 @@ class _BookingCard extends StatelessWidget {
             'Final RM ${booking.finalPrice!.toStringAsFixed(0)}',
           ),
         ],
-        if (booking.canChange) ...[
+        if (onTrack != null) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: onTrack,
+            icon: const Icon(Icons.location_on_outlined),
+            label: const Text('Track collector'),
+          ),
+        ],
+        if (onReview != null) ...[
+          const SizedBox(height: 9),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onReview,
+              icon: Icon(
+                booking.inspectionStatus == 'pending_customer'
+                    ? Icons.fact_check_outlined
+                    : Icons.rate_review_outlined,
+              ),
+              label: Text(
+                booking.inspectionStatus == 'pending_customer'
+                    ? 'Review final offer'
+                    : 'View inspection and rate',
+              ),
+            ),
+          ),
+        ],
+        if (onException != null) ...[
+          const SizedBox(height: 9),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onException,
+              icon: const Icon(Icons.report_outlined),
+              label: Text(
+                booking.exceptionStatus == 'awaiting_customer'
+                    ? 'Respond to visit report'
+                    : 'View visit report',
+              ),
+            ),
+          ),
+        ],
+        if (onCancel != null || onReschedule != null) ...[
           const Divider(height: 24),
           Row(
             children: [
-              TextButton.icon(
-                onPressed: busy ? null : onReschedule,
-                icon: const Icon(Icons.edit_calendar_outlined),
-                label: const Text('Reschedule'),
-              ),
+              if (onReschedule != null)
+                TextButton.icon(
+                  onPressed: busy ? null : onReschedule,
+                  icon: const Icon(Icons.edit_calendar_outlined),
+                  label: const Text('Reschedule'),
+                ),
               const Spacer(),
-              TextButton(
-                onPressed: busy ? null : onCancel,
-                child: const Text('Cancel'),
-              ),
+              if (onCancel != null)
+                TextButton(
+                  onPressed: busy ? null : onCancel,
+                  child: const Text('Cancel'),
+                ),
             ],
           ),
         ],
@@ -487,6 +649,8 @@ String _statusName(String status) => switch (status) {
   'assigned' => 'Assigned',
   'en_route' => 'On the way',
   'arrived' => 'Arrived',
+  'awaiting_customer' => 'Review offer',
+  'exception_review' => 'Visit under review',
   'completed' => 'Completed',
   'cancelled' => 'Cancelled',
   'rejected' => 'Declined',

@@ -2,16 +2,27 @@ import 'dart:typed_data';
 
 import 'package:ecocycle/src/models/account_data.dart';
 import 'package:ecocycle/src/models/app_models.dart';
+import 'package:ecocycle/src/models/marketplace_data.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
 import 'package:ecocycle/src/screens/customer/profile_page.dart';
 import 'package:ecocycle/src/services/account_store.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
+import 'package:ecocycle/src/services/marketplace_store.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'support/fake_auth_service.dart';
+
+class EmptyMarketplaceStore implements MarketplaceStore {
+  @override
+  Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async =>
+      [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class MemoryAccountStore implements AccountStore {
   MemoryAccountStore(this.details);
@@ -234,6 +245,7 @@ void main() {
                 ? CollectionHomePage(
                     onNavigate: (index) => destination = index,
                     account: store.load(),
+                    marketplaceStore: EmptyMarketplaceStore(),
                   )
                 : SmartBinHomePage(
                     onNavigate: (index) => destination = index,

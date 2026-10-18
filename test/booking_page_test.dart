@@ -4,11 +4,13 @@ import 'package:ecocycle/src/models/account_data.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/models/appraisal_data.dart';
 import 'package:ecocycle/src/models/booking_data.dart';
+import 'package:ecocycle/src/models/pickup_tracking_data.dart';
 import 'package:ecocycle/src/screens/customer/activity_page.dart';
 import 'package:ecocycle/src/screens/customer/booking_page.dart';
 import 'package:ecocycle/src/services/account_store.dart';
 import 'package:ecocycle/src/services/appraisal_store.dart';
 import 'package:ecocycle/src/services/booking_store.dart';
+import 'package:ecocycle/src/services/pickup_tracking_store.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
@@ -50,8 +52,8 @@ class _MemoryAccountStore implements AccountStore {
       preferredContact: 'email',
       customerStatus: 'active',
       createdAt: DateTime.utc(2026, 10, 1),
-      pickupLat: null,
-      pickupLng: null,
+      pickupLat: 2.5149,
+      pickupLng: 102.8158,
     ),
   );
 
@@ -99,8 +101,12 @@ class _MemoryAppraisalStore implements AppraisalStore {
 }
 
 class _MemoryBookingStore implements BookingStore {
+  _MemoryBookingStore({this.bookings = const []});
+
+  final List<BookingAppointment> bookings;
   String? itemId;
   String? address;
+  LatLng? point;
   DateTime? date;
   String? time;
 
@@ -108,11 +114,13 @@ class _MemoryBookingStore implements BookingStore {
   Future<String> create({
     required String itemId,
     required String pickupAddress,
+    required LatLng pickupPoint,
     required DateTime pickupDate,
     required String pickupTime,
   }) async {
     this.itemId = itemId;
     address = pickupAddress;
+    point = pickupPoint;
     date = pickupDate;
     time = pickupTime;
     return 'booking-1';
@@ -127,7 +135,29 @@ class _MemoryBookingStore implements BookingStore {
     required String pickupTime,
   }) async {}
   @override
-  Stream<List<BookingAppointment>> watch() => Stream.value([]);
+  Stream<List<BookingAppointment>> watch() => Stream.value(bookings);
+}
+
+class _MemoryTrackingStore implements PickupTrackingStore {
+  @override
+  Stream<PickupTrackingDetails?> watchDetails(String bookingId) => Stream.value(
+    PickupTrackingDetails(
+      bookingId: bookingId,
+      bookingStatus: 'assigned',
+      pickupAddress: '18 Jalan Maju, Segamat',
+      pickupDate: DateTime(2026, 10, 20),
+      pickupTime: '09:00-11:00',
+      pickupTaskId: 'task-1',
+      collectorName: 'Collector B',
+    ),
+  );
+  @override
+  Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
+      Stream.value(null);
+  @override
+  Future<void> publish(String pickupTaskId, PositionSample position) async {}
+  @override
+  Future<void> pause(String pickupTaskId) async {}
 }
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
@@ -246,9 +276,43 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('confirm-booking')));
     expect(bookingStore.itemId, 'item-1');
     expect(bookingStore.address, '18 Jalan Maju, Segamat, Johor');
+    expect(bookingStore.point, const LatLng(2.5149, 102.8158));
     expect(bookingStore.time, '09:00-11:00');
     expect(bookingStore.date, isNotNull);
     expect(booked, 'booking-1');
+  });
+
+  testWidgets('assigned booking opens the customer tracking screen', (
+    tester,
+  ) async {
+    final booking = BookingAppointment.fromMap({
+      'booking_id': 'booking-1',
+      'customer_id': 'customer-1',
+      'item_id': 'item-1',
+      'pickup_address': '18 Jalan Maju, Segamat',
+      'pickup_date': '2026-10-20',
+      'pickup_time': '09:00-11:00',
+      'booking_status': 'assigned',
+      'created_at': '2026-10-18T02:00:00Z',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: ActivityPage(
+            active: true,
+            onBook: (_) {},
+            bookingStore: _MemoryBookingStore(bookings: [booking]),
+            appraisalStore: _MemoryAppraisalStore(),
+            trackingStore: _MemoryTrackingStore(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Track collector'));
+    expect(find.text('Live tracking'), findsOneWidget);
+    expect(find.text('Collector B'), findsOneWidget);
   });
 
   testWidgets('Activity shows empty pickup state without fabricated records', (

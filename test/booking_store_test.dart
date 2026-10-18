@@ -4,6 +4,7 @@ import 'package:ecocycle/src/services/booking_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _BookingFixture {
@@ -41,7 +42,7 @@ class _BookingFixture {
             'created_at': '2026-10-01T00:00:00Z',
           },
         };
-      } else if (path.endsWith('/create_customer_booking')) {
+      } else if (path.endsWith('/create_customer_booking_with_point')) {
         body = bookingId;
       } else if (path.endsWith('/change_customer_booking')) {
         body = null;
@@ -70,6 +71,7 @@ void main() {
       SupabaseBookingStore(fixture.client).create(
         itemId: _BookingFixture.itemId,
         pickupAddress: '18 Jalan Maju, Segamat',
+        pickupPoint: const LatLng(2.5149, 102.8158),
         pickupDate: DateTime(2026, 10, 15),
         pickupTime: '09:00-11:00',
       ),
@@ -79,7 +81,7 @@ void main() {
   });
 
   test(
-    'Booking creation sends item, address, date and slot to server RPC',
+    'Booking creation sends item, address, point, date and slot to server RPC',
     () async {
       final fixture = _BookingFixture();
       addTearDown(fixture.client.dispose);
@@ -88,15 +90,18 @@ void main() {
       final id = await store.create(
         itemId: _BookingFixture.itemId,
         pickupAddress: ' 18 Jalan Maju, Segamat ',
+        pickupPoint: const LatLng(2.5149, 102.8158),
         pickupDate: DateTime(2026, 10, 15),
         pickupTime: '09:00-11:00',
       );
       expect(id, _BookingFixture.bookingId);
       final request = fixture.requests.last;
-      expect(request.url.path, endsWith('/create_customer_booking'));
+      expect(request.url.path, endsWith('/create_customer_booking_with_point'));
       expect(jsonDecode(request.body), {
         'p_item_id': _BookingFixture.itemId,
         'p_pickup_address': '18 Jalan Maju, Segamat',
+        'p_pickup_lat': 2.5149,
+        'p_pickup_lng': 102.8158,
         'p_pickup_date': '2026-10-15',
         'p_pickup_time': '09:00-11:00',
       });

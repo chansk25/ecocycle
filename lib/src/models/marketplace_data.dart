@@ -14,7 +14,9 @@ class MarketplaceProduct {
     required this.warrantyMonths,
     required this.batteryHealth,
     required this.diagnostics,
-    required this.imageAsset,
+    this.imageAsset = '',
+    this.imageUrl,
+    this.imagePath,
   });
 
   // Project 1 section 4.2.2 marketplace_product attributes.
@@ -26,7 +28,7 @@ class MarketplaceProduct {
   final String productStatus;
   final int stockQuantity;
 
-  // Presentation-only sample details, not Supabase columns yet.
+  // FYP2 additions: listing presentation and inspection summary.
   final String category;
   final String brand;
   final String grade;
@@ -35,7 +37,33 @@ class MarketplaceProduct {
   final int batteryHealth;
   final String diagnostics;
   final String imageAsset;
+  final String? imageUrl;
+  final String? imagePath;
 
   bool get available => productStatus == 'available' && stockQuantity > 0;
-  String get priceLabel => 'RM ${price.toStringAsFixed(0)}';
+  String get priceLabel => 'RM ${price.toStringAsFixed(2)}';
+
+  factory MarketplaceProduct.fromMap(
+    Map<String, dynamic> row, {
+    String? imageUrl,
+    String imageAsset = '',
+  }) => MarketplaceProduct(
+    productId: row['product_id'] as String,
+    itemId: row['item_id'] as String,
+    refurbishmentId: row['refurbishment_id'] as String,
+    productName: row['product_name'] as String,
+    price: (row['price'] as num).toDouble(),
+    productStatus: row['product_status'] as String,
+    stockQuantity: (row['stock_quantity'] as num).toInt(),
+    category: row['category'] as String,
+    brand: row['brand'] as String,
+    grade: row['grade'] as String,
+    capacity: row['capacity'] as String,
+    warrantyMonths: (row['warranty_months'] as num).toInt(),
+    batteryHealth: (row['battery_health_pct'] as num?)?.toInt() ?? 0,
+    diagnostics: row['diagnostics'] as String,
+    imageUrl: imageUrl,
+    imageAsset: imageAsset,
+    imagePath: row['image_path'] as String?,
+  );
 }

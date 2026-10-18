@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../../models/account_data.dart';
 import '../../screens/auth/auth_validators.dart';
 import '../../services/account_store.dart';
+import '../../services/reverse_geocoding_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import 'pickup_map_picker.dart';
@@ -149,10 +150,12 @@ class EditPickupAddressScreen extends StatefulWidget {
     super.key,
     required this.details,
     required this.store,
+    this.geocoder,
   });
 
   final AccountDetails details;
   final AccountStore store;
+  final ReverseGeocodingService? geocoder;
 
   @override
   State<EditPickupAddressScreen> createState() =>
@@ -187,14 +190,29 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
   }
 
   Future<void> _pickPoint() async {
-    final point = await Navigator.of(context).push<LatLng>(
-      MaterialPageRoute(builder: (_) => PickupMapPicker(initialPoint: _point)),
+    final selection = await Navigator.of(context).push<PickupMapSelection>(
+      MaterialPageRoute(
+        builder: (_) =>
+            PickupMapPicker(initialPoint: _point, geocoder: widget.geocoder),
+      ),
     );
-    if (mounted && point != null) {
+    if (mounted && selection != null) {
       setState(() {
-        _point = point;
+        _point = selection.point;
+        if (selection.suggestedAddress != null) {
+          _address.text = selection.suggestedAddress!;
+        }
         _error = null;
       });
+      if (selection.lookupFailed || selection.suggestedAddress == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No address found for this pin. Check the address before saving.',
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -256,9 +274,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                     hintText: 'House number, street, town and postcode',
                     alignLabelWithHint: true,
                   ),
-                  onChanged: (_) {
-                    if (_point != null) setState(() => _point = null);
-                  },
+                  onChanged: (_) => setState(() {}),
                   validator: (value) {
                     final trimmed = value?.trim() ?? '';
                     if (trimmed.length < 8) {
@@ -304,10 +320,10 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
         if (_point != null) ...[
           const SizedBox(height: 10),
           Text(
-            'Selected: ${_point!.latitude.toStringAsFixed(5)}, '
-            '${_point!.longitude.toStringAsFixed(5)}',
+            'Pickup pin: ${_point!.latitude.toStringAsFixed(5)}, '
+            '${_point!.longitude.toStringAsFixed(5)}. Confirm the address matches this point.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.muted),
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
         ],
         if (_error != null) ...[

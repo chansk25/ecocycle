@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/booking_data.dart';
 
@@ -13,6 +14,7 @@ abstract class BookingStore {
   Future<String> create({
     required String itemId,
     required String pickupAddress,
+    required LatLng pickupPoint,
     required DateTime pickupDate,
     required String pickupTime,
   });
@@ -38,15 +40,18 @@ class SupabaseBookingStore implements BookingStore {
   Future<String> create({
     required String itemId,
     required String pickupAddress,
+    required LatLng pickupPoint,
     required DateTime pickupDate,
     required String pickupTime,
   }) async {
     _userId;
     final id = await _client.rpc(
-      'create_customer_booking',
+      'create_customer_booking_with_point',
       params: {
         'p_item_id': itemId,
         'p_pickup_address': pickupAddress.trim(),
+        'p_pickup_lat': pickupPoint.latitude,
+        'p_pickup_lng': pickupPoint.longitude,
         'p_pickup_date': _dateOnly(pickupDate),
         'p_pickup_time': pickupTime,
       },
@@ -103,10 +108,32 @@ class SupabaseBookingStore implements BookingStore {
               .select('item_id,estimated_price,final_price,appraised_at')
               .inFilter('item_id', itemIds)
               .order('appraised_at', ascending: false);
+          final inspections = await _client
+              .from('pickup_inspection')
+              .select('booking_id,offer_status')
+              .inFilter(
+                'booking_id',
+                rows.map((row) => row['booking_id'] as String).toList(),
+              );
+          final exceptions = await _client
+              .from('pickup_exception')
+              .select('booking_id,case_status,reason_code,rebooked_booking_id')
+              .inFilter(
+                'booking_id',
+                rows.map((row) => row['booking_id'] as String).toList(),
+              );
           final itemsById = {
             for (final item in items) item['item_id'] as String: item,
           };
           final latestAppraisals = <String, Map<String, dynamic>>{};
+          final inspectionsByBooking = {
+            for (final inspection in inspections)
+              inspection['booking_id'] as String: inspection,
+          };
+          final exceptionsByBooking = {
+            for (final exception in exceptions)
+              exception['booking_id'] as String: exception,
+          };
           for (final appraisal in appraisals) {
             latestAppraisals.putIfAbsent(
               appraisal['item_id'] as String,
@@ -119,6 +146,8 @@ class SupabaseBookingStore implements BookingStore {
               row,
               item: itemsById[itemId],
               appraisal: latestAppraisals[itemId],
+              inspection: inspectionsByBooking[row['booking_id'] as String],
+              pickupException: exceptionsByBooking[row['booking_id'] as String],
             );
           }).toList();
         });
@@ -142,7 +171,7 @@ String bookingErrorMessage(Object error) {
   }
   if (error is PostgrestException) {
     if (error.code == 'PGRST202' || error.code == 'PGRST205') {
-      return 'Booking is not set up yet. Run booking_setup.sql in Supabase.';
+      return 'Booking or live tracking is not set up. Run live_tracking_setup.sql in Supabase.';
     }
     if (error.code == '23505') {
       return 'This device already has a booking.';
