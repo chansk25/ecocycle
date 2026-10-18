@@ -64,7 +64,7 @@ class AppIcons {
   static const IconData lockOpen = Boxicons.bx_lock_open_alt;
   static const IconData lockTimer = Boxicons.bx_timer;
   static const IconData logIn = Boxicons.bx_log_in;
-  static const IconData logOut = Boxicons.bx_log_out;
+  static const IconData logOut = Boxicons.bx_exit;
   static const IconData map = Boxicons.bx_map_alt;
   static const IconData mapPin = Boxicons.bx_map_pin;
   static const IconData mapPinSolid = Boxicons.bxs_map_pin;
