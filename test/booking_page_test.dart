@@ -126,6 +126,8 @@ class _MemoryBookingStore implements BookingStore {
     return 'booking-1';
   }
 
+  int rescheduleCalls = 0;
+
   @override
   Future<void> cancel(String bookingId) async {}
   @override
@@ -133,7 +135,10 @@ class _MemoryBookingStore implements BookingStore {
     required String bookingId,
     required DateTime pickupDate,
     required String pickupTime,
-  }) async {}
+  }) async {
+    rescheduleCalls++;
+  }
+
   @override
   Stream<List<BookingAppointment>> watch() => Stream.value(bookings);
 }
@@ -334,5 +339,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No pickups yet'), findsOneWidget);
     expect(find.text('Appointment #EC-1042'), findsNothing);
+  });
+
+  testWidgets('Rescheduling to the same slot keeps the booking unchanged', (
+    tester,
+  ) async {
+    final date = DateUtils.dateOnly(
+      DateTime.now().add(const Duration(days: 5)),
+    );
+    final store = _MemoryBookingStore(
+      bookings: [
+        BookingAppointment(
+          bookingId: 'booking-1',
+          customerId: 'customer-1',
+          itemId: 'item-1',
+          pickupAddress: '33 Jalan Setia Jaya, Segamat',
+          pickupDate: date,
+          pickupTime: pickupSlots.first,
+          bookingStatus: 'confirmed',
+          createdAt: DateTime.now(),
+          deviceName: 'Apple iPhone 13 128GB',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: ActivityPage(
+            active: true,
+            bookingStore: store,
+            appraisalStore: _MemoryAppraisalStore(),
+            onBook: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reschedule'));
+    await tester.tap(find.text('Reschedule'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(pickupSlots.first.replaceAll('-', ' - ')));
+    await tester.pumpAndSettle();
+    expect(store.rescheduleCalls, 0);
+    expect(
+      find.text('That is already your pickup slot. Nothing changed.'),
+      findsOneWidget,
+    );
   });
 }

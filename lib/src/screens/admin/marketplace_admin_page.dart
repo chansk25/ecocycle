@@ -564,6 +564,29 @@ class _AdminMarketplaceOrdersPageState
 
   Future<void> _advance(MarketplaceOrder order) async {
     final next = order.status == 'processing' ? 'shipped' : 'completed';
+    final label = next == 'shipped' ? 'shipped' : 'delivered';
+    // Order status only moves forward, so confirm before changing it.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Mark order as $label?'),
+        content: Text(
+          'Order ${order.orderId.substring(0, 8).toUpperCase()} cannot be '
+          'moved back after this.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('Mark $label'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() => _busyId = order.orderId);
     try {
       await store.advanceOrder(order.orderId, next);
@@ -630,7 +653,7 @@ class _AdminMarketplaceOrdersPageState
                               ),
                             ),
                           ),
-                          StatusBadge(order.status, color: AppColors.green),
+                          OrderStatusBadge(order.status),
                         ],
                       ),
                       const SizedBox(height: 8),

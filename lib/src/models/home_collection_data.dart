@@ -41,6 +41,12 @@ class CollectionJob {
     this.rebookedBookingId,
   });
 
+  /// Orders jobs by appointment, soonest first.
+  static int bySchedule(CollectionJob a, CollectionJob b) {
+    final byDate = a.pickupDate.compareTo(b.pickupDate);
+    return byDate != 0 ? byDate : a.pickupTime.compareTo(b.pickupTime);
+  }
+
   final String bookingId;
   final String customerId;
   final String itemId;

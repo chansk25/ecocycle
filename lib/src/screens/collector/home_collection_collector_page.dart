@@ -393,6 +393,7 @@ class _HomeCollectionCollectorPageState
     final vehicle = TextEditingController(text: profile.vehicleNo);
     final area = TextEditingController(text: profile.assignedArea);
     var available = profile.availabilityStatus == 'available';
+    String? formError;
     try {
       final result = await showDialog<(String, String, bool)>(
         context: context,
@@ -424,6 +425,15 @@ class _HomeCollectionCollectorPageState
                     value: available,
                     onChanged: (value) => update(() => available = value),
                   ),
+                  // Shown inline: a snackbar would sit behind the dialog.
+                  if (formError != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        formError!,
+                        style: const TextStyle(color: AppColors.red),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -436,10 +446,8 @@ class _HomeCollectionCollectorPageState
                 onPressed: () {
                   if (vehicle.text.trim().length < 2 ||
                       area.text.trim().length < 2) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(
-                        content: Text('Enter a vehicle and assigned area.'),
-                      ),
+                    update(
+                      () => formError = 'Enter a vehicle and assigned area.',
                     );
                     return;
                   }
@@ -502,7 +510,8 @@ class _HomeCollectionCollectorPageState
 
   Future<void> _logout() async {
     try {
-      await _pauseSharing();
+      // Stopping location sharing must not block signing out when offline.
+      await _pauseSharing().catchError((Object _) {});
       if (!mounted) return;
       await AuthScope.of(context).signOut();
       if (!mounted) return;
@@ -520,14 +529,14 @@ class _HomeCollectionCollectorPageState
     children: [
       ScreenTitle(
         title: switch (widget.view) {
-          0 => "Today's pickups",
+          0 => 'Assigned pickups',
           1 => 'Route',
           2 => 'Pickup verification',
           3 => 'Pickup history',
           _ => 'Collector profile',
         },
         subtitle: switch (widget.view) {
-          0 => 'Assigned jobs and collection progress',
+          0 => 'Soonest first, with collection progress',
           1 => 'Pickup stops and appointment details',
           2 => 'On-site device and handover check',
           3 => 'Completed collections and proof',
@@ -568,6 +577,8 @@ class _HomeCollectionCollectorPageState
                 : const {'completed', 'cancelled'}.contains(job.bookingStatus),
           )
           .toList();
+      // The feed is newest date first; open work reads best soonest first.
+      if (widget.view == 0) jobs.sort(CollectionJob.bySchedule);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -916,7 +927,8 @@ class _HomeCollectionCollectorPageState
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
-      final active = snapshot.data!.where((job) => job.isActive).toList();
+      final active = snapshot.data!.where((job) => job.isActive).toList()
+        ..sort(CollectionJob.bySchedule);
       final arrived = active
           .where((job) => job.taskStatus == 'arrived')
           .toList();

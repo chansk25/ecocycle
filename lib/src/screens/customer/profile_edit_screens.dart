@@ -278,7 +278,9 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                   onChanged: (_) => setState(() {}),
                   validator: (value) {
                     final trimmed = value?.trim() ?? '';
-                    if (trimmed.length < 8) {
+                    // Bookings require 10+ characters, so a saved default
+                    // address must meet the same rule.
+                    if (trimmed.length < 10) {
                       return 'Enter a full pickup address.';
                     }
                     if (trimmed.length > 255) {

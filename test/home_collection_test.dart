@@ -528,7 +528,7 @@ void main() {
       MaterialApp(home: CollectorShell(collectionStore: store)),
     );
     await tester.pumpAndSettle();
-    expect(find.text("Today's pickups"), findsOneWidget);
+    expect(find.text('Assigned pickups'), findsOneWidget);
     await tester.tap(find.text('Route').first);
     await tester.pumpAndSettle();
     expect(find.text('Scheduled stops'), findsOneWidget);

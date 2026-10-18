@@ -114,6 +114,10 @@ void main() {
     expect(find.text('Mark shipped'), findsOneWidget);
     await tester.tap(find.text('Mark shipped'));
     await tester.pumpAndSettle();
+    expect(find.text('Mark order as shipped?'), findsOneWidget);
+    expect(store.orderStatus, 'processing');
+    await tester.tap(find.widgetWithText(FilledButton, 'Mark shipped').last);
+    await tester.pumpAndSettle();
     expect(store.orderStatus, 'shipped');
     expect(find.text('Mark delivered'), findsOneWidget);
   });

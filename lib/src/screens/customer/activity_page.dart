@@ -195,6 +195,13 @@ class _ActivityPageState extends State<ActivityPage> {
       ),
     );
     if (slot == null || !mounted) return;
+    // Rescheduling sends the booking back for confirmation, so an unchanged
+    // date and slot must not cost the customer a confirmed booking.
+    if (DateUtils.isSameDay(date, booking.pickupDate) &&
+        slot == booking.pickupTime) {
+      _showMessage('That is already your pickup slot. Nothing changed.');
+      return;
+    }
     setState(() => _busyId = booking.bookingId);
     try {
       await bookingStore.reschedule(
@@ -317,6 +324,7 @@ class _ActivityPageState extends State<ActivityPage> {
         icon: AppIcons.calendar,
         title: 'No pickups yet',
         detail: 'Start with a device estimate, then choose a pickup slot.',
+        actionLabel: 'Start an estimate',
         onBook: () => widget.onBook(null),
       );
     }
@@ -372,6 +380,7 @@ class _ActivityPageState extends State<ActivityPage> {
           icon: AppIcons.quote,
           title: 'No estimates yet',
           detail: 'Choose a device to see an indicative buyback amount.',
+          actionLabel: 'Get an estimate',
           onBook: () => widget.onBook(null),
         );
       }
@@ -588,11 +597,13 @@ class _EmptyActivity extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
+    required this.actionLabel,
     required this.onBook,
   });
   final IconData icon;
   final String title;
   final String detail;
+  final String actionLabel;
   final VoidCallback onBook;
 
   @override
@@ -600,8 +611,8 @@ class _EmptyActivity extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 28),
     child: Column(
       children: [
-        Icon(icon, size: 42, color: AppColors.green),
-        const SizedBox(height: 12),
+        SoftIcon(icon: icon, color: AppColors.green, size: 72),
+        const SizedBox(height: 14),
         Text(
           title,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
@@ -615,8 +626,8 @@ class _EmptyActivity extends StatelessWidget {
         const SizedBox(height: 18),
         FilledButton.icon(
           onPressed: onBook,
-          icon: const Icon(AppIcons.plus),
-          label: const Text('Book a pickup'),
+          icon: const Icon(AppIcons.quote),
+          label: Text(actionLabel),
         ),
       ],
     ),

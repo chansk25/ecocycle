@@ -207,7 +207,13 @@ class SupabaseAuthService implements AuthService {
     if (_client.auth.currentSession != null) {
       await _recordActivity(_client, 'logout');
     }
-    await _client.auth.signOut();
+    try {
+      await _client.auth.signOut();
+    } catch (_) {
+      // gotrue clears the local session before revoking it on the server.
+      // Offline, only the revoke fails and the device is already signed out.
+      if (_client.auth.currentSession != null) rethrow;
+    }
   }
 
   Future<void> _recordActivity(SupabaseClient client, String event) async {

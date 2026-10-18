@@ -443,6 +443,25 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
+/// Marketplace order status in customer wording, with a matching colour.
+class OrderStatusBadge extends StatelessWidget {
+  const OrderStatusBadge(this.status, {super.key});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (status) {
+      'processing' => ('Processing', AppColors.blue),
+      'shipped' => ('Shipped', AppColors.purple),
+      'completed' => ('Delivered', AppColors.green),
+      'cancelled' => ('Cancelled', AppColors.red),
+      _ => (status, AppColors.muted),
+    };
+    return StatusBadge(label, color: color);
+  }
+}
+
 class ModuleHero extends StatelessWidget {
   const ModuleHero({
     super.key,

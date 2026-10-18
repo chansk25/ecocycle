@@ -486,12 +486,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                         j.isActive,
                   )
                   .toList()
-                ..sort((a, b) {
-                  final byDate = a.pickupDate.compareTo(b.pickupDate);
-                  return byDate != 0
-                      ? byDate
-                      : a.pickupTime.compareTo(b.pickupTime);
-                });
+                ..sort(CollectionJob.bySchedule);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -52,9 +52,10 @@ class _BookingPageState extends State<BookingPage> {
   @override
   void didUpdateWidget(covariant BookingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A request without a quote only opens the estimate step; it must not
+    // wipe an estimate the customer is still filling in.
     if (widget.requestVersion != oldWidget.requestVersion) {
       _quote = widget.requestedQuote;
-      if (_quote == null) _flowVersion++;
     }
   }
 
@@ -80,6 +81,7 @@ class _BookingPageState extends State<BookingPage> {
         const SizedBox.shrink()
       else
         _AppointmentForm(
+          key: ValueKey(_quote!.appraisalId),
           quote: _quote!,
           active: widget.active,
           store: widget.bookingStore,
@@ -94,6 +96,7 @@ class _BookingPageState extends State<BookingPage> {
 
 class _AppointmentForm extends StatefulWidget {
   const _AppointmentForm({
+    super.key,
     required this.quote,
     required this.active,
     required this.store,

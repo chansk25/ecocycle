@@ -242,59 +242,69 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           '',
     );
     final note = TextEditingController();
+    String? priceError;
     try {
       final result = await showDialog<(double, String)>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Final buyback price'),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${job.deviceName} · Estimated RM ${job.estimatedPrice?.toStringAsFixed(0) ?? '—'}',
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: price,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Final buyback price'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${job.deviceName} · Estimated RM ${job.estimatedPrice?.toStringAsFixed(0) ?? '—'}',
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Inspected price (RM)',
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Inspected price (RM)',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: note,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Inspection note (optional)',
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: note,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Inspection note (optional)',
+                    ),
                   ),
-                ),
-              ],
+                  // Shown inline: a snackbar would sit behind the dialog.
+                  if (priceError != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        priceError!,
+                        style: const TextStyle(color: AppColors.red),
+                      ),
+                    ),
+                ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final value = double.tryParse(price.text.trim());
+                  if (value == null || value < 0 || value > 99999999) {
+                    update(() => priceError = 'Enter a valid RM amount.');
+                    return;
+                  }
+                  Navigator.pop(dialogContext, (value, note.text));
+                },
+                child: const Text('Save final price'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final value = double.tryParse(price.text.trim());
-                if (value == null || value < 0 || value > 99999999) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(content: Text('Enter a valid RM amount.')),
-                  );
-                  return;
-                }
-                Navigator.pop(dialogContext, (value, note.text));
-              },
-              child: const Text('Save final price'),
-            ),
-          ],
         ),
       );
       if (result != null && mounted) {

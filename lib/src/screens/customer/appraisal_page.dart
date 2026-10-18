@@ -1040,9 +1040,12 @@ class _AppraisalPageState extends State<AppraisalPage> {
       active: _result!.finalPrice != null,
     ),
     const SizedBox(height: 16),
+    // A device with a confirmed final price has already been collected, so
+    // it cannot be booked again.
     if (widget.onContinue != null &&
         (_pendingSubmission != null || _result!.itemId != null) &&
-        _result!.hasEstimate) ...[
+        _result!.hasEstimate &&
+        _result!.finalPrice == null) ...[
       FilledButton.icon(
         key: const Key('continue-booking'),
         onPressed: _submitting ? null : _continueToPickup,

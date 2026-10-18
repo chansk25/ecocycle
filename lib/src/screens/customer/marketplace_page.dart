@@ -428,6 +428,16 @@ class _MarketplacePageState extends State<MarketplacePage>
         });
         await _refresh();
         if (mounted) _message('Checkout cancelled. Stock is available again.');
+      } else if (state.kind == MarketplaceCheckoutStateKind.processing) {
+        _message(
+          'Stripe is still processing this payment, so it cannot be '
+          'cancelled. Check again shortly.',
+        );
+      } else if (state.kind == MarketplaceCheckoutStateKind.open) {
+        _message('Checkout could not be cancelled yet. Try again shortly.');
+      } else {
+        setState(_forgetCheckout);
+        _message('No pending checkout. Check My orders for past payments.');
       }
     } catch (error) {
       if (mounted) _message('$error');
@@ -608,6 +618,7 @@ class _MarketplacePageState extends State<MarketplacePage>
           icon: AppIcons.offline,
           message: 'Could not load products.',
           onRetry: _refresh,
+          actionLabel: 'Try again',
         )
       else if (_visibleProducts.isEmpty)
         _MarketEmpty(
@@ -621,6 +632,8 @@ class _MarketplacePageState extends State<MarketplacePage>
                   _search.clear();
                   setState(() => _filter = _MarketFilter.all);
                 },
+          actionLabel: _products.isEmpty ? 'Refresh' : 'Clear filters',
+          actionIcon: _products.isEmpty ? AppIcons.refresh : AppIcons.close,
         )
       else ...[
         Text(
@@ -725,6 +738,8 @@ class _MarketplacePageState extends State<MarketplacePage>
             icon: AppIcons.shoppingBag,
             message: 'Your cart is empty.',
             onRetry: _back,
+            actionLabel: 'Browse devices',
+            actionIcon: AppIcons.store,
           )
         else ...[
           for (final product in entries) ...[
@@ -817,6 +832,8 @@ class _MarketplacePageState extends State<MarketplacePage>
             icon: AppIcons.shoppingBag,
             message: 'Your cart has changed. Choose a product again.',
             onRetry: _back,
+            actionLabel: 'Back to market',
+            actionIcon: AppIcons.store,
           )
         else ...[
           const Text(
@@ -1062,7 +1079,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                       style: const TextStyle(fontWeight: FontWeight.w900),
                     ),
                   ),
-                  StatusBadge(order.status, color: AppColors.green),
+                  OrderStatusBadge(order.status),
                 ],
               ),
               const SizedBox(height: 7),
@@ -1245,10 +1262,18 @@ class _MarketSubHeader extends StatelessWidget {
 }
 
 class _MarketEmpty extends StatelessWidget {
-  const _MarketEmpty({required this.icon, required this.message, this.onRetry});
+  const _MarketEmpty({
+    required this.icon,
+    required this.message,
+    this.onRetry,
+    this.actionLabel = 'Refresh',
+    this.actionIcon = AppIcons.refresh,
+  });
   final IconData icon;
   final String message;
   final VoidCallback? onRetry;
+  final String actionLabel;
+  final IconData actionIcon;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1256,8 +1281,8 @@ class _MarketEmpty extends StatelessWidget {
     child: Center(
       child: Column(
         children: [
-          Icon(icon, color: AppColors.muted, size: 40),
-          const SizedBox(height: 10),
+          SoftIcon(icon: icon, color: AppColors.muted, size: 64),
+          const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
@@ -1266,8 +1291,8 @@ class _MarketEmpty extends StatelessWidget {
           if (onRetry != null)
             TextButton.icon(
               onPressed: onRetry,
-              icon: const Icon(AppIcons.refresh),
-              label: const Text('Refresh'),
+              icon: Icon(actionIcon),
+              label: Text(actionLabel),
             ),
         ],
       ),
