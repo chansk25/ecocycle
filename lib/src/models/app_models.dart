@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import '../theme/app_icons.dart';
 
 enum LoginRole { customer, collector, admin }
 
@@ -75,10 +76,13 @@ class MapPinData {
 }
 
 class AdminNavData {
-  const AdminNavData(this.label, this.icon);
+  const AdminNavData(this.label, this.icon, {this.live = true});
 
   final String label;
   final IconData icon;
+
+  /// False for sections that are planned but not connected to data yet.
+  final bool live;
 }
 
 class UserProfile {
@@ -165,7 +169,7 @@ class SmartBinRecord {
       title: name,
       subtitle: '$fillLevel% full - $statusLabel',
       point: point,
-      icon: Icons.delete_outline,
+      icon: AppIcons.trash,
       color: color,
     );
   }

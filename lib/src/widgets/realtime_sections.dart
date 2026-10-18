@@ -104,7 +104,7 @@ class _RealtimeError extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.amberSoft,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
         border: Border.all(color: AppColors.amber.withValues(alpha: 0.35)),
       ),
       child: Text(

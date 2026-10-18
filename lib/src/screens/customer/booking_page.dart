@@ -7,6 +7,7 @@ import '../../models/appraisal_data.dart';
 import '../../services/account_store.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import 'appraisal_page.dart';
@@ -267,7 +268,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           IconButton(
             tooltip: 'Back to estimate',
             onPressed: _saving ? null : widget.onBack,
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(AppIcons.arrowLeft),
           ),
           const SizedBox(width: 4),
           const Expanded(
@@ -336,7 +337,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           decoration: const InputDecoration(
             labelText: 'Pickup address',
             hintText: 'House number, street, postcode and city',
-            prefixIcon: Icon(Icons.location_on_outlined),
+            prefixIcon: Icon(AppIcons.mapPin),
             alignLabelWithHint: true,
           ),
           validator: (value) => (value?.trim().length ?? 0) < 10
@@ -350,19 +351,19 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         Text(_accountError!, style: const TextStyle(color: AppColors.red)),
         TextButton.icon(
           onPressed: _loadAddress,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('Retry saved address'),
         ),
       ],
       TextButton.icon(
         onPressed: widget.onOpenProfile,
-        icon: const Icon(Icons.edit_location_alt_outlined),
+        icon: const Icon(AppIcons.editLocation),
         label: const Text('Manage default address in Me'),
       ),
       OutlinedButton.icon(
         key: const Key('booking-pickup-point'),
         onPressed: _pickPoint,
-        icon: const Icon(Icons.place_outlined),
+        icon: const Icon(AppIcons.mapPin),
         label: Text(
           _pickupPoint == null
               ? 'Select pickup point on map'
@@ -381,7 +382,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       OutlinedButton.icon(
         key: const Key('booking-date'),
         onPressed: _pickDate,
-        icon: const Icon(Icons.calendar_today_outlined),
+        icon: const Icon(AppIcons.calendar),
         label: Text(
           _date == null
               ? 'Choose pickup date'
@@ -435,7 +436,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
                   color: Colors.white,
                 ),
               )
-            : const Icon(Icons.check_circle_outline),
+            : const Icon(AppIcons.checkCircle),
         label: Text(_saving ? 'Requesting...' : 'Request home pickup'),
       ),
     ],
@@ -448,21 +449,21 @@ class _StepBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const Icon(Icons.check_circle, color: AppColors.green, size: 20),
+      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Device',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      const Icon(Icons.check_circle, color: AppColors.green, size: 20),
+      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Condition',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      const Icon(Icons.check_circle, color: AppColors.green, size: 20),
+      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Quote',

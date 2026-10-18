@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/app_models.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
 
@@ -27,7 +28,7 @@ class EcoMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
       child: SizedBox(
         height: height,
         width: double.infinity,
@@ -145,7 +146,7 @@ class EcoMap extends StatelessWidget {
               const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.check_circle_outline),
+                icon: const Icon(AppIcons.checkCircle),
                 label: const Text('Select location'),
               ),
             ],

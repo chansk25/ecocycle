@@ -5,6 +5,7 @@ import '../../models/account_data.dart';
 import '../../screens/auth/auth_validators.dart';
 import '../../services/account_store.dart';
 import '../../services/reverse_geocoding_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import 'pickup_map_picker.dart';
@@ -98,7 +99,7 @@ class _EditPersonalDetailsScreenState extends State<EditPersonalDetailsScreen> {
                   autofillHints: const [AutofillHints.name],
                   decoration: const InputDecoration(
                     labelText: 'Full name',
-                    prefixIcon: Icon(Icons.person_outline),
+                    prefixIcon: Icon(AppIcons.user),
                   ),
                   validator: AuthValidators.name,
                 ),
@@ -108,7 +109,7 @@ class _EditPersonalDetailsScreenState extends State<EditPersonalDetailsScreen> {
                   readOnly: true,
                   decoration: const InputDecoration(
                     labelText: 'Email address',
-                    prefixIcon: Icon(Icons.mail_outline),
+                    prefixIcon: Icon(AppIcons.envelope),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -121,7 +122,7 @@ class _EditPersonalDetailsScreenState extends State<EditPersonalDetailsScreen> {
                   autofillHints: const [AutofillHints.telephoneNumber],
                   decoration: const InputDecoration(
                     labelText: 'Phone number (optional)',
-                    prefixIcon: Icon(Icons.phone_outlined),
+                    prefixIcon: Icon(AppIcons.phone),
                   ),
                   validator: AuthValidators.phone,
                   onFieldSubmitted: (_) => _save(),
@@ -137,7 +138,7 @@ class _EditPersonalDetailsScreenState extends State<EditPersonalDetailsScreen> {
         const SizedBox(height: 24),
         FilledButton.icon(
           onPressed: _saving ? null : _save,
-          icon: const Icon(Icons.save_outlined),
+          icon: const Icon(AppIcons.save),
           label: Text(_saving ? 'Saving...' : 'Save changes'),
         ),
       ],
@@ -291,7 +292,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                   initialValue: _preferredContact,
                   decoration: const InputDecoration(
                     labelText: 'Preferred contact',
-                    prefixIcon: Icon(Icons.contact_phone_outlined),
+                    prefixIcon: Icon(AppIcons.phoneCall),
                   ),
                   items: const [
                     DropdownMenuItem(value: 'email', child: Text('Email')),
@@ -312,7 +313,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
         const SizedBox(height: 16),
         OutlinedButton.icon(
           onPressed: _saving ? null : _pickPoint,
-          icon: const Icon(Icons.location_on_outlined),
+          icon: const Icon(AppIcons.mapPin),
           label: Text(
             _point == null ? 'Choose point on map' : 'Change map point',
           ),
@@ -333,7 +334,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
         const SizedBox(height: 24),
         FilledButton.icon(
           onPressed: _saving ? null : _save,
-          icon: const Icon(Icons.save_outlined),
+          icon: const Icon(AppIcons.save),
           label: Text(_saving ? 'Saving...' : 'Save pickup address'),
         ),
       ],

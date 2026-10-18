@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
 import 'auth_navigation.dart';
 import 'auth_validators.dart';
 import 'auth_widgets.dart';
@@ -88,7 +89,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Full name',
                   controller: _name,
-                  icon: Icons.person_outline,
+                  icon: AppIcons.user,
                   validator: AuthValidators.name,
                   autofillHints: const [AutofillHints.name],
                   enabled: !_loading,
@@ -97,7 +98,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Email address',
                   controller: _email,
-                  icon: Icons.mail_outline,
+                  icon: AppIcons.envelope,
                   validator: AuthValidators.email,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
@@ -108,7 +109,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   label: 'Phone number (optional)',
                   hint: '+60',
                   controller: _phone,
-                  icon: Icons.phone_outlined,
+                  icon: AppIcons.phone,
                   validator: AuthValidators.phone,
                   keyboardType: TextInputType.phone,
                   autofillHints: const [AutofillHints.telephoneNumber],
@@ -118,7 +119,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Password',
                   controller: _password,
-                  icon: Icons.lock_outline,
+                  icon: AppIcons.lock,
                   password: true,
                   validator: AuthValidators.newPassword,
                   autofillHints: const [AutofillHints.newPassword],
@@ -130,7 +131,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Confirm password',
                   controller: _confirm,
-                  icon: Icons.lock_outline,
+                  icon: AppIcons.lock,
                   password: true,
                   action: TextInputAction.done,
                   onSubmitted: _register,
@@ -144,7 +145,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 26),
                 AuthSubmitButton(
                   label: 'Create account',
-                  icon: Icons.person_add_outlined,
+                  icon: AppIcons.userPlus,
                   loading: _loading,
                   onPressed: _register,
                 ),

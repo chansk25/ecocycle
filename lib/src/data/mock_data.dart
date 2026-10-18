@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/app_models.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 
 class MockData {
@@ -41,21 +41,21 @@ class MockData {
       title: 'Segamat Central',
       subtitle: '42% full - available',
       point: segamatCenter,
-      icon: Icons.delete_outline,
+      icon: AppIcons.trash,
       color: AppColors.green,
     ),
     MapPinData(
       title: 'Campus Block B',
       subtitle: '84% full - almost full',
       point: campusBlockB,
-      icon: Icons.delete_outline,
+      icon: AppIcons.trash,
       color: AppColors.amber,
     ),
     MapPinData(
       title: 'Taman Yayasan',
       subtitle: 'Maintenance required',
       point: tamanYayasan,
-      icon: Icons.build_outlined,
+      icon: AppIcons.wrench,
       color: AppColors.red,
     ),
   ];
@@ -65,21 +65,21 @@ class MockData {
       title: 'Collector Amir H.',
       subtitle: 'Van EC-22 - 18 min ETA',
       point: collectorNow,
-      icon: Icons.local_shipping_outlined,
+      icon: AppIcons.truck,
       color: AppColors.green,
     ),
     MapPinData(
       title: 'Customer pickup',
       subtitle: 'Jalan Maju, Segamat',
       point: segamatCenter,
-      icon: Icons.home_outlined,
+      icon: AppIcons.home,
       color: AppColors.blue,
     ),
     MapPinData(
       title: 'Next pickup',
       subtitle: 'Taman Yayasan',
       point: tamanYayasan,
-      icon: Icons.flag_outlined,
+      icon: AppIcons.flag,
       color: AppColors.amber,
     ),
   ];

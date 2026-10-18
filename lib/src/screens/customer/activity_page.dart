@@ -5,12 +5,13 @@ import '../../models/appraisal_data.dart';
 import '../../models/booking_data.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
-import '../../services/pickup_tracking_store.dart';
 import '../../services/pickup_exception_store.dart';
+import '../../services/pickup_tracking_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
-import 'live_tracking_page.dart';
 import 'collection_review_page.dart';
+import 'live_tracking_page.dart';
 import 'pickup_exception_page.dart';
 
 class ActivityPage extends StatefulWidget {
@@ -183,7 +184,7 @@ class _ActivityPageState extends State<ActivityPage> {
               (value) => ListTile(
                 title: Text(value.replaceAll('-', ' - ')),
                 trailing: value == booking.pickupTime
-                    ? const Icon(Icons.check, color: AppColors.green)
+                    ? const Icon(AppIcons.check, color: AppColors.green)
                     : null,
                 onTap: () => Navigator.pop(sheetContext, value),
               ),
@@ -257,7 +258,7 @@ class _ActivityPageState extends State<ActivityPage> {
           trailing: IconButton(
             tooltip: 'Refresh activity',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ),
         const SizedBox(height: 20),
@@ -266,12 +267,12 @@ class _ActivityPageState extends State<ActivityPage> {
           segments: const [
             ButtonSegment(
               value: 0,
-              icon: Icon(Icons.local_shipping_outlined),
+              icon: Icon(AppIcons.truck),
               label: Text('Pickups'),
             ),
             ButtonSegment(
               value: 1,
-              icon: Icon(Icons.request_quote_outlined),
+              icon: Icon(AppIcons.quote),
               label: Text('Quotes'),
             ),
           ],
@@ -313,7 +314,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final rows = snapshot.data!;
     if (rows.isEmpty) {
       return _EmptyActivity(
-        icon: Icons.calendar_month_outlined,
+        icon: AppIcons.calendar,
         title: 'No pickups yet',
         detail: 'Start with a device estimate, then choose a pickup slot.',
         onBook: () => widget.onBook(null),
@@ -368,7 +369,7 @@ class _ActivityPageState extends State<ActivityPage> {
       }
       if (snapshot.data!.isEmpty) {
         return _EmptyActivity(
-          icon: Icons.request_quote_outlined,
+          icon: AppIcons.quote,
           title: 'No estimates yet',
           detail: 'Choose a device to see an indicative buyback amount.',
           onBook: () => widget.onBook(null),
@@ -413,7 +414,7 @@ class _ActivityPageState extends State<ActivityPage> {
                     const SizedBox(height: 8),
                     TextButton.icon(
                       onPressed: () => widget.onBook(quote),
-                      icon: const Icon(Icons.calendar_month_outlined),
+                      icon: const Icon(AppIcons.calendar),
                       label: const Text('Book this device'),
                     ),
                   ],
@@ -476,22 +477,22 @@ class _BookingCard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _DetailLine(
-          Icons.event_outlined,
+          AppIcons.calendarEvent,
           '${booking.pickupDate.day}/${booking.pickupDate.month}/${booking.pickupDate.year} · ${booking.pickupTime.replaceAll('-', ' - ')}',
         ),
         const SizedBox(height: 6),
-        _DetailLine(Icons.location_on_outlined, booking.pickupAddress),
+        _DetailLine(AppIcons.mapPin, booking.pickupAddress),
         if (booking.estimatedPrice != null) ...[
           const SizedBox(height: 6),
           _DetailLine(
-            Icons.request_quote_outlined,
+            AppIcons.quote,
             'Estimated RM ${booking.estimatedPrice!.toStringAsFixed(0)}',
           ),
         ],
         if (booking.finalPrice != null) ...[
           const SizedBox(height: 6),
           _DetailLine(
-            Icons.verified_outlined,
+            AppIcons.badgeCheck,
             'Final RM ${booking.finalPrice!.toStringAsFixed(0)}',
           ),
         ],
@@ -499,7 +500,7 @@ class _BookingCard extends StatelessWidget {
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: onTrack,
-            icon: const Icon(Icons.location_on_outlined),
+            icon: const Icon(AppIcons.mapPin),
             label: const Text('Track collector'),
           ),
         ],
@@ -511,8 +512,8 @@ class _BookingCard extends StatelessWidget {
               onPressed: onReview,
               icon: Icon(
                 booking.inspectionStatus == 'pending_customer'
-                    ? Icons.fact_check_outlined
-                    : Icons.rate_review_outlined,
+                    ? AppIcons.checklist
+                    : AppIcons.review,
               ),
               label: Text(
                 booking.inspectionStatus == 'pending_customer'
@@ -528,7 +529,7 @@ class _BookingCard extends StatelessWidget {
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: onException,
-              icon: const Icon(Icons.report_outlined),
+              icon: const Icon(AppIcons.report),
               label: Text(
                 booking.exceptionStatus == 'awaiting_customer'
                     ? 'Respond to visit report'
@@ -544,7 +545,7 @@ class _BookingCard extends StatelessWidget {
               if (onReschedule != null)
                 TextButton.icon(
                   onPressed: busy ? null : onReschedule,
-                  icon: const Icon(Icons.edit_calendar_outlined),
+                  icon: const Icon(AppIcons.calendarEdit),
                   label: const Text('Reschedule'),
                 ),
               const Spacer(),
@@ -614,7 +615,7 @@ class _EmptyActivity extends StatelessWidget {
         const SizedBox(height: 18),
         FilledButton.icon(
           onPressed: onBook,
-          icon: const Icon(Icons.add),
+          icon: const Icon(AppIcons.plus),
           label: const Text('Book a pickup'),
         ),
       ],
@@ -635,7 +636,7 @@ class _ErrorPanel extends StatelessWidget {
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('Retry'),
         ),
       ],

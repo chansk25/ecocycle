@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/onsite_collection_data.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/onsite_collection_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -154,7 +155,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                     Text(collectionErrorMessage(snapshot.error!)),
                     TextButton.icon(
                       onPressed: _refresh,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(AppIcons.refresh),
                       label: const Text('Retry'),
                     ),
                   ],
@@ -296,7 +297,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: _busy ? null : () => _respond(accept: true),
-              icon: const Icon(Icons.check_circle_outline),
+              icon: const Icon(AppIcons.checkCircle),
               label: const Text('Confirm collection at this price'),
             ),
           ),
@@ -305,7 +306,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: _busy ? null : () => _respond(accept: false),
-              icon: const Icon(Icons.close),
+              icon: const Icon(AppIcons.close),
               label: const Text('Decline offer'),
             ),
           ),
@@ -336,7 +337,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: _busy ? null : _rate,
-              icon: const Icon(Icons.star_outline),
+              icon: const Icon(AppIcons.star),
               label: const Text('Submit ratings'),
             ),
           ),
@@ -374,7 +375,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
       builder: (context, snapshot) {
         if (!snapshot.hasData) return const SizedBox.shrink();
         return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadii.md),
           child: Image.network(
             snapshot.data!,
             height: 190,
@@ -402,7 +403,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                     visualDensity: VisualDensity.compact,
                     onPressed: () => onSelected(value),
                     icon: Icon(
-                      value <= selected ? Icons.star : Icons.star_border,
+                      value <= selected ? AppIcons.starSolid : AppIcons.star,
                       color: AppColors.amber,
                     ),
                   ),

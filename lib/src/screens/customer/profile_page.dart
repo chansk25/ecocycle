@@ -8,6 +8,7 @@ import '../../models/account_data.dart';
 import '../../models/app_models.dart';
 import '../../services/account_store.dart';
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
@@ -101,18 +102,18 @@ class _ProfilePageState extends State<ProfilePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: const Icon(AppIcons.images),
               title: const Text('Choose from gallery'),
               onTap: () => Navigator.pop(sheetContext, _PhotoAction.gallery),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
+              leading: const Icon(AppIcons.camera),
               title: const Text('Take photo'),
               onTap: () => Navigator.pop(sheetContext, _PhotoAction.camera),
             ),
             if (details.user.avatarPath != null)
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppColors.red),
+                leading: const Icon(AppIcons.trash, color: AppColors.red),
                 title: const Text('Remove photo'),
                 onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
               ),
@@ -199,7 +200,7 @@ class _ProfilePageState extends State<ProfilePage> {
           trailing: IconButton(
             tooltip: 'Refresh profile',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ),
         const SizedBox(height: 18),
@@ -217,10 +218,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.cloud_off_outlined,
-                      color: AppColors.muted,
-                    ),
+                    const Icon(AppIcons.offline, color: AppColors.muted),
                     const SizedBox(height: 10),
                     Text(
                       snapshot.hasError
@@ -231,7 +229,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: 12),
                     TextButton.icon(
                       onPressed: _refresh,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(AppIcons.refresh),
                       label: const Text('Try again'),
                     ),
                   ],
@@ -255,16 +253,16 @@ class _ProfilePageState extends State<ProfilePage> {
         const Divider(color: AppColors.line),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.swap_horiz, color: AppColors.blue),
+          leading: const Icon(AppIcons.swap, color: AppColors.blue),
           title: const Text('Switch subsystem'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(AppIcons.chevronRight),
           onTap: () => Navigator.of(
             context,
           ).pushNamedAndRemoveUntil(AppRoutes.subsystem, (_) => false),
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.logout, color: AppColors.muted),
+          leading: const Icon(AppIcons.logOut, color: AppColors.muted),
           title: Text(_signingOut ? 'Signing out...' : 'Log out'),
           onTap: _signingOut ? null : _signOut,
         ),
@@ -302,7 +300,7 @@ class _ProfileContent extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             color: AppColors.green,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -335,7 +333,7 @@ class _ProfileContent extends StatelessWidget {
                           ),
                         ),
                         child: const Icon(
-                          Icons.camera_alt_outlined,
+                          AppIcons.camera,
                           size: 12,
                           color: AppColors.green,
                         ),
@@ -384,7 +382,7 @@ class _ProfileContent extends StatelessWidget {
         _SectionHeading(
           title: 'Personal details',
           action: 'Edit',
-          icon: Icons.edit_outlined,
+          icon: AppIcons.edit,
           onPressed: onEditDetails,
         ),
         const SizedBox(height: 10),
@@ -409,7 +407,7 @@ class _ProfileContent extends StatelessWidget {
         _SectionHeading(
           title: 'Pickup address',
           action: address == null || address.isEmpty ? 'Add' : 'Edit',
-          icon: Icons.edit_location_alt_outlined,
+          icon: AppIcons.editLocation,
           onPressed: onEditAddress,
         ),
         const SizedBox(height: 10),

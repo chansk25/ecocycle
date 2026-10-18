@@ -4,6 +4,7 @@ import '../../models/home_collection_data.dart';
 import '../../models/pickup_exception_data.dart';
 import '../../services/collector_position_source.dart';
 import '../../services/pickup_exception_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -230,9 +231,9 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
                 runSpacing: 6,
                 children: [
                   for (final method in const [
-                    ('Log call', 'call', Icons.call_outlined),
-                    ('Log message', 'message', Icons.message_outlined),
-                    ('Log doorbell', 'doorbell', Icons.doorbell_outlined),
+                    ('Log call', 'call', AppIcons.phoneCall),
+                    ('Log message', 'message', AppIcons.message),
+                    ('Log doorbell', 'doorbell', AppIcons.door),
                   ])
                     OutlinedButton.icon(
                       onPressed: _busy ? null : () => _logAttempt(method.$2),
@@ -261,7 +262,7 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: _busy ? null : _submit,
-            icon: const Icon(Icons.report_outlined),
+            icon: const Icon(AppIcons.report),
             label: Text(_busy ? 'Submitting...' : 'Submit exception report'),
           ),
         ),

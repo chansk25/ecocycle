@@ -4,6 +4,7 @@ import 'package:crop_your_image/crop_your_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 
 class ProfilePhotoEditor extends StatefulWidget {
@@ -67,7 +68,7 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
                     child: AspectRatio(
                       aspectRatio: 1,
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadii.md),
                         child: Crop(
                           image: widget.imageBytes,
                           controller: _controller,
@@ -107,7 +108,7 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
                           });
                           _controller.cropCircle();
                         },
-                  icon: const Icon(Icons.check),
+                  icon: const Icon(AppIcons.check),
                   label: Text(_cropping ? 'Preparing photo...' : 'Use photo'),
                 ),
               ],

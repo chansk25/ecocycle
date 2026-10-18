@@ -5,6 +5,7 @@ import '../../models/home_collection_data.dart';
 import '../../models/pickup_exception_data.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/pickup_exception_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -505,7 +506,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           IconButton(
             tooltip: 'Refresh',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
@@ -582,7 +583,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                           setState(() => _query = value.trim().toLowerCase()),
                       decoration: const InputDecoration(
                         hintText: 'Search customer or device',
-                        prefixIcon: Icon(Icons.search),
+                        prefixIcon: Icon(AppIcons.search),
                         isDense: true,
                       ),
                     ),
@@ -747,7 +748,7 @@ class _CountChip extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
       border: Border(left: BorderSide(color: color, width: 4)),
     ),
     child: Column(
@@ -795,10 +796,10 @@ class _QueueRow extends StatelessWidget {
               height: 37,
               decoration: BoxDecoration(
                 color: selected ? Colors.white : AppColors.bg,
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
               child: const Icon(
-                Icons.devices_outlined,
+                AppIcons.devices,
                 color: AppColors.green,
                 size: 19,
               ),
@@ -846,7 +847,7 @@ class _QueueRow extends StatelessWidget {
               ],
             ),
             const SizedBox(width: 5),
-            const Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
+            const Icon(AppIcons.chevronRight, size: 18, color: AppColors.muted),
           ],
         ),
       ),
@@ -890,7 +891,7 @@ class _CollectorRoster extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.bgTop,
                     border: Border.all(color: AppColors.line),
-                    borderRadius: BorderRadius.circular(7),
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1039,7 +1040,7 @@ class _AdminJobCard extends StatelessWidget {
             if (job.bookingStatus == 'pending') ...[
               FilledButton.icon(
                 onPressed: busy ? null : onConfirm,
-                icon: const Icon(Icons.check),
+                icon: const Icon(AppIcons.check),
                 label: const Text('Confirm'),
               ),
               OutlinedButton(
@@ -1051,7 +1052,7 @@ class _AdminJobCard extends StatelessWidget {
                 job.bookingStatus == 'assigned')
               FilledButton.icon(
                 onPressed: busy ? null : onAssign,
-                icon: const Icon(Icons.person_add_alt_1_outlined),
+                icon: const Icon(AppIcons.userPlus),
                 label: Text(
                   job.collectorId == null ? 'Assign collector' : 'Reassign',
                 ),
@@ -1064,20 +1065,20 @@ class _AdminJobCard extends StatelessWidget {
             if (onViewProof != null)
               OutlinedButton.icon(
                 onPressed: onViewProof,
-                icon: const Icon(Icons.image_outlined),
+                icon: const Icon(AppIcons.image),
                 label: const Text('View proof'),
               ),
             if (onViewException != null)
               OutlinedButton.icon(
                 onPressed: onViewException,
-                icon: const Icon(Icons.report_outlined),
+                icon: const Icon(AppIcons.report),
                 label: const Text('Review exception'),
               ),
             if (job.bookingStatus == 'completed' &&
                 job.inspectionStatus == null)
               FilledButton.icon(
                 onPressed: busy ? null : onFinalize,
-                icon: const Icon(Icons.price_check_outlined),
+                icon: const Icon(AppIcons.priceCheck),
                 label: Text(
                   job.finalPrice == null
                       ? 'Set final price'
@@ -1104,7 +1105,7 @@ class _StatePanel extends StatelessWidget {
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('Refresh'),
         ),
       ],

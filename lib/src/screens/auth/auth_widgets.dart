@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 
 class AuthLayout extends StatelessWidget {
@@ -32,7 +33,7 @@ class AuthLayout extends StatelessWidget {
             IconButton(
               tooltip: 'Back',
               onPressed: onBack,
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(AppIcons.arrowLeft),
             ),
             const SizedBox(width: 4),
           ],
@@ -40,15 +41,12 @@ class AuthLayout extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: AppColors.green,
-              borderRadius: BorderRadius.circular(8),
+              gradient: AppGradients.brand,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              boxShadow: AppShadows.glow(AppColors.green, strength: 0.7),
             ),
             alignment: Alignment.center,
-            child: const Icon(
-              Icons.recycling_rounded,
-              color: Colors.white,
-              size: 27,
-            ),
+            child: const Icon(AppIcons.recycle, color: Colors.white, size: 27),
           ),
           const SizedBox(width: 12),
           const Expanded(
@@ -250,12 +248,7 @@ class _AuthFieldState extends State<AuthField> {
             ? IconButton(
                 tooltip: visible ? 'Hide password' : 'Show password',
                 onPressed: () => setState(() => visible = !visible),
-                icon: Icon(
-                  visible
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 21,
-                ),
+                icon: Icon(visible ? AppIcons.hide : AppIcons.show, size: 21),
               )
             : null,
       ),
@@ -306,7 +299,7 @@ class AuthNotice extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: error ? const Color(0xFFFFF0F0) : AppColors.blueSoft,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(
           color: error ? const Color(0xFFF3D2D2) : const Color(0xFFCADCF5),
         ),
@@ -315,7 +308,7 @@ class AuthNotice extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            error ? Icons.error_outline : Icons.info_outline,
+            error ? AppIcons.error : AppIcons.info,
             size: 19,
             color: error ? const Color(0xFFAA3535) : AppColors.blue,
           ),
@@ -360,7 +353,7 @@ class PasswordRequirements extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       Icon(
-        met ? Icons.check_circle : Icons.circle_outlined,
+        met ? AppIcons.checkCircleSolid : AppIcons.circle,
         size: 14,
         color: met ? AppColors.green : AppColors.muted,
       ),
@@ -390,7 +383,7 @@ class RecoverySteps extends StatelessWidget {
               radius: 14,
               backgroundColor: i <= current ? AppColors.green : AppColors.line,
               child: i < current
-                  ? const Icon(Icons.check, size: 16, color: Colors.white)
+                  ? const Icon(AppIcons.check, size: 16, color: Colors.white)
                   : Text(
                       '$i',
                       style: TextStyle(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import 'auth_navigation.dart';
 import 'auth_validators.dart';
@@ -70,7 +71,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             label: 'Email address',
             hint: 'name@example.com',
             controller: _email,
-            icon: Icons.mail_outline,
+            icon: AppIcons.envelope,
             validator: AuthValidators.email,
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.email],
@@ -82,7 +83,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         const SizedBox(height: 24),
         AuthSubmitButton(
           label: 'Send verification code',
-          icon: Icons.send_outlined,
+          icon: AppIcons.send,
           loading: _loading,
           onPressed: _send,
         ),
@@ -220,15 +221,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             color: AppColors.greenSoft,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: Row(
             children: [
-              const Icon(
-                Icons.mark_email_unread_outlined,
-                color: AppColors.green,
-                size: 22,
-              ),
+              const Icon(AppIcons.envelope, color: AppColors.green, size: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -251,7 +248,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           child: AuthField(
             label: 'Verification code',
             controller: _code,
-            icon: Icons.password_outlined,
+            icon: AppIcons.key,
             validator: AuthValidators.code,
             keyboardType: TextInputType.number,
             autofillHints: const [AutofillHints.oneTimeCode],
@@ -269,7 +266,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         const SizedBox(height: 24),
         AuthSubmitButton(
           label: 'Verify code',
-          icon: Icons.verified_user_outlined,
+          icon: AppIcons.shieldCheck,
           loading: _loading,
           onPressed: _verify,
         ),
@@ -367,7 +364,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 AuthField(
                   label: 'New password',
                   controller: _password,
-                  icon: Icons.lock_outline,
+                  icon: AppIcons.lock,
                   password: true,
                   validator: AuthValidators.newPassword,
                   autofillHints: const [AutofillHints.newPassword],
@@ -379,7 +376,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 AuthField(
                   label: 'Confirm new password',
                   controller: _confirm,
-                  icon: Icons.lock_outline,
+                  icon: AppIcons.lock,
                   password: true,
                   action: TextInputAction.done,
                   onSubmitted: _reset,
@@ -393,7 +390,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 const SizedBox(height: 26),
                 AuthSubmitButton(
                   label: 'Update password',
-                  icon: Icons.check,
+                  icon: AppIcons.check,
                   loading: _loading,
                   onPressed: _reset,
                 ),
@@ -427,11 +424,7 @@ class PasswordResetSuccessScreen extends StatelessWidget {
         child: CircleAvatar(
           radius: 36,
           backgroundColor: AppColors.greenSoft,
-          child: Icon(
-            Icons.check_circle_outline,
-            color: AppColors.green,
-            size: 40,
-          ),
+          child: Icon(AppIcons.checkCircle, color: AppColors.green, size: 40),
         ),
       ),
       const SizedBox(height: 32),
@@ -441,7 +434,7 @@ class PasswordResetSuccessScreen extends StatelessWidget {
           email: email,
           message: 'Log in with your new password.',
         ),
-        icon: const Icon(Icons.login),
+        icon: const Icon(AppIcons.logIn),
         label: const Text('Back to login'),
       ),
     ],

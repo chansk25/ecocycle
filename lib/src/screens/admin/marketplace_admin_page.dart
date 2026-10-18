@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../models/app_models.dart';
 import '../../models/marketplace_data.dart';
 import '../../models/marketplace_order.dart';
-import '../../models/app_models.dart';
 import '../../services/marketplace_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/marketplace_product_image.dart';
@@ -73,7 +74,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
           IconButton(
             tooltip: 'Refresh marketplace',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
@@ -84,12 +85,12 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
           segments: const [
             ButtonSegment(
               value: 0,
-              icon: Icon(Icons.inventory_2_outlined),
+              icon: Icon(AppIcons.package),
               label: Text('Inventory'),
             ),
             ButtonSegment(
               value: 1,
-              icon: Icon(Icons.build_outlined),
+              icon: Icon(AppIcons.wrench),
               label: Text('Ready to refurbish'),
             ),
           ],
@@ -120,18 +121,18 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                     StatData(
                       '${products.where((p) => p.productStatus == 'available').length}',
                       'Available',
-                      Icons.storefront_outlined,
+                      AppIcons.store,
                     ),
                     StatData(
                       '${products.where((p) => p.productStatus == 'reserved').length}',
                       'Reserved',
-                      Icons.lock_clock_outlined,
+                      AppIcons.lockTimer,
                       color: AppColors.amber,
                     ),
                     StatData(
                       '${products.where((p) => p.productStatus == 'sold').length}',
                       'Sold',
-                      Icons.check_circle_outline,
+                      AppIcons.checkCircle,
                     ),
                   ],
                 ),
@@ -178,7 +179,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                           IconButton(
                             tooltip: 'Edit listing',
                             onPressed: () => _edit(product: product),
-                            icon: const Icon(Icons.edit_outlined),
+                            icon: const Icon(AppIcons.edit),
                           ),
                       ],
                     ),
@@ -211,10 +212,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                   SurfaceCard(
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.devices_outlined,
-                          color: AppColors.green,
-                        ),
+                        const Icon(AppIcons.devices, color: AppColors.green),
                         const SizedBox(width: 13),
                         Expanded(
                           child: Column(
@@ -243,7 +241,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                           width: 104,
                           child: FilledButton.icon(
                             onPressed: () => _edit(candidate: candidate),
-                            icon: const Icon(Icons.add),
+                            icon: const Icon(AppIcons.plus),
                             label: const Text('List'),
                           ),
                         ),
@@ -455,7 +453,7 @@ class _ListingEditorState extends State<_ListingEditor> {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _saving ? null : _pickPhoto,
-              icon: const Icon(Icons.add_a_photo_outlined),
+              icon: const Icon(AppIcons.cameraPlus),
               label: Text(
                 _photo == null
                     ? widget.product?.imagePath == null
@@ -467,7 +465,7 @@ class _ListingEditorState extends State<_ListingEditor> {
             if (_photo != null) ...[
               const SizedBox(height: 10),
               ClipRRect(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
                 child: Image.memory(
                   _photo!,
                   height: 130,
@@ -514,7 +512,7 @@ class _ListingEditorState extends State<_ListingEditor> {
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : const Icon(Icons.check),
+            : const Icon(AppIcons.check),
         label: Text(widget.product == null ? 'Publish' : 'Save'),
       ),
     ],
@@ -598,7 +596,7 @@ class _AdminMarketplaceOrdersPageState
           IconButton(
             tooltip: 'Refresh orders',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
@@ -689,8 +687,8 @@ class _AdminMarketplaceOrdersPageState
                               : () => _advance(order),
                           icon: Icon(
                             order.status == 'processing'
-                                ? Icons.local_shipping_outlined
-                                : Icons.task_alt_outlined,
+                                ? AppIcons.truck
+                                : AppIcons.taskDone,
                           ),
                           label: Text(
                             order.status == 'processing'
@@ -721,13 +719,13 @@ class _AdminError extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Row(
       children: [
-        const Icon(Icons.cloud_off_outlined, color: AppColors.amber),
+        const Icon(AppIcons.offline, color: AppColors.amber),
         const SizedBox(width: 12),
         Expanded(child: Text('$error')),
         IconButton(
           tooltip: 'Retry',
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
         ),
       ],
     ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../admin/admin_shell.dart';
 import '../collector/collector_shell.dart';
@@ -46,7 +47,7 @@ class _SessionGateState extends State<SessionGate> {
               onPressed: () => setState(
                 () => _profile = AuthScope.of(context).currentProfile(),
               ),
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('Try again'),
             ),
             const SizedBox(height: 16),

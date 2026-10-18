@@ -5,9 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/marketplace_data.dart';
 import '../../models/marketplace_order.dart';
 import '../../services/marketplace_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/marketplace_product_image.dart';
+import '../../widgets/motion.dart';
 
 enum _MarketFilter { all, phone, tablet }
 
@@ -467,7 +469,7 @@ class _MarketplacePageState extends State<MarketplacePage>
               key: const Key('market-orders'),
               tooltip: 'My orders',
               onPressed: _loadOrders,
-              icon: const Icon(Icons.receipt_long_outlined),
+              icon: const Icon(AppIcons.receipt),
             ),
             Badge(
               isLabelVisible: _cartCount > 0,
@@ -476,13 +478,13 @@ class _MarketplacePageState extends State<MarketplacePage>
                 key: const Key('market-open-cart'),
                 tooltip: 'Open cart',
                 onPressed: _openCart,
-                icon: const Icon(Icons.shopping_bag_outlined),
+                icon: const Icon(AppIcons.shoppingBag),
               ),
             ),
             IconButton(
               tooltip: 'Refresh products',
               onPressed: _refresh,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
             ),
           ],
         ),
@@ -516,7 +518,7 @@ class _MarketplacePageState extends State<MarketplacePage>
               OutlinedButton.icon(
                 key: const Key('market-recover-payment'),
                 onPressed: _checkingPayment ? null : _checkPaymentStatus,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(AppIcons.refresh),
                 label: const Text('Check payment status'),
               ),
               if (_pendingCheckout!.kind == MarketplaceCheckoutStateKind.open &&
@@ -526,13 +528,13 @@ class _MarketplacePageState extends State<MarketplacePage>
                     _pendingCheckout!.url!,
                     mode: LaunchMode.externalApplication,
                   ),
-                  icon: const Icon(Icons.open_in_new),
+                  icon: const Icon(AppIcons.openExternal),
                   label: const Text('Resume secure payment'),
                 ),
               if (_pendingCheckout!.kind == MarketplaceCheckoutStateKind.open)
                 TextButton.icon(
                   onPressed: _busy || _checkingPayment ? null : _cancelCheckout,
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(AppIcons.close),
                   label: const Text('Cancel unpaid checkout'),
                 ),
             ],
@@ -545,13 +547,13 @@ class _MarketplacePageState extends State<MarketplacePage>
         controller: _search,
         decoration: InputDecoration(
           hintText: 'Search devices',
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: const Icon(AppIcons.search),
           suffixIcon: _search.text.isEmpty
               ? null
               : IconButton(
                   tooltip: 'Clear search',
                   onPressed: _search.clear,
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(AppIcons.close),
                 ),
         ),
       ),
@@ -581,7 +583,7 @@ class _MarketplacePageState extends State<MarketplacePage>
           ),
           PopupMenuButton<_MarketSort>(
             tooltip: 'Sort products',
-            icon: const Icon(Icons.sort),
+            icon: const Icon(AppIcons.sort),
             initialValue: _sort,
             onSelected: (sort) => setState(() => _sort = sort),
             itemBuilder: (_) => const [
@@ -603,13 +605,13 @@ class _MarketplacePageState extends State<MarketplacePage>
         const Center(child: CircularProgressIndicator())
       else if (_error != null)
         _MarketEmpty(
-          icon: Icons.cloud_off_outlined,
+          icon: AppIcons.offline,
           message: 'Could not load products.',
           onRetry: _refresh,
         )
       else if (_visibleProducts.isEmpty)
         _MarketEmpty(
-          icon: Icons.storefront_outlined,
+          icon: AppIcons.store,
           message: _products.isEmpty
               ? 'No refurbished devices are listed yet.'
               : 'No devices match your search.',
@@ -647,12 +649,12 @@ class _MarketplacePageState extends State<MarketplacePage>
         trailing: IconButton(
           tooltip: 'Open cart',
           onPressed: _openCart,
-          icon: const Icon(Icons.shopping_bag_outlined),
+          icon: const Icon(AppIcons.shoppingBag),
         ),
       ),
       const SizedBox(height: 12),
       ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadii.md),
         child: AspectRatio(
           aspectRatio: 1.25,
           child: MarketplaceProductImage(product: product),
@@ -700,7 +702,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                 _message('Added to cart');
               }
             : null,
-        icon: const Icon(Icons.add_shopping_cart),
+        icon: const Icon(AppIcons.cartAdd),
         label: Text(
           _cart.containsKey(product.productId)
               ? 'Already in cart'
@@ -720,7 +722,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         const SizedBox(height: 16),
         if (entries.isEmpty)
           _MarketEmpty(
-            icon: Icons.shopping_bag_outlined,
+            icon: AppIcons.shoppingBag,
             message: 'Your cart is empty.',
             onRetry: _back,
           )
@@ -755,7 +757,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                 IconButton(
                   tooltip: 'Remove product',
                   onPressed: () => _changeCart(product, -1),
-                  icon: const Icon(Icons.delete_outline),
+                  icon: const Icon(AppIcons.trash),
                 ),
               ],
             ),
@@ -783,7 +785,7 @@ class _MarketplacePageState extends State<MarketplacePage>
           FilledButton.icon(
             key: const Key('market-checkout'),
             onPressed: _busy ? null : _reviewOrder,
-            icon: const Icon(Icons.arrow_forward),
+            icon: const Icon(AppIcons.arrowRight),
             label: const Text('Review order'),
           ),
         ],
@@ -805,14 +807,14 @@ class _MarketplacePageState extends State<MarketplacePage>
               ? IconButton(
                   tooltip: 'Refresh prices and availability',
                   onPressed: _busy ? null : _refreshReview,
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(AppIcons.refresh),
                 )
               : null,
         ),
         const SizedBox(height: 20),
         if (entries.isEmpty)
           _MarketEmpty(
-            icon: Icons.shopping_bag_outlined,
+            icon: AppIcons.shoppingBag,
             message: 'Your cart has changed. Choose a product again.',
             onRetry: _back,
           )
@@ -864,7 +866,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                 IconButton(
                   tooltip: 'Edit cart',
                   onPressed: _back,
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: const Icon(AppIcons.edit),
                 ),
             ],
           ),
@@ -879,7 +881,7 @@ class _MarketplacePageState extends State<MarketplacePage>
               onChanged: (_) => setState(() => _checkoutError = null),
               decoration: const InputDecoration(
                 labelText: 'Full delivery address',
-                prefixIcon: Icon(Icons.location_on_outlined),
+                prefixIcon: Icon(AppIcons.mapPin),
               ),
             )
           else
@@ -892,10 +894,7 @@ class _MarketplacePageState extends State<MarketplacePage>
           const SizedBox(height: 9),
           const Row(
             children: [
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                color: AppColors.green,
-              ),
+              Icon(AppIcons.wallet, color: AppColors.green),
               SizedBox(width: 10),
               Expanded(child: Text('Secure checkout with Stripe')),
             ],
@@ -948,7 +947,7 @@ class _MarketplacePageState extends State<MarketplacePage>
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.error_outline, color: AppColors.red),
+                const Icon(AppIcons.error, color: AppColors.red),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -969,7 +968,7 @@ class _MarketplacePageState extends State<MarketplacePage>
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _checkingPayment ? null : _checkPaymentStatus,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('Check previous payment'),
             ),
           ] else if (_checkoutLink == null)
@@ -985,7 +984,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.lock_outline),
+                  : const Icon(AppIcons.lock),
               label: const Text('Continue to secure payment'),
             )
           else ...[
@@ -997,7 +996,7 @@ class _MarketplacePageState extends State<MarketplacePage>
             FilledButton.icon(
               key: const Key('market-check-payment'),
               onPressed: _checkingPayment ? null : _checkPaymentStatus,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('Check payment status'),
             ),
             if (_pendingCheckout?.kind !=
@@ -1009,19 +1008,19 @@ class _MarketplacePageState extends State<MarketplacePage>
                         _checkoutLink!.url,
                         mode: LaunchMode.externalApplication,
                       ),
-                icon: const Icon(Icons.open_in_new),
+                icon: const Icon(AppIcons.openExternal),
                 label: const Text('Resume secure payment'),
               ),
             TextButton.icon(
               onPressed: _loadOrders,
-              icon: const Icon(Icons.receipt_long_outlined),
+              icon: const Icon(AppIcons.receipt),
               label: const Text('Check my orders'),
             ),
             if (_pendingCheckout?.kind !=
                 MarketplaceCheckoutStateKind.processing)
               TextButton.icon(
                 onPressed: _busy || _checkingPayment ? null : _cancelCheckout,
-                icon: const Icon(Icons.close),
+                icon: const Icon(AppIcons.close),
                 label: const Text('Cancel unpaid checkout'),
               ),
           ],
@@ -1039,7 +1038,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         trailing: IconButton(
           tooltip: 'Refresh orders',
           onPressed: _loadOrders,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
         ),
       ),
       const SizedBox(height: 12),
@@ -1047,7 +1046,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         const Center(child: CircularProgressIndicator())
       else if (_orders.isEmpty)
         const _MarketEmpty(
-          icon: Icons.receipt_long_outlined,
+          icon: AppIcons.receipt,
           message: 'No paid orders yet.',
         ),
       for (final order in _orders) ...[
@@ -1157,16 +1156,17 @@ class _ProductGrid extends StatelessWidget {
           for (final product in products)
             SizedBox(
               width: width,
-              child: SurfaceCard(
-                padding: const EdgeInsets.all(10),
-                child: InkWell(
-                  key: Key('market-product-${product.productId}'),
-                  onTap: () => onOpen(product),
+              child: Pressable(
+                key: Key('market-product-${product.productId}'),
+                onTap: () => onOpen(product),
+                border: Border.all(color: AppColors.lineSoft),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(AppRadii.sm),
                         child: AspectRatio(
                           aspectRatio: 1,
                           child: MarketplaceProductImage(product: product),
@@ -1231,7 +1231,7 @@ class _MarketSubHeader extends StatelessWidget {
         key: const Key('market-back'),
         tooltip: 'Back to market',
         onPressed: onBack,
-        icon: const Icon(Icons.arrow_back),
+        icon: const Icon(AppIcons.arrowLeft),
       ),
       Expanded(
         child: Text(
@@ -1266,7 +1266,7 @@ class _MarketEmpty extends StatelessWidget {
           if (onRetry != null)
             TextButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('Refresh'),
             ),
         ],

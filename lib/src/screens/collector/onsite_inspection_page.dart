@@ -6,6 +6,7 @@ import '../../models/home_collection_data.dart';
 import '../../models/onsite_collection_data.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/onsite_collection_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -284,7 +285,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
               const SizedBox(height: 18),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _addPhoto,
-                icon: const Icon(Icons.photo_camera_outlined),
+                icon: const Icon(AppIcons.camera),
                 label: Text(
                   _proof == null ? 'Add device photo' : 'Change photo',
                 ),
@@ -298,7 +299,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: _busy ? null : _submit,
-                  icon: const Icon(Icons.send_outlined),
+                  icon: const Icon(AppIcons.send),
                   label: Text(_busy ? 'Sending...' : 'Send offer to customer'),
                 ),
               ),

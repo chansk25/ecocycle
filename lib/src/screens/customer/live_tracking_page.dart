@@ -8,6 +8,7 @@ import '../../models/app_models.dart';
 import '../../models/pickup_tracking_data.dart';
 import '../../services/pickup_tracking_store.dart';
 import '../../services/road_routing_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/eco_map.dart';
@@ -65,7 +66,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
         IconButton(
           tooltip: 'Refresh tracking',
           onPressed: _refresh,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
         ),
       ],
     ),
@@ -104,12 +105,12 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
       SurfaceCard(
         child: Column(
           children: [
-            const Icon(Icons.location_off_outlined, color: AppColors.muted),
+            const Icon(AppIcons.locationOff, color: AppColors.muted),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             TextButton.icon(
               onPressed: _refresh,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('Retry'),
             ),
           ],
@@ -145,7 +146,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
           title: 'Pickup address',
           subtitle: details.pickupAddress,
           point: pickupPoint,
-          icon: Icons.home_outlined,
+          icon: AppIcons.home,
           color: AppColors.blue,
         ),
       if (lastPoint != null)
@@ -153,7 +154,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
           title: details.collectorName ?? 'Collector',
           subtitle: live ? 'Live position' : 'Last known position',
           point: lastPoint,
-          icon: Icons.local_shipping_outlined,
+          icon: AppIcons.truck,
           color: AppColors.green,
         ),
     ];
@@ -301,7 +302,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
           Row(
             children: [
               Icon(
-                live ? Icons.sensors : Icons.sensors_off_outlined,
+                live ? AppIcons.broadcast : AppIcons.noSignal,
                 size: 20,
                 color: live ? AppColors.green : AppColors.amber,
               ),
@@ -336,7 +337,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     child: Row(
       children: [
         Icon(
-          done ? Icons.check_circle : Icons.radio_button_unchecked,
+          done ? AppIcons.checkCircleSolid : AppIcons.circle,
           size: 20,
           color: done ? AppColors.green : AppColors.muted,
         ),

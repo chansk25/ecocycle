@@ -17,12 +17,13 @@ import '../../services/onsite_collection_store.dart';
 import '../../services/pickup_exception_store.dart';
 import '../../services/pickup_tracking_store.dart';
 import '../../services/road_routing_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/eco_map.dart';
 import '../../widgets/road_route_map.dart';
-import 'onsite_inspection_page.dart';
 import 'collector_navigation_page.dart';
+import 'onsite_inspection_page.dart';
 import 'pickup_exception_report_page.dart';
 
 class HomeCollectionCollectorPage extends StatefulWidget {
@@ -339,12 +340,12 @@ class _HomeCollectionCollectorPageState
               subtitle: Text('Photograph the device during inspection.'),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
+              leading: const Icon(AppIcons.camera),
               title: const Text('Take photo'),
               onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: const Icon(AppIcons.images),
               title: const Text('Choose photo'),
               onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
@@ -535,7 +536,7 @@ class _HomeCollectionCollectorPageState
         trailing: IconButton(
           tooltip: 'Refresh',
           onPressed: _refresh,
-          icon: const Icon(Icons.refresh, color: AppColors.green),
+          icon: const Icon(AppIcons.refresh, color: AppColors.green),
         ),
       ),
       const SizedBox(height: 18),
@@ -687,7 +688,7 @@ class _HomeCollectionCollectorPageState
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.my_location),
+                  : const Icon(AppIcons.currentLocation),
               label: Text(
                 _locatingRoute
                     ? 'Locating...'
@@ -720,7 +721,7 @@ class _HomeCollectionCollectorPageState
                   onPressed: _busyId == mapJob.pickupTaskId
                       ? null
                       : () => _navigateTo(mapJob),
-                  icon: const Icon(Icons.navigation_outlined),
+                  icon: const Icon(AppIcons.navigation),
                   label: Text(
                     mapJob.taskStatus == 'assigned'
                         ? 'Start journey & navigate'
@@ -745,7 +746,7 @@ class _HomeCollectionCollectorPageState
                     title: 'Pickup address',
                     subtitle: mapJob.pickupAddress,
                     point: pickupPoint,
-                    icon: Icons.home_outlined,
+                    icon: AppIcons.home,
                     color: AppColors.blue,
                   ),
                   MapPinData(
@@ -756,7 +757,7 @@ class _HomeCollectionCollectorPageState
                         ? 'Sharing with the customer'
                         : 'Route preview only',
                     point: collectorPoint,
-                    icon: Icons.local_shipping_outlined,
+                    icon: AppIcons.truck,
                     color: AppColors.green,
                   ),
                 ],
@@ -774,7 +775,7 @@ class _HomeCollectionCollectorPageState
                     title: 'Pickup address',
                     subtitle: mapJob.pickupAddress,
                     point: pickupPoint,
-                    icon: Icons.home_outlined,
+                    icon: AppIcons.home,
                     color: AppColors.blue,
                   ),
                   if (collectorPoint != null)
@@ -782,7 +783,7 @@ class _HomeCollectionCollectorPageState
                       title: 'Your GPS position',
                       subtitle: 'Accuracy is improving',
                       point: collectorPoint,
-                      icon: Icons.local_shipping_outlined,
+                      icon: AppIcons.truck,
                       color: AppColors.green,
                     ),
                 ],
@@ -855,7 +856,7 @@ class _HomeCollectionCollectorPageState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Icon(
-                                    Icons.location_on_outlined,
+                                    AppIcons.mapPin,
                                     size: 16,
                                     color: AppColors.green,
                                   ),
@@ -888,7 +889,7 @@ class _HomeCollectionCollectorPageState
                               () => _selectedRouteBookingId = jobs[i].bookingId,
                             ),
                             icon: const Icon(
-                              Icons.map_outlined,
+                              AppIcons.map,
                               color: AppColors.green,
                             ),
                           ),
@@ -937,10 +938,7 @@ class _HomeCollectionCollectorPageState
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.verified_user_outlined,
-                      color: AppColors.green,
-                    ),
+                    const Icon(AppIcons.shieldCheck, color: AppColors.green),
                     const SizedBox(width: 9),
                     const Expanded(
                       child: Text(
@@ -988,19 +986,19 @@ class _HomeCollectionCollectorPageState
             child: Column(
               children: [
                 _CheckLine(
-                  Icons.lock_open_outlined,
+                  AppIcons.lockOpen,
                   'Account and activation locks',
                   job.inspectionStatus == null ? 'Check required' : 'Recorded',
                 ),
                 const Divider(height: 22, color: AppColors.line),
                 _CheckLine(
-                  Icons.devices_outlined,
+                  AppIcons.devices,
                   'Device condition',
                   job.inspectionStatus == null ? 'Check required' : 'Recorded',
                 ),
                 const Divider(height: 22, color: AppColors.line),
                 _CheckLine(
-                  Icons.photo_camera_outlined,
+                  AppIcons.camera,
                   'Handover proof',
                   job.proofImageUrl == null ? 'Photo required' : 'Uploaded',
                 ),
@@ -1015,7 +1013,7 @@ class _HomeCollectionCollectorPageState
                 onPressed: _busyId == job.pickupTaskId
                     ? null
                     : () => _inspect(job),
-                icon: const Icon(Icons.fact_check_outlined),
+                icon: const Icon(AppIcons.checklist),
                 label: const Text('Inspect and send final offer'),
               ),
             ),
@@ -1027,7 +1025,7 @@ class _HomeCollectionCollectorPageState
                 onPressed: _busyId == job.pickupTaskId
                     ? null
                     : () => _reportException(job),
-                icon: const Icon(Icons.report_outlined),
+                icon: const Icon(AppIcons.report),
                 label: const Text('Unable to inspect'),
               ),
             ),
@@ -1080,8 +1078,9 @@ class _HomeCollectionCollectorPageState
             width: double.infinity,
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.green,
-              borderRadius: BorderRadius.circular(8),
+              gradient: AppGradients.brand,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              boxShadow: AppShadows.glow(AppColors.green),
             ),
             child: Row(
               children: [
@@ -1120,7 +1119,7 @@ class _HomeCollectionCollectorPageState
                     ],
                   ),
                 ),
-                const Icon(Icons.local_shipping_outlined, color: Colors.white),
+                const Icon(AppIcons.truck, color: Colors.white),
               ],
             ),
           ),
@@ -1149,7 +1148,7 @@ class _HomeCollectionCollectorPageState
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: () => _editProfile(profile),
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: const Icon(AppIcons.edit),
                   label: const Text('Edit shift details'),
                 ),
               ],
@@ -1158,7 +1157,7 @@ class _HomeCollectionCollectorPageState
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: _logout,
-            icon: const Icon(Icons.logout),
+            icon: const Icon(AppIcons.logOut),
             label: const Text('Log out'),
           ),
         ],
@@ -1243,11 +1242,7 @@ class _CollectorJobCard extends StatelessWidget {
               ],
               Row(
                 children: [
-                  const Icon(
-                    Icons.person_outline,
-                    color: AppColors.muted,
-                    size: 17,
-                  ),
+                  const Icon(AppIcons.user, color: AppColors.muted, size: 17),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1269,11 +1264,7 @@ class _CollectorJobCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    color: AppColors.muted,
-                    size: 17,
-                  ),
+                  const Icon(AppIcons.mapPin, color: AppColors.muted, size: 17),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1287,7 +1278,7 @@ class _CollectorJobCard extends StatelessWidget {
               Row(
                 children: [
                   const Icon(
-                    Icons.event_outlined,
+                    AppIcons.calendarEvent,
                     color: AppColors.muted,
                     size: 17,
                   ),
@@ -1339,7 +1330,7 @@ class _CollectorJobCard extends StatelessWidget {
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: busy ? null : onNavigate,
-                    icon: const Icon(Icons.navigation_outlined),
+                    icon: const Icon(AppIcons.navigation),
                     label: Text(
                       job.taskStatus == 'assigned'
                           ? 'Start journey & navigate'
@@ -1354,10 +1345,10 @@ class _CollectorJobCard extends StatelessWidget {
                     onPressed: busy ? null : onAdvance,
                     icon: Icon(
                       job.taskStatus == 'arrived'
-                          ? Icons.fact_check_outlined
+                          ? AppIcons.checklist
                           : job.taskStatus == 'en_route'
-                          ? Icons.location_on_outlined
-                          : Icons.navigation_outlined,
+                          ? AppIcons.mapPin
+                          : AppIcons.navigation,
                     ),
                     label: Text(switch (job.taskStatus) {
                       'assigned' => 'Start journey',
@@ -1382,7 +1373,7 @@ class _CollectorJobCard extends StatelessWidget {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: busy ? null : onReportException,
-                    icon: const Icon(Icons.report_outlined),
+                    icon: const Icon(AppIcons.report),
                     label: const Text('Unable to inspect'),
                   ),
                 ),
@@ -1393,9 +1384,7 @@ class _CollectorJobCard extends StatelessWidget {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: busy ? null : onToggleSharing,
-                    icon: Icon(
-                      sharing ? Icons.pause_circle_outline : Icons.sensors,
-                    ),
+                    icon: Icon(sharing ? AppIcons.pause : AppIcons.broadcast),
                     label: Text(
                       sharing ? 'Pause live location' : 'Share live location',
                     ),
@@ -1407,7 +1396,7 @@ class _CollectorJobCard extends StatelessWidget {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: onViewProof,
-                    icon: const Icon(Icons.image_outlined),
+                    icon: const Icon(AppIcons.image),
                     label: const Text('View proof'),
                   ),
                 ),
@@ -1428,16 +1417,13 @@ class _ShiftBanner extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.fromLTRB(18, 18, 18, 17),
     decoration: BoxDecoration(
-      color: AppColors.green,
-      borderRadius: BorderRadius.circular(8),
+      gradient: AppGradients.brand,
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      boxShadow: AppShadows.glow(AppColors.green),
     ),
     child: Row(
       children: [
-        const Icon(
-          Icons.local_shipping_outlined,
-          color: Colors.white,
-          size: 29,
-        ),
+        const Icon(AppIcons.truck, color: Colors.white, size: 29),
         const SizedBox(width: 13),
         Expanded(
           child: Column(
@@ -1458,7 +1444,7 @@ class _ShiftBanner extends StatelessWidget {
             ],
           ),
         ),
-        const Icon(Icons.route_outlined, color: Colors.white70),
+        const Icon(AppIcons.route, color: Colors.white70),
       ],
     ),
   );
@@ -1472,7 +1458,7 @@ class _HistorySummary extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Row(
       children: [
-        const Icon(Icons.task_alt_outlined, color: AppColors.green, size: 26),
+        const Icon(AppIcons.taskDone, color: AppColors.green, size: 26),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1492,7 +1478,7 @@ class _HistorySummary extends StatelessWidget {
             ],
           ),
         ),
-        const Icon(Icons.history, color: AppColors.muted),
+        const Icon(AppIcons.history, color: AppColors.muted),
       ],
     ),
   );
@@ -1562,7 +1548,7 @@ class _CollectorStatePanel extends StatelessWidget {
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('Refresh'),
         ),
       ],

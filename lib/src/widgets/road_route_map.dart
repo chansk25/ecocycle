@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/app_models.dart';
 import '../services/road_routing_service.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'eco_map.dart';
 
@@ -95,7 +96,7 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
           Row(
             children: [
               Icon(
-                route == null ? Icons.route_outlined : Icons.route,
+                route == null ? AppIcons.route : AppIcons.routeSolid,
                 size: 17,
                 color: route == null ? AppColors.muted : AppColors.green,
               ),
