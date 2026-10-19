@@ -30,10 +30,15 @@ class RoadRouteMap extends StatefulWidget {
 }
 
 class _RoadRouteMapState extends State<RoadRouteMap> {
-  Future<RoadRoute?>? _route;
+  // Fetch a new road route only after this much movement, so frequent GPS
+  // updates do not reset the map or flash the route away.
+  static const _refetchAfterMeters = 120.0;
+
+  RoadRoute? _route;
+  bool _loading = false;
+  int _requestId = 0;
   LatLng? _requestedOrigin;
   LatLng? _requestedDestination;
-  DateTime? _requestedAt;
 
   @override
   void initState() {
@@ -51,77 +56,80 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
               _requestedOrigin!,
               widget.origin,
             ) >
-            120;
+            _refetchAfterMeters;
     final changedStop = _requestedDestination != widget.destination;
-    final expired =
-        _requestedAt == null ||
-        DateTime.now().difference(_requestedAt!) > const Duration(seconds: 45);
-    if (moved || changedStop || expired) _request();
+    if (changedStop) _route = null;
+    if (moved || changedStop) _request();
   }
 
-  void _request() {
+  Future<void> _request() async {
+    final id = ++_requestId;
     _requestedOrigin = widget.origin;
     _requestedDestination = widget.destination;
-    _requestedAt = DateTime.now();
-    _route = (widget.routingService ?? const OsrmRoadRoutingService())
-        .route(widget.origin, widget.destination)
-        .catchError((Object _) => null);
+    _loading = true;
+    RoadRoute? route;
+    try {
+      route = await (widget.routingService ?? const OsrmRoadRoutingService())
+          .route(widget.origin, widget.destination);
+    } catch (_) {
+      route = null;
+    }
+    // Ignore answers to older requests; keep the last good route on failure.
+    if (!mounted || id != _requestId) return;
+    setState(() {
+      _loading = false;
+      if (route != null) _route = route;
+    });
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<RoadRoute?>(
-    future: _route,
-    builder: (context, snapshot) {
-      final route = snapshot.connectionState == ConnectionState.done
-          ? snapshot.data
-          : null;
-      final approximate =
-          widget.originAccuracyMeters != null &&
-          widget.originAccuracyMeters! > maxPreciseNavigationAccuracyMeters;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          EcoMap(
-            key: ValueKey(route == null ? 'route-pins' : 'route-road'),
-            center: LatLng(
-              (widget.origin.latitude + widget.destination.latitude) / 2,
-              (widget.origin.longitude + widget.destination.longitude) / 2,
-            ),
-            pins: widget.pins,
-            route: route?.points ?? const [],
-            fitPins: true,
-            height: widget.height,
+  Widget build(BuildContext context) {
+    final route = _route;
+    final approximate =
+        widget.originAccuracyMeters != null &&
+        widget.originAccuracyMeters! > maxPreciseNavigationAccuracyMeters;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        EcoMap(
+          center: LatLng(
+            (widget.origin.latitude + widget.destination.latitude) / 2,
+            (widget.origin.longitude + widget.destination.longitude) / 2,
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(
-                route == null ? AppIcons.route : AppIcons.routeSolid,
-                size: 17,
-                color: route == null ? AppColors.muted : AppColors.green,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  route != null
-                      ? '${approximate ? 'Approx. ' : ''}${(route.distanceMeters / 1000).toStringAsFixed(1)} km by road · about ${route.etaMinutes} min'
-                      : snapshot.connectionState == ConnectionState.waiting
-                      ? 'Calculating road route...'
-                      : 'Road route unavailable; showing locations only.',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                ),
-              ),
-            ],
-          ),
-          if (route != null)
-            Text(
-              approximate
-                  ? 'GPS accuracy about +/-${widget.originAccuracyMeters!.round()} m. Route starts from an approximate position; ETA excludes traffic.'
-                  : 'Route: OSRM / OpenStreetMap · ETA excludes live traffic.',
-              style: const TextStyle(color: AppColors.muted, fontSize: 11),
+          pins: widget.pins,
+          route: route?.points ?? const [],
+          fitPins: true,
+          height: widget.height,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(
+              route == null ? AppIcons.route : AppIcons.routeSolid,
+              size: 17,
+              color: route == null ? AppColors.muted : AppColors.green,
             ),
-        ],
-      );
-    },
-  );
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                route != null
+                    ? '${approximate ? 'Approx. ' : ''}${(route.distanceMeters / 1000).toStringAsFixed(1)} km by road · about ${route.etaMinutes} min'
+                    : _loading
+                    ? 'Calculating road route...'
+                    : 'Road route unavailable; showing locations only.',
+                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        if (route != null)
+          Text(
+            approximate
+                ? 'GPS accuracy about +/-${widget.originAccuracyMeters!.round()} m. Route starts from an approximate position; ETA excludes traffic.'
+                : 'Route: OSRM / OpenStreetMap · ETA excludes live traffic.',
+            style: const TextStyle(color: AppColors.muted, fontSize: 11),
+          ),
+      ],
+    );
+  }
 }

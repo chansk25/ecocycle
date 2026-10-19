@@ -39,28 +39,38 @@ class DeviceCollectorPositionSource implements CollectorPositionSource {
     await _ensurePermission();
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
+        accuracy: LocationAccuracy.best,
         timeLimit: Duration(seconds: 20),
       ),
     );
     return _sample(position);
   }
 
+  // A sample every 5 s with no distance filter: every reading is kept and
+  // uploaded in batches, so the trip history has no gaps.
   @override
   Stream<PositionSample> updates() {
-    final LocationSettings settings =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-        ? AndroidSettings(
-            accuracy: LocationAccuracy.high,
-            distanceFilter: 0,
-            intervalDuration: const Duration(seconds: 10),
-            foregroundNotificationConfig: const ForegroundNotificationConfig(
-              notificationTitle: 'EcoCycle pickup in progress',
-              notificationText:
-                  'Sharing your location with the assigned customer.',
+    final LocationSettings settings = kIsWeb
+        ? const LocationSettings(accuracy: LocationAccuracy.best)
+        : switch (defaultTargetPlatform) {
+            TargetPlatform.android => AndroidSettings(
+              accuracy: LocationAccuracy.best,
+              distanceFilter: 0,
+              intervalDuration: const Duration(seconds: 5),
+              foregroundNotificationConfig: const ForegroundNotificationConfig(
+                notificationTitle: 'EcoCycle pickup in progress',
+                notificationText:
+                    'Sharing your location with the assigned customer.',
+              ),
             ),
-          )
-        : const LocationSettings(accuracy: LocationAccuracy.high);
+            TargetPlatform.iOS || TargetPlatform.macOS => AppleSettings(
+              accuracy: LocationAccuracy.bestForNavigation,
+              distanceFilter: 0,
+              activityType: ActivityType.automotiveNavigation,
+              pauseLocationUpdatesAutomatically: false,
+            ),
+            _ => const LocationSettings(accuracy: LocationAccuracy.best),
+          };
     return Geolocator.getPositionStream(
       locationSettings: settings,
     ).map(_sample);

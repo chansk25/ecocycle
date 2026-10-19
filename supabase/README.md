@@ -483,6 +483,37 @@ https://compasia.my/pages/terms-conditions-integrated-trade-in .
 The dictionary mapping and new attributes are documented in
 `data_dictionary_contract.md`.
 
+## Precise collector tracking and verified arrival
+
+Run `precise_tracking_setup.sql` **last**, after every file above
+(including `marketplace_setup.sql`). Do not re-run `pickup_exception_setup.sql`
+afterwards: it would restore the older arrival rule that skipped the GPS check.
+
+- `pickup_tracking_point` keeps **every** GPS sample a Collector's phone
+  reports while sharing, not only the latest one. The app queues samples and
+  uploads them in batches, so a short loss of signal or network does not drop
+  points. Admins and the assigned Collector can read the history; customers
+  still see only the live point in `pickup_tracking`.
+- `collector_mark_arrival` verifies arrival on the server: a fresh GPS reading
+  (at most 2 minutes old) with 100 m accuracy or better, within 200 m of the
+  booked pickup point. `pickup_task.arrival_method`, `arrival_distance_m` and
+  `arrival_accuracy_m` record how each arrival was verified.
+- The debug-build "Demo: mark arrival" button still works while the server
+  switch is on. It is on after this migration. Turn it off before real use:
+
+  ```sql
+  update private.app_setting set enabled = false
+  where setting_key = 'demo_arrival';
+  ```
+
+  Demo arrivals are stored with `arrival_method = 'demo'`.
+- It also adds the missing Project 1 Table 4.9 attribute
+  `marketplace_product.listed_at` (backfilled from `created_at`).
+
+Run this SQL **before** installing the matching app build. The new app calls
+`collector_mark_arrival` and `collector_record_pickup_locations`, which older
+databases do not have.
+
 ## Map address lookup
 
 Run `reverse_geocoding_setup.sql` after `profile_setup.sql` and deploy the

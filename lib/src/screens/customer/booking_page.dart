@@ -126,6 +126,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   String? _accountError;
   String? _savedAddress;
   LatLng? _pickupPoint;
+  String? _suggestedAddress;
   bool _loadingAccount = true;
   bool _acknowledged = false;
   bool _saving = false;
@@ -201,9 +202,10 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     if (mounted && selection != null) {
       setState(() {
         _pickupPoint = selection.point;
-        if (selection.suggestedAddress != null) {
-          _address.text = selection.suggestedAddress!;
-        }
+        _suggestedAddress = pinAddressSuggestion(
+          _address,
+          selection.suggestedAddress,
+        );
       });
       if (selection.lookupFailed || selection.suggestedAddress == null) {
         _showMessage(
@@ -349,6 +351,15 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           onChanged: (_) => setState(() {}),
         ),
       ),
+      if (_suggestedAddress != null)
+        AddressSuggestion(
+          address: _suggestedAddress!,
+          onUse: () => setState(() {
+            _address.text = _suggestedAddress!;
+            _suggestedAddress = null;
+          }),
+          onDismiss: () => setState(() => _suggestedAddress = null),
+        ),
       if (_loadingAccount) const LinearProgressIndicator(),
       if (_accountError != null) ...[
         Text(_accountError!, style: const TextStyle(color: AppColors.red)),

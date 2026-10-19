@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:ecocycle/src/models/pickup_tracking_data.dart';
+import 'package:latlong2/latlong.dart';
 
 class _Fixture {
   final requests = <http.Request>[];
@@ -66,6 +68,7 @@ class _Fixture {
       } else if (path.endsWith('/admin_decide_booking') ||
           path.endsWith('/admin_assign_pickup') ||
           path.endsWith('/collector_advance_pickup') ||
+          path.endsWith('/collector_mark_arrival') ||
           path.endsWith('/admin_finalize_pickup_price')) {
         body = null;
       } else {
@@ -151,5 +154,41 @@ void main() {
     final jobs = await store.loadJobs();
     expect(jobs.single.pickupTaskId, _Fixture.taskId);
     expect(jobs.single.customerName, 'Customer A');
+  });
+
+  test('arrival sends the GPS reading for the server distance check', () async {
+    final fixture = _Fixture();
+    addTearDown(fixture.client.dispose);
+    await fixture.signIn();
+    final store = SupabaseHomeCollectionStore(
+      fixture.client,
+      CollectionRole.collector,
+    );
+    await store.markArrival(
+      _Fixture.taskId,
+      position: PositionSample(
+        point: const LatLng(2.52, 102.82),
+        accuracyMeters: 12,
+        sampledAt: DateTime.utc(2026, 10, 20, 2),
+      ),
+    );
+    expect(fixture.requests.last.url.path, endsWith('/collector_mark_arrival'));
+    expect(jsonDecode(fixture.requests.last.body), {
+      'p_pickup_task_id': _Fixture.taskId,
+      'p_latitude': 2.52,
+      'p_longitude': 102.82,
+      'p_accuracy_m': 12,
+      'p_sampled_at': '2026-10-20T02:00:00.000Z',
+      'p_demo': false,
+    });
+    await store.markArrival(_Fixture.taskId, demo: true);
+    expect(jsonDecode(fixture.requests.last.body), {
+      'p_pickup_task_id': _Fixture.taskId,
+      'p_latitude': null,
+      'p_longitude': null,
+      'p_accuracy_m': null,
+      'p_sampled_at': null,
+      'p_demo': true,
+    });
   });
 }

@@ -115,6 +115,7 @@ class _MarketplacePageState extends State<MarketplacePage>
     try {
       final products = await store.loadProducts();
       if (!mounted) return;
+      var soldOut = false;
       setState(() {
         _products = products;
         _loading = false;
@@ -124,12 +125,16 @@ class _MarketplacePageState extends State<MarketplacePage>
         if (_selectedId != null &&
             !products.any((p) => p.productId == _selectedId)) {
           _selectedId = null;
+          soldOut = true;
         }
       });
+      if (soldOut) {
+        _message('That device has been sold or is no longer listed.');
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
-          _error = '$error';
+          _error = marketplaceErrorMessage(error);
           _loading = false;
         });
       }
@@ -162,7 +167,7 @@ class _MarketplacePageState extends State<MarketplacePage>
     } catch (error) {
       if (mounted) {
         setState(() => _ordersLoading = false);
-        _message('$error');
+        _message(marketplaceErrorMessage(error));
       }
     }
   }
@@ -226,7 +231,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       return state;
     } catch (error) {
       if (mounted && !silent) {
-        setState(() => _checkoutError = '$error');
+        setState(() => _checkoutError = marketplaceErrorMessage(error));
       }
       return null;
     } finally {
@@ -440,7 +445,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         _message('No pending checkout. Check My orders for past payments.');
       }
     } catch (error) {
-      if (mounted) _message('$error');
+      if (mounted) _message(marketplaceErrorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -705,6 +710,12 @@ class _MarketplacePageState extends State<MarketplacePage>
             ? 'No additional warranty'
             : '${product.warrantyMonths} months',
       ),
+      if (product.listedAt != null)
+        InfoRow(
+          label: 'Listed',
+          value:
+              '${product.listedAt!.day}/${product.listedAt!.month}/${product.listedAt!.year}',
+        ),
       InfoRow(label: 'Stock', value: '${product.stockQuantity} unit'),
       const SizedBox(height: 18),
       FilledButton.icon(
@@ -1115,18 +1126,36 @@ class _MarketplacePageState extends State<MarketplacePage>
 }
 
 class MarketplacePreview extends StatefulWidget {
-  const MarketplacePreview({super.key, required this.onOpen, this.store});
+  const MarketplacePreview({
+    super.key,
+    required this.onOpen,
+    this.store,
+    this.refreshKey = 0,
+  });
   final ValueChanged<MarketplaceProduct> onOpen;
   final MarketplaceStore? store;
+
+  /// Changing this reloads the listings (the home tab bumps it on each visit
+  /// so sold devices drop out).
+  final int refreshKey;
 
   @override
   State<MarketplacePreview> createState() => _MarketplacePreviewState();
 }
 
 class _MarketplacePreviewState extends State<MarketplacePreview> {
-  late final Future<List<MarketplaceProduct>> products =
+  late Future<List<MarketplaceProduct>> products = _load();
+
+  Future<List<MarketplaceProduct>> _load() =>
       (widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client))
           .loadProducts();
+
+  @override
+  void didUpdateWidget(covariant MarketplacePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // FutureBuilder keeps showing the previous listings while this loads.
+    if (widget.refreshKey != oldWidget.refreshKey) products = _load();
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<MarketplaceProduct>>(

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/pickup_exception_data.dart';
 import '../models/pickup_tracking_data.dart';
+import 'error_messages.dart';
 
 abstract class PickupExceptionStore {
   Future<DateTime?> arrivalTime(String taskId);
@@ -187,7 +188,7 @@ String pickupExceptionErrorMessage(Object error) {
   }
   if (error is PostgrestException) {
     if (error.code == 'PGRST202' || error.code == 'PGRST205') {
-      return 'Run pickup_exception_setup.sql in Supabase first.';
+      return setupMessage('Visit reports', 'pickup_exception_setup.sql');
     }
     return error.message;
   }

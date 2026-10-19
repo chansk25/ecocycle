@@ -84,10 +84,15 @@ class _HomeCollectionCollectorPageState
   PositionSample? _routePreviewPosition;
   bool _locatingRoute = false;
   StreamSubscription<PositionSample>? _positionSubscription;
-  DateTime? _lastPublishedAt;
-  bool _publishing = false;
-  Future<void>? _pendingPublish;
+  // Every GPS sample waits here until the server has stored it, so a lost
+  // connection delays points instead of dropping them.
+  final _unsentSamples = <PositionSample>[];
+  DateTime? _lastUploadAt;
+  Future<void>? _upload;
   bool _locationErrorShown = false;
+
+  static const _uploadInterval = Duration(seconds: 8);
+  static const _maxUnsentSamples = 5000;
 
   @override
   void initState() {
@@ -109,12 +114,15 @@ class _HomeCollectionCollectorPageState
   void dispose() {
     final taskId = _sharingTaskId;
     final subscription = _positionSubscription;
-    final pending = _pendingPublish;
     unawaited(
       () async {
         await subscription?.cancel();
-        await pending;
-        if (taskId != null) await trackingStore.pause(taskId);
+        if (taskId == null) return;
+        try {
+          await _flushSamples(taskId);
+        } finally {
+          await trackingStore.pause(taskId);
+        }
       }().catchError((Object _) {}),
     );
     super.dispose();
@@ -124,16 +132,16 @@ class _HomeCollectionCollectorPageState
     if (_sharingTaskId == taskId) return;
     if (_sharingTaskId != null) await _pauseSharing();
     final position = initial ?? await positionSource.current();
-    await trackingStore.publish(taskId, position);
+    await trackingStore.record(taskId, [position]);
     if (!mounted) return;
     setState(() {
       _sharingTaskId = taskId;
       _lastPosition = position;
-      _lastPublishedAt = DateTime.now();
+      _lastUploadAt = DateTime.now();
       _locationErrorShown = false;
     });
     _positionSubscription = positionSource.updates().listen(
-      (sample) => _publishPosition(taskId, sample),
+      (sample) => _queueSample(taskId, sample),
       onError: (Object error) {
         if (mounted) _message(_positionError(error));
         unawaited(_pauseSharing().catchError((Object _) {}));
@@ -141,46 +149,73 @@ class _HomeCollectionCollectorPageState
     );
   }
 
-  void _publishPosition(String taskId, PositionSample position) {
-    if (_sharingTaskId != taskId || _publishing) return;
-    final now = DateTime.now();
-    if (_lastPublishedAt != null &&
-        now.difference(_lastPublishedAt!).inSeconds < 9) {
-      return;
+  void _queueSample(String taskId, PositionSample sample) {
+    if (_sharingTaskId != taskId) return;
+    _unsentSamples.add(sample);
+    if (_unsentSamples.length > _maxUnsentSamples) _unsentSamples.removeAt(0);
+    if (mounted) setState(() => _lastPosition = sample);
+    final last = _lastUploadAt;
+    if (_upload == null &&
+        (last == null || DateTime.now().difference(last) >= _uploadInterval)) {
+      _uploadInBackground(taskId);
     }
-    _lastPublishedAt = now;
-    _publishing = true;
-    final pending = () async {
-      try {
-        await trackingStore.publish(taskId, position);
-        if (mounted) {
-          setState(() {
-            _lastPosition = position;
-            _locationErrorShown = false;
-          });
-        }
-      } catch (error) {
-        if (mounted && !_locationErrorShown) {
-          _locationErrorShown = true;
-          _message(pickupTrackingErrorMessage(error));
-        }
-      } finally {
-        _publishing = false;
-        _pendingPublish = null;
+  }
+
+  void _uploadInBackground(String taskId) {
+    unawaited(
+      _flushSamples(taskId).then(
+        (_) {
+          if (mounted && _locationErrorShown) {
+            setState(() => _locationErrorShown = false);
+          }
+        },
+        onError: (Object error) {
+          if (mounted && !_locationErrorShown) {
+            _locationErrorShown = true;
+            _message(
+              '${pickupTrackingErrorMessage(error)} '
+              'Your route is kept on this phone and sent when you reconnect.',
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  /// Sends every queued sample, including ones that arrive while sending.
+  Future<void> _flushSamples(String taskId) async {
+    while (_unsentSamples.isNotEmpty || _upload != null) {
+      final running = _upload;
+      if (running != null) {
+        await running;
+        continue;
       }
-    }();
-    _pendingPublish = pending;
-    unawaited(pending);
+      final upload = _sendBatch(taskId, List.of(_unsentSamples));
+      _upload = upload;
+      try {
+        await upload;
+      } finally {
+        _upload = null;
+      }
+    }
+  }
+
+  Future<void> _sendBatch(String taskId, List<PositionSample> batch) async {
+    await trackingStore.record(taskId, batch);
+    final sent = Set<PositionSample>.identity()..addAll(batch);
+    _unsentSamples.removeWhere(sent.contains);
+    _lastUploadAt = DateTime.now();
   }
 
   Future<void> _stopLocalSharing() async {
     final subscription = _positionSubscription;
     _positionSubscription = null;
+    _unsentSamples.clear();
     if (mounted) {
       setState(() {
         _sharingTaskId = null;
         _lastPosition = null;
-        _lastPublishedAt = null;
+        _lastUploadAt = null;
       });
     } else {
       _sharingTaskId = null;
@@ -190,9 +225,17 @@ class _HomeCollectionCollectorPageState
 
   Future<void> _pauseSharing() async {
     final taskId = _sharingTaskId;
+    // Store what the phone already measured before hiding the live point.
+    if (taskId != null) {
+      try {
+        await _flushSamples(taskId);
+      } catch (_) {
+        // Pausing still hides the live point; the error was already shown.
+      }
+    }
+    // Local state clears at once; the stream cancel can finish afterwards.
     final stop = _stopLocalSharing();
     try {
-      await _pendingPublish;
       if (taskId != null) await trackingStore.pause(taskId);
     } finally {
       await stop;
@@ -236,6 +279,16 @@ class _HomeCollectionCollectorPageState
   Future<bool> _advance(CollectionJob job, String next) async {
     final taskId = job.pickupTaskId;
     if (taskId == null) return false;
+    if (next == 'arrived') {
+      final PositionSample position;
+      try {
+        position = await positionSource.current();
+      } catch (error) {
+        if (mounted) _message(_positionError(error));
+        return false;
+      }
+      return _markArrival(job, position);
+    }
     PositionSample? firstPosition;
     if (next == 'en_route') {
       try {
@@ -268,6 +321,35 @@ class _HomeCollectionCollectorPageState
     }
   }
 
+  /// The server checks the reading against the booked pin; [demo] skips
+  /// that only while the server's demo switch is on.
+  Future<bool> _markArrival(
+    CollectionJob job,
+    PositionSample? position, {
+    bool demo = false,
+  }) async {
+    final taskId = job.pickupTaskId;
+    if (taskId == null) return false;
+    setState(() => _busyId = taskId);
+    try {
+      if (_sharingTaskId == taskId) {
+        try {
+          await _flushSamples(taskId);
+        } catch (_) {
+          // The arrival request below reports any connection problem.
+        }
+      }
+      await store.markArrival(taskId, position: position, demo: demo);
+      if (mounted) _refresh();
+      return true;
+    } catch (error) {
+      if (mounted) _message(collectionErrorMessage(error));
+      return false;
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
   Future<void> _navigateTo(CollectionJob job) async {
     if (job.pickupPoint == null || job.pickupTaskId == null) {
       _message(
@@ -285,7 +367,8 @@ class _HomeCollectionCollectorPageState
           job: job,
           positionSource: positionSource,
           routingService: widget.routingService,
-          onMarkArrival: () => _advance(job, 'arrived'),
+          onMarkArrival: (position, {demo = false}) =>
+              _markArrival(job, position, demo: demo),
           jobsStream: store.watchJobs(),
           onTaskClosed: _stopLocalSharing,
         ),

@@ -1,11 +1,15 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/pickup_tracking_data.dart';
+import 'error_messages.dart';
 
 abstract class PickupTrackingStore {
   Stream<PickupTrackingDetails?> watchDetails(String bookingId);
   Stream<PickupTrackingLocation?> watchLocation(String bookingId);
-  Future<void> publish(String pickupTaskId, PositionSample position);
+
+  /// Stores every sample in the trip history and moves the live point to the
+  /// newest one.
+  Future<void> record(String pickupTaskId, List<PositionSample> samples);
   Future<void> pause(String pickupTaskId);
 }
 
@@ -52,19 +56,32 @@ class SupabasePickupTrackingStore implements PickupTrackingStore {
         );
   }
 
+  /// The server accepts at most this many samples per call.
+  static const maxBatch = 200;
+
   @override
-  Future<void> publish(String pickupTaskId, PositionSample position) async {
+  Future<void> record(String pickupTaskId, List<PositionSample> samples) async {
     _userId;
-    await _client.rpc(
-      'collector_publish_pickup_location',
-      params: {
-        'p_pickup_task_id': pickupTaskId,
-        'p_latitude': position.point.latitude,
-        'p_longitude': position.point.longitude,
-        'p_accuracy_m': position.accuracyMeters,
-        'p_sampled_at': position.sampledAt.toUtc().toIso8601String(),
-      },
-    );
+    for (var start = 0; start < samples.length; start += maxBatch) {
+      final end = start + maxBatch < samples.length
+          ? start + maxBatch
+          : samples.length;
+      await _client.rpc(
+        'collector_record_pickup_locations',
+        params: {
+          'p_pickup_task_id': pickupTaskId,
+          'p_points': [
+            for (final sample in samples.sublist(start, end))
+              {
+                'latitude': sample.point.latitude,
+                'longitude': sample.point.longitude,
+                'accuracy_m': sample.accuracyMeters,
+                'sampled_at': sample.sampledAt.toUtc().toIso8601String(),
+              },
+          ],
+        },
+      );
+    }
   }
 
   @override
@@ -89,7 +106,7 @@ String pickupTrackingErrorMessage(Object error) {
     if (error.code == 'PGRST202' ||
         error.code == 'PGRST205' ||
         error.code == '42P01') {
-      return 'Live tracking is not set up. Run live_tracking_setup.sql in Supabase.';
+      return setupMessage('Live tracking', 'precise_tracking_setup.sql');
     }
     return error.message;
   }

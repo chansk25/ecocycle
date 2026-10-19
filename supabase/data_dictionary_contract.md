@@ -14,7 +14,7 @@ recorded separately and reported to the project owner.
 | booking_appointment | booking_id, customer_id, item_id, pickup_address, pickup_date, pickup_time, booking_status, created_at |
 | collector | collector_id, user_id, vehicle_no, availability_status, assigned_area |
 | pickup_task | pickup_task_id, booking_id, collector_id, task_status, started_at, completed_at, proof_image_url |
-| marketplace_product | product_id, item_id, refurbishment_id, product_name, price, product_status, stock_quantity |
+| marketplace_product | product_id, item_id, refurbishment_id, product_name, price, product_status, stock_quantity, listed_at |
 | orders | order_id, customer_id, total_amount, order_status, created_at |
 | order_item | order_item_id, order_id, product_id, quantity, price, subtotal |
 | payment | payment_id, order_id, payment_method, amount, payment_status, paid_at, transaction_ref |
@@ -326,3 +326,33 @@ entities; Project 1 diagrams are historical and remain unchanged.
 address and its refresh time. The private throttle table stores the next
 permitted upstream request time. Neither table replaces the Project 1
 User/Customer address or saved pickup latitude/longitude fields.
+
+## Precise tracking additions to the FYP2 dictionary
+
+`precise_tracking_setup.sql` keeps every Project 1 section 4.2.2 attribute.
+It restores the Table 4.9 attribute `marketplace_product.listed_at`
+(`timestamptz`, not null, default `now()`), which earlier migrations had
+omitted; existing rows are backfilled from `created_at`.
+
+Add `Pickup_Tracking_Point` (many per Pickup_Task) to the FYP2 ERD:
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `point_id` | bigint identity, PK | Sample identifier. |
+| `pickup_task_id` | UUID, FK | Task being tracked. |
+| `booking_id` | UUID, FK | Appointment being tracked. |
+| `latitude`, `longitude` | double precision | Collector GPS position. |
+| `accuracy_m` | double precision | Device-reported accuracy in metres. |
+| `sampled_at` | timestamptz | Time the device measured the point; unique per task. |
+| `received_at` | timestamptz | Time Supabase stored the sample. |
+
+Added `pickup_task` attributes (nullable):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `arrival_method` | text | `gps` (server-verified) or `demo` (demo switch). |
+| `arrival_distance_m` | double precision | Server-computed distance to the booked pin at arrival. |
+| `arrival_accuracy_m` | double precision | GPS accuracy of the arrival reading. |
+
+`private.app_setting` is configuration, not a business entity.
+

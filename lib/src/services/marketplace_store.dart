@@ -6,6 +6,13 @@ import 'package:uuid/uuid.dart';
 
 import '../models/marketplace_data.dart';
 import '../models/marketplace_order.dart';
+import 'error_messages.dart';
+
+/// Text for marketplace failures: checkout errors carry their own message.
+String marketplaceErrorMessage(Object error) =>
+    error is MarketplaceCheckoutException
+    ? error.message
+    : friendlyErrorMessage(error);
 
 class MarketplaceCheckoutException implements Exception {
   const MarketplaceCheckoutException(this.message);

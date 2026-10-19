@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/booking_data.dart';
+import 'error_messages.dart';
 
 const pickupSlots = <String>[
   '09:00-11:00',
@@ -171,7 +172,7 @@ String bookingErrorMessage(Object error) {
   }
   if (error is PostgrestException) {
     if (error.code == 'PGRST202' || error.code == 'PGRST205') {
-      return 'Booking or live tracking is not set up. Run live_tracking_setup.sql in Supabase.';
+      return setupMessage('Booking', 'live_tracking_setup.sql');
     }
     if (error.code == '23505') {
       return 'This device already has a booking.';

@@ -164,8 +164,10 @@ void main() {
         'battery_health_pct': 90,
         'diagnostics': 'All checks passed',
         'image_path': 'photo.jpg',
+        'listed_at': '2026-10-12T02:30:00Z',
       });
       expect(product.itemId, 'i');
+      expect(product.listedAt, DateTime.utc(2026, 10, 12, 2, 30).toLocal());
       expect(product.refurbishmentId, 'r');
       expect(product.stockQuantity, 1);
       expect(product.imagePath, 'photo.jpg');

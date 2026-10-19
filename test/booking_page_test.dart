@@ -160,7 +160,10 @@ class _MemoryTrackingStore implements PickupTrackingStore {
   Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
       Stream.value(null);
   @override
-  Future<void> publish(String pickupTaskId, PositionSample position) async {}
+  Future<void> record(
+    String pickupTaskId,
+    List<PositionSample> samples,
+  ) async {}
   @override
   Future<void> pause(String pickupTaskId) async {}
 }

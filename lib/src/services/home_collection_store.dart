@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/home_collection_data.dart';
+import '../models/pickup_tracking_data.dart';
+import 'error_messages.dart';
 
 enum CollectionRole { admin, collector }
 
@@ -23,6 +25,14 @@ abstract class HomeCollectionStore {
     String taskId,
     String nextStatus, {
     Uint8List? proof,
+  });
+
+  /// Marks arrival. The server checks [position] against the booked pin
+  /// unless [demo] is set and the server's demo switch is on.
+  Future<void> markArrival(
+    String taskId, {
+    PositionSample? position,
+    bool demo = false,
   });
   Future<void> finalizePrice(String bookingId, double price, String note);
   Future<String> signedProofUrl(String path);
@@ -195,6 +205,26 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
   }
 
   @override
+  Future<void> markArrival(
+    String taskId, {
+    PositionSample? position,
+    bool demo = false,
+  }) async {
+    _userId;
+    await _client.rpc(
+      'collector_mark_arrival',
+      params: {
+        'p_pickup_task_id': taskId,
+        'p_latitude': position?.point.latitude,
+        'p_longitude': position?.point.longitude,
+        'p_accuracy_m': position?.accuracyMeters,
+        'p_sampled_at': position?.sampledAt.toUtc().toIso8601String(),
+        'p_demo': demo,
+      },
+    );
+  }
+
+  @override
   Future<void> finalizePrice(
     String bookingId,
     double price,
@@ -234,7 +264,7 @@ String collectionErrorMessage(Object error) {
     if (error.code == 'PGRST202' ||
         error.code == 'PGRST205' ||
         error.code == '42P01') {
-      return 'Home collection is not set up. Run home_collection_setup.sql in Supabase.';
+      return setupMessage('Home collection', 'home_collection_setup.sql');
     }
     return error.message;
   }

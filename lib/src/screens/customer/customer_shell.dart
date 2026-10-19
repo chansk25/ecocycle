@@ -40,6 +40,7 @@ class _CustomerShellState extends State<CustomerShell> {
   int _quoteRequestVersion = 0;
   String? _marketProductId;
   int _marketRequestVersion = 0;
+  int _homeVisits = 0;
   late Future<AccountDetails> _account;
 
   @override
@@ -132,6 +133,7 @@ class _CustomerShellState extends State<CustomerShell> {
           onOpenProduct: _openMarketProduct,
           account: _account,
           marketplaceStore: widget.marketplaceStore,
+          refreshKey: _homeVisits,
         ),
         MarketplacePage(
           active: index == 1,
@@ -174,7 +176,10 @@ class _CustomerShellState extends State<CustomerShell> {
   void _setIndex(int value) {
     setState(() {
       index = value;
-      if (value == 0) _account = _loadAccount();
+      if (value == 0) {
+        _account = _loadAccount();
+        _homeVisits++;
+      }
     });
   }
 
@@ -253,12 +258,14 @@ class CollectionHomePage extends StatelessWidget {
     required this.account,
     this.onOpenProduct,
     this.marketplaceStore,
+    this.refreshKey = 0,
   });
 
   final ValueChanged<int> onNavigate;
   final Future<AccountDetails> account;
   final ValueChanged<MarketplaceProduct>? onOpenProduct;
   final MarketplaceStore? marketplaceStore;
+  final int refreshKey;
 
   @override
   Widget build(BuildContext context) {
@@ -300,6 +307,7 @@ class CollectionHomePage extends StatelessWidget {
         const SizedBox(height: 10),
         MarketplacePreview(
           store: marketplaceStore,
+          refreshKey: refreshKey,
           onOpen: onOpenProduct ?? (_) => onNavigate(1),
         ),
       ],

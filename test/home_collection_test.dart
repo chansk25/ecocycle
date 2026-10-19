@@ -58,6 +58,7 @@ class FakeCollectionStore implements HomeCollectionStore {
   CollectionJob job;
   List<CollectionJob> otherJobs = [];
   final calls = <String>[];
+  final arrivalPositions = <PositionSample?>[];
   int collectorLoads = 0;
   CollectorAccount collector = const CollectorAccount(
     collectorId: collectorId,
@@ -110,6 +111,17 @@ class FakeCollectionStore implements HomeCollectionStore {
   }
 
   @override
+  Future<void> markArrival(
+    String taskId, {
+    PositionSample? position,
+    bool demo = false,
+  }) async {
+    calls.add(demo ? 'arrive:demo' : 'arrive:gps');
+    arrivalPositions.add(position);
+    job = jobWithStatus('arrived', withPoint: job.pickupPoint != null);
+  }
+
+  @override
   Future<void> finalizePrice(
     String bookingId,
     double price,
@@ -143,6 +155,7 @@ class FakePositionSource implements CollectorPositionSource {
 
 class FakeTrackingStore implements PickupTrackingStore {
   final published = <String>[];
+  final samples = <PositionSample>[];
   final paused = <String>[];
 
   @override
@@ -152,8 +165,9 @@ class FakeTrackingStore implements PickupTrackingStore {
   Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
       const Stream.empty();
   @override
-  Future<void> publish(String pickupTaskId, PositionSample position) async {
+  Future<void> record(String pickupTaskId, List<PositionSample> batch) async {
     published.add(pickupTaskId);
+    samples.addAll(batch);
   }
 
   @override
@@ -387,6 +401,80 @@ void main() {
     await tester.pumpAndSettle();
     expect(tracking.paused, [taskId]);
     expect(find.text('Share live location'), findsOneWidget);
+  });
+
+  testWidgets('every GPS sample is stored and none is dropped', (tester) async {
+    final store = FakeCollectionStore(jobWithStatus('assigned'));
+    final position = FakePositionSource();
+    final tracking = FakeTrackingStore();
+    addTearDown(position.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: tracking,
+            positionSource: position,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start journey'));
+    await tester.tap(find.text('Start journey'));
+    await tester.pumpAndSettle();
+    expect(tracking.samples, hasLength(1));
+
+    final start = DateTime.now();
+    for (var i = 1; i <= 5; i++) {
+      position.updatesController.add(
+        PositionSample(
+          point: LatLng(2.5149 + i * 0.0005, 102.8158),
+          accuracyMeters: 5,
+          sampledAt: start.add(Duration(seconds: i)),
+        ),
+      );
+      await tester.pump();
+    }
+    // Samples between uploads wait in the queue instead of being skipped.
+    expect(tracking.samples, hasLength(1));
+
+    await tester.ensureVisible(find.text('Pause live location'));
+    await tester.tap(find.text('Pause live location'));
+    await tester.pumpAndSettle();
+    expect(tracking.samples, hasLength(6));
+    expect(tracking.samples.skip(1).map((s) => s.sampledAt).toList(), [
+      for (var i = 1; i <= 5; i++) start.add(Duration(seconds: i)),
+    ]);
+    expect(tracking.paused, [taskId]);
+  });
+
+  testWidgets('arrival sends the current GPS reading for the server check', (
+    tester,
+  ) async {
+    final store = FakeCollectionStore(jobWithStatus('en_route'));
+    final position = FakePositionSource();
+    final tracking = FakeTrackingStore();
+    addTearDown(position.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: tracking,
+            positionSource: position,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Mark arrival'));
+    await tester.tap(find.text('Mark arrival'));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['arrive:gps']);
+    expect(store.arrivalPositions.single?.accuracyMeters, 8);
   });
 
   testWidgets('collector cannot start tracking without device location', (

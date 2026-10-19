@@ -158,7 +158,8 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                                 ),
                               ),
                               Text(
-                                'Grade ${product.grade} · ${product.productStatus} · 1 physical unit',
+                                'Grade ${product.grade} · ${product.productStatus} · 1 physical unit'
+                                '${product.listedAt == null ? '' : ' · listed ${product.listedAt!.day}/${product.listedAt!.month}/${product.listedAt!.year}'}',
                                 style: const TextStyle(
                                   color: AppColors.muted,
                                   fontSize: 12,
@@ -395,7 +396,7 @@ class _ListingEditorState extends State<_ListingEditor> {
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = marketplaceErrorMessage(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -595,7 +596,7 @@ class _AdminMarketplaceOrdersPageState
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
+        ).showSnackBar(SnackBar(content: Text(marketplaceErrorMessage(error))));
       }
     } finally {
       if (mounted) setState(() => _busyId = null);
@@ -744,7 +745,7 @@ class _AdminError extends StatelessWidget {
       children: [
         const Icon(AppIcons.offline, color: AppColors.amber),
         const SizedBox(width: 12),
-        Expanded(child: Text('$error')),
+        Expanded(child: Text(marketplaceErrorMessage(error))),
         IconButton(
           tooltip: 'Retry',
           onPressed: onRetry,

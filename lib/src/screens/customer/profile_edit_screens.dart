@@ -167,6 +167,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _address;
   late LatLng? _point;
+  String? _suggestedAddress;
   late String _preferredContact;
   bool _saving = false;
   String? _error;
@@ -200,9 +201,10 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
     if (mounted && selection != null) {
       setState(() {
         _point = selection.point;
-        if (selection.suggestedAddress != null) {
-          _address.text = selection.suggestedAddress!;
-        }
+        _suggestedAddress = pinAddressSuggestion(
+          _address,
+          selection.suggestedAddress,
+        );
         _error = null;
       });
       if (selection.lookupFailed || selection.suggestedAddress == null) {
@@ -289,6 +291,15 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                     return null;
                   },
                 ),
+                if (_suggestedAddress != null)
+                  AddressSuggestion(
+                    address: _suggestedAddress!,
+                    onUse: () => setState(() {
+                      _address.text = _suggestedAddress!;
+                      _suggestedAddress = null;
+                    }),
+                    onDismiss: () => setState(() => _suggestedAddress = null),
+                  ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _preferredContact,

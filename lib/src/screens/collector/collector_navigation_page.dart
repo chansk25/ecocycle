@@ -12,6 +12,11 @@ import '../../services/road_routing_service.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 
+/// Marks arrival with the reading shown on screen. [demo] asks the server to
+/// skip the distance check (debug builds only, while the server allows it).
+typedef ArrivalCallback =
+    Future<bool> Function(PositionSample? position, {bool demo});
+
 class CollectorNavigationPage extends StatefulWidget {
   const CollectorNavigationPage({
     super.key,
@@ -26,7 +31,7 @@ class CollectorNavigationPage extends StatefulWidget {
   final CollectionJob job;
   final CollectorPositionSource positionSource;
   final RoadRoutingService? routingService;
-  final Future<bool> Function()? onMarkArrival;
+  final ArrivalCallback? onMarkArrival;
   final Stream<List<CollectionJob>>? jobsStream;
   final Future<void> Function()? onTaskClosed;
 
@@ -36,8 +41,9 @@ class CollectorNavigationPage extends StatefulWidget {
 }
 
 class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
+  // Same limits the server applies in collector_mark_arrival.
   static const _arrivalRadiusMeters = 200.0;
-  static const _arrivalAccuracyMeters = 200.0;
+  static const _arrivalAccuracyMeters = maxPreciseNavigationAccuracyMeters;
   static const _demoArrivalEnabled = kDebugMode;
   final _mapController = MapController();
   StreamSubscription<PositionSample>? _positionSubscription;
@@ -236,11 +242,11 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
     );
   }
 
-  Future<void> _markArrival() async {
+  Future<void> _markArrival({bool demo = false}) async {
     if (widget.onMarkArrival == null || _arriving || _taskClosed) return;
     setState(() => _arriving = true);
     try {
-      final success = await widget.onMarkArrival!();
+      final success = await widget.onMarkArrival!(_position, demo: demo);
       if (success && mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _arriving = false);
@@ -269,7 +275,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
         ],
       ),
     );
-    if (confirmed == true && mounted) await _markArrival();
+    if (confirmed == true && mounted) await _markArrival(demo: true);
   }
 
   double? get _directDistance {
@@ -295,7 +301,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
       return '$distanceText Waiting for a fresh GPS reading.';
     }
     if (position.accuracyMeters > _arrivalAccuracyMeters) {
-      return '$distanceText GPS accuracy must be +/-200 m or better.';
+      return '$distanceText GPS accuracy must be +/-${_arrivalAccuracyMeters.round()} m or better.';
     }
     if (distance == null || distance > _arrivalRadiusMeters) {
       return '$distanceText Move within 200 m to mark arrival.';

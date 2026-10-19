@@ -443,6 +443,76 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
+/// Fills [field] with the address found for a map pin only when the field is
+/// empty. Otherwise returns the suggestion to offer, so a typed house or unit
+/// number is never overwritten.
+String? pinAddressSuggestion(TextEditingController field, String? suggested) {
+  final found = suggested?.trim();
+  if (found == null || found.isEmpty) return null;
+  final typed = field.text.trim();
+  if (typed.isEmpty) {
+    field.text = found;
+    return null;
+  }
+  return typed.toLowerCase() == found.toLowerCase() ? null : found;
+}
+
+class AddressSuggestion extends StatelessWidget {
+  const AddressSuggestion({
+    super.key,
+    required this.address,
+    required this.onUse,
+    required this.onDismiss,
+  });
+
+  final String address;
+  final VoidCallback onUse;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 4, bottom: 8),
+    padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+    decoration: BoxDecoration(
+      color: AppColors.greenSoft.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      border: Border.all(color: AppColors.green.withValues(alpha: 0.25)),
+    ),
+    child: Row(
+      children: [
+        const Icon(AppIcons.mapPin, color: AppColors.green, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Address found for this pin',
+                style: TextStyle(
+                  color: AppColors.greenDeep,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                address,
+                style: const TextStyle(color: AppColors.ink, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        TextButton(onPressed: onUse, child: const Text('Use')),
+        IconButton(
+          tooltip: 'Keep my address',
+          onPressed: onDismiss,
+          icon: const Icon(AppIcons.close, size: 18),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Marketplace order status in customer wording, with a matching colour.
 class OrderStatusBadge extends StatelessWidget {
   const OrderStatusBadge(this.status, {super.key});

@@ -14,6 +14,7 @@ class MarketplaceProduct {
     required this.warrantyMonths,
     required this.batteryHealth,
     required this.diagnostics,
+    this.listedAt,
     this.imageAsset = '',
     this.imageUrl,
     this.imagePath,
@@ -27,6 +28,9 @@ class MarketplaceProduct {
   final double price;
   final String productStatus;
   final int stockQuantity;
+
+  /// Null only until `precise_tracking_setup.sql` adds the column.
+  final DateTime? listedAt;
 
   // FYP2 additions: listing presentation and inspection summary.
   final String category;
@@ -62,6 +66,9 @@ class MarketplaceProduct {
     warrantyMonths: (row['warranty_months'] as num).toInt(),
     batteryHealth: (row['battery_health_pct'] as num?)?.toInt() ?? 0,
     diagnostics: row['diagnostics'] as String,
+    listedAt: row['listed_at'] == null
+        ? null
+        : DateTime.parse(row['listed_at'] as String).toLocal(),
     imageUrl: imageUrl,
     imageAsset: imageAsset,
     imagePath: row['image_path'] as String?,
