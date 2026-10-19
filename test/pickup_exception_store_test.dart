@@ -118,6 +118,7 @@ void main() {
         'p_gps_lng': 102.8200,
         'p_gps_accuracy_m': 12,
         'p_gps_sampled_at': sampledAt.toIso8601String(),
+        'p_demo': false,
       });
     },
   );

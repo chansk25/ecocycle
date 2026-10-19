@@ -354,5 +354,11 @@ Added `pickup_task` attributes (nullable):
 | `arrival_distance_m` | double precision | Server-computed distance to the booked pin at arrival. |
 | `arrival_accuracy_m` | double precision | GPS accuracy of the arrival reading. |
 
+Added `pickup_exception` attribute (nullable):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `report_method` | text | `gps` (server-checked) or `demo` for a Collector report; null for customer cancellations. |
+
 `private.app_setting` is configuration, not a business entity.
 

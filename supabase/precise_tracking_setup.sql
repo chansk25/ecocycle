@@ -53,8 +53,8 @@ alter table public.pickup_task
   add constraint pickup_task_arrival_method_valid
   check (arrival_method is null or arrival_method in ('gps', 'demo'));
 
--- 3. Server switch for the debug "Demo: mark arrival" button.
---    Turn it off before real use:
+-- 3. Server switch for the debug-build demo buttons ("Demo: mark arrival"
+--    and "Demo: submit report"). Turn it off before real use:
 --    update private.app_setting set enabled = false
 --    where setting_key = 'demo_arrival';
 create schema if not exists private;
@@ -300,6 +300,131 @@ alter table public.marketplace_product
   alter column listed_at set default now();
 alter table public.marketplace_product
   alter column listed_at set not null;
+
+-- 8. Visit-exception reports: same GPS rules, plus the demo switch.
+--    report_method records how each Collector report was checked.
+alter table public.pickup_exception
+  add column if not exists report_method text;
+alter table public.pickup_exception
+  drop constraint if exists pickup_exception_report_method_valid;
+alter table public.pickup_exception
+  add constraint pickup_exception_report_method_valid
+  check (report_method is null or report_method in ('gps', 'demo'));
+
+-- The old 7-argument version must go, or PostgREST cannot choose between
+-- it and the new one that has an extra defaulted argument.
+drop function if exists public.collector_report_pickup_exception(
+  uuid, text, text, double precision, double precision,
+  double precision, timestamptz
+);
+create or replace function public.collector_report_pickup_exception(
+  p_pickup_task_id uuid, p_reason_code text, p_collector_note text,
+  p_gps_lat double precision default null,
+  p_gps_lng double precision default null,
+  p_gps_accuracy_m double precision default null,
+  p_gps_sampled_at timestamptz default null,
+  p_demo boolean default false
+)
+returns void language plpgsql security definer set search_path = '' as $$
+declare target_booking uuid;
+declare arrived_time timestamptz;
+declare pickup_lat double precision;
+declare pickup_lng double precision;
+declare attempt_count integer;
+declare first_attempt timestamptz;
+declare last_attempt timestamptz;
+declare distance_m double precision;
+declare precise_gps boolean;
+declare demo_allowed boolean;
+begin
+  if public.current_app_role() is distinct from 'collector'::public.app_role then
+    raise exception 'Active collector account required.';
+  end if;
+  select t.booking_id, t.arrived_at, b.pickup_lat, b.pickup_lng
+  into target_booking, arrived_time, pickup_lat, pickup_lng
+  from public.pickup_task t join public.collector c on c.collector_id = t.collector_id
+  join public.booking_appointment b on b.booking_id = t.booking_id
+  where t.pickup_task_id = p_pickup_task_id and c.user_id = auth.uid()
+    and t.task_status = 'arrived' and b.booking_status = 'arrived'
+  for update of t, b;
+  if target_booking is null then raise exception 'Arrived pickup not found.'; end if;
+  if exists (select 1 from public.pickup_inspection i
+      where i.pickup_task_id = p_pickup_task_id) then
+    raise exception 'Inspection already submitted.';
+  end if;
+  if p_reason_code not in ('customer_refused', 'no_show', 'address_unreachable')
+      or p_collector_note is null or
+      length(trim(p_collector_note)) not between 10 and 1000 then
+    raise exception 'Choose a reason and describe what happened (10-1000 characters).';
+  end if;
+
+  precise_gps := p_gps_lat is not null and p_gps_lng is not null and
+    p_gps_lat between -90 and 90 and p_gps_lng between -180 and 180 and
+    p_gps_accuracy_m is not null and p_gps_accuracy_m between 0 and 100 and
+    p_gps_sampled_at is not null and
+    p_gps_sampled_at between now() - interval '2 minutes'
+                         and now() + interval '2 minutes';
+  if precise_gps and pickup_lat is not null and pickup_lng is not null then
+    distance_m := private.distance_m(p_gps_lat, p_gps_lng, pickup_lat, pickup_lng);
+  end if;
+
+  if coalesce(p_demo, false) then
+    select enabled into demo_allowed
+    from private.app_setting where setting_key = 'demo_arrival';
+    if not coalesce(demo_allowed, false) then
+      raise exception 'Demo mode is turned off on the server.';
+    end if;
+  else
+    if not precise_gps then
+      raise exception 'A recent GPS reading within 100 m accuracy is required.';
+    end if;
+    if p_reason_code in ('no_show', 'customer_refused') and
+        (distance_m is null or distance_m > 250) then
+      raise exception 'A pickup pin and GPS within 250 m are required for this report.';
+    end if;
+    if p_reason_code = 'no_show' then
+      if arrived_time is null or now() < arrived_time + interval '10 minutes' then
+        raise exception 'Wait at least 10 minutes after marking arrival.';
+      end if;
+      select count(*), min(attempted_at), max(attempted_at)
+      into attempt_count, first_attempt, last_attempt
+      from public.pickup_contact_attempt where pickup_task_id = p_pickup_task_id;
+      if attempt_count < 2 or last_attempt - first_attempt < interval '3 minutes' then
+        raise exception 'Log two contact attempts at least 3 minutes apart.';
+      end if;
+    end if;
+  end if;
+
+  -- Store GPS evidence only when it is precise; a demo report may have none.
+  insert into public.pickup_exception (
+    booking_id, pickup_task_id, reported_by, reason_code, collector_note,
+    gps_lat, gps_lng, gps_accuracy_m, gps_sampled_at, distance_to_pickup_m,
+    report_method
+  ) values (
+    target_booking, p_pickup_task_id, auth.uid(), p_reason_code,
+    trim(p_collector_note),
+    case when precise_gps then p_gps_lat end,
+    case when precise_gps then p_gps_lng end,
+    case when precise_gps then p_gps_accuracy_m end,
+    case when precise_gps then p_gps_sampled_at end,
+    distance_m,
+    case when coalesce(p_demo, false) then 'demo' else 'gps' end
+  );
+  update public.pickup_task set task_status = 'exception_review'
+  where pickup_task_id = p_pickup_task_id;
+  update public.booking_appointment set booking_status = 'exception_review'
+  where booking_id = target_booking;
+end;
+$$;
+
+revoke execute on function public.collector_report_pickup_exception(
+  uuid, text, text, double precision, double precision,
+  double precision, timestamptz, boolean
+) from public, anon;
+grant execute on function public.collector_report_pickup_exception(
+  uuid, text, text, double precision, double precision,
+  double precision, timestamptz, boolean
+) to authenticated;
 
 revoke execute on function private.distance_m(
   double precision, double precision, double precision, double precision

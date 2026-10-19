@@ -9,11 +9,15 @@ abstract class PickupExceptionStore {
   Future<DateTime?> arrivalTime(String taskId);
   Future<void> logContact(String taskId, String method);
   Future<List<PickupContactAttempt>> contactAttempts(String taskId);
+
+  /// [demo] skips the GPS, distance and waiting rules while the server's
+  /// demo switch is on; [position] may then be null.
   Future<void> report({
     required String taskId,
     required String reasonCode,
     required String note,
-    required PositionSample position,
+    required PositionSample? position,
+    bool demo = false,
   });
   Future<void> cancelBeforeInspection(String bookingId, String reason);
   Future<PickupExceptionCase?> customerDetails(String bookingId);
@@ -77,7 +81,8 @@ class SupabasePickupExceptionStore implements PickupExceptionStore {
     required String taskId,
     required String reasonCode,
     required String note,
-    required PositionSample position,
+    required PositionSample? position,
+    bool demo = false,
   }) async {
     _requireSession();
     await client.rpc(
@@ -86,10 +91,11 @@ class SupabasePickupExceptionStore implements PickupExceptionStore {
         'p_pickup_task_id': taskId,
         'p_reason_code': reasonCode,
         'p_collector_note': note.trim(),
-        'p_gps_lat': position.point.latitude,
-        'p_gps_lng': position.point.longitude,
-        'p_gps_accuracy_m': position.accuracyMeters,
-        'p_gps_sampled_at': position.sampledAt.toUtc().toIso8601String(),
+        'p_gps_lat': position?.point.latitude,
+        'p_gps_lng': position?.point.longitude,
+        'p_gps_accuracy_m': position?.accuracyMeters,
+        'p_gps_sampled_at': position?.sampledAt.toUtc().toIso8601String(),
+        'p_demo': demo,
       },
     );
   }

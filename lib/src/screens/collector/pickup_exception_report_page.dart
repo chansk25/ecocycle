@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -16,6 +17,10 @@ const _maxReportAccuracyMeters = 100.0;
 const _maxPresenceDistanceMeters = 250.0;
 const _noShowWait = Duration(minutes: 10);
 const _contactSpread = Duration(minutes: 3);
+
+// Same switch as "Demo: mark arrival": debug builds only, and the server must
+// also have its demo switch on.
+const _demoReportEnabled = kDebugMode;
 
 /// Why [reason] cannot be reported yet, or null when it can. Mirrors the
 /// server rules in `collector_report_pickup_exception` so the Collector sees
@@ -241,6 +246,58 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
     }
   }
 
+  Future<void> _submitDemo() async {
+    final reason = _reason;
+    if (reason == null) return;
+    if (_note.text.trim().length < 10) {
+      _error(const PickupExceptionError('Write at least 10 characters.'));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Demo report'),
+        content: const Text(
+          'This skips the GPS, distance, 10-minute and contact-attempt checks '
+          'and is recorded as a demo report in Supabase. Use only for a demo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Submit demo report'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      // Attach GPS when the phone has it; the server keeps only precise fixes.
+      PositionSample? position;
+      try {
+        position = await widget.positionSource.current();
+      } catch (_) {
+        position = null;
+      }
+      await widget.store.report(
+        taskId: widget.job.pickupTaskId!,
+        reasonCode: reason,
+        note: _note.text.trim(),
+        position: position,
+        demo: true,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      _error(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _error(Object error) {
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -455,6 +512,17 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
               label: Text(_busy ? 'Submitting...' : 'Submit exception report'),
             ),
           ),
+          if (_demoReportEnabled) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busy || reason == null ? null : _submitDemo,
+                icon: const Icon(AppIcons.science),
+                label: const Text('Demo: submit report'),
+              ),
+            ),
+          ],
           if (reason == null) ...[
             const SizedBox(height: 8),
             const Text(

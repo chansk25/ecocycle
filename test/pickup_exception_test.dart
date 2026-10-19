@@ -40,6 +40,7 @@ class _FakeExceptionStore implements PickupExceptionStore {
   String? responseNote;
   String? reportReason;
   PositionSample? reportedPosition;
+  bool? reportedDemo;
   DateTime arrivedAt = DateTime.now();
   List<PickupContactAttempt>? attempts;
 
@@ -60,10 +61,12 @@ class _FakeExceptionStore implements PickupExceptionStore {
     required String taskId,
     required String reasonCode,
     required String note,
-    required PositionSample position,
+    required PositionSample? position,
+    bool demo = false,
   }) async {
     reportReason = reasonCode;
     reportedPosition = position;
+    reportedDemo = demo;
   }
 
   @override
@@ -334,6 +337,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.reportReason, 'no_show');
     expect(store.reportedPosition!.accuracyMeters, 12);
+    expect(store.reportedDemo, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('demo report skips the locked rules after confirmation', (
+    tester,
+  ) async {
+    final store = _FakeExceptionStore()..attempts = const [];
+    await showReport(tester, store);
+    await tester.tap(find.text('No one answered at the pickup address'));
+    await tester.pumpAndSettle();
+    expect((await submitButton(tester)).onPressed, isNull);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Demo: nobody answered at the door.',
+    );
+    await tester.ensureVisible(find.text('Demo: submit report'));
+    await tester.tap(find.text('Demo: submit report'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo report'), findsOneWidget);
+    expect(store.reportReason, isNull);
+    await tester.tap(find.text('Submit demo report'));
+    await tester.pumpAndSettle();
+    expect(store.reportReason, 'no_show');
+    expect(store.reportedDemo, isTrue);
     expect(tester.takeException(), isNull);
   });
 

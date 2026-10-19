@@ -498,15 +498,18 @@ afterwards: it would restore the older arrival rule that skipped the GPS check.
   (at most 2 minutes old) with 100 m accuracy or better, within 200 m of the
   booked pickup point. `pickup_task.arrival_method`, `arrival_distance_m` and
   `arrival_accuracy_m` record how each arrival was verified.
-- The debug-build "Demo: mark arrival" button still works while the server
-  switch is on. It is on after this migration. Turn it off before real use:
+- The debug-build "Demo: mark arrival" and "Demo: submit report" buttons
+  still work while the server switch is on. The demo report skips the GPS,
+  distance, 10-minute and contact-attempt checks for a visit exception. The
+  switch is on after this migration. Turn it off before real use:
 
   ```sql
   update private.app_setting set enabled = false
   where setting_key = 'demo_arrival';
   ```
 
-  Demo arrivals are stored with `arrival_method = 'demo'`.
+  Demo arrivals are stored with `arrival_method = 'demo'` and demo reports
+  with `pickup_exception.report_method = 'demo'`.
 - It also adds the missing Project 1 Table 4.9 attribute
   `marketplace_product.listed_at` (backfilled from `created_at`).
 
