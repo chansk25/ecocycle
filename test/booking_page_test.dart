@@ -150,8 +150,7 @@ class _MemoryBookingStore implements BookingStore {
   }
 
   @override
-  Future<List<SlotAvailability>> slotAvailability(DateTime date) async =>
-      slots;
+  Future<List<SlotAvailability>> slotAvailability(DateTime date) async => slots;
 
   @override
   Future<void> refreshHandoverCode(String bookingId) async =>

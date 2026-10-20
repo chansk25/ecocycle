@@ -705,7 +705,10 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     onViewException: job.exceptionStatus == null
                         ? null
                         : () => _reviewException(job),
-                    onMarkPayoutPaid: job.payout?.status == 'pending'
+                    // Cash is recorded by the collector at the door.
+                    onMarkPayoutPaid:
+                        job.payout?.status == 'pending' &&
+                            job.payout?.method != PayoutMethod.cash
                         ? () => _markPayoutPaid(job)
                         : null,
                     onIssueCertificate:

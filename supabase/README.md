@@ -560,11 +560,18 @@ re-run and keeps every Project 1 section 4.2.2 attribute.
 - **Buyback payout.** `buyback_payout` stores the method chosen at booking:
   cash on collection, DuitNow or bank transfer. It becomes payable with the
   accepted final price; the collector records cash, an admin records a
-  transfer with its reference. Collectors never receive account details.
+  transfer with its reference (admins cannot mark cash as paid). Collectors
+  never receive account details. Bookings made before this file ran have no
+  payout record; settle those outside the app.
 - **Quote validity.** A saved estimate can be booked for 7 days.
 - **Slot capacity.** Each date and slot accepts at most one live booking per
   collector who has a vehicle and area set (minimum one), matching the rule
   that a collector serves one booking per slot.
+
+Rows inserted directly from the SQL Editor (for example
+`marketplace_demo_seed.sql`) skip the handover check and do not create
+"new request" or "assigned" notifications; the seed can run before or after
+this file.
 
 The old `create_customer_booking` and `create_customer_booking_with_point`
 RPCs now ask older app builds to update, so run this file together with the

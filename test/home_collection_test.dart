@@ -857,6 +857,31 @@ void main() {
     expect(store.calls, contains('cash:$taskId'));
   });
 
+  testWidgets('admin cannot record a cash payout', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(
+      serviceJob(
+        'completed',
+        extra: {
+          'payout_method': 'cash',
+          'payout_status': 'pending',
+          'payout_amount': 700,
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cash on collection'), findsOneWidget);
+    expect(find.text('Mark payout paid'), findsNothing);
+  });
+
   testWidgets('admin records a transfer payout and issues a wipe certificate', (
     tester,
   ) async {

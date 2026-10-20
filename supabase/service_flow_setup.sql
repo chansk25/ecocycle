@@ -218,6 +218,9 @@ declare ctx record;
 declare ref text;
 declare visit text;
 begin
+  -- Customer requests always start as pending; rows inserted directly in
+  -- another state (for example marketplace_demo_seed.sql) are not news.
+  if new.booking_status is distinct from 'pending' then return null; end if;
   begin
     ref := private.ref_code('BK', new.booking_id);
     visit := private.visit_text(new.pickup_date, new.pickup_time);
@@ -362,6 +365,8 @@ begin
   if tg_op = 'UPDATE' and new.collector_id is not distinct from old.collector_id then
     return null;
   end if;
+  -- Seeded or historical tasks inserted as completed are not assignments.
+  if new.task_status is distinct from 'assigned' then return null; end if;
   begin
     select b.pickup_date, b.pickup_time, c.user_id as customer_user,
       trim(e.brand || ' ' || e.model || ' ' || coalesce(e.capacity, '')) as device
@@ -420,9 +425,12 @@ begin
       perform private.notify(ctx.collector_user, 'offer_accepted',
         'Offer accepted',
         'The customer accepted ' || private.rm(new.proposed_price) || ' for ' || ref ||
-          case when method = 'cash'
-            then '. Pay in cash, then tap Mark cash paid.'
-            else '. Collect the device; EcoCycle pays by transfer.' end,
+          case method
+            when 'cash' then '. Pay in cash, then tap Mark cash paid.'
+            when 'duitnow' then '. Collect the device; EcoCycle pays by transfer.'
+            when 'bank_transfer' then '. Collect the device; EcoCycle pays by transfer.'
+            -- Booked before payout records existed: settled outside the app.
+            else '. Collect the device.' end,
         'booking', new.booking_id, 'offer_accepted:' || new.booking_id);
     elsif new.offer_status = 'declined' then
       perform private.notify(ctx.collector_user, 'offer_declined',
@@ -1047,6 +1055,7 @@ create or replace function public.admin_mark_payout_paid(
 )
 returns void language plpgsql security definer set search_path = '' as $$
 declare current_status text;
+declare current_method text;
 begin
   if public.current_app_role() is distinct from 'admin'::public.app_role then
     raise exception 'Active admin account required.';
@@ -1054,9 +1063,13 @@ begin
   if p_reference is null or length(trim(p_reference)) not between 4 and 60 then
     raise exception 'Enter the transfer reference (4-60 characters).';
   end if;
-  select payout_status into current_status from public.buyback_payout
-  where booking_id = p_booking_id for update;
+  select payout_status, payout_method into current_status, current_method
+  from public.buyback_payout where booking_id = p_booking_id for update;
   if current_status is null then raise exception 'No payout is recorded for this pickup.'; end if;
+  -- Cash is handed over at the door, so only the collector records it.
+  if current_method = 'cash' then
+    raise exception 'Cash payouts are recorded by the collector.';
+  end if;
   if current_status <> 'pending' then
     raise exception 'Only an accepted, unpaid payout can be marked as paid.';
   end if;
@@ -1456,6 +1469,10 @@ $$;
 create or replace function private.require_handover_before_inspection()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  -- The app inserts inspections only through collector_submit_inspection,
+  -- as a signed-in collector. Trusted SQL Editor scripts (for example
+  -- marketplace_demo_seed.sql) have no auth.uid() and are not checked.
+  if auth.uid() is null then return new; end if;
   if not exists (select 1 from public.pickup_handover h
       where h.pickup_task_id = new.pickup_task_id and h.verified_at is not null) then
     raise exception 'Verify the customer''s handover code before the inspection.';

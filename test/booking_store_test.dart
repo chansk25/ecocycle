@@ -47,18 +47,8 @@ class _BookingFixture {
         body = bookingId;
       } else if (path.endsWith('/pickup_slot_availability')) {
         body = [
-          {
-            'slot': '09:00-11:00',
-            'capacity': 2,
-            'booked': 2,
-            'available': 0,
-          },
-          {
-            'slot': '11:00-13:00',
-            'capacity': 2,
-            'booked': 1,
-            'available': 1,
-          },
+          {'slot': '09:00-11:00', 'capacity': 2, 'booked': 2, 'available': 0},
+          {'slot': '11:00-13:00', 'capacity': 2, 'booked': 1, 'available': 1},
         ];
       } else if (path.endsWith('/change_customer_booking') ||
           path.endsWith('/customer_refresh_handover_code')) {
