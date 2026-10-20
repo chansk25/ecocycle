@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import 'service_flow_data.dart';
+
 class CollectionJob {
   const CollectionJob({
     required this.bookingId,
@@ -39,6 +41,13 @@ class CollectionJob {
     this.exceptionDistanceMeters,
     this.exceptionGpsAccuracyMeters,
     this.rebookedBookingId,
+    this.handoverVerifiedAt,
+    this.handoverMethod,
+    this.deviceSerial,
+    this.wipeConsentedAt,
+    this.wipeCertificateRequested = false,
+    this.wipeCertifiedAt,
+    this.payout,
   });
 
   /// Orders jobs by appointment, soonest first.
@@ -84,6 +93,27 @@ class CollectionJob {
   final double? exceptionDistanceMeters;
   final double? exceptionGpsAccuracyMeters;
   final String? rebookedBookingId;
+  final DateTime? handoverVerifiedAt;
+  final String? handoverMethod;
+  final String? deviceSerial;
+  final DateTime? wipeConsentedAt;
+  final bool wipeCertificateRequested;
+  final DateTime? wipeCertifiedAt;
+
+  /// Collectors never receive the customer's account details.
+  final BuybackPayout? payout;
+
+  String get reference => bookingRef(bookingId);
+  bool get handoverVerified => handoverVerifiedAt != null;
+
+  /// A journey can start on the pickup date (Malaysia time, as on the
+  /// server) or later, never earlier.
+  bool startsLaterThan(DateTime now) {
+    final malaysia = now.toUtc().add(const Duration(hours: 8));
+    final today = DateTime(malaysia.year, malaysia.month, malaysia.day);
+    final day = DateTime(pickupDate.year, pickupDate.month, pickupDate.day);
+    return day.isAfter(today);
+  }
 
   bool get isActive => const {
     'assigned',
@@ -130,6 +160,22 @@ class CollectionJob {
     exceptionGpsAccuracyMeters: (row['exception_gps_accuracy_m'] as num?)
         ?.toDouble(),
     rebookedBookingId: row['rebooked_booking_id'] as String?,
+    handoverVerifiedAt: _optionalDate(row['handover_verified_at']),
+    handoverMethod: row['handover_method'] as String?,
+    deviceSerial: row['device_serial'] as String?,
+    wipeConsentedAt: _optionalDate(row['wipe_consented_at']),
+    wipeCertificateRequested: row['wipe_certificate_requested'] == true,
+    wipeCertifiedAt: _optionalDate(row['wipe_certified_at']),
+    payout: BuybackPayout.fromMap({
+      'payout_method': row['payout_method'],
+      'payout_status': row['payout_status'],
+      'amount': row['payout_amount'],
+      'account_name': row['payout_account_name'],
+      'account_ref': row['payout_account_ref'],
+      'bank_name': row['payout_bank_name'],
+      'payout_ref': row['payout_ref'],
+      'paid_at': row['payout_paid_at'],
+    }),
     pickupPoint: row['pickup_lat'] == null || row['pickup_lng'] == null
         ? null
         : LatLng(

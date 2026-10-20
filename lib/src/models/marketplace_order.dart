@@ -71,6 +71,9 @@ class MarketplaceOrderItem {
     required this.subtotal,
     this.orderItemId = '',
     this.orderId = '',
+    this.grade,
+    this.capacity,
+    this.warrantyMonths = 0,
   });
 
   final String productId;
@@ -80,6 +83,9 @@ class MarketplaceOrderItem {
   final int quantity;
   final double price;
   final double subtotal;
+  final String? grade;
+  final String? capacity;
+  final int warrantyMonths;
 
   factory MarketplaceOrderItem.fromMap(Map<String, dynamic> row) {
     final product = row['marketplace_product'] as Map<String, dynamic>? ?? {};
@@ -91,6 +97,9 @@ class MarketplaceOrderItem {
       quantity: (row['quantity'] as num).toInt(),
       price: (row['price'] as num).toDouble(),
       subtotal: (row['subtotal'] as num).toDouble(),
+      grade: product['grade'] as String?,
+      capacity: product['capacity'] as String?,
+      warrantyMonths: (product['warranty_months'] as num?)?.toInt() ?? 0,
     );
   }
 }

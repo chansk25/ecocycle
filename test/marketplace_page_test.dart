@@ -399,7 +399,7 @@ void main() {
     );
     await tapVisible(tester, find.byKey(const Key('market-recover-payment')));
     expect(find.text('My orders'), findsOneWidget);
-    expect(find.text('Order ORDER-12'), findsOneWidget);
+    expect(find.text('Order ORD-ORDER-12'), findsOneWidget);
     expect(store.checkoutCalls, 0);
   });
 

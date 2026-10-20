@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/appraisal_data.dart';
 import '../../models/booking_data.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
 import '../../services/pickup_exception_store.dart';
@@ -169,6 +170,16 @@ class _ActivityPageState extends State<ActivityPage> {
       helpText: 'New pickup date',
     );
     if (date == null || !mounted) return;
+    var availability = const <String, SlotAvailability>{};
+    try {
+      availability = {
+        for (final row in await bookingStore.slotAvailability(date))
+          row.slot: row,
+      };
+    } catch (_) {
+      // Availability is advisory; the server checks capacity again.
+    }
+    if (!mounted) return;
     final slot = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -180,15 +191,21 @@ class _ActivityPageState extends State<ActivityPage> {
               'Choose a new time slot',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
             ),
-            ...pickupSlots.map(
-              (value) => ListTile(
+            ...pickupSlots.map((value) {
+              final current =
+                  value == booking.pickupTime &&
+                  DateUtils.isSameDay(date, booking.pickupDate);
+              final full = !current && (availability[value]?.full ?? false);
+              return ListTile(
+                enabled: !full,
                 title: Text(value.replaceAll('-', ' - ')),
+                subtitle: full ? const Text('Fully booked') : null,
                 trailing: value == booking.pickupTime
                     ? const Icon(AppIcons.check, color: AppColors.green)
                     : null,
                 onTap: () => Navigator.pop(sheetContext, value),
-              ),
-            ),
+              );
+            }),
             const SizedBox(height: 8),
           ],
         ),
@@ -222,6 +239,60 @@ class _ActivityPageState extends State<ActivityPage> {
   void _showMessage(String value) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(value)));
+
+  Future<void> _newHandoverCode(BookingAppointment booking) async {
+    setState(() => _busyId = booking.bookingId);
+    try {
+      await bookingStore.refreshHandoverCode(booking.bookingId);
+      if (!mounted) return;
+      _showMessage('New handover code ready.');
+      _refresh();
+    } catch (error) {
+      if (mounted) _showMessage(bookingErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  void _showCertificate(BookingAppointment booking) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(AppIcons.shieldCheck, color: AppColors.green, size: 34),
+      title: const Text('Data wipe certificate'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'EcoCycle confirms this device was factory reset and its user '
+            'data erased before refurbishment.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          InfoRow(label: 'Booking', value: booking.reference),
+          InfoRow(label: 'Device', value: booking.deviceName ?? 'Device'),
+          if (booking.handover?.deviceSerial != null)
+            InfoRow(
+              label: 'Serial / IMEI',
+              value: booking.handover!.deviceSerial!,
+            ),
+          InfoRow(
+            label: 'Consent given',
+            value: formatDayTime(booking.wipeConsent!.consentedAt),
+          ),
+          InfoRow(
+            label: 'Erased on',
+            value: formatDayTime(booking.wipeConsent!.certifiedAt!),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 
   void _track(BookingAppointment booking) => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -354,6 +425,12 @@ class _ActivityPageState extends State<ActivityPage> {
             onException: row.exceptionStatus == null
                 ? null
                 : () => _reviewException(row),
+            onNewCode: row.showsHandoverCode
+                ? () => _newHandoverCode(row)
+                : null,
+            onCertificate: row.wipeConsent?.certifiedAt == null
+                ? null
+                : () => _showCertificate(row),
           ),
           const SizedBox(height: 12),
         ],
@@ -411,14 +488,31 @@ class _ActivityPageState extends State<ActivityPage> {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    '${quote.appraisedAt.day}/${quote.appraisedAt.month}/${quote.appraisedAt.year} · Final price after inspection',
+                    '${formatDay(quote.appraisedAt)} · Final price after inspection',
                     style: const TextStyle(
                       color: AppColors.muted,
                       fontSize: 12,
                     ),
                   ),
+                  if (quote.hasEstimate &&
+                      !bookedItems.contains(quote.itemId)) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      quoteExpired(quote.appraisedAt)
+                          ? 'Expired ${formatDayTime(quoteValidUntil(quote.appraisedAt))} · get a new estimate to book'
+                          : 'Valid until ${formatDayTime(quoteValidUntil(quote.appraisedAt))}',
+                      style: TextStyle(
+                        color: quoteExpired(quote.appraisedAt)
+                            ? AppColors.red
+                            : AppColors.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                   if (quote.itemId != null &&
                       quote.hasEstimate &&
+                      !quoteExpired(quote.appraisedAt) &&
                       !bookedItems.contains(quote.itemId)) ...[
                     const SizedBox(height: 8),
                     TextButton.icon(
@@ -452,6 +546,8 @@ class _BookingCard extends StatelessWidget {
     this.onTrack,
     this.onReview,
     this.onException,
+    this.onNewCode,
+    this.onCertificate,
   });
 
   final BookingAppointment booking;
@@ -461,6 +557,8 @@ class _BookingCard extends StatelessWidget {
   final VoidCallback? onTrack;
   final VoidCallback? onReview;
   final VoidCallback? onException;
+  final VoidCallback? onNewCode;
+  final VoidCallback? onCertificate;
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
@@ -470,12 +568,26 @@ class _BookingCard extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                booking.deviceName ?? 'Device pickup',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    booking.deviceName ?? 'Device pickup',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    booking.reference,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ),
             StatusBadge(
@@ -503,6 +615,49 @@ class _BookingCard extends StatelessWidget {
           _DetailLine(
             AppIcons.badgeCheck,
             'Final RM ${booking.finalPrice!.toStringAsFixed(0)}',
+          ),
+        ],
+        if (booking.payout case final payout?) ...[
+          const SizedBox(height: 6),
+          _DetailLine(
+            AppIcons.wallet,
+            payout.paid
+                ? 'Paid ${formatRm(payout.amount ?? 0)} · ${payout.destination} · ${payout.payoutRef}'
+                : '${payout.destination} · ${payoutStatusLabel(payout.status)}',
+          ),
+        ],
+        if (booking.wipeConsent case final wipe?) ...[
+          const SizedBox(height: 6),
+          _DetailLine(
+            AppIcons.shieldCheck,
+            wipe.certifiedAt != null
+                ? 'Data wipe certificate issued'
+                : wipe.certificateRequested
+                ? 'Data wipe consent given · certificate requested'
+                : 'Data wipe consent given',
+          ),
+        ],
+        if (booking.handover?.verified ?? false) ...[
+          const SizedBox(height: 6),
+          _DetailLine(
+            AppIcons.badgeCheck,
+            'Handover verified${booking.handover!.deviceSerial == null ? '' : ' · Serial ${booking.handover!.deviceSerial}'}',
+          ),
+        ],
+        if (booking.showsHandoverCode) ...[
+          const SizedBox(height: 12),
+          _HandoverCodeBox(
+            handover: booking.handover!,
+            busy: busy,
+            onNewCode: onNewCode,
+          ),
+        ],
+        if (onCertificate != null) ...[
+          const SizedBox(height: 9),
+          OutlinedButton.icon(
+            onPressed: onCertificate,
+            icon: const Icon(AppIcons.shieldCheck),
+            label: const Text('View wipe certificate'),
           ),
         ],
         if (onTrack != null) ...[
@@ -569,6 +724,76 @@ class _BookingCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// The 6-digit code the customer shows the collector at the door.
+class _HandoverCodeBox extends StatelessWidget {
+  const _HandoverCodeBox({
+    required this.handover,
+    required this.busy,
+    this.onNewCode,
+  });
+
+  final HandoverStatus handover;
+  final bool busy;
+  final VoidCallback? onNewCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = handover.code!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppColors.greenSoft.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.green.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Handover code',
+                  style: TextStyle(
+                    color: AppColors.greenDeep,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${code.substring(0, 3)} ${code.substring(3)}',
+                  key: const Key('handover-code'),
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 3,
+                    color: AppColors.ink,
+                  ),
+                ),
+                Text(
+                  handover.locked
+                      ? 'Too many wrong tries. Tap New code and show it again.'
+                      : 'Show this to your collector at the door. '
+                            'Never share it by phone or message.',
+                  style: TextStyle(
+                    color: handover.locked ? AppColors.red : AppColors.muted,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: busy ? null : onNewCode,
+            child: const Text('New code'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DetailLine extends StatelessWidget {

@@ -4,12 +4,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/marketplace_data.dart';
 import '../../models/marketplace_order.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/marketplace_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/marketplace_product_image.dart';
 import '../../widgets/motion.dart';
+import 'order_detail_page.dart';
 
 enum _MarketFilter { all, phone, tablet }
 
@@ -1086,7 +1088,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                 children: [
                   Expanded(
                     child: Text(
-                      'Order ${order.orderId.substring(0, 8).toUpperCase()}',
+                      'Order ${orderRef(order.orderId)}',
                       style: const TextStyle(fontWeight: FontWeight.w900),
                     ),
                   ),
@@ -1115,6 +1117,19 @@ class _MarketplacePageState extends State<MarketplacePage>
               Text(
                 order.deliveryAddress,
                 style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => OrderDetailPage(order: order),
+                    ),
+                  ),
+                  icon: const Icon(AppIcons.receipt),
+                  label: const Text('Details & receipt'),
+                ),
               ),
             ],
           ),

@@ -39,6 +39,12 @@ class AuthHttpFixture {
   bool loggingUnavailable = false;
   bool invalidOtp = false;
   bool signupConfirmation = true;
+  bool consentColumnMissing = false;
+  String? privacyVersion = currentPrivacyNoticeVersion;
+  Map<String, dynamic> metadata = {};
+
+  Map<String, dynamic> get fixtureUser => {...user, 'user_metadata': metadata};
+  Map<String, dynamic> fixtureSession() => {...session(), 'user': fixtureUser};
 
   late final client = SupabaseClient(
     'https://example.supabase.co',
@@ -52,9 +58,11 @@ class AuthHttpFixture {
       final path = request.url.path;
       Object? body;
       if (path.endsWith('/signup')) {
-        body = signupConfirmation ? {'user': user, 'session': null} : session();
+        body = signupConfirmation
+            ? {'user': fixtureUser, 'session': null}
+            : fixtureSession();
       } else if (path.endsWith('/token')) {
-        body = session();
+        body = fixtureSession();
       } else if (path.endsWith('/verify')) {
         if (invalidOtp) {
           return http.Response(
@@ -63,10 +71,24 @@ class AuthHttpFixture {
             headers: {'content-type': 'application/json'},
           );
         }
-        body = session();
+        body = fixtureSession();
       } else if (path.endsWith('/user')) {
-        body = request.method == 'PUT' ? {'user': user} : user;
+        body = request.method == 'PUT' ? {'user': fixtureUser} : fixtureUser;
       } else if (path.endsWith('/profiles')) {
+        final asksConsent = (request.url.queryParameters['select'] ?? '')
+            .contains('privacy_notice_version');
+        if (consentColumnMissing && asksConsent) {
+          return http.Response(
+            jsonEncode({
+              'code': '42703',
+              'message':
+                  'column profiles.privacy_notice_version does not exist',
+            }),
+            400,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         body = missingProfile
             ? <Object>[]
             : [
@@ -77,8 +99,13 @@ class AuthHttpFixture {
                   'role': 'customer',
                   'status': inactive ? 'inactive' : 'active',
                   'reward_points': 0,
+                  if (asksConsent) 'privacy_notice_version': privacyVersion,
                 },
               ];
+      } else if (path.endsWith('/accept_privacy_notice')) {
+        privacyVersion =
+            (jsonDecode(request.body) as Map)['p_version'] as String;
+        return http.Response('', 204, request: request);
       } else if (path.endsWith('/record_auth_activity')) {
         if (loggingUnavailable) {
           return http.Response(
@@ -176,6 +203,7 @@ void main() {
       expect(payload['data'], {
         'display_name': 'Customer',
         'phone': '+60123456789',
+        'privacy_notice_version': currentPrivacyNoticeVersion,
       });
       expect(fixture.requests.single.url.path, '/auth/v1/signup');
     },
@@ -258,4 +286,56 @@ void main() {
       expect(fixture.client.auth.currentSession, isNotNull);
     },
   );
+
+  test(
+    'Registration verification records the consent given on the form',
+    () async {
+      final fixture = AuthHttpFixture()
+        ..privacyVersion = null
+        ..metadata = {'privacy_notice_version': currentPrivacyNoticeVersion};
+      addTearDown(fixture.client.dispose);
+      final profile = await SupabaseAuthService(fixture.client).verifyCode(
+        email: email,
+        code: '123456',
+        purpose: VerificationPurpose.registration,
+      );
+      expect(profile!.needsPrivacyConsent, isFalse);
+      final accept = fixture.requests.singleWhere(
+        (r) => r.url.path.endsWith('/accept_privacy_notice'),
+      );
+      expect(jsonDecode(accept.body), {
+        'p_version': currentPrivacyNoticeVersion,
+      });
+    },
+  );
+
+  test('A login without recorded consent asks for it in the app', () async {
+    final fixture = AuthHttpFixture()..privacyVersion = null;
+    addTearDown(fixture.client.dispose);
+    final profile = await SupabaseAuthService(
+      fixture.client,
+    ).signIn(email, 'GoodPass9');
+    expect(profile.needsPrivacyConsent, isTrue);
+    expect(
+      fixture.requests.where(
+        (r) => r.url.path.endsWith('/accept_privacy_notice'),
+      ),
+      isEmpty,
+    );
+  });
+
+  test('Sign-in still works before the consent columns exist', () async {
+    final fixture = AuthHttpFixture()..consentColumnMissing = true;
+    addTearDown(fixture.client.dispose);
+    final profile = await SupabaseAuthService(
+      fixture.client,
+    ).signIn(email, 'GoodPass9');
+    expect(profile.id, accountId);
+    expect(profile.privacyConsentTracked, isFalse);
+    expect(profile.needsPrivacyConsent, isFalse);
+    expect(
+      fixture.requests.where((r) => r.url.path.endsWith('/profiles')),
+      hasLength(2),
+    );
+  });
 }

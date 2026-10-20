@@ -52,7 +52,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() ||
-        _answers.length != 7 ||
+        _answers.length != 8 ||
         !_issuesAnswered ||
         _proof == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -106,6 +106,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           report: _report.text.trim(),
           proposedPrice: price,
           proofJpeg: _proof!,
+          dataRemoval: _answers['data_removal']!,
         ),
       );
       if (mounted) Navigator.pop(context, true);
@@ -186,6 +187,13 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 ('Healthy', 'healthy'),
                 ('Reduced capacity', 'reduced'),
                 ('Weak', 'weak'),
+              ]),
+              _select('Personal data on the device', 'data_removal', const [
+                ('Customer removed it before handover', 'customer_removed'),
+                (
+                  'Still on device: factory reset at facility',
+                  'reset_at_facility',
+                ),
               ]),
               TextFormField(
                 controller: _batteryHealth,

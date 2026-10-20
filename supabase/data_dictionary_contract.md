@@ -362,3 +362,100 @@ Added `pickup_exception` attribute (nullable):
 
 `private.app_setting` is configuration, not a business entity.
 
+
+## Service flow additions to the FYP2 dictionary
+
+`service_flow_setup.sql` keeps every Project 1 section 4.2.2 attribute and
+renames none. It adds no column to `booking_appointment`, `pickup_task`,
+`price_appraisal`, `orders` or `payment`. Quote validity (7 days) is derived
+from the existing `price_appraisal.appraised_at`; slot capacity is derived
+from `collector` records. Project 1 tables 4.1-4.20 have no notification,
+payout, handover or consent entity, so each table below is new.
+
+Added `user` attributes (Supabase `profiles`):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `privacy_notice_version` | text, nullable | Version of the privacy notice the person agreed to. |
+| `privacy_accepted_at` | timestamptz, nullable | Server time of that agreement. |
+
+Add `Notification` (many per User):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `notification_id` | UUID, PK | Notification identifier. |
+| `recipient_id` | UUID, FK to `profiles.id` | Person who receives it. |
+| `subsystem` | text | `home_collection`, `smart_bin` or `general`. |
+| `category` | text | `collection`, `market`, `reward` or `announcement` (filter chips). |
+| `event_key` | text | Event that created it, e.g. `collector_assigned`. |
+| `title`, `body` | text | Message shown in the notification center. |
+| `related_type`, `related_id` | text / UUID, nullable | Booking, order or notice it refers to. |
+| `announcement_id` | UUID, FK, nullable | Admin notice that created it (deleted with the notice). |
+| `dedupe_key` | text, nullable | Prevents duplicate reminders per recipient. |
+| `created_at` | timestamptz | Server creation time. |
+| `read_at` | timestamptz, nullable | When the recipient read it. |
+
+Add `Announcement` (an admin notice, one to many Notification):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `announcement_id` | UUID, PK | Notice identifier. |
+| `subsystem` | text | Subsystem the notice is about. |
+| `audience` | text | `everyone`, `customers`, `collectors` or `active_pickups`. |
+| `title`, `body` | text | Notice content. |
+| `recipient_count` | integer | Number of people it was delivered to. |
+| `created_by` | UUID, FK to `profiles.id` | Admin who sent it. |
+| `created_at` | timestamptz | Server send time. |
+
+Add `Notification_Setting` (configuration):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `event_key` | text, PK | Automatic event. |
+| `category`, `audience`, `label` | text | Filter category, recipient role and admin label. |
+| `enabled` | boolean | Whether the event creates notifications. |
+| `updated_at`, `updated_by` | timestamptz / UUID | Last change and admin. |
+
+Add `Data_Wipe_Consent` (Project 1 Figure 4.8; zero or one per Booking):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `booking_id` | UUID, PK/FK | Appointment the consent belongs to. |
+| `data_removal_confirmed` | boolean | Customer will remove photos, contacts, apps and accounts. |
+| `factory_reset_allowed` | boolean | Customer allows EcoCycle to factory-reset the device. |
+| `certificate_requested` | boolean | Customer asked for a wipe certificate. |
+| `consented_at` | timestamptz | Server time of consent (kept when a visit is rebooked). |
+| `certified_at`, `certified_by` | timestamptz / UUID, nullable | When and by which admin the certificate was issued. |
+
+Add `Buyback_Payout` (zero or one per Booking; separate from the Project 1
+marketplace `payment`, which records customers paying EcoCycle):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `payout_id` | UUID, PK | Payout identifier. |
+| `booking_id` | UUID, unique FK | Collected appointment. |
+| `customer_id` | UUID, FK | Customer being paid. |
+| `payout_method` | text | `cash`, `duitnow` or `bank_transfer`. |
+| `account_name`, `account_ref`, `bank_name` | text, nullable | Transfer details (admin and owner only). |
+| `amount` | numeric(10,2), nullable | Accepted final price, set on acceptance. |
+| `payout_status` | text | `awaiting_offer`, `pending`, `paid` or `cancelled`. |
+| `payout_ref`, `paid_by`, `paid_at` | text / UUID / timestamptz, nullable | Cash receipt or transfer reference, payer and time. |
+| `created_at`, `updated_at` | timestamptz | Server times. |
+
+Add `Pickup_Handover` (Project 1 Figure 4.12; zero or one per Pickup_Task):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `pickup_task_id` | UUID, PK/FK | Task being handed over. |
+| `booking_id` | UUID, unique FK | Appointment. |
+| `handover_code` | text | 6-digit code readable only by the customer. |
+| `code_issued_at` | timestamptz | When the current code was issued. |
+| `failed_attempts` | smallint | Wrong codes entered (locked at 5). |
+| `device_serial` | text, nullable | Serial number or IMEI recorded by the collector. |
+| `verified_at`, `verified_by`, `verify_method` | timestamptz / UUID / text, nullable | Successful check (`code`, or `demo` with the demo switch). |
+
+`pickup_inspection.condition_answers` (JSONB) also gains the key
+`data_removal` (`customer_removed` or `reset_at_facility`); no column is added.
+The FYP2 ERD should link User 1-to-many Notification, Announcement 1-to-many
+Notification, and Booking_Appointment 1-to-0..1 Data_Wipe_Consent and
+Buyback_Payout, and Pickup_Task 1-to-0..1 Pickup_Handover.

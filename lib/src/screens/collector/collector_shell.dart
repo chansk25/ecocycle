@@ -2,15 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
 import '../../services/home_collection_store.dart';
+import '../../services/notification_store.dart';
 import '../../theme/app_icons.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
 import 'home_collection_collector_page.dart';
 
 class CollectorShell extends StatefulWidget {
-  const CollectorShell({super.key, this.collectionStore});
+  const CollectorShell({
+    super.key,
+    this.collectionStore,
+    this.notificationStore,
+  });
 
   final HomeCollectionStore? collectionStore;
+  final NotificationStore? notificationStore;
 
   @override
   State<CollectorShell> createState() => _CollectorShellState();
@@ -56,6 +62,7 @@ class _CollectorShellState extends State<CollectorShell> {
         child: HomeCollectionCollectorPage(
           view: index,
           store: widget.collectionStore,
+          notificationStore: widget.notificationStore,
         ),
       ),
     ),

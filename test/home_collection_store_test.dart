@@ -150,6 +150,7 @@ void main() {
       'p_pickup_task_id': _Fixture.taskId,
       'p_next_status': 'en_route',
       'p_proof_image_url': null,
+      'p_demo': false,
     });
     final jobs = await store.loadJobs();
     expect(jobs.single.pickupTaskId, _Fixture.taskId);

@@ -273,6 +273,15 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                 label: 'Other issues',
                 value: _issuesName(review.conditionAnswers['issues']),
               ),
+              if (review.conditionAnswers['data_removal'] != null)
+                InfoRow(
+                  label: 'Personal data',
+                  value:
+                      review.conditionAnswers['data_removal'] ==
+                          'customer_removed'
+                      ? 'Removed by you'
+                      : 'Factory reset by EcoCycle',
+                ),
             ],
           ),
         ),

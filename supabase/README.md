@@ -485,9 +485,10 @@ The dictionary mapping and new attributes are documented in
 
 ## Precise collector tracking and verified arrival
 
-Run `precise_tracking_setup.sql` **last**, after every file above
-(including `marketplace_setup.sql`). Do not re-run `pickup_exception_setup.sql`
-afterwards: it would restore the older arrival rule that skipped the GPS check.
+Run `precise_tracking_setup.sql` after every file above (including
+`marketplace_setup.sql`), then `service_flow_setup.sql` (next section) last.
+Do not re-run `pickup_exception_setup.sql` afterwards: it would restore the
+older arrival rule that skipped the GPS check.
 
 - `pickup_tracking_point` keeps **every** GPS sample a Collector's phone
   reports while sharing, not only the latest one. The app queues samples and
@@ -516,6 +517,59 @@ afterwards: it would restore the older arrival rule that skipped the GPS check.
 Run this SQL **before** installing the matching app build. The new app calls
 `collector_mark_arrival` and `collector_record_pickup_locations`, which older
 databases do not have.
+
+## Service flow: notifications, consent, handover and payout
+
+Run `service_flow_setup.sql` **last**, after `precise_tracking_setup.sql`.
+If you ever re-run an older file, run this one again afterwards. It is safe to
+re-run and keeps every Project 1 section 4.2.2 attribute.
+
+- **In-app notifications.** `notification` holds each person's messages
+  (Realtime-enabled, readable only by the recipient). Triggers create them
+  when a booking is received, confirmed or declined, a collector is assigned,
+  starts the journey or arrives, the final offer is ready, a collection or
+  payout completes, a visit exception is reported or closed, a wipe
+  certificate is issued, and when a marketplace payment, shipment or delivery
+  happens. Admins and collectors get their own events (new request, payout
+  due, new task, offer accepted, and so on). A failing notification never
+  blocks the booking or payment that caused it.
+- **Reminders.** `sync_my_notifications()` creates "pickup tomorrow" and
+  "quote expiring" reminders for the signed-in person whenever the app opens.
+  If the `pg_cron` extension is enabled (Database > Extensions) when this file
+  runs, a daily job `ecocycle-daily-reminders` also runs at 09:00 Malaysia time.
+- **Admin notices.** `announcement` stores notices sent from the admin
+  Notifications page to everyone, all customers, all collectors, or customers
+  with an active pickup. Deleting a notice removes it from every recipient.
+  `notification_setting` lets an admin switch each automatic event on or off.
+  Delivery is in-app only; there is no push (FCM) or email channel.
+- **Privacy notice (PDPA).** `profiles.privacy_notice_version` and
+  `privacy_accepted_at` record agreement. New accounts agree on the
+  registration form; existing accounts are asked once after signing in.
+- **Data-wipe consent (Figure 4.8).** `data_wipe_consent` records the
+  customer's consent at booking; an admin can issue the optional certificate
+  after the device is reset. The collector records on the inspection whether
+  personal data was already removed.
+- **Start on the pickup date.** A collector can start a journey only on the
+  pickup date (Malaysia time) or later. The debug-build "Demo: start today"
+  button works while the demo switch above is on.
+- **Handover code (Figure 4.12).** `pickup_handover` gets a 6-digit code when
+  the journey starts. Only the customer can read it (Activity). The collector
+  must type it and the device serial or IMEI before the inspection can be
+  submitted. Five wrong codes lock it until the customer taps **New code**.
+  The debug-build "Demo: skip code check" also follows the demo switch.
+- **Buyback payout.** `buyback_payout` stores the method chosen at booking:
+  cash on collection, DuitNow or bank transfer. It becomes payable with the
+  accepted final price; the collector records cash, an admin records a
+  transfer with its reference. Collectors never receive account details.
+- **Quote validity.** A saved estimate can be booked for 7 days.
+- **Slot capacity.** Each date and slot accepts at most one live booking per
+  collector who has a vehicle and area set (minimum one), matching the rule
+  that a collector serves one booking per slot.
+
+The old `create_customer_booking` and `create_customer_booking_with_point`
+RPCs now ask older app builds to update, so run this file together with the
+matching app build. The demo switch now covers demo arrival, demo reports,
+demo starts and demo handover checks; turn it off before real use (SQL above).
 
 ## Map address lookup
 

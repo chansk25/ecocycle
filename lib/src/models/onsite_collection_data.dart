@@ -9,11 +9,16 @@ class OnsiteInspectionSubmission {
     required this.report,
     required this.proposedPrice,
     required this.proofJpeg,
+    required this.dataRemoval,
     this.batteryHealthPct,
   });
 
   final String taskId;
   final AppraisalAnswers answers;
+
+  /// `customer_removed`, or `reset_at_facility` when the customer allowed a
+  /// factory reset but did not remove their data before handover.
+  final String dataRemoval;
   final int? batteryHealthPct;
   final String report;
   final double proposedPrice;
@@ -28,6 +33,7 @@ class OnsiteInspectionSubmission {
     'core_functions_ok': answers.coreFunctionsOk,
     'cameras_ok': answers.camerasOk,
     'issues': answers.issues,
+    'data_removal': dataRemoval,
   };
 }
 

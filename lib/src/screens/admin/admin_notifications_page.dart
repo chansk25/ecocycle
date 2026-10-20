@@ -1,0 +1,574 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../models/notification_data.dart';
+import '../../models/service_flow_data.dart';
+import '../../services/notification_store.dart';
+import '../../theme/app_icons.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_widgets.dart';
+
+/// Notification composer (Project 1 Figure 4.45), sent notices and the
+/// switches for automatic notifications.
+class AdminNotificationsPage extends StatefulWidget {
+  const AdminNotificationsPage({super.key, this.store});
+
+  final NotificationStore? store;
+
+  @override
+  State<AdminNotificationsPage> createState() => _AdminNotificationsPageState();
+}
+
+class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
+  late final NotificationStore _store =
+      widget.store ?? SupabaseNotificationStore(Supabase.instance.client);
+  final _title = TextEditingController();
+  final _body = TextEditingController();
+  String _subsystem = 'home_collection';
+  String _audience = 'customers';
+  Future<int>? _recipients;
+  Future<List<Announcement>>? _sent;
+  Future<List<NotificationSetting>>? _settings;
+  final _settingOverrides = <String, bool>{};
+  bool _sending = false;
+  String? _formError;
+
+  @override
+  void initState() {
+    super.initState();
+    _title.addListener(_redraw);
+    _body.addListener(_redraw);
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  void _redraw() => setState(() {});
+
+  void _reload() => setState(() {
+    _recipients = _store.audienceCount(_audience);
+    _sent = _store.loadAnnouncements();
+    _settings = _store.loadSettings();
+    _settingOverrides.clear();
+  });
+
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _send() async {
+    final title = _title.text.trim();
+    final body = _body.text.trim();
+    if (title.length < 3 || title.length > 80) {
+      setState(() => _formError = 'Enter a title of 3 to 80 characters.');
+      return;
+    }
+    if (body.length < 5 || body.length > 500) {
+      setState(() => _formError = 'Enter a message of 5 to 500 characters.');
+      return;
+    }
+    setState(() => _formError = null);
+    final count = await _recipients?.catchError((Object _) => -1);
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Send this notice?'),
+        content: Text(
+          count == null || count < 0
+              ? 'It goes to ${announcementAudiences[_audience]!.toLowerCase()}.'
+              : 'It goes to $count ${count == 1 ? 'person' : 'people'} '
+                    'in their notification center.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Send notice'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      final sent = await _store.sendAnnouncement(
+        subsystem: _subsystem,
+        audience: _audience,
+        title: title,
+        body: body,
+      );
+      if (!mounted) return;
+      _title.clear();
+      _body.clear();
+      _message('Notice sent to $sent ${sent == 1 ? 'person' : 'people'}.');
+      _reload();
+    } catch (error) {
+      if (mounted) _message(notificationErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _delete(Announcement notice) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this notice?'),
+        content: Text(
+          '"${notice.title}" is removed from all ${notice.recipientCount} '
+          'recipients\' notification centers.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _store.deleteAnnouncement(notice.id);
+      if (!mounted) return;
+      _message('Notice deleted.');
+      setState(() {
+        _sent = _store.loadAnnouncements();
+      });
+    } catch (error) {
+      if (mounted) _message(notificationErrorMessage(error));
+    }
+  }
+
+  Future<void> _toggle(NotificationSetting setting, bool enabled) async {
+    setState(() => _settingOverrides[setting.eventKey] = enabled);
+    try {
+      await _store.setSetting(setting.eventKey, enabled);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _settingOverrides.remove(setting.eventKey));
+      _message(notificationErrorMessage(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+    maxWidth: 1240,
+    padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
+    children: [
+      Row(
+        children: [
+          const Expanded(
+            child: AdminHeader(
+              title: 'Notification Composer',
+              subtitle:
+                  'Shared notices with explicit subsystem targeting, plus automatic alerts',
+              owner: 'Live',
+            ),
+          ),
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _reload,
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+          ),
+        ],
+      ),
+      const SizedBox(height: 22),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final compose = _composeCard();
+          final preview = _previewCard();
+          if (constraints.maxWidth < 860) {
+            return Column(
+              children: [compose, const SizedBox(height: 16), preview],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 6, child: compose),
+              const SizedBox(width: 16),
+              Expanded(flex: 5, child: preview),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 18),
+      _sentCard(),
+      const SizedBox(height: 18),
+      _settingsCard(),
+    ],
+  );
+
+  Widget _composeCard() => SurfaceCard(
+    padding: const EdgeInsets.all(18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Compose message',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          key: const Key('notice-subsystem'),
+          initialValue: _subsystem,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Subsystem'),
+          items: [
+            for (final entry in announcementSubsystems.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          ],
+          onChanged: (value) =>
+              setState(() => _subsystem = value ?? _subsystem),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: const Key('notice-audience'),
+          initialValue: _audience,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Audience'),
+          items: [
+            for (final entry in announcementAudiences.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          ],
+          onChanged: (value) {
+            if (value == null || value == _audience) return;
+            setState(() {
+              _audience = value;
+              _recipients = _store.audienceCount(value);
+            });
+          },
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('notice-title'),
+          controller: _title,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: 'Title'),
+        ),
+        const SizedBox(height: 4),
+        TextField(
+          key: const Key('notice-body'),
+          controller: _body,
+          minLines: 3,
+          maxLines: 5,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            labelText: 'Message',
+            alignLabelWithHint: true,
+          ),
+        ),
+        if (_formError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              _formError!,
+              style: const TextStyle(color: AppColors.red),
+            ),
+          ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton.icon(
+            key: const Key('send-notice'),
+            onPressed: _sending ? null : _send,
+            icon: const Icon(AppIcons.bell),
+            label: Text(_sending ? 'Sending...' : 'Send notice'),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _previewCard() {
+    final title = _title.text.trim();
+    final body = _body.text.trim();
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Delivery preview',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.field,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: AppColors.lineSoft),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title.isEmpty ? 'Notice title' : title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: title.isEmpty
+                              ? AppColors.muted
+                              : AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'Now',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  body.isEmpty ? 'Your message appears here.' : body,
+                  style: const TextStyle(color: AppColors.muted, height: 1.35),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  announcementSubsystems[_subsystem]!,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FutureBuilder<int>(
+                  future: _recipients,
+                  builder: (context, snapshot) => _PreviewStat(
+                    value: snapshot.hasError
+                        ? '—'
+                        : snapshot.hasData
+                        ? '${snapshot.data}'
+                        : '...',
+                    label: 'Recipients',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: _PreviewStat(value: 'In-app', label: 'Channel'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Recipients see the notice in their notification center. '
+            'Deleting a notice removes it for everyone.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sentCard() => SurfaceCard(
+    padding: EdgeInsets.zero,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
+            child: Text(
+              'Sent notices',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.line),
+          FutureBuilder<List<Announcement>>(
+            future: _sent,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return _PanelMessage(notificationErrorMessage(snapshot.error!));
+              }
+              if (!snapshot.hasData) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final notices = snapshot.data!;
+              if (notices.isEmpty) {
+                return const _PanelMessage('No notices sent yet.');
+              }
+              return Column(
+                children: [
+                  for (final notice in notices)
+                    ListTile(
+                      leading: const SoftIcon(
+                        icon: AppIcons.broadcast,
+                        color: AppColors.purple,
+                        size: 40,
+                      ),
+                      title: Text(
+                        notice.title,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: Text(
+                        '${announcementSubsystems[notice.subsystem] ?? notice.subsystem} · '
+                        '${announcementAudiences[notice.audience] ?? notice.audience} · '
+                        '${notice.recipientCount} recipients · '
+                        '${formatDayTime(notice.createdAt)}\n${notice.body}',
+                      ),
+                      isThreeLine: true,
+                      trailing: IconButton(
+                        tooltip: 'Delete notice',
+                        onPressed: () => _delete(notice),
+                        icon: const Icon(AppIcons.trash, color: AppColors.red),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _settingsCard() => SurfaceCard(
+    padding: EdgeInsets.zero,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(18, 16, 18, 4),
+            child: Text(
+              'Automatic notifications',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
+            child: Text(
+              'Sent by the system when a booking, payout or order changes.',
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.line),
+          FutureBuilder<List<NotificationSetting>>(
+            future: _settings,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return _PanelMessage(notificationErrorMessage(snapshot.error!));
+              }
+              if (!snapshot.hasData) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final groups = <String, List<NotificationSetting>>{};
+              for (final setting in snapshot.data!) {
+                groups.putIfAbsent(setting.audience, () => []).add(setting);
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final audience in const [
+                    ('customer', 'Customers'),
+                    ('collector', 'Collectors'),
+                    ('admin', 'Admins'),
+                  ])
+                    if (groups[audience.$1] case final settings?) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 2),
+                        child: Text(
+                          audience.$2.toUpperCase(),
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      for (final setting in settings)
+                        SwitchListTile.adaptive(
+                          dense: true,
+                          title: Text(setting.label),
+                          value:
+                              _settingOverrides[setting.eventKey] ??
+                              setting.enabled,
+                          onChanged: (value) => _toggle(setting, value),
+                        ),
+                    ],
+                  const SizedBox(height: 8),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _PreviewStat extends StatelessWidget {
+  const _PreviewStat({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      border: Border.all(color: AppColors.lineSoft),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PanelMessage extends StatelessWidget {
+  const _PanelMessage(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(22),
+    child: Text(text, style: const TextStyle(color: AppColors.muted)),
+  );
+}

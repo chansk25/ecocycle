@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../../services/auth_service.dart';
 import '../../theme/app_icons.dart';
+import '../../theme/app_theme.dart';
 import 'auth_navigation.dart';
 import 'auth_validators.dart';
 import 'auth_widgets.dart';
 import 'password_recovery_screens.dart';
+import 'privacy_notice.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -22,6 +24,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _loading = false;
+  bool _privacyAgreed = false;
+  bool _privacyMissing = false;
   String? _error;
 
   @override
@@ -33,7 +37,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (_loading || !_form.currentState!.validate()) return;
+    if (_loading) return;
+    final valid = _form.currentState!.validate();
+    setState(() => _privacyMissing = !_privacyAgreed);
+    if (!valid || !_privacyAgreed) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _loading = true;
@@ -142,7 +149,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ? 'Passwords do not match.'
                       : null,
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 14),
+                CheckboxListTile(
+                  key: const Key('register-privacy'),
+                  value: _privacyAgreed,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  onChanged: _loading
+                      ? null
+                      : (value) => setState(() {
+                          _privacyAgreed = value ?? false;
+                          if (_privacyAgreed) _privacyMissing = false;
+                        }),
+                  title: const Text('I agree to the EcoCycle privacy notice.'),
+                  subtitle: _privacyMissing
+                      ? const Text(
+                          'Agree to the privacy notice to create an account.',
+                          style: TextStyle(color: AppColors.red),
+                        )
+                      : null,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => openPrivacyNotice(context),
+                    icon: const Icon(AppIcons.shieldCheck, size: 18),
+                    label: const Text('Read the privacy notice'),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 AuthSubmitButton(
                   label: 'Create account',
                   icon: AppIcons.userPlus,

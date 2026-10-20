@@ -7,12 +7,14 @@ import '../../models/appraisal_data.dart';
 import '../../models/marketplace_data.dart';
 import '../../services/account_store.dart';
 import '../../services/marketplace_store.dart';
+import '../../services/notification_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/realtime_sections.dart';
+import '../shared/notification_center.dart';
 import 'activity_page.dart';
 import 'booking_page.dart';
 import 'marketplace_page.dart';
@@ -24,11 +26,13 @@ class CustomerShell extends StatefulWidget {
     required this.subsystem,
     this.accountStore,
     this.marketplaceStore,
+    this.notificationStore,
   });
 
   final Subsystem subsystem;
   final AccountStore? accountStore;
   final MarketplaceStore? marketplaceStore;
+  final NotificationStore? notificationStore;
 
   @override
   State<CustomerShell> createState() => _CustomerShellState();
@@ -133,6 +137,7 @@ class _CustomerShellState extends State<CustomerShell> {
           onOpenProduct: _openMarketProduct,
           account: _account,
           marketplaceStore: widget.marketplaceStore,
+          notificationStore: widget.notificationStore,
           refreshKey: _homeVisits,
         ),
         MarketplacePage(
@@ -258,6 +263,7 @@ class CollectionHomePage extends StatelessWidget {
     required this.account,
     this.onOpenProduct,
     this.marketplaceStore,
+    this.notificationStore,
     this.refreshKey = 0,
   });
 
@@ -265,6 +271,7 @@ class CollectionHomePage extends StatelessWidget {
   final Future<AccountDetails> account;
   final ValueChanged<MarketplaceProduct>? onOpenProduct;
   final MarketplaceStore? marketplaceStore;
+  final NotificationStore? notificationStore;
   final int refreshKey;
 
   @override
@@ -274,9 +281,13 @@ class CollectionHomePage extends StatelessWidget {
         ScreenTitle(
           title: 'EcoCycle',
           subtitle: 'Home collection and marketplace',
-          trailing: _HomeProfileButton(
-            account: account,
-            onTap: () => onNavigate(4),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NotificationBell(store: notificationStore),
+              const SizedBox(width: 4),
+              _HomeProfileButton(account: account, onTap: () => onNavigate(4)),
+            ],
           ),
         ),
         const ModuleHero(

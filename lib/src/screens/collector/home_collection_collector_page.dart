@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
@@ -10,9 +11,11 @@ import '../../app_routes.dart';
 import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
 import '../../models/pickup_tracking_data.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/auth_service.dart';
 import '../../services/collector_position_source.dart';
 import '../../services/home_collection_store.dart';
+import '../../services/notification_store.dart';
 import '../../services/onsite_collection_store.dart';
 import '../../services/pickup_exception_store.dart';
 import '../../services/pickup_tracking_store.dart';
@@ -22,7 +25,9 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/eco_map.dart';
 import '../../widgets/road_route_map.dart';
+import '../shared/notification_center.dart';
 import 'collector_navigation_page.dart';
+import 'handover_verification_page.dart';
 import 'onsite_inspection_page.dart';
 import 'pickup_exception_report_page.dart';
 
@@ -36,6 +41,7 @@ class HomeCollectionCollectorPage extends StatefulWidget {
     this.onsiteStore,
     this.exceptionStore,
     this.routingService,
+    this.notificationStore,
   });
 
   final int view;
@@ -45,6 +51,7 @@ class HomeCollectionCollectorPage extends StatefulWidget {
   final OnsiteCollectionStore? onsiteStore;
   final PickupExceptionStore? exceptionStore;
   final RoadRoutingService? routingService;
+  final NotificationStore? notificationStore;
 
   @override
   State<HomeCollectionCollectorPage> createState() =>
@@ -90,6 +97,12 @@ class _HomeCollectionCollectorPageState
   DateTime? _lastUploadAt;
   Future<void>? _upload;
   bool _locationErrorShown = false;
+  // Handovers verified on this phone; the job list catches up on refresh.
+  final _verifiedHere = <String, HandoverResult>{};
+
+  /// Debug builds may start a journey before its date while the server's
+  /// demo switch is on.
+  static const _demoStartEnabled = kDebugMode;
 
   static const _uploadInterval = Duration(seconds: 8);
   static const _maxUnsentSamples = 5000;
@@ -276,7 +289,11 @@ class _HomeCollectionCollectorPageState
     }
   }
 
-  Future<bool> _advance(CollectionJob job, String next) async {
+  Future<bool> _advance(
+    CollectionJob job,
+    String next, {
+    bool demo = false,
+  }) async {
     final taskId = job.pickupTaskId;
     if (taskId == null) return false;
     if (next == 'arrived') {
@@ -301,7 +318,7 @@ class _HomeCollectionCollectorPageState
     }
     setState(() => _busyId = taskId);
     try {
-      await store.advancePickup(taskId, next);
+      await store.advancePickup(taskId, next, demo: demo);
       if (next == 'en_route') {
         try {
           await _startSharing(taskId, initial: firstPosition);
@@ -350,14 +367,15 @@ class _HomeCollectionCollectorPageState
     }
   }
 
-  Future<void> _navigateTo(CollectionJob job) async {
+  Future<void> _navigateTo(CollectionJob job, {bool demoStart = false}) async {
     if (job.pickupPoint == null || job.pickupTaskId == null) {
       _message(
         'This pickup has no confirmed map point. Ask the customer to update it.',
       );
       return;
     }
-    if (job.taskStatus == 'assigned' && !await _advance(job, 'en_route')) {
+    if (job.taskStatus == 'assigned' &&
+        !await _advance(job, 'en_route', demo: demoStart)) {
       return;
     }
     if (!mounted) return;
@@ -376,7 +394,75 @@ class _HomeCollectionCollectorPageState
     );
   }
 
+  bool _isVerified(CollectionJob job) =>
+      job.handoverVerified || _verifiedHere.containsKey(job.pickupTaskId);
+
+  /// Starts a journey before its date (debug builds, server demo switch).
+  Future<void> _demoStart(CollectionJob job) async {
+    if (job.pickupPoint != null) {
+      await _navigateTo(job, demoStart: true);
+    } else {
+      await _advance(job, 'en_route', demo: true);
+    }
+  }
+
+  void _handoverVerified(CollectionJob job, HandoverResult result) {
+    setState(() => _verifiedHere[job.pickupTaskId!] = result);
+    _message('Handover verified. Start the device check.');
+    _refresh();
+  }
+
+  Future<void> _markCashPaid(CollectionJob job) async {
+    final payout = job.payout;
+    final taskId = job.pickupTaskId;
+    if (payout == null || taskId == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Record cash payment?'),
+        content: Text(
+          'Confirm you handed ${formatRm(payout.amount ?? 0)} in cash to '
+          '${job.customerName}. The customer is notified.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not yet'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Cash paid'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busyId = taskId);
+    try {
+      await store.markCashPaid(taskId);
+      if (!mounted) return;
+      _message('Cash payment recorded.');
+      _refresh();
+    } catch (error) {
+      if (mounted) _message(collectionErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
   Future<void> _inspect(CollectionJob job) async {
+    if (!_isVerified(job)) {
+      final verified = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => HandoverVerificationPage(job: job, store: store),
+        ),
+      );
+      if (verified != true || !mounted) return;
+      _verifiedHere[job.pickupTaskId!] = const HandoverResult(
+        verified: true,
+        attemptsLeft: 5,
+      );
+    }
     final submitted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => OnsiteInspectionPage(
@@ -625,10 +711,16 @@ class _HomeCollectionCollectorPageState
           3 => 'Completed collections and proof',
           _ => 'Shift, vehicle and availability',
         },
-        trailing: IconButton(
-          tooltip: 'Refresh',
-          onPressed: _refresh,
-          icon: const Icon(AppIcons.refresh, color: AppColors.green),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            NotificationBell(store: widget.notificationStore),
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: _refresh,
+              icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            ),
+          ],
         ),
       ),
       const SizedBox(height: 18),
@@ -688,6 +780,17 @@ class _HomeCollectionCollectorPageState
             _CollectorJobCard(
               job: job,
               busy: _busyId == job.pickupTaskId,
+              startsOn:
+                  job.taskStatus == 'assigned' &&
+                      job.startsLaterThan(DateTime.now())
+                  ? formatDay(job.pickupDate, withYear: false)
+                  : null,
+              onDemoStart: _demoStartEnabled ? () => _demoStart(job) : null,
+              onMarkCashPaid:
+                  job.payout?.method == PayoutMethod.cash &&
+                      job.payout?.status == 'pending'
+                  ? () => _markCashPaid(job)
+                  : null,
               onAdvance:
                   const {
                     'awaiting_customer',
@@ -809,19 +912,28 @@ class _HomeCollectionCollectorPageState
             ),
             if (const {'assigned', 'en_route'}.contains(mapJob.taskStatus)) ...[
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _busyId == mapJob.pickupTaskId
-                      ? null
-                      : () => _navigateTo(mapJob),
-                  icon: const Icon(AppIcons.navigation),
-                  label: Text(
-                    mapJob.taskStatus == 'assigned'
-                        ? 'Start journey & navigate'
-                        : 'Navigate in EcoCycle',
-                  ),
-                ),
+              Builder(
+                builder: (context) {
+                  final early =
+                      mapJob.taskStatus == 'assigned' &&
+                      mapJob.startsLaterThan(DateTime.now());
+                  return SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: early || _busyId == mapJob.pickupTaskId
+                          ? null
+                          : () => _navigateTo(mapJob),
+                      icon: const Icon(AppIcons.navigation),
+                      label: Text(
+                        early
+                            ? 'Starts on ${formatDay(mapJob.pickupDate, withYear: false)}'
+                            : mapJob.taskStatus == 'assigned'
+                            ? 'Start journey & navigate'
+                            : 'Navigate in EcoCycle',
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
             const SizedBox(height: 8),
@@ -1072,44 +1184,40 @@ class _HomeCollectionCollectorPageState
             ),
           ),
           const SizedBox(height: 18),
-          const Text(
-            'On-site checklist',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 12),
-          SurfaceCard(
-            child: Column(
-              children: [
-                _CheckLine(
-                  AppIcons.lockOpen,
-                  'Account and activation locks',
-                  job.inspectionStatus == null ? 'Check required' : 'Recorded',
-                ),
-                const Divider(height: 22, color: AppColors.line),
-                _CheckLine(
-                  AppIcons.devices,
-                  'Device condition',
-                  job.inspectionStatus == null ? 'Check required' : 'Recorded',
-                ),
-                const Divider(height: 22, color: AppColors.line),
-                _CheckLine(
-                  AppIcons.camera,
-                  'Handover proof',
-                  job.proofImageUrl == null ? 'Photo required' : 'Uploaded',
-                ),
-              ],
+          if (job.taskStatus == 'arrived' && !_isVerified(job)) ...[
+            HandoverVerificationPanel(
+              key: ValueKey('verify-${job.pickupTaskId}'),
+              job: job,
+              store: store,
+              onVerified: (result) => _handoverVerified(job, result),
             ),
+            const SizedBox(height: 14),
+          ] else if (job.taskStatus == 'en_route') ...[
+            const SurfaceCard(
+              child: Text(
+                'Mark arrival first. Then ask the customer for the 6-digit '
+                'handover code shown in their app.',
+                style: TextStyle(color: AppColors.muted),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          HandoverChecklist(
+            job: job,
+            verified: _isVerified(job),
+            deviceSerial: _verifiedHere[job.pickupTaskId]?.deviceSerial,
           ),
           const SizedBox(height: 14),
           if (job.taskStatus == 'arrived')
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _busyId == job.pickupTaskId
+                key: const Key('start-device-check'),
+                onPressed: _busyId == job.pickupTaskId || !_isVerified(job)
                     ? null
                     : () => _inspect(job),
                 icon: const Icon(AppIcons.checklist),
-                label: const Text('Inspect and send final offer'),
+                label: const Text('Start device check'),
               ),
             ),
           if (job.taskStatus == 'arrived') ...[
@@ -1271,6 +1379,9 @@ class _CollectorJobCard extends StatelessWidget {
     this.onViewProof,
     this.onReportException,
     this.onNavigate,
+    this.startsOn,
+    this.onDemoStart,
+    this.onMarkCashPaid,
   });
   final CollectionJob job;
   final bool busy;
@@ -1280,6 +1391,11 @@ class _CollectorJobCard extends StatelessWidget {
   final VoidCallback? onViewProof;
   final VoidCallback? onReportException;
   final VoidCallback? onNavigate;
+
+  /// Set while the pickup date is still ahead; the journey cannot start.
+  final String? startsOn;
+  final VoidCallback? onDemoStart;
+  final VoidCallback? onMarkCashPaid;
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
@@ -1306,7 +1422,7 @@ class _CollectorJobCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Booking ${job.bookingId.substring(0, 8).toUpperCase()}',
+                      job.reference,
                       style: const TextStyle(
                         color: AppColors.muted,
                         fontSize: 11,
@@ -1419,8 +1535,34 @@ class _CollectorJobCard extends StatelessWidget {
                   value:
                       'Visit ${job.processRating}/5 · Collector ${job.collectorRating}/5',
                 ),
+              if (job.handoverVerified)
+                InfoRow(
+                  label: 'Handover',
+                  value: 'Verified · ${job.deviceSerial ?? ''}'.trim(),
+                ),
+              if (job.payout case final payout?)
+                InfoRow(label: 'Payout', value: payoutSummary(payout)),
               const SizedBox(height: 14),
-              if (onNavigate != null) ...[
+              if (startsOn != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: null,
+                    icon: const Icon(AppIcons.lockTimer),
+                    label: Text('Starts on $startsOn'),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'You can start the journey on the pickup date.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+                if (onDemoStart != null)
+                  TextButton(
+                    onPressed: busy ? null : onDemoStart,
+                    child: const Text('Demo: start today'),
+                  ),
+              ] else if (onNavigate != null) ...[
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
@@ -1485,6 +1627,19 @@ class _CollectorJobCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
+              if (onMarkCashPaid != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: busy ? null : onMarkCashPaid,
+                    icon: const Icon(AppIcons.wallet),
+                    label: Text(
+                      'Mark cash paid · ${formatRm(job.payout?.amount ?? 0)}',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
               ],
               if (onViewProof != null)
                 SizedBox(
@@ -1607,28 +1762,6 @@ class _TaskProgress extends StatelessWidget {
       ],
     );
   }
-}
-
-class _CheckLine extends StatelessWidget {
-  const _CheckLine(this.icon, this.label, this.status);
-  final IconData icon;
-  final String label;
-  final String status;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, color: AppColors.muted, size: 20),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-      ),
-      Text(
-        status,
-        style: const TextStyle(color: AppColors.muted, fontSize: 11),
-      ),
-    ],
-  );
 }
 
 class _CollectorStatePanel extends StatelessWidget {

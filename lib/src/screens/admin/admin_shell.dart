@@ -7,18 +7,27 @@ import '../../models/home_collection_data.dart';
 import '../../services/auth_service.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/marketplace_store.dart';
+import '../../services/notification_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
+import '../shared/notification_center.dart';
+import 'admin_notifications_page.dart';
 import 'home_collection_admin_page.dart';
 import 'marketplace_admin_page.dart';
 
 class AdminShell extends StatefulWidget {
-  const AdminShell({super.key, this.collectionStore, this.marketplaceStore});
+  const AdminShell({
+    super.key,
+    this.collectionStore,
+    this.marketplaceStore,
+    this.notificationStore,
+  });
 
   final HomeCollectionStore? collectionStore;
   final MarketplaceStore? marketplaceStore;
+  final NotificationStore? notificationStore;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -39,7 +48,7 @@ class _AdminShellState extends State<AdminShell> {
     AdminNavData('Smart Bins', AppIcons.trash, live: false),
     AdminNavData('Disposal AI', AppIcons.chip, live: false),
     AdminNavData('Reports & Audit', AppIcons.chart, live: false),
-    AdminNavData('Notifications', AppIcons.bell, live: false),
+    AdminNavData('Notifications', AppIcons.bell),
     AdminNavData('Security', AppIcons.shield, live: false),
   ];
 
@@ -75,6 +84,7 @@ class _AdminShellState extends State<AdminShell> {
     2 => _AdminCollectorsPage(store: _store),
     4 => AdminMarketplacePage(store: widget.marketplaceStore),
     5 => AdminMarketplaceOrdersPage(store: widget.marketplaceStore),
+    11 => AdminNotificationsPage(store: widget.notificationStore),
     _ => _AdminDesignPage(spec: _moduleSpecs[index]!),
   };
 
@@ -85,7 +95,11 @@ class _AdminShellState extends State<AdminShell> {
       final content = Column(
         children: [
           if (desktop)
-            _AdminTopBar(section: navItems[index].label, onLogout: _logout),
+            _AdminTopBar(
+              section: navItems[index].label,
+              onLogout: _logout,
+              notificationStore: widget.notificationStore,
+            ),
           Expanded(
             child: TabSwitchTransition(
               index: index,
@@ -118,6 +132,7 @@ class _AdminShellState extends State<AdminShell> {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
           actions: [
+            NotificationBell(store: widget.notificationStore),
             IconButton(
               tooltip: 'Log out',
               onPressed: _logout,
@@ -353,9 +368,14 @@ class _NavSection extends StatelessWidget {
 }
 
 class _AdminTopBar extends StatelessWidget {
-  const _AdminTopBar({required this.section, required this.onLogout});
+  const _AdminTopBar({
+    required this.section,
+    required this.onLogout,
+    this.notificationStore,
+  });
   final String section;
   final VoidCallback onLogout;
+  final NotificationStore? notificationStore;
 
   @override
   Widget build(BuildContext context) {
@@ -387,7 +407,9 @@ class _AdminTopBar extends StatelessWidget {
             '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
             style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
-          const SizedBox(width: 20),
+          const SizedBox(width: 12),
+          NotificationBell(store: notificationStore, color: AppColors.muted),
+          const SizedBox(width: 8),
           Container(width: 1, height: 22, color: AppColors.line),
           const SizedBox(width: 14),
           const Icon(AppIcons.shield, color: AppColors.green, size: 19),
@@ -720,8 +742,9 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
       .loadCollectors();
   String _query = '';
 
-  void _refresh() =>
-      setState(() => _collectors = widget.store.loadCollectors());
+  void _refresh() => setState(() {
+    _collectors = widget.store.loadCollectors();
+  });
 
   @override
   Widget build(BuildContext context) => AppPage(
@@ -989,12 +1012,6 @@ const _moduleSpecs = <int, _ModuleSpec>{
     'Operational exports and audit trail',
     AppIcons.chart,
     ['REPORT', 'PERIOD', 'FORMAT', 'STATUS'],
-  ),
-  11: _ModuleSpec(
-    'Notifications',
-    'Customer and staff messages',
-    AppIcons.bell,
-    ['MESSAGE', 'AUDIENCE', 'CHANNEL', 'STATUS'],
   ),
   12: _ModuleSpec(
     'Security',

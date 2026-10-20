@@ -17,6 +17,10 @@ class FakeAuthService implements AuthService {
   String? lastPassword;
   VerificationPurpose? lastPurpose;
   bool recoveryVerified = false;
+  int privacyAcceptCount = 0;
+
+  /// Profiles made by [makeProfile] have not yet agreed to the notice.
+  bool privacyConsentPending = false;
 
   UserProfile makeProfile([LoginRole role = LoginRole.customer]) => UserProfile(
     id: 'test-user-id',
@@ -24,6 +28,9 @@ class FakeAuthService implements AuthService {
     displayName: 'Test Customer',
     role: role,
     rewardPoints: 0,
+    privacyNoticeVersion: privacyConsentPending
+        ? null
+        : currentPrivacyNoticeVersion,
   );
 
   @override
@@ -101,5 +108,19 @@ class FakeAuthService implements AuthService {
   Future<void> signOut() async {
     signOutCount++;
     profile = null;
+  }
+
+  @override
+  Future<UserProfile> acceptPrivacyNotice() async {
+    privacyAcceptCount++;
+    final current = profile ?? makeProfile();
+    return profile = UserProfile(
+      id: current.id,
+      email: current.email,
+      displayName: current.displayName,
+      role: current.role,
+      rewardPoints: current.rewardPoints,
+      privacyNoticeVersion: currentPrivacyNoticeVersion,
+    );
   }
 }

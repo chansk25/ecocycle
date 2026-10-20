@@ -101,6 +101,7 @@ void main() {
       report: 'The screen is cracked and needs repair.',
       proposedPrice: 180,
       proofJpeg: Uint8List.fromList([1, 2, 3]),
+      dataRemoval: 'reset_at_facility',
     );
     expect(
       draft.conditionAnswers.keys,
@@ -113,9 +114,11 @@ void main() {
         'core_functions_ok',
         'cameras_ok',
         'issues',
+        'data_removal',
       ]),
     );
     expect(draft.conditionAnswers['issues'], ['liquid_damage']);
+    expect(draft.conditionAnswers['data_removal'], 'reset_at_facility');
   });
 
   testWidgets('Customer accepts inspected offer then rates both dimensions', (

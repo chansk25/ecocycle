@@ -337,7 +337,8 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
         .select(
           'order_id,customer_id,total_amount,order_status,created_at,delivery_address,'
           'checkout_id,shipped_at,completed_at,'
-          'order_item(order_item_id,order_id,product_id,quantity,price,subtotal,marketplace_product(product_name)),'
+          'order_item(order_item_id,order_id,product_id,quantity,price,subtotal,'
+          'marketplace_product(product_name,grade,capacity,warranty_months)),'
           'payment(payment_id,order_id,payment_method,amount,payment_status,paid_at,transaction_ref)',
         )
         .order('created_at', ascending: false);

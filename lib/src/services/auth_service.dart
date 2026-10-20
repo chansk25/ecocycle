@@ -31,6 +31,10 @@ abstract class AuthService {
   Future<void> updateRecoveredPassword(String password);
   Future<void> cancelRecovery();
   Future<void> signOut();
+
+  /// Records agreement to the current privacy notice and returns the
+  /// refreshed profile.
+  Future<UserProfile> acceptPrivacyNotice();
 }
 
 class SupabaseAuthService implements AuthService {
@@ -59,11 +63,27 @@ class SupabaseAuthService implements AuthService {
     if (_client.auth.currentSession == null) return null;
     final user = (await _client.auth.getUser()).user;
     if (user == null) return null;
-    final row = await _client
-        .from('profiles')
-        .select('id,email,display_name,role,reward_points,status')
-        .eq('id', user.id)
-        .maybeSingle();
+    const columns = 'id,email,display_name,role,reward_points,status';
+    var consentTracked = true;
+    Map<String, dynamic>? row;
+    try {
+      row = await _client
+          .from('profiles')
+          .select('$columns,privacy_notice_version')
+          .eq('id', user.id)
+          .maybeSingle();
+    } on PostgrestException catch (error) {
+      // 42703: the consent column is not installed yet
+      // (service_flow_setup.sql), so sign in without the consent step.
+      // maybeSingle() reports it as code 400 with the code in the message.
+      if (error.code != '42703' && !error.message.contains('42703')) rethrow;
+      consentTracked = false;
+      row = await _client
+          .from('profiles')
+          .select(columns)
+          .eq('id', user.id)
+          .maybeSingle();
+    }
     if (row == null) {
       throw const AuthFlowException(
         'Account setup is incomplete. Please contact EcoCycle support.',
@@ -79,7 +99,20 @@ class SupabaseAuthService implements AuthService {
     if (!['customer', 'collector', 'admin'].contains(row['role'])) {
       throw const AuthFlowException('This account has no valid access role.');
     }
-    return UserProfile.fromMap(row);
+    return UserProfile.fromMap(row, privacyConsentTracked: consentTracked);
+  }
+
+  @override
+  Future<UserProfile> acceptPrivacyNotice() async {
+    await _client.rpc(
+      'accept_privacy_notice',
+      params: {'p_version': currentPrivacyNoticeVersion},
+    );
+    final profile = await currentProfile();
+    if (profile == null) {
+      throw const AuthFlowException('Please sign in again.');
+    }
+    return profile;
   }
 
   @override
@@ -95,10 +128,16 @@ class SupabaseAuthService implements AuthService {
     required String password,
     String? phone,
   }) async {
+    // The registration form requires agreeing to the privacy notice; the
+    // version is recorded on the profile once the email is verified.
     final response = await _client.auth.signUp(
       email: email,
       password: password,
-      data: {'display_name': name, 'phone': phone},
+      data: {
+        'display_name': name,
+        'phone': phone,
+        'privacy_notice_version': currentPrivacyNoticeVersion,
+      },
     );
     if (response.session == null) return null;
     return _finishAuthentication('registration_verified');
@@ -106,11 +145,14 @@ class SupabaseAuthService implements AuthService {
 
   Future<UserProfile> _finishAuthentication(String event) async {
     try {
-      final profile = await currentProfile();
+      var profile = await currentProfile();
       if (profile == null) {
         throw const AuthFlowException('Please sign in again.');
       }
       await _recordActivity(_client, event);
+      if (event == 'registration_verified' && profile.needsPrivacyConsent) {
+        profile = await _recordSignupConsent(profile);
+      }
       return profile;
     } catch (_) {
       // An authenticated token must not bypass incomplete account provisioning.
@@ -213,6 +255,19 @@ class SupabaseAuthService implements AuthService {
       // gotrue clears the local session before revoking it on the server.
       // Offline, only the revoke fails and the device is already signed out.
       if (_client.auth.currentSession != null) rethrow;
+    }
+  }
+
+  /// Saves the consent given on the registration form. If that fails, the
+  /// privacy step after sign-in asks again, so sign-up still completes.
+  Future<UserProfile> _recordSignupConsent(UserProfile profile) async {
+    final agreed =
+        _client.auth.currentUser?.userMetadata?['privacy_notice_version'];
+    if (agreed != currentPrivacyNoticeVersion) return profile;
+    try {
+      return await acceptPrivacyNotice();
+    } catch (_) {
+      return profile;
     }
   }
 
