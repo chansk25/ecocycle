@@ -6,11 +6,13 @@ import '../../models/booking_data.dart';
 import '../../models/service_flow_data.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
+import '../../services/handover_qr.dart';
 import '../../services/pickup_exception_store.dart';
 import '../../services/pickup_tracking_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/qr_code_view.dart';
 import 'collection_review_page.dart';
 import 'live_tracking_page.dart';
 import 'pickup_exception_page.dart';
@@ -647,6 +649,7 @@ class _BookingCard extends StatelessWidget {
         if (booking.showsHandoverCode) ...[
           const SizedBox(height: 12),
           _HandoverCodeBox(
+            bookingId: booking.bookingId,
             handover: booking.handover!,
             busy: busy,
             onNewCode: onNewCode,
@@ -729,11 +732,13 @@ class _BookingCard extends StatelessWidget {
 /// The 6-digit code the customer shows the collector at the door.
 class _HandoverCodeBox extends StatelessWidget {
   const _HandoverCodeBox({
+    required this.bookingId,
     required this.handover,
     required this.busy,
     this.onNewCode,
   });
 
+  final String bookingId;
   final HandoverStatus handover;
   final bool busy;
   final VoidCallback? onNewCode;
@@ -786,14 +791,71 @@ class _HandoverCodeBox extends StatelessWidget {
               ],
             ),
           ),
-          TextButton(
-            onPressed: busy ? null : onNewCode,
-            child: const Text('New code'),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton.icon(
+                key: const Key('show-handover-qr'),
+                onPressed: handover.locked
+                    ? null
+                    : () => showDialog<void>(
+                        context: context,
+                        builder: (_) =>
+                            _HandoverQrDialog(bookingId: bookingId, code: code),
+                      ),
+                icon: const Icon(AppIcons.qr, size: 18),
+                label: const Text('Show QR'),
+              ),
+              TextButton(
+                onPressed: busy ? null : onNewCode,
+                child: const Text('New code'),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+class _HandoverQrDialog extends StatelessWidget {
+  const _HandoverQrDialog({required this.bookingId, required this.code});
+
+  final String bookingId;
+  final String code;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Handover QR code'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        QrCodeView(data: handoverQrPayload(bookingId, code), size: 230),
+        const SizedBox(height: 12),
+        Text(
+          '${code.substring(0, 3)} ${code.substring(3)}',
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 3,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Let your collector scan this at the door, or read out the code. '
+          '${bookingRef(bookingId)}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Done'),
+      ),
+    ],
+  );
 }
 
 class _DetailLine extends StatelessWidget {

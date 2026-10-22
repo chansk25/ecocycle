@@ -34,6 +34,9 @@ class _AddressStore implements AccountStore {
   Future<AccountDetails> removeAvatar() async => _details;
 
   @override
+  Future<void> deleteAccount() async {}
+
+  @override
   Future<AccountDetails> savePersonalInfo({
     required String fullName,
     String? phoneNo,

@@ -459,3 +459,63 @@ Add `Pickup_Handover` (Project 1 Figure 4.12; zero or one per Pickup_Task):
 The FYP2 ERD should link User 1-to-many Notification, Announcement 1-to-many
 Notification, and Booking_Appointment 1-to-0..1 Data_Wipe_Consent and
 Buyback_Payout, and Pickup_Task 1-to-0..1 Pickup_Handover.
+
+## Admin operations additions to the FYP2 dictionary
+
+`admin_operations_setup.sql` keeps every Project 1 section 4.2.2 attribute and
+renames none. Pricing edits change values in the existing appraisal tables;
+reports and the security overview are computed and store nothing.
+
+Added `user` attribute (Supabase `profiles`):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `deleted_at` | timestamptz, nullable | When the customer deleted their own account. Personal attributes are then cleared; `user_id`, `user_type`, `status` (`inactive`) and `created_at` remain for linked records. |
+
+Added `orders` attributes and status value:
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `courier_name` | text, nullable | Courier that carries the shipment. |
+| `tracking_no` | text, nullable | Courier tracking number (stored upper-case). |
+| `order_status` value `refunded` | text | Order fully refunded after an approved cancellation or return. |
+
+`payment.payment_status` already allowed `refunded`; it is now set by the
+refund flow. `marketplace_product.product_status` `archived` is used for a
+refunded device, which is not relisted.
+
+Add `Return_Request` (Project 1 Figure 4.27; zero or one per Order):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `return_id` | UUID, PK | Request identifier. |
+| `order_id` | UUID, unique FK to `orders` | Order the request is for. |
+| `customer_id` | UUID, FK to `customer` | Customer who asked. |
+| `request_type` | text | `cancel` (before shipping) or `return` (within 7 days of delivery). |
+| `reason_code` | text | `changed_mind`, `not_as_described`, `defective`, `damaged_in_delivery` or `other`. |
+| `details` | text | Customer's description (10-1000 characters). |
+| `status` | text | `requested`, `approved`, `rejected` or `refunded`. |
+| `admin_note` | text, nullable | Reason given when declining, or a note on approval. |
+| `decided_by`, `decided_at` | UUID / timestamptz, nullable | Admin decision. |
+| `refund_amount`, `refund_ref`, `refunded_at` | numeric / text / timestamptz, nullable | Full refund amount, Stripe refund reference and time. |
+| `requested_at` | timestamptz | Server time of the request. |
+
+Add `Audit_Log` (system record; many per User as actor):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `audit_id` | bigint, PK | Entry identifier. |
+| `actor_id` | UUID, FK to `profiles.id`, nullable | Person who acted (null for system actions). |
+| `actor_role` | text | Role at the time, or `system`. |
+| `action` | text | Event, e.g. `user.role_changed`, `order.shipped`, `pricing.factor_changed`. |
+| `target_type`, `target_id` | text | What changed (user, booking, order, setting, pricing rule, ...). |
+| `summary` | text | Readable description shown to admins. |
+| `details` | JSONB | Before and after values. |
+| `created_at` | timestamptz | Server time. |
+
+Storage: private bucket `ecocycle-documents` holds generated PDF receipts and
+CSV exports under each person's own folder. Remember me (30-day sign-in) is
+stored on the device only and adds no database attribute.
+
+The FYP2 ERD should link Orders 1-to-0..1 Return_Request, Customer 1-to-many
+Return_Request, and User 1-to-many Audit_Log (as actor).

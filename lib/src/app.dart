@@ -8,16 +8,56 @@ import 'screens/auth_screens.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 
-class EcoCycleApp extends StatelessWidget {
+class EcoCycleApp extends StatefulWidget {
   const EcoCycleApp({super.key, this.authService});
 
   final AuthService? authService;
 
   @override
+  State<EcoCycleApp> createState() => _EcoCycleAppState();
+}
+
+class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  AuthService get _auth => widget.authService ?? SupabaseAuthService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Remember me: each time the app is opened or left counts as use. A
+  /// device left unused past 30 days is signed out when it comes back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed &&
+        state != AppLifecycleState.paused) {
+      return;
+    }
+    _auth.recordAppActivity().then((signedOut) {
+      if (!signedOut || !mounted) return;
+      _navigator.currentState?.pushNamedAndRemoveUntil(
+        AppRoutes.login,
+        (_) => false,
+        arguments: LoginArguments(message: _auth.sessionNotice),
+      );
+    }, onError: (Object _) {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AuthScope(
-      service: authService ?? SupabaseAuthService.instance,
+      service: _auth,
       child: MaterialApp(
+        navigatorKey: _navigator,
         title: 'EcoCycle',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,

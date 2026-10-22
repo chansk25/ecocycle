@@ -30,6 +30,15 @@ database password in the Flutter app.
    password recovery, invalid/expired OTP, resending, and login with the new
    password. Set up rate limits before a public release.
 
+**Remember me.** The login screen has a *Remember me for 30 days* box. Ticked,
+the phone stays signed in while the app keeps being used: every launch,
+return to the app and page load moves the 30 days forward, and the app signs
+out only after 30 days without use. Unticked, the session ends the next time
+the app starts (Android can also end it when it closes the app in the
+background). New registrations count as remembered. This is enforced by the
+app on the device; Supabase itself keeps refresh tokens valid until sign-out
+unless session time-boxing is configured on a paid plan.
+
 ## Customer profile and pickup address
 
 After `auth_setup.sql`, run `profile_setup.sql` in the same project's SQL
@@ -520,9 +529,10 @@ databases do not have.
 
 ## Service flow: notifications, consent, handover and payout
 
-Run `service_flow_setup.sql` **last**, after `precise_tracking_setup.sql`.
-If you ever re-run an older file, run this one again afterwards. It is safe to
-re-run and keeps every Project 1 section 4.2.2 attribute.
+Run `service_flow_setup.sql` after `precise_tracking_setup.sql`, then
+`admin_operations_setup.sql` (next section). If you ever re-run an older file,
+run these two again afterwards, in that order. Both are safe to re-run and keep
+every Project 1 section 4.2.2 attribute.
 
 - **In-app notifications.** `notification` holds each person's messages
   (Realtime-enabled, readable only by the recipient). Triggers create them
@@ -577,6 +587,71 @@ The old `create_customer_booking` and `create_customer_booking_with_point`
 RPCs now ask older app builds to update, so run this file together with the
 matching app build. The demo switch now covers demo arrival, demo reports,
 demo starts and demo handover checks; turn it off before real use (SQL above).
+
+## Admin operations, returns and account privacy
+
+Run `admin_operations_setup.sql` **last**, after `service_flow_setup.sql`.
+It is safe to re-run and only adds; no Project 1 attribute is removed or
+renamed.
+
+- **Audit trail.** `audit_log` records who changed what: role and status
+  changes, account deletion, booking decisions, collector assignment, payouts,
+  wipe certificates, visit-exception decisions, notices, notification and demo
+  switches, pricing edits, order status, and return requests. Only admins can
+  read it (Reports & Audit page). An audit failure never blocks the action.
+- **Users & Roles.** `admin_set_user_role` and `admin_set_user_status`. An
+  admin cannot change their own account, the last active admin is kept, and a
+  collector with active pickups (or a customer with an open booking or an
+  undelivered order) cannot be moved or deactivated until that work is
+  finished. A deactivated collector is set unavailable.
+- **AI Pricing.** Admins can read every condition rule and catalog row,
+  change a condition factor (0.01-1.00, `admin_set_condition_factor`) and a
+  model's trade-in reference price or whether it is offered
+  (`admin_update_price_reference`). New estimates use the change at once;
+  saved estimates keep the factors stored in their `calculation_breakdown`.
+- **Reports.** `admin_report_summary(from, to)` and
+  `admin_report_rows(kind, from, to)` (bookings, orders or payouts) use
+  Malaysia calendar days, at most one year. CSV exports never include bank or
+  DuitNow account numbers.
+- **Security page.** `admin_security_overview()` shows active accounts by
+  role, deactivated and deleted accounts, accounts without privacy consent and
+  the last 40 sign-in events. `admin_set_demo_mode(on)` flips the demo switch
+  used by demo arrival, starts, reports and handover checks.
+- **Courier tracking.** `orders.courier_name` and `orders.tracking_no`.
+  Shipping now goes through `admin_ship_marketplace_order(order, courier,
+  tracking)`; the old "mark shipped" call asks older app builds to update.
+  The shipped notification includes the courier and tracking number.
+- **Returns and refunds (Figure 4.27).** `return_request`: before shipping a
+  customer can ask to cancel; after delivery they can ask to return within
+  7 days. An admin approves or declines (a reason is required to decline).
+  An approved request is refunded in full either by the `marketplace-refund`
+  Edge Function (Stripe refund, below) or by refunding in the Stripe Dashboard
+  and recording the `re_...` reference in the app. A refund marks the payment
+  `refunded`, the order `refunded` (new status), and withdraws the device
+  listing (`archived`) because one listing is one physical device.
+- **Account deletion (PDPA).** `delete_my_account()` lets a customer erase
+  their name, phone, email, address, photo and notifications once nothing is
+  open (booking, undelivered order, pending payout or open return). Bookings,
+  orders and payouts stay as anonymous records and `profiles.deleted_at` is
+  set; the account can no longer sign in. The Supabase Auth login row is not
+  deleted: other records reference the profile, so removing it in the
+  dashboard fails. Staff accounts are closed by an admin instead.
+- **Documents bucket.** Private bucket `ecocycle-documents` (PDF and CSV,
+  5 MB). Each person can read and write only their own folder
+  (`<user id>/receipts/...`, `<user id>/reports/...`). The app opens a
+  10-minute signed link so the phone's viewer can save or share the file.
+
+Deploy the refund function after running the SQL (it uses the same
+`STRIPE_SECRET_KEY` secret as checkout):
+
+```bash
+supabase functions deploy marketplace-refund
+```
+
+It accepts only active admins, refunds only approved requests, sends one
+Stripe refund per request (`Idempotency-Key: refund-<return id>`) and records
+it only when the refunded amount equals the payment. Without it, use
+**Record Stripe Dashboard refund** in Orders & Payments.
 
 ## Map address lookup
 

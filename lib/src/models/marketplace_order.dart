@@ -1,3 +1,9 @@
+String paymentMethodLabel(String method) => switch (method) {
+  'stripe_checkout' => 'Stripe Checkout',
+  '' => 'Online payment',
+  _ => method,
+};
+
 class MarketplaceOrder {
   const MarketplaceOrder({
     required this.orderId,
@@ -11,6 +17,9 @@ class MarketplaceOrder {
     this.shippedAt,
     this.completedAt,
     this.payment,
+    this.courierName,
+    this.trackingNo,
+    this.returnRequest,
   });
 
   final String orderId;
@@ -24,19 +33,32 @@ class MarketplaceOrder {
   final DateTime? completedAt;
   final List<MarketplaceOrderItem> items;
   final MarketplacePayment? payment;
+  final String? courierName;
+  final String? trackingNo;
+  final ReturnRequest? returnRequest;
   String? get paymentStatus => payment?.paymentStatus;
   String? get transactionRef => payment?.transactionRef;
 
+  bool get isPaid => payment?.paymentStatus == 'paid';
+
+  /// What the customer may ask for now: cancel before shipping, or return
+  /// within [returnWindow] of delivery. The server checks the same rules.
+  String? requestTypeAvailable({DateTime? now}) {
+    if (returnRequest != null || !isPaid) return null;
+    if (status == 'processing') return 'cancel';
+    final delivered = completedAt;
+    if (status == 'completed' &&
+        delivered != null &&
+        (now ?? DateTime.now()).isBefore(delivered.add(returnWindow))) {
+      return 'return';
+    }
+    return null;
+  }
+
   factory MarketplaceOrder.fromMap(Map<String, dynamic> row) {
     final rawItems = row['order_item'] as List<dynamic>? ?? [];
-    final rawPayment = row['payment'];
-    final Map<String, dynamic>? payment = switch (rawPayment) {
-      Map<String, dynamic> value => value,
-      List<dynamic> value when value.isNotEmpty => Map<String, dynamic>.from(
-        value.first as Map,
-      ),
-      _ => null,
-    };
+    final payment = _single(row['payment']);
+    final returnRequest = _single(row['return_request']);
     return MarketplaceOrder(
       orderId: row['order_id'] as String,
       customerId: row['customer_id'] as String? ?? '',
@@ -58,8 +80,107 @@ class MarketplaceOrder {
           )
           .toList(),
       payment: payment == null ? null : MarketplacePayment.fromMap(payment),
+      courierName: row['courier_name'] as String?,
+      trackingNo: row['tracking_no'] as String?,
+      returnRequest: returnRequest == null
+          ? null
+          : ReturnRequest.fromMap(returnRequest),
     );
   }
+}
+
+/// A one-to-one embed arrives as an object, or as a list from older APIs.
+Map<String, dynamic>? _single(Object? value) => switch (value) {
+  Map<String, dynamic> map => map,
+  Map map => Map<String, dynamic>.from(map),
+  List<dynamic> list when list.isNotEmpty => Map<String, dynamic>.from(
+    list.first as Map,
+  ),
+  _ => null,
+};
+
+const returnWindow = Duration(days: 7);
+
+const returnReasons = <String, String>{
+  'changed_mind': 'Changed my mind',
+  'not_as_described': 'Not as described',
+  'defective': 'Faulty or not working',
+  'damaged_in_delivery': 'Damaged in delivery',
+  'other': 'Other reason',
+};
+
+/// Couriers offered when shipping; any other name can be typed.
+const malaysianCouriers = <String>[
+  'J&T Express',
+  'Pos Laju',
+  'Ninja Van',
+  'DHL eCommerce',
+  'City-Link Express',
+  'GDEX',
+  'SPX Express',
+];
+
+/// A cancellation (before shipping) or return (after delivery) request and
+/// its refund (Project 1 Figure 4.27, return_request).
+class ReturnRequest {
+  const ReturnRequest({
+    required this.returnId,
+    required this.orderId,
+    required this.requestType,
+    required this.reasonCode,
+    required this.details,
+    required this.status,
+    required this.requestedAt,
+    this.adminNote,
+    this.decidedAt,
+    this.refundAmount,
+    this.refundRef,
+    this.refundedAt,
+  });
+
+  factory ReturnRequest.fromMap(Map<String, dynamic> row) => ReturnRequest(
+    returnId: row['return_id'] as String,
+    orderId: row['order_id'] as String? ?? '',
+    requestType: row['request_type'] as String,
+    reasonCode: row['reason_code'] as String,
+    details: row['details'] as String? ?? '',
+    status: row['status'] as String,
+    requestedAt: DateTime.parse(row['requested_at'] as String).toLocal(),
+    adminNote: row['admin_note'] as String?,
+    decidedAt: row['decided_at'] == null
+        ? null
+        : DateTime.parse(row['decided_at'] as String).toLocal(),
+    refundAmount: (row['refund_amount'] as num?)?.toDouble(),
+    refundRef: row['refund_ref'] as String?,
+    refundedAt: row['refunded_at'] == null
+        ? null
+        : DateTime.parse(row['refunded_at'] as String).toLocal(),
+  );
+
+  final String returnId;
+  final String orderId;
+  final String requestType;
+  final String reasonCode;
+  final String details;
+  final String status;
+  final DateTime requestedAt;
+  final String? adminNote;
+  final DateTime? decidedAt;
+  final double? refundAmount;
+  final String? refundRef;
+  final DateTime? refundedAt;
+
+  bool get isCancel => requestType == 'cancel';
+  bool get isOpen => status == 'requested' || status == 'approved';
+  String get typeLabel => isCancel ? 'Cancellation' : 'Return';
+  String get reasonLabel => returnReasons[reasonCode] ?? reasonCode;
+  String get statusLabel => switch (status) {
+    'requested' => 'Waiting for review',
+    'approved' => 'Approved · refund in progress',
+    'rejected' => 'Declined',
+    'refunded' => 'Refunded',
+    _ => status,
+  };
 }
 
 class MarketplaceOrderItem {

@@ -1118,13 +1118,36 @@ class _MarketplacePageState extends State<MarketplacePage>
                 order.deliveryAddress,
                 style: const TextStyle(color: AppColors.muted, fontSize: 12),
               ),
+              if (order.courierName != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '${order.courierName} · ${order.trackingNo ?? '-'}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              if (order.returnRequest case final request?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '${request.typeLabel}: ${request.statusLabel}',
+                    style: const TextStyle(
+                      color: AppColors.amber,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 4),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => OrderDetailPage(order: order),
+                      builder: (_) => OrderDetailPage(
+                        order: order,
+                        store: store,
+                        onChanged: _loadOrders,
+                      ),
                     ),
                   ),
                   icon: const Icon(AppIcons.receipt),

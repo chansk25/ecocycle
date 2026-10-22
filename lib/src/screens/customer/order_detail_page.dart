@@ -1,28 +1,85 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/marketplace_order.dart';
 import '../../models/service_flow_data.dart';
+import '../../services/document_store.dart';
+import '../../services/marketplace_store.dart';
+import '../../services/receipt_pdf.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
-String paymentMethodLabel(String method) => switch (method) {
-  'stripe_checkout' => 'Stripe Checkout',
-  '' => 'Online payment',
-  _ => method,
-};
-
-/// Project 1 Figure 4.26: a marketplace purchase and its progress.
-class OrderDetailPage extends StatelessWidget {
-  const OrderDetailPage({super.key, required this.order});
+/// Project 1 Figure 4.26: a marketplace purchase, its delivery and any
+/// cancellation or return request (Figure 4.27).
+class OrderDetailPage extends StatefulWidget {
+  const OrderDetailPage({
+    super.key,
+    required this.order,
+    this.store,
+    this.documents,
+    this.onChanged,
+  });
 
   final MarketplaceOrder order;
+  final MarketplaceStore? store;
+  final DocumentStore? documents;
+
+  /// Called after the customer sends a request, so the order list refreshes.
+  final VoidCallback? onChanged;
+
+  @override
+  State<OrderDetailPage> createState() => _OrderDetailPageState();
+}
+
+class _OrderDetailPageState extends State<OrderDetailPage> {
+  late MarketplaceOrder _order = widget.order;
+  bool _sending = false;
+
+  MarketplaceStore get _store =>
+      widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
+
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _request(String type) async {
+    final result = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _ReturnRequestDialog(type: type),
+    );
+    if (result == null || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      await _store.requestReturn(_order.orderId, result.$1, result.$2);
+      final orders = await _store.loadOrders();
+      if (!mounted) return;
+      setState(() {
+        _order = orders.firstWhere(
+          (order) => order.orderId == _order.orderId,
+          orElse: () => _order,
+        );
+      });
+      widget.onChanged?.call();
+      _message(
+        type == 'cancel'
+            ? 'Cancellation requested. EcoCycle will reply in your notifications.'
+            : 'Return requested. EcoCycle will reply in your notifications.',
+      );
+    } catch (error) {
+      if (mounted) _message(marketplaceErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final order = _order;
     final payment = order.payment;
+    final request = order.returnRequest;
     final delivered = order.status == 'completed' ? order.completedAt : null;
+    final available = order.requestTypeAvailable();
     return Scaffold(
       appBar: AppBar(),
       body: AppPage(
@@ -131,6 +188,14 @@ class OrderDetailPage extends StatelessWidget {
               ],
             ),
           ),
+          if (order.courierName != null) ...[
+            const SizedBox(height: 12),
+            _TrackingCard(order: order),
+          ],
+          if (request != null) ...[
+            const SizedBox(height: 12),
+            _RequestStatusCard(request: request),
+          ],
           const SizedBox(height: 16),
           TimelineStep(
             title: 'Payment confirmed',
@@ -142,8 +207,11 @@ class OrderDetailPage extends StatelessWidget {
           TimelineStep(
             title: 'Shipped',
             subtitle: order.shippedAt == null
-                ? 'EcoCycle is preparing your device.'
-                : 'On its way · ${formatDayTime(order.shippedAt!)}',
+                ? order.status == 'refunded'
+                      ? 'Cancelled before shipping.'
+                      : 'EcoCycle is preparing your device.'
+                : 'On its way · ${formatDayTime(order.shippedAt!)}'
+                      '${order.courierName == null ? '' : ' · ${order.courierName}'}',
             active: order.shippedAt != null,
           ),
           TimelineStep(
@@ -153,17 +221,52 @@ class OrderDetailPage extends StatelessWidget {
                 : 'Delivered · ${formatDayTime(order.completedAt!)}',
             active: order.completedAt != null,
           ),
+          if (order.status == 'refunded')
+            TimelineStep(
+              title: 'Refunded',
+              subtitle: request?.refundedAt == null
+                  ? 'Refunded to your original payment method.'
+                  : '${formatRm(request!.refundAmount ?? order.totalAmount)} · '
+                        '${formatDayTime(request.refundedAt!)}',
+              active: true,
+            ),
           if (payment != null) ...[
             const SizedBox(height: 6),
             FilledButton.icon(
               key: const Key('view-receipt'),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => PaymentReceiptPage(order: order),
+                  builder: (_) => PaymentReceiptPage(
+                    order: order,
+                    documents: widget.documents,
+                  ),
                 ),
               ),
               icon: const Icon(AppIcons.receipt),
               label: const Text('View receipt'),
+            ),
+          ],
+          if (available != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('request-return'),
+              onPressed: _sending ? null : () => _request(available),
+              icon: const Icon(AppIcons.undo),
+              label: Text(
+                available == 'cancel'
+                    ? 'Cancel order and get a refund'
+                    : 'Request a return',
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                available == 'cancel'
+                    ? 'Possible until EcoCycle ships the order.'
+                    : 'Possible until ${formatDayTime(order.completedAt!.add(returnWindow))}.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
             ),
           ],
         ],
@@ -172,11 +275,255 @@ class OrderDetailPage extends StatelessWidget {
   }
 }
 
-/// Project 1 Figure 4.24: the payment receipt for one order.
-class PaymentReceiptPage extends StatelessWidget {
-  const PaymentReceiptPage({super.key, required this.order});
+class _TrackingCard extends StatelessWidget {
+  const _TrackingCard({required this.order});
 
   final MarketplaceOrder order;
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    child: Row(
+      children: [
+        const SoftIcon(icon: AppIcons.truck, color: AppColors.purple, size: 44),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                order.courierName!,
+                style: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 3),
+              SelectableText(
+                order.trackingNo ?? '-',
+                key: const Key('tracking-number'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Copy tracking number',
+          onPressed: () async {
+            await Clipboard.setData(
+              ClipboardData(text: order.trackingNo ?? ''),
+            );
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Tracking number copied. Paste it on the courier website.',
+                  ),
+                ),
+              );
+            }
+          },
+          icon: const Icon(AppIcons.clipboard),
+        ),
+      ],
+    ),
+  );
+}
+
+class _RequestStatusCard extends StatelessWidget {
+  const _RequestStatusCard({required this.request});
+
+  final ReturnRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (request.status) {
+      'requested' => AppColors.amber,
+      'approved' => AppColors.blue,
+      'rejected' => AppColors.red,
+      _ => AppColors.green,
+    };
+    final next = switch (request.status) {
+      'requested' => 'EcoCycle will review it and reply in your notifications.',
+      'approved' =>
+        request.isCancel
+            ? 'Your order will not ship. The refund is being sent.'
+            : 'EcoCycle will arrange collection of the device and send the refund.',
+      'rejected' =>
+        request.adminNote == null
+            ? 'Contact EcoCycle if you have questions.'
+            : 'Reason: ${request.adminNote}',
+      _ =>
+        '${formatRm(request.refundAmount ?? 0)} refunded to your original '
+            'payment method. Banks can take 5-10 working days to show it.',
+    };
+    return SurfaceCard(
+      key: const Key('request-status'),
+      color: color.withValues(alpha: 0.06),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.undo, color: color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${request.typeLabel} request',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          StatusBadge(request.statusLabel, color: color),
+          const Divider(height: 20, color: AppColors.line),
+          InfoRow(label: 'Reason', value: request.reasonLabel),
+          InfoRow(label: 'Sent', value: formatDayTime(request.requestedAt)),
+          if (request.refundRef != null)
+            InfoRow(label: 'Refund reference', value: request.refundRef!),
+          const SizedBox(height: 6),
+          Text(next, style: const TextStyle(height: 1.35)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReturnRequestDialog extends StatefulWidget {
+  const _ReturnRequestDialog({required this.type});
+
+  final String type;
+
+  @override
+  State<_ReturnRequestDialog> createState() => _ReturnRequestDialogState();
+}
+
+class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
+  final _details = TextEditingController();
+  late String _reason = widget.type == 'cancel' ? 'changed_mind' : 'defective';
+  String? _error;
+
+  @override
+  void dispose() {
+    _details.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final details = _details.text.trim();
+    if (details.length < 10 || details.length > 1000) {
+      setState(() => _error = 'Describe the problem (10-1000 characters).');
+      return;
+    }
+    Navigator.pop(context, (_reason, details));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cancel = widget.type == 'cancel';
+    final reasons = returnReasons.entries.where(
+      (entry) => !cancel || const {'changed_mind', 'other'}.contains(entry.key),
+    );
+    return AlertDialog(
+      title: Text(cancel ? 'Cancel this order?' : 'Request a return'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              cancel
+                  ? 'If EcoCycle approves before shipping, the full amount is '
+                        'refunded to your original payment method.'
+                  : 'Returns are accepted within 7 days of delivery. Keep the '
+                        'device and accessories together; EcoCycle arranges '
+                        'collection after approval.',
+              style: const TextStyle(color: AppColors.muted, height: 1.35),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: const Key('return-reason'),
+              initialValue: _reason,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Reason'),
+              items: [
+                for (final entry in reasons)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+              onChanged: (value) => setState(() => _reason = value ?? _reason),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('return-details'),
+              controller: _details,
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 1000,
+              decoration: InputDecoration(
+                labelText: cancel ? 'Tell us why' : 'What is wrong?',
+                alignLabelWithHint: true,
+                errorText: _error,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Keep order'),
+        ),
+        FilledButton(
+          key: const Key('send-return'),
+          onPressed: _send,
+          child: Text(cancel ? 'Request cancellation' : 'Send request'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Project 1 Figure 4.24: the payment receipt for one order.
+class PaymentReceiptPage extends StatefulWidget {
+  const PaymentReceiptPage({super.key, required this.order, this.documents});
+
+  final MarketplaceOrder order;
+  final DocumentStore? documents;
+
+  @override
+  State<PaymentReceiptPage> createState() => _PaymentReceiptPageState();
+}
+
+class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
+  bool _saving = false;
+
+  MarketplaceOrder get order => widget.order;
+
+  Future<void> _downloadPdf(MarketplacePayment payment) async {
+    setState(() => _saving = true);
+    try {
+      final bytes = await buildReceiptPdf(order);
+      await (widget.documents ??
+              SupabaseDocumentStore(Supabase.instance.client))
+          .saveAndOpen(
+            'receipts/${receiptRef(payment.paymentId)}.pdf',
+            bytes,
+            'application/pdf',
+          );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(documentErrorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   String _receiptText(MarketplacePayment payment) => [
     'EcoCycle payment receipt',
@@ -308,6 +655,22 @@ class PaymentReceiptPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
+          FilledButton.icon(
+            key: const Key('download-receipt'),
+            onPressed: _saving ? null : () => _downloadPdf(payment),
+            icon: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(AppIcons.download),
+            label: Text(_saving ? 'Preparing PDF...' : 'Download PDF receipt'),
+          ),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             key: const Key('copy-receipt'),
             onPressed: () async {

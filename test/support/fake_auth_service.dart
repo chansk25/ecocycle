@@ -18,6 +18,13 @@ class FakeAuthService implements AuthService {
   VerificationPurpose? lastPurpose;
   bool recoveryVerified = false;
   int privacyAcceptCount = 0;
+  bool? lastRememberMe;
+  String? savedEmail;
+  int activityCount = 0;
+  bool expireOnActivity = false;
+
+  @override
+  String? sessionNotice;
 
   /// Profiles made by [makeProfile] have not yet agreed to the notice.
   bool privacyConsentPending = false;
@@ -40,10 +47,28 @@ class FakeAuthService implements AuthService {
   }
 
   @override
-  Future<UserProfile> signIn(String email, String password) async {
+  Future<String?> rememberedEmail() async => savedEmail;
+
+  @override
+  Future<bool> recordAppActivity() async {
+    activityCount++;
+    if (!expireOnActivity || profile == null) return false;
+    profile = null;
+    sessionNotice =
+        'You were signed out because EcoCycle was not used for 30 days. Please log in again.';
+    return true;
+  }
+
+  @override
+  Future<UserProfile> signIn(
+    String email,
+    String password, {
+    bool rememberMe = false,
+  }) async {
     loginCount++;
     lastEmail = email;
     lastPassword = password;
+    lastRememberMe = rememberMe;
     if (signInError != null) throw signInError!;
     return profile ??= makeProfile();
   }

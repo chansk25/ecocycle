@@ -4,7 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app_routes.dart';
 import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
+import '../../services/admin_store.dart';
 import '../../services/auth_service.dart';
+import '../../services/document_store.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/marketplace_store.dart';
 import '../../services/notification_store.dart';
@@ -14,6 +16,10 @@ import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
 import '../shared/notification_center.dart';
 import 'admin_notifications_page.dart';
+import 'admin_pricing_page.dart';
+import 'admin_reports_page.dart';
+import 'admin_security_page.dart';
+import 'admin_users_page.dart';
 import 'home_collection_admin_page.dart';
 import 'marketplace_admin_page.dart';
 
@@ -23,11 +29,15 @@ class AdminShell extends StatefulWidget {
     this.collectionStore,
     this.marketplaceStore,
     this.notificationStore,
+    this.adminStore,
+    this.documentStore,
   });
 
   final HomeCollectionStore? collectionStore;
   final MarketplaceStore? marketplaceStore;
   final NotificationStore? notificationStore;
+  final AdminStore? adminStore;
+  final DocumentStore? documentStore;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -40,16 +50,16 @@ class _AdminShellState extends State<AdminShell> {
     AdminNavData('Dashboard', AppIcons.grid),
     AdminNavData('Home Collection', AppIcons.truck),
     AdminNavData('Collectors', AppIcons.group),
-    AdminNavData('AI Pricing', AppIcons.priceCheck, live: false),
+    AdminNavData('AI Pricing', AppIcons.priceCheck),
     AdminNavData('Marketplace', AppIcons.store),
     AdminNavData('Orders & Payments', AppIcons.receipt),
-    AdminNavData('Users & Roles', AppIcons.group, live: false),
+    AdminNavData('Users & Roles', AppIcons.userCheck),
     AdminNavData('Rewards', AppIcons.gift, live: false),
     AdminNavData('Smart Bins', AppIcons.trash, live: false),
     AdminNavData('Disposal AI', AppIcons.chip, live: false),
-    AdminNavData('Reports & Audit', AppIcons.chart, live: false),
+    AdminNavData('Reports & Audit', AppIcons.chart),
     AdminNavData('Notifications', AppIcons.bell),
-    AdminNavData('Security', AppIcons.shield, live: false),
+    AdminNavData('Security', AppIcons.shield),
   ];
 
   HomeCollectionStore get _store =>
@@ -82,9 +92,16 @@ class _AdminShellState extends State<AdminShell> {
     ),
     1 => HomeCollectionAdminPage(store: _store),
     2 => _AdminCollectorsPage(store: _store),
+    3 => AdminPricingPage(store: widget.adminStore),
     4 => AdminMarketplacePage(store: widget.marketplaceStore),
     5 => AdminMarketplaceOrdersPage(store: widget.marketplaceStore),
+    6 => AdminUsersPage(store: widget.adminStore),
+    10 => AdminReportsPage(
+      store: widget.adminStore,
+      documents: widget.documentStore,
+    ),
     11 => AdminNotificationsPage(store: widget.notificationStore),
+    12 => AdminSecurityPage(store: widget.adminStore),
     _ => _AdminDesignPage(spec: _moduleSpecs[index]!),
   };
 
@@ -977,18 +994,6 @@ class _ModuleSpec {
 }
 
 const _moduleSpecs = <int, _ModuleSpec>{
-  3: _ModuleSpec(
-    'AI Pricing',
-    'Price references and appraisal rules',
-    AppIcons.priceCheck,
-    ['DEVICE', 'CAPACITY', 'REFERENCE', 'RULE'],
-  ),
-  6: _ModuleSpec(
-    'Users & Roles',
-    'Account directory and access',
-    AppIcons.group,
-    ['USER', 'EMAIL', 'ROLE', 'STATUS'],
-  ),
   7: _ModuleSpec('Rewards', 'Points and transaction history', AppIcons.gift, [
     'ACCOUNT',
     'SOURCE',
@@ -1007,18 +1012,6 @@ const _moduleSpecs = <int, _ModuleSpec>{
     'CONFIDENCE',
     'STATUS',
   ]),
-  10: _ModuleSpec(
-    'Reports & Audit',
-    'Operational exports and audit trail',
-    AppIcons.chart,
-    ['REPORT', 'PERIOD', 'FORMAT', 'STATUS'],
-  ),
-  12: _ModuleSpec(
-    'Security',
-    'Access policy and audit events',
-    AppIcons.shield,
-    ['EVENT', 'ACTOR', 'DATE', 'STATUS'],
-  ),
 };
 
 class _AdminDesignPage extends StatelessWidget {

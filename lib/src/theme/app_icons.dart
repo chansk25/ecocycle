@@ -37,6 +37,7 @@ class AppIcons {
   static const IconData currentLocation = Boxicons.bx_current_location;
   static const IconData devices = Boxicons.bx_devices;
   static const IconData door = Boxicons.bx_door_open;
+  static const IconData download = Boxicons.bx_download;
   static const IconData edit = Boxicons.bx_edit_alt;
   static const IconData editLocation = Boxicons.bxs_edit_location;
   static const IconData envelope = Boxicons.bx_envelope;
@@ -82,6 +83,7 @@ class AppIcons {
   static const IconData phoneCall = Boxicons.bx_phone_call;
   static const IconData plus = Boxicons.bx_plus;
   static const IconData priceCheck = Boxicons.bx_dollar_circle;
+  static const IconData qr = Boxicons.bx_qr;
   static const IconData qrScan = Boxicons.bx_qr_scan;
   static const IconData quote = Boxicons.bx_purchase_tag_alt;
   static const IconData receipt = Boxicons.bx_receipt;
@@ -113,9 +115,12 @@ class AppIcons {
   static const IconData trash = Boxicons.bx_trash;
   static const IconData truck = Boxicons.bxs_truck;
   static const IconData tune = Boxicons.bx_slider_alt;
+  static const IconData undo = Boxicons.bx_undo;
   static const IconData user = Boxicons.bx_user;
+  static const IconData userCheck = Boxicons.bx_user_check;
   static const IconData userPlus = Boxicons.bx_user_plus;
   static const IconData userSolid = Boxicons.bxs_user;
+  static const IconData userX = Boxicons.bx_user_x;
   static const IconData wallet = Boxicons.bx_wallet;
   static const IconData warning = Boxicons.bx_error;
   static const IconData wrench = Boxicons.bx_wrench;

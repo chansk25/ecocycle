@@ -12,6 +12,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
+import '../auth/auth_navigation.dart';
 import 'profile_edit_screens.dart';
 import 'profile_photo_editor.dart';
 
@@ -38,6 +39,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<AccountDetails>? _details;
   bool _signingOut = false;
   bool _photoBusy = false;
+  bool _deleting = false;
 
   AccountStore get store =>
       _store ??= widget.store ?? SupabaseAccountStore(Supabase.instance.client);
@@ -189,6 +191,44 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> _deleteAccount() async {
+    if (_deleting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    final auth = AuthScope.of(context);
+    try {
+      await store.deleteAccount();
+      try {
+        await auth.signOut();
+      } catch (_) {
+        // The profile is already closed; a failed sign-out only leaves an
+        // unusable local session that the next launch clears.
+      }
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppRoutes.login,
+        (_) => false,
+        arguments: const LoginArguments(
+          message:
+              'Your EcoCycle account was deleted. Your personal details were '
+              'erased; transaction records are kept without them.',
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(accountErrorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.active && _details == null) return const SizedBox.shrink();
@@ -266,9 +306,89 @@ class _ProfilePageState extends State<ProfilePage> {
           title: Text(_signingOut ? 'Signing out...' : 'Log out'),
           onTap: _signingOut ? null : _signOut,
         ),
+        ListTile(
+          key: const Key('delete-account'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(AppIcons.userX, color: AppColors.red),
+          title: Text(
+            _deleting ? 'Deleting account...' : 'Delete my account',
+            style: const TextStyle(color: AppColors.red),
+          ),
+          subtitle: const Text('Erase your personal details from EcoCycle'),
+          onTap: _deleting || _signingOut ? null : _deleteAccount,
+        ),
       ],
     );
   }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _confirm = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _confirm.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Delete your account?'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'This cannot be undone.\n\n'
+            '• Your name, phone, email, address and photo are erased.\n'
+            '• Your notifications and saved receipts are removed.\n'
+            '• Completed bookings, orders and payouts stay as anonymous '
+            'records for accounting.\n'
+            '• You cannot sign in with this account again.\n\n'
+            'Finish or cancel open pickups, payouts and return requests first.',
+            style: TextStyle(height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('delete-confirm'),
+            controller: _confirm,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              labelText: 'Type DELETE to confirm',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Keep account'),
+      ),
+      FilledButton(
+        key: const Key('confirm-delete-account'),
+        style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+        onPressed: _confirm.text.trim().toUpperCase() == 'DELETE'
+            ? () => Navigator.pop(context, true)
+            : null,
+        child: const Text('Delete account'),
+      ),
+    ],
+  );
 }
 
 enum _PhotoAction { gallery, camera, remove }

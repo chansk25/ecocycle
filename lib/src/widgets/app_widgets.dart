@@ -526,6 +526,7 @@ class OrderStatusBadge extends StatelessWidget {
       'shipped' => ('Shipped', AppColors.purple),
       'completed' => ('Delivered', AppColors.green),
       'cancelled' => ('Cancelled', AppColors.red),
+      'refunded' => ('Refunded', AppColors.red),
       _ => (status, AppColors.muted),
     };
     return StatusBadge(label, color: color);

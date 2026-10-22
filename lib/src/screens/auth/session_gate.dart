@@ -60,7 +60,9 @@ class _SessionGateState extends State<SessionGate> {
         );
       }
       final profile = snapshot.data;
-      if (profile == null) return const LoginScreen();
+      if (profile == null) {
+        return LoginScreen(message: AuthScope.of(context).sessionNotice);
+      }
       if (widget.requiredRole != null && profile.role != widget.requiredRole) {
         return AuthLayout(
           title: 'Account access',

@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../models/home_collection_data.dart';
 import '../../models/service_flow_data.dart';
+import '../../services/handover_qr.dart';
 import '../../services/home_collection_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -21,22 +23,64 @@ class HandoverVerificationPanel extends StatefulWidget {
     required this.job,
     required this.store,
     required this.onVerified,
+    this.takePhoto,
   });
 
   final CollectionJob job;
   final HomeCollectionStore store;
   final ValueChanged<HandoverResult> onVerified;
 
+  /// Photo source for scanning the customer's QR code; the camera by default.
+  final Future<Uint8List?> Function()? takePhoto;
+
   @override
   State<HandoverVerificationPanel> createState() =>
       _HandoverVerificationPanelState();
+}
+
+Future<Uint8List?> _cameraPhoto() async {
+  final picked = await ImagePicker().pickImage(
+    source: ImageSource.camera,
+    maxWidth: 1600,
+    maxHeight: 1600,
+    imageQuality: 85,
+  );
+  return picked?.readAsBytes();
 }
 
 class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
   final _code = TextEditingController();
   final _serial = TextEditingController();
   bool _busy = false;
+  bool _scanning = false;
+  bool _scanned = false;
   String? _error;
+
+  Future<void> _scan() async {
+    setState(() {
+      _scanning = true;
+      _error = null;
+    });
+    try {
+      final bytes = await (widget.takePhoto ?? _cameraPhoto)();
+      if (bytes == null || !mounted) return;
+      final payload = await decodeQrPhoto(bytes);
+      final code = handoverCodeFromQr(payload, widget.job.bookingId);
+      if (!mounted) return;
+      _code.text = code;
+      setState(() => _scanned = true);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on PlatformException {
+      if (mounted) {
+        setState(
+          () => _error = 'Camera is unavailable. Check the camera permission.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -114,7 +158,7 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
         ),
         const SizedBox(height: 4),
         const Text(
-          'The customer opens Activity and shows a 6-digit handover code.',
+          'The customer opens Activity and shows a 6-digit code or QR code.',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.muted, fontSize: 12),
         ),
@@ -137,6 +181,31 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
             counterText: '',
           ),
         ),
+        OutlinedButton.icon(
+          key: const Key('scan-handover-qr'),
+          onPressed: _busy || _scanning ? null : _scan,
+          icon: _scanning
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(AppIcons.qrScan),
+          label: Text(_scanning ? 'Reading QR code...' : 'Scan QR code'),
+        ),
+        if (_scanned)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Code filled from the QR code. Record the serial, then verify.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.greenDeep,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
         const SizedBox(height: 10),
         TextField(
           key: const Key('handover-serial-field'),

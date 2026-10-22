@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import '../models/app_models.dart';
+import 'session_policy.dart';
 
 enum VerificationPurpose { registration, passwordRecovery }
 
@@ -14,7 +15,25 @@ class AuthFlowException implements Exception {
 
 abstract class AuthService {
   Future<UserProfile?> currentProfile();
-  Future<UserProfile> signIn(String email, String password);
+
+  /// Signs in. With [rememberMe] the device stays signed in until the app
+  /// has not been used for 30 days; without it, until the app is closed.
+  Future<UserProfile> signIn(
+    String email,
+    String password, {
+    bool rememberMe = false,
+  });
+
+  /// The email saved by Remember me, to fill the login form.
+  Future<String?> rememberedEmail();
+
+  /// Why the app signed this device out on its own, if it did.
+  String? get sessionNotice;
+
+  /// Called when the app is opened or left. Moves the 30-day window forward,
+  /// or signs out and returns true when the window has already passed.
+  Future<bool> recordAppActivity();
+
   Future<UserProfile?> register({
     required String name,
     required String email,
@@ -41,7 +60,11 @@ class SupabaseAuthService implements AuthService {
   SupabaseAuthService(
     this._client, {
     SupabaseClient Function()? recoveryClientFactory,
-  }) : _createRecoveryClient = recoveryClientFactory ?? _newRecoveryClient;
+    SessionPrefs sessionPrefs = const SharedSessionPrefs(),
+    DateTime Function()? clock,
+  }) : _createRecoveryClient = recoveryClientFactory ?? _newRecoveryClient,
+       _prefs = sessionPrefs,
+       _now = clock ?? DateTime.now;
 
   static SupabaseClient _newRecoveryClient() => SupabaseClient(
     SupabaseConfig.url,
@@ -57,10 +80,83 @@ class SupabaseAuthService implements AuthService {
   final SupabaseClient Function() _createRecoveryClient;
   SupabaseClient? _recoveryClient;
   String? _recoveryEmail;
+  final SessionPrefs _prefs;
+  final DateTime Function() _now;
+
+  /// The saved session is checked against Remember me once per app start.
+  bool _launchChecked = false;
+  String? _sessionNotice;
+
+  @override
+  String? get sessionNotice => _sessionNotice;
+
+  @override
+  Future<String?> rememberedEmail() async {
+    try {
+      return await _prefs.rememberedEmail();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Signs out a saved session that Remember me no longer covers.
+  Future<bool> _applyLaunchPolicy() async {
+    if (_launchChecked) return false;
+    _launchChecked = true;
+    LaunchDecision decision;
+    try {
+      decision = launchDecision(
+        remember: await _prefs.remember(),
+        lastActive: await _prefs.lastActive(),
+        now: _now(),
+      );
+    } catch (_) {
+      // Unreadable device storage keeps the session rather than locking out.
+      decision = LaunchDecision.keep;
+    }
+    if (decision == LaunchDecision.keep) return false;
+    await signOut();
+    if (decision == LaunchDecision.expired) {
+      _sessionNotice = rememberWindowExpiredMessage;
+    }
+    return true;
+  }
+
+  Future<void> _touch() async {
+    try {
+      await _prefs.touch(_now());
+    } catch (_) {
+      // Remember me is a convenience; storage errors never block the app.
+    }
+  }
+
+  @override
+  Future<bool> recordAppActivity() async {
+    if (_client.auth.currentSession == null) return false;
+    if (!_launchChecked) return _applyLaunchPolicy();
+    try {
+      final remember = await _prefs.remember();
+      final last = await _prefs.lastActive();
+      if (remember == true &&
+          last != null &&
+          _now().difference(last) >= rememberWindow) {
+        await signOut();
+        _sessionNotice = rememberWindowExpiredMessage;
+        return true;
+      }
+    } catch (_) {}
+    await _touch();
+    return false;
+  }
 
   @override
   Future<UserProfile?> currentProfile() async {
-    if (_client.auth.currentSession == null) return null;
+    if (_client.auth.currentSession == null) {
+      _launchChecked = true;
+      return null;
+    }
+    if (await _applyLaunchPolicy()) return null;
+    await _touch();
     final user = (await _client.auth.getUser()).user;
     if (user == null) return null;
     const columns = 'id,email,display_name,role,reward_points,status';
@@ -116,9 +212,22 @@ class SupabaseAuthService implements AuthService {
   }
 
   @override
-  Future<UserProfile> signIn(String email, String password) async {
+  Future<UserProfile> signIn(
+    String email,
+    String password, {
+    bool rememberMe = false,
+  }) async {
     await _client.auth.signInWithPassword(email: email, password: password);
+    await _startSession(email, rememberMe);
     return _finishAuthentication('login');
+  }
+
+  Future<void> _startSession(String email, bool remember) async {
+    _launchChecked = true;
+    _sessionNotice = null;
+    try {
+      await _prefs.startSession(remember: remember, email: email, now: _now());
+    } catch (_) {}
   }
 
   @override
@@ -140,6 +249,7 @@ class SupabaseAuthService implements AuthService {
       },
     );
     if (response.session == null) return null;
+    await _startSession(email, true);
     return _finishAuthentication('registration_verified');
   }
 
@@ -184,6 +294,7 @@ class SupabaseAuthService implements AuthService {
         email: email,
         token: code,
       );
+      await _startSession(email, true);
       return _finishAuthentication('registration_verified');
     }
 
@@ -246,6 +357,9 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<void> signOut() async {
+    try {
+      await _prefs.endSession();
+    } catch (_) {}
     if (_client.auth.currentSession != null) {
       await _recordActivity(_client, 'logout');
     }
