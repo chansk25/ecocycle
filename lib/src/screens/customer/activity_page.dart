@@ -3,14 +3,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/appraisal_data.dart';
 import '../../models/booking_data.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
-import '../../services/pickup_tracking_store.dart';
+import '../../services/handover_qr.dart';
 import '../../services/pickup_exception_store.dart';
+import '../../services/pickup_tracking_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
-import 'live_tracking_page.dart';
+import '../../widgets/qr_code_view.dart';
 import 'collection_review_page.dart';
+import 'live_tracking_page.dart';
 import 'pickup_exception_page.dart';
 
 class ActivityPage extends StatefulWidget {
@@ -168,6 +172,16 @@ class _ActivityPageState extends State<ActivityPage> {
       helpText: 'New pickup date',
     );
     if (date == null || !mounted) return;
+    var availability = const <String, SlotAvailability>{};
+    try {
+      availability = {
+        for (final row in await bookingStore.slotAvailability(date))
+          row.slot: row,
+      };
+    } catch (_) {
+      // Availability is advisory; the server checks capacity again.
+    }
+    if (!mounted) return;
     final slot = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -179,21 +193,34 @@ class _ActivityPageState extends State<ActivityPage> {
               'Choose a new time slot',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
             ),
-            ...pickupSlots.map(
-              (value) => ListTile(
+            ...pickupSlots.map((value) {
+              final current =
+                  value == booking.pickupTime &&
+                  DateUtils.isSameDay(date, booking.pickupDate);
+              final full = !current && (availability[value]?.full ?? false);
+              return ListTile(
+                enabled: !full,
                 title: Text(value.replaceAll('-', ' - ')),
+                subtitle: full ? const Text('Fully booked') : null,
                 trailing: value == booking.pickupTime
-                    ? const Icon(Icons.check, color: AppColors.green)
+                    ? const Icon(AppIcons.check, color: AppColors.green)
                     : null,
                 onTap: () => Navigator.pop(sheetContext, value),
-              ),
-            ),
+              );
+            }),
             const SizedBox(height: 8),
           ],
         ),
       ),
     );
     if (slot == null || !mounted) return;
+    // Rescheduling sends the booking back for confirmation, so an unchanged
+    // date and slot must not cost the customer a confirmed booking.
+    if (DateUtils.isSameDay(date, booking.pickupDate) &&
+        slot == booking.pickupTime) {
+      _showMessage('That is already your pickup slot. Nothing changed.');
+      return;
+    }
     setState(() => _busyId = booking.bookingId);
     try {
       await bookingStore.reschedule(
@@ -214,6 +241,60 @@ class _ActivityPageState extends State<ActivityPage> {
   void _showMessage(String value) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(value)));
+
+  Future<void> _newHandoverCode(BookingAppointment booking) async {
+    setState(() => _busyId = booking.bookingId);
+    try {
+      await bookingStore.refreshHandoverCode(booking.bookingId);
+      if (!mounted) return;
+      _showMessage('New handover code ready.');
+      _refresh();
+    } catch (error) {
+      if (mounted) _showMessage(bookingErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  void _showCertificate(BookingAppointment booking) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(AppIcons.shieldCheck, color: AppColors.green, size: 34),
+      title: const Text('Data wipe certificate'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'EcoCycle confirms this device was factory reset and its user '
+            'data erased before refurbishment.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          InfoRow(label: 'Booking', value: booking.reference),
+          InfoRow(label: 'Device', value: booking.deviceName ?? 'Device'),
+          if (booking.handover?.deviceSerial != null)
+            InfoRow(
+              label: 'Serial / IMEI',
+              value: booking.handover!.deviceSerial!,
+            ),
+          InfoRow(
+            label: 'Consent given',
+            value: formatDayTime(booking.wipeConsent!.consentedAt),
+          ),
+          InfoRow(
+            label: 'Erased on',
+            value: formatDayTime(booking.wipeConsent!.certifiedAt!),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 
   void _track(BookingAppointment booking) => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -257,7 +338,7 @@ class _ActivityPageState extends State<ActivityPage> {
           trailing: IconButton(
             tooltip: 'Refresh activity',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ),
         const SizedBox(height: 20),
@@ -266,12 +347,12 @@ class _ActivityPageState extends State<ActivityPage> {
           segments: const [
             ButtonSegment(
               value: 0,
-              icon: Icon(Icons.local_shipping_outlined),
+              icon: Icon(AppIcons.truck),
               label: Text('Pickups'),
             ),
             ButtonSegment(
               value: 1,
-              icon: Icon(Icons.request_quote_outlined),
+              icon: Icon(AppIcons.quote),
               label: Text('Quotes'),
             ),
           ],
@@ -313,9 +394,10 @@ class _ActivityPageState extends State<ActivityPage> {
     final rows = snapshot.data!;
     if (rows.isEmpty) {
       return _EmptyActivity(
-        icon: Icons.calendar_month_outlined,
+        icon: AppIcons.calendar,
         title: 'No pickups yet',
         detail: 'Start with a device estimate, then choose a pickup slot.',
+        actionLabel: 'Start an estimate',
         onBook: () => widget.onBook(null),
       );
     }
@@ -345,6 +427,12 @@ class _ActivityPageState extends State<ActivityPage> {
             onException: row.exceptionStatus == null
                 ? null
                 : () => _reviewException(row),
+            onNewCode: row.showsHandoverCode
+                ? () => _newHandoverCode(row)
+                : null,
+            onCertificate: row.wipeConsent?.certifiedAt == null
+                ? null
+                : () => _showCertificate(row),
           ),
           const SizedBox(height: 12),
         ],
@@ -368,9 +456,10 @@ class _ActivityPageState extends State<ActivityPage> {
       }
       if (snapshot.data!.isEmpty) {
         return _EmptyActivity(
-          icon: Icons.request_quote_outlined,
+          icon: AppIcons.quote,
           title: 'No estimates yet',
           detail: 'Choose a device to see an indicative buyback amount.',
+          actionLabel: 'Get an estimate',
           onBook: () => widget.onBook(null),
         );
       }
@@ -401,19 +490,36 @@ class _ActivityPageState extends State<ActivityPage> {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    '${quote.appraisedAt.day}/${quote.appraisedAt.month}/${quote.appraisedAt.year} · Final price after inspection',
+                    '${formatDay(quote.appraisedAt)} · Final price after inspection',
                     style: const TextStyle(
                       color: AppColors.muted,
                       fontSize: 12,
                     ),
                   ),
+                  if (quote.hasEstimate &&
+                      !bookedItems.contains(quote.itemId)) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      quoteExpired(quote.appraisedAt)
+                          ? 'Expired ${formatDayTime(quoteValidUntil(quote.appraisedAt))} · get a new estimate to book'
+                          : 'Valid until ${formatDayTime(quoteValidUntil(quote.appraisedAt))}',
+                      style: TextStyle(
+                        color: quoteExpired(quote.appraisedAt)
+                            ? AppColors.red
+                            : AppColors.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                   if (quote.itemId != null &&
                       quote.hasEstimate &&
+                      !quoteExpired(quote.appraisedAt) &&
                       !bookedItems.contains(quote.itemId)) ...[
                     const SizedBox(height: 8),
                     TextButton.icon(
                       onPressed: () => widget.onBook(quote),
-                      icon: const Icon(Icons.calendar_month_outlined),
+                      icon: const Icon(AppIcons.calendar),
                       label: const Text('Book this device'),
                     ),
                   ],
@@ -442,6 +548,8 @@ class _BookingCard extends StatelessWidget {
     this.onTrack,
     this.onReview,
     this.onException,
+    this.onNewCode,
+    this.onCertificate,
   });
 
   final BookingAppointment booking;
@@ -451,6 +559,8 @@ class _BookingCard extends StatelessWidget {
   final VoidCallback? onTrack;
   final VoidCallback? onReview;
   final VoidCallback? onException;
+  final VoidCallback? onNewCode;
+  final VoidCallback? onCertificate;
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
@@ -460,12 +570,26 @@ class _BookingCard extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                booking.deviceName ?? 'Device pickup',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    booking.deviceName ?? 'Device pickup',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    booking.reference,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ),
             StatusBadge(
@@ -476,30 +600,74 @@ class _BookingCard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _DetailLine(
-          Icons.event_outlined,
+          AppIcons.calendarEvent,
           '${booking.pickupDate.day}/${booking.pickupDate.month}/${booking.pickupDate.year} · ${booking.pickupTime.replaceAll('-', ' - ')}',
         ),
         const SizedBox(height: 6),
-        _DetailLine(Icons.location_on_outlined, booking.pickupAddress),
+        _DetailLine(AppIcons.mapPin, booking.pickupAddress),
         if (booking.estimatedPrice != null) ...[
           const SizedBox(height: 6),
           _DetailLine(
-            Icons.request_quote_outlined,
+            AppIcons.quote,
             'Estimated RM ${booking.estimatedPrice!.toStringAsFixed(0)}',
           ),
         ],
         if (booking.finalPrice != null) ...[
           const SizedBox(height: 6),
           _DetailLine(
-            Icons.verified_outlined,
+            AppIcons.badgeCheck,
             'Final RM ${booking.finalPrice!.toStringAsFixed(0)}',
+          ),
+        ],
+        if (booking.payout case final payout?) ...[
+          const SizedBox(height: 6),
+          _DetailLine(
+            AppIcons.wallet,
+            payout.paid
+                ? 'Paid ${formatRm(payout.amount ?? 0)} · ${payout.destination} · ${payout.payoutRef}'
+                : '${payout.destination} · ${payoutStatusLabel(payout.status)}',
+          ),
+        ],
+        if (booking.wipeConsent case final wipe?) ...[
+          const SizedBox(height: 6),
+          _DetailLine(
+            AppIcons.shieldCheck,
+            wipe.certifiedAt != null
+                ? 'Data wipe certificate issued'
+                : wipe.certificateRequested
+                ? 'Data wipe consent given · certificate requested'
+                : 'Data wipe consent given',
+          ),
+        ],
+        if (booking.handover?.verified ?? false) ...[
+          const SizedBox(height: 6),
+          _DetailLine(
+            AppIcons.badgeCheck,
+            'Handover verified${booking.handover!.deviceSerial == null ? '' : ' · Serial ${booking.handover!.deviceSerial}'}',
+          ),
+        ],
+        if (booking.showsHandoverCode) ...[
+          const SizedBox(height: 12),
+          _HandoverCodeBox(
+            bookingId: booking.bookingId,
+            handover: booking.handover!,
+            busy: busy,
+            onNewCode: onNewCode,
+          ),
+        ],
+        if (onCertificate != null) ...[
+          const SizedBox(height: 9),
+          OutlinedButton.icon(
+            onPressed: onCertificate,
+            icon: const Icon(AppIcons.shieldCheck),
+            label: const Text('View wipe certificate'),
           ),
         ],
         if (onTrack != null) ...[
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: onTrack,
-            icon: const Icon(Icons.location_on_outlined),
+            icon: const Icon(AppIcons.mapPin),
             label: const Text('Track collector'),
           ),
         ],
@@ -511,8 +679,8 @@ class _BookingCard extends StatelessWidget {
               onPressed: onReview,
               icon: Icon(
                 booking.inspectionStatus == 'pending_customer'
-                    ? Icons.fact_check_outlined
-                    : Icons.rate_review_outlined,
+                    ? AppIcons.checklist
+                    : AppIcons.review,
               ),
               label: Text(
                 booking.inspectionStatus == 'pending_customer'
@@ -528,7 +696,7 @@ class _BookingCard extends StatelessWidget {
             width: double.infinity,
             child: FilledButton.icon(
               onPressed: onException,
-              icon: const Icon(Icons.report_outlined),
+              icon: const Icon(AppIcons.report),
               label: Text(
                 booking.exceptionStatus == 'awaiting_customer'
                     ? 'Respond to visit report'
@@ -544,7 +712,7 @@ class _BookingCard extends StatelessWidget {
               if (onReschedule != null)
                 TextButton.icon(
                   onPressed: busy ? null : onReschedule,
-                  icon: const Icon(Icons.edit_calendar_outlined),
+                  icon: const Icon(AppIcons.calendarEdit),
                   label: const Text('Reschedule'),
                 ),
               const Spacer(),
@@ -558,6 +726,135 @@ class _BookingCard extends StatelessWidget {
         ],
       ],
     ),
+  );
+}
+
+/// The 6-digit code the customer shows the collector at the door.
+class _HandoverCodeBox extends StatelessWidget {
+  const _HandoverCodeBox({
+    required this.bookingId,
+    required this.handover,
+    required this.busy,
+    this.onNewCode,
+  });
+
+  final String bookingId;
+  final HandoverStatus handover;
+  final bool busy;
+  final VoidCallback? onNewCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = handover.code!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppColors.greenSoft.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.green.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Handover code',
+                  style: TextStyle(
+                    color: AppColors.greenDeep,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${code.substring(0, 3)} ${code.substring(3)}',
+                  key: const Key('handover-code'),
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 3,
+                    color: AppColors.ink,
+                  ),
+                ),
+                Text(
+                  handover.locked
+                      ? 'Too many wrong tries. Tap New code and show it again.'
+                      : 'Show this to your collector at the door. '
+                            'Never share it by phone or message.',
+                  style: TextStyle(
+                    color: handover.locked ? AppColors.red : AppColors.muted,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton.icon(
+                key: const Key('show-handover-qr'),
+                onPressed: handover.locked
+                    ? null
+                    : () => showDialog<void>(
+                        context: context,
+                        builder: (_) =>
+                            _HandoverQrDialog(bookingId: bookingId, code: code),
+                      ),
+                icon: const Icon(AppIcons.qr, size: 18),
+                label: const Text('Show QR'),
+              ),
+              TextButton(
+                onPressed: busy ? null : onNewCode,
+                child: const Text('New code'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HandoverQrDialog extends StatelessWidget {
+  const _HandoverQrDialog({required this.bookingId, required this.code});
+
+  final String bookingId;
+  final String code;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Handover QR code'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        QrCodeView(data: handoverQrPayload(bookingId, code), size: 230),
+        const SizedBox(height: 12),
+        Text(
+          '${code.substring(0, 3)} ${code.substring(3)}',
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 3,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Let your collector scan this at the door, or read out the code. '
+          '${bookingRef(bookingId)}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Done'),
+      ),
+    ],
   );
 }
 
@@ -587,11 +884,13 @@ class _EmptyActivity extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
+    required this.actionLabel,
     required this.onBook,
   });
   final IconData icon;
   final String title;
   final String detail;
+  final String actionLabel;
   final VoidCallback onBook;
 
   @override
@@ -599,8 +898,8 @@ class _EmptyActivity extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 28),
     child: Column(
       children: [
-        Icon(icon, size: 42, color: AppColors.green),
-        const SizedBox(height: 12),
+        SoftIcon(icon: icon, color: AppColors.green, size: 72),
+        const SizedBox(height: 14),
         Text(
           title,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
@@ -614,8 +913,8 @@ class _EmptyActivity extends StatelessWidget {
         const SizedBox(height: 18),
         FilledButton.icon(
           onPressed: onBook,
-          icon: const Icon(Icons.add),
-          label: const Text('Book a pickup'),
+          icon: const Icon(AppIcons.quote),
+          label: Text(actionLabel),
         ),
       ],
     ),
@@ -635,7 +934,7 @@ class _ErrorPanel extends StatelessWidget {
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('Retry'),
         ),
       ],

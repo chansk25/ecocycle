@@ -9,7 +9,13 @@ import '../../models/home_collection_data.dart';
 import '../../models/pickup_tracking_data.dart';
 import '../../services/collector_position_source.dart';
 import '../../services/road_routing_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
+
+/// Marks arrival with the reading shown on screen. [demo] asks the server to
+/// skip the distance check (debug builds only, while the server allows it).
+typedef ArrivalCallback =
+    Future<bool> Function(PositionSample? position, {bool demo});
 
 class CollectorNavigationPage extends StatefulWidget {
   const CollectorNavigationPage({
@@ -25,7 +31,7 @@ class CollectorNavigationPage extends StatefulWidget {
   final CollectionJob job;
   final CollectorPositionSource positionSource;
   final RoadRoutingService? routingService;
-  final Future<bool> Function()? onMarkArrival;
+  final ArrivalCallback? onMarkArrival;
   final Stream<List<CollectionJob>>? jobsStream;
   final Future<void> Function()? onTaskClosed;
 
@@ -35,8 +41,9 @@ class CollectorNavigationPage extends StatefulWidget {
 }
 
 class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
+  // Same limits the server applies in collector_mark_arrival.
   static const _arrivalRadiusMeters = 200.0;
-  static const _arrivalAccuracyMeters = 200.0;
+  static const _arrivalAccuracyMeters = maxPreciseNavigationAccuracyMeters;
   static const _demoArrivalEnabled = kDebugMode;
   final _mapController = MapController();
   StreamSubscription<PositionSample>? _positionSubscription;
@@ -235,11 +242,11 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
     );
   }
 
-  Future<void> _markArrival() async {
+  Future<void> _markArrival({bool demo = false}) async {
     if (widget.onMarkArrival == null || _arriving || _taskClosed) return;
     setState(() => _arriving = true);
     try {
-      final success = await widget.onMarkArrival!();
+      final success = await widget.onMarkArrival!(_position, demo: demo);
       if (success && mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _arriving = false);
@@ -268,7 +275,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
         ],
       ),
     );
-    if (confirmed == true && mounted) await _markArrival();
+    if (confirmed == true && mounted) await _markArrival(demo: true);
   }
 
   double? get _directDistance {
@@ -294,7 +301,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
       return '$distanceText Waiting for a fresh GPS reading.';
     }
     if (position.accuracyMeters > _arrivalAccuracyMeters) {
-      return '$distanceText GPS accuracy must be +/-200 m or better.';
+      return '$distanceText GPS accuracy must be +/-${_arrivalAccuracyMeters.round()} m or better.';
     }
     if (distance == null || distance > _arrivalRadiusMeters) {
       return '$distanceText Move within 200 m to mark arrival.';
@@ -343,7 +350,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
             onPressed: !routeGpsReady || _routing || _taskClosed
                 ? null
                 : () => _requestRoute(position.point),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(AppIcons.refresh),
           ),
         ],
       ),
@@ -388,7 +395,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                     width: 48,
                     height: 48,
                     child: const Icon(
-                      Icons.location_on,
+                      AppIcons.mapPinSolid,
                       color: AppColors.green,
                       size: 44,
                     ),
@@ -427,7 +434,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
               child: Material(
                 elevation: 3,
                 color: AppColors.ink,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadii.md),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -436,7 +443,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                   child: Row(
                     children: [
                       Icon(
-                        next == null ? Icons.route_outlined : _stepIcon(next),
+                        next == null ? AppIcons.route : _stepIcon(next),
                         color: Colors.white,
                         size: 29,
                       ),
@@ -486,7 +493,9 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                   tooltip: _following ? 'Following GPS' : 'Recenter on my GPS',
                   onPressed: _recenter,
                   child: Icon(
-                    _following ? Icons.my_location : Icons.gps_not_fixed,
+                    _following
+                        ? AppIcons.currentLocation
+                        : AppIcons.currentLocation,
                   ),
                 ),
                 if (routeVisible) ...[
@@ -495,7 +504,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                     heroTag: 'nav-whole-route',
                     tooltip: 'Show whole route',
                     onPressed: _showWholeRoute,
-                    child: const Icon(Icons.route_outlined),
+                    child: const Icon(AppIcons.route),
                   ),
                 ],
                 if (_locationError != null) ...[
@@ -504,7 +513,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                     heroTag: 'nav-retry-gps',
                     tooltip: 'Retry GPS',
                     onPressed: _startGps,
-                    child: const Icon(Icons.location_searching),
+                    child: const Icon(AppIcons.locating),
                   ),
                 ],
               ],
@@ -543,7 +552,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                       Row(
                         children: [
                           Icon(
-                            Icons.route_outlined,
+                            AppIcons.route,
                             size: 18,
                             color: routeMetricsReady
                                 ? AppColors.green
@@ -602,7 +611,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                             onPressed: _nearPickup && !_arriving
                                 ? _markArrival
                                 : null,
-                            icon: const Icon(Icons.check_circle_outline),
+                            icon: const Icon(AppIcons.checkCircle),
                             label: Text(
                               _nearPickup
                                   ? 'Mark arrival at pickup'
@@ -616,7 +625,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                             width: double.infinity,
                             child: OutlinedButton.icon(
                               onPressed: _arriving ? null : _confirmDemoArrival,
-                              icon: const Icon(Icons.science_outlined),
+                              icon: const Icon(AppIcons.science),
                               label: const Text('Demo: mark arrival'),
                             ),
                           ),
@@ -634,14 +643,14 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
   }
 
   IconData _stepIcon(RoadStep step) {
-    if (step.type == 'arrive') return Icons.flag_outlined;
+    if (step.type == 'arrive') return AppIcons.flag;
     if (step.type == 'roundabout' || step.type == 'rotary') {
-      return Icons.alt_route;
+      return AppIcons.altRoute;
     }
-    if (step.modifier?.contains('left') == true) return Icons.turn_left;
-    if (step.modifier?.contains('right') == true) return Icons.turn_right;
-    if (step.modifier == 'uturn') return Icons.u_turn_left;
-    return Icons.straight;
+    if (step.modifier?.contains('left') == true) return AppIcons.turnLeft;
+    if (step.modifier?.contains('right') == true) return AppIcons.turnRight;
+    if (step.modifier == 'uturn') return AppIcons.uTurn;
+    return AppIcons.straight;
   }
 
   String _distanceText(double meters) => meters >= 1000

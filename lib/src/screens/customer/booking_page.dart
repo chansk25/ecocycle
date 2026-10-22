@@ -4,12 +4,15 @@ import 'package:latlong2/latlong.dart';
 
 import '../../models/account_data.dart';
 import '../../models/appraisal_data.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/account_store.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import 'appraisal_page.dart';
+import 'booking_confirmation_page.dart';
 import 'pickup_map_picker.dart';
 
 class BookingPage extends StatefulWidget {
@@ -51,9 +54,10 @@ class _BookingPageState extends State<BookingPage> {
   @override
   void didUpdateWidget(covariant BookingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A request without a quote only opens the estimate step; it must not
+    // wipe an estimate the customer is still filling in.
     if (widget.requestVersion != oldWidget.requestVersion) {
       _quote = widget.requestedQuote;
-      if (_quote == null) _flowVersion++;
     }
   }
 
@@ -79,6 +83,7 @@ class _BookingPageState extends State<BookingPage> {
         const SizedBox.shrink()
       else
         _AppointmentForm(
+          key: ValueKey(_quote!.appraisalId),
           quote: _quote!,
           active: widget.active,
           store: widget.bookingStore,
@@ -93,6 +98,7 @@ class _BookingPageState extends State<BookingPage> {
 
 class _AppointmentForm extends StatefulWidget {
   const _AppointmentForm({
+    super.key,
     required this.quote,
     required this.active,
     required this.store,
@@ -116,15 +122,29 @@ class _AppointmentForm extends StatefulWidget {
 
 class _AppointmentFormState extends State<_AppointmentForm> {
   final _formKey = GlobalKey<FormState>();
+  final _payoutFormKey = GlobalKey<FormState>();
   final _address = TextEditingController();
+  final _accountName = TextEditingController();
+  final _accountRef = TextEditingController();
   DateTime? _date;
   String? _slot;
   String? _accountError;
   String? _savedAddress;
   LatLng? _pickupPoint;
+  String? _suggestedAddress;
   bool _loadingAccount = true;
   bool _acknowledged = false;
   bool _saving = false;
+  // Project 1 Figure 4.8 data-wipe consent.
+  bool _dataRemoved = false;
+  bool _resetAllowed = false;
+  bool _wantsCertificate = false;
+  PayoutMethod _payoutMethod = PayoutMethod.cash;
+  String? _bank;
+  Map<String, SlotAvailability> _slots = const {};
+  bool _loadingSlots = false;
+
+  bool get _quoteExpired => quoteExpired(widget.quote.appraisedAt);
 
   BookingStore get store =>
       widget.store ?? SupabaseBookingStore(Supabase.instance.client);
@@ -144,6 +164,8 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   @override
   void dispose() {
     _address.dispose();
+    _accountName.dispose();
+    _accountRef.dispose();
     super.dispose();
   }
 
@@ -165,6 +187,9 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         _pickupPoint = account.customer.pickupPoint;
       }
       _savedAddress = savedAddress;
+      if (_accountName.text.trim().isEmpty) {
+        _accountName.text = account.user.fullName;
+      }
     } catch (error) {
       if (mounted) setState(() => _accountError = accountErrorMessage(error));
     } finally {
@@ -185,8 +210,43 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       ),
       helpText: 'Preferred pickup date',
     );
-    if (mounted && date != null) setState(() => _date = date);
+    if (!mounted || date == null) return;
+    setState(() => _date = date);
+    await _loadSlots(date);
   }
+
+  /// Availability is advisory: the server checks capacity again on booking.
+  Future<void> _loadSlots(DateTime date) async {
+    setState(() {
+      _loadingSlots = true;
+      _slots = const {};
+    });
+    try {
+      final rows = await store.slotAvailability(date);
+      if (!mounted || _date != date) return;
+      setState(() {
+        _slots = {for (final row in rows) row.slot: row};
+        if (_slots[_slot]?.full ?? false) _slot = null;
+      });
+    } catch (_) {
+      // Without availability every slot stays selectable.
+    } finally {
+      if (mounted) setState(() => _loadingSlots = false);
+    }
+  }
+
+  PayoutDetails _payoutDetails() => switch (_payoutMethod) {
+    PayoutMethod.cash => const PayoutDetails.cash(),
+    PayoutMethod.duitnow => PayoutDetails.duitnow(
+      accountName: _accountName.text.trim(),
+      accountRef: _accountRef.text.trim(),
+    ),
+    PayoutMethod.bankTransfer => PayoutDetails.bank(
+      accountName: _accountName.text.trim(),
+      accountRef: _accountRef.text.trim(),
+      bankName: _bank!,
+    ),
+  };
 
   Future<void> _pickPoint() async {
     final selection = await Navigator.of(context).push<PickupMapSelection>(
@@ -197,9 +257,10 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     if (mounted && selection != null) {
       setState(() {
         _pickupPoint = selection.point;
-        if (selection.suggestedAddress != null) {
-          _address.text = selection.suggestedAddress!;
-        }
+        _suggestedAddress = pinAddressSuggestion(
+          _address,
+          selection.suggestedAddress,
+        );
       });
       if (selection.lookupFailed || selection.suggestedAddress == null) {
         _showMessage(
@@ -209,18 +270,69 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     }
   }
 
+  /// Checked without the form state: the page builds lazily, so a field
+  /// scrolled far off-screen may not be mounted when Request is tapped.
+  String? _addressError(String? value) => (value?.trim().length ?? 0) < 10
+      ? 'Enter a complete pickup address.'
+      : null;
+
+  String? _accountNameError(String? value) =>
+      (value?.trim().length ?? 0) < 3 ? 'Enter the account holder name.' : null;
+
+  String? _accountRefError(String? value) {
+    final cleaned = (value ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    if (_payoutMethod == PayoutMethod.bankTransfer) {
+      return RegExp(r'^[0-9]{6,20}$').hasMatch(cleaned)
+          ? null
+          : 'Enter 6 to 20 digits.';
+    }
+    return RegExp(r'^[A-Za-z0-9]{6,20}$').hasMatch(cleaned)
+        ? null
+        : 'Enter a mobile number, NRIC or business number.';
+  }
+
+  String? _payoutError() => switch (_payoutMethod) {
+    PayoutMethod.cash => null,
+    PayoutMethod.duitnow =>
+      _accountNameError(_accountName.text) ??
+          _accountRefError(_accountRef.text),
+    PayoutMethod.bankTransfer =>
+      (_bank == null ? 'Choose your bank.' : null) ??
+          _accountNameError(_accountName.text) ??
+          _accountRefError(_accountRef.text),
+  };
+
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    _formKey.currentState?.validate();
+    final addressError = _addressError(_address.text);
+    if (addressError != null) {
+      _showMessage(addressError);
+      return;
+    }
+    if (_quoteExpired) {
+      _showMessage('This estimate has expired. Get a new estimate to book.');
+      return;
+    }
     if (_date == null || _slot == null) {
       _showMessage('Choose a pickup date and time slot.');
       return;
     }
-    if (!_acknowledged) {
-      _showMessage('Confirm that the quote is provisional.');
-      return;
-    }
     if (_pickupPoint == null) {
       _showMessage('Select the pickup point on the map.');
+      return;
+    }
+    if (!_dataRemoved || !_resetAllowed) {
+      _showMessage('Confirm the data wipe consent to book a pickup.');
+      return;
+    }
+    _payoutFormKey.currentState?.validate();
+    final payoutError = _payoutError();
+    if (payoutError != null) {
+      _showMessage(payoutError);
+      return;
+    }
+    if (!_acknowledged) {
+      _showMessage('Confirm that the quote is provisional.');
       return;
     }
     if (widget.quote.itemId == null) {
@@ -231,18 +343,31 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     }
     setState(() => _saving = true);
     try {
+      final payout = _payoutDetails();
       final bookingId = await store.create(
         itemId: widget.quote.itemId!,
         pickupAddress: _address.text,
         pickupPoint: _pickupPoint!,
         pickupDate: _date!,
         pickupTime: _slot!,
+        dataRemovalConfirmed: _dataRemoved,
+        factoryResetAllowed: _resetAllowed,
+        wipeCertificateRequested: _wantsCertificate,
+        payout: payout,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Pickup requested. You can follow its status in Activity.',
+      // The confirmation sits above the shell, which moves to Activity.
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => BookingConfirmationPage(
+            bookingId: bookingId,
+            deviceName: widget.quote.deviceName,
+            estimatedPrice: widget.quote.estimatedPrice,
+            pickupAddress: _address.text.trim(),
+            pickupDate: _date!,
+            pickupTime: _slot!,
+            payout: payout,
+            certificateRequested: _wantsCertificate,
           ),
         ),
       );
@@ -267,7 +392,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           IconButton(
             tooltip: 'Back to estimate',
             onPressed: _saving ? null : widget.onBack,
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(AppIcons.arrowLeft),
           ),
           const SizedBox(width: 4),
           const Expanded(
@@ -305,9 +430,54 @@ class _AppointmentFormState extends State<_AppointmentForm> {
               'Indicative amount only. The final offer follows an in-person inspection.',
               style: TextStyle(color: AppColors.muted, height: 1.35),
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  AppIcons.time,
+                  size: 16,
+                  color: _quoteExpired ? AppColors.red : AppColors.muted,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _quoteExpired
+                        ? 'Expired ${formatDayTime(quoteValidUntil(widget.quote.appraisedAt))}'
+                        : 'Valid until ${formatDayTime(quoteValidUntil(widget.quote.appraisedAt))}',
+                    style: TextStyle(
+                      color: _quoteExpired ? AppColors.red : AppColors.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
+      if (_quoteExpired) ...[
+        const SizedBox(height: 12),
+        SurfaceCard(
+          color: AppColors.amberSoft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Estimates are valid for 7 days because trade-in prices '
+                'change. Get a new estimate for this device to book a pickup.',
+                style: TextStyle(color: AppColors.ink, height: 1.35),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: widget.onBack,
+                icon: const Icon(AppIcons.refresh),
+                label: const Text('Get a new estimate'),
+              ),
+            ],
+          ),
+        ),
+      ],
       if (widget.quote.cautions.isNotEmpty) ...[
         const SizedBox(height: 12),
         SurfaceCard(
@@ -336,33 +506,40 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           decoration: const InputDecoration(
             labelText: 'Pickup address',
             hintText: 'House number, street, postcode and city',
-            prefixIcon: Icon(Icons.location_on_outlined),
+            prefixIcon: Icon(AppIcons.mapPin),
             alignLabelWithHint: true,
           ),
-          validator: (value) => (value?.trim().length ?? 0) < 10
-              ? 'Enter a complete pickup address.'
-              : null,
+          validator: _addressError,
           onChanged: (_) => setState(() {}),
         ),
       ),
+      if (_suggestedAddress != null)
+        AddressSuggestion(
+          address: _suggestedAddress!,
+          onUse: () => setState(() {
+            _address.text = _suggestedAddress!;
+            _suggestedAddress = null;
+          }),
+          onDismiss: () => setState(() => _suggestedAddress = null),
+        ),
       if (_loadingAccount) const LinearProgressIndicator(),
       if (_accountError != null) ...[
         Text(_accountError!, style: const TextStyle(color: AppColors.red)),
         TextButton.icon(
           onPressed: _loadAddress,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('Retry saved address'),
         ),
       ],
       TextButton.icon(
         onPressed: widget.onOpenProfile,
-        icon: const Icon(Icons.edit_location_alt_outlined),
+        icon: const Icon(AppIcons.editLocation),
         label: const Text('Manage default address in Me'),
       ),
       OutlinedButton.icon(
         key: const Key('booking-pickup-point'),
         onPressed: _pickPoint,
-        icon: const Icon(Icons.place_outlined),
+        icon: const Icon(AppIcons.mapPin),
         label: Text(
           _pickupPoint == null
               ? 'Select pickup point on map'
@@ -381,12 +558,8 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       OutlinedButton.icon(
         key: const Key('booking-date'),
         onPressed: _pickDate,
-        icon: const Icon(Icons.calendar_today_outlined),
-        label: Text(
-          _date == null
-              ? 'Choose pickup date'
-              : '${_date!.day}/${_date!.month}/${_date!.year}',
-        ),
+        icon: const Icon(AppIcons.calendar),
+        label: Text(_date == null ? 'Choose pickup date' : formatDay(_date!)),
       ),
       const SizedBox(height: 18),
       const Text(
@@ -394,26 +567,61 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 8),
+      if (_loadingSlots) const LinearProgressIndicator(),
       Wrap(
         spacing: 8,
         runSpacing: 4,
-        children: pickupSlots
-            .map(
-              (slot) => ChoiceChip(
-                label: Text(slot.replaceAll('-', ' - ')),
-                selected: _slot == slot,
-                onSelected: (_) => setState(() => _slot = slot),
+        children: [
+          for (final slot in pickupSlots)
+            ChoiceChip(
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(slot.replaceAll('-', ' - ')),
+                  if (_slots[slot] case final availability?) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      availability.full
+                          ? 'Full'
+                          : '${availability.available} left',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: availability.full
+                            ? AppColors.red
+                            : AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            )
-            .toList(),
+              selected: _slot == slot,
+              onSelected: _slots[slot]?.full ?? false
+                  ? null
+                  : (_) => setState(() => _slot = slot),
+            ),
+        ],
       ),
       const SizedBox(height: 8),
-      const Text(
-        'The selected slot is a request until EcoCycle confirms it.',
-        style: TextStyle(color: AppColors.muted, fontSize: 12),
+      Text(
+        _date == null
+            ? 'Choose a date to see which slots are still open.'
+            : 'The selected slot is a request until EcoCycle confirms it.',
+        style: const TextStyle(color: AppColors.muted, fontSize: 12),
       ),
+      const SizedBox(height: 22),
+      _WipeConsentCard(
+        dataRemoved: _dataRemoved,
+        resetAllowed: _resetAllowed,
+        wantsCertificate: _wantsCertificate,
+        onDataRemoved: (value) => setState(() => _dataRemoved = value),
+        onResetAllowed: (value) => setState(() => _resetAllowed = value),
+        onCertificate: (value) => setState(() => _wantsCertificate = value),
+      ),
+      const SizedBox(height: 22),
+      _payoutSection(),
       const SizedBox(height: 14),
       CheckboxListTile(
+        key: const Key('booking-acknowledge'),
         value: _acknowledged,
         onChanged: (value) => setState(() => _acknowledged = value ?? false),
         title: const Text(
@@ -425,7 +633,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       const SizedBox(height: 14),
       FilledButton.icon(
         key: const Key('confirm-booking'),
-        onPressed: _saving ? null : _submit,
+        onPressed: _saving || _quoteExpired ? null : _submit,
         icon: _saving
             ? const SizedBox(
                 width: 18,
@@ -435,10 +643,219 @@ class _AppointmentFormState extends State<_AppointmentForm> {
                   color: Colors.white,
                 ),
               )
-            : const Icon(Icons.check_circle_outline),
+            : const Icon(AppIcons.checkCircle),
         label: Text(_saving ? 'Requesting...' : 'Request home pickup'),
       ),
     ],
+  );
+
+  Widget _payoutSection() => Form(
+    key: _payoutFormKey,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Buyback payment',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'How should we pay you after you accept the final offer?',
+          style: TextStyle(color: AppColors.muted),
+        ),
+        const SizedBox(height: 12),
+        SegmentedButton<PayoutMethod>(
+          key: const Key('payout-method'),
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+              value: PayoutMethod.cash,
+              icon: Icon(AppIcons.wallet),
+              label: Text('Cash'),
+            ),
+            ButtonSegment(
+              value: PayoutMethod.duitnow,
+              icon: Icon(AppIcons.mobile),
+              label: Text('DuitNow'),
+            ),
+            ButtonSegment(
+              value: PayoutMethod.bankTransfer,
+              icon: Icon(AppIcons.transfer),
+              label: Text('Bank'),
+            ),
+          ],
+          selected: {_payoutMethod},
+          onSelectionChanged: (value) =>
+              setState(() => _payoutMethod = value.first),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _payoutMethod.description,
+          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+        if (_payoutMethod == PayoutMethod.bankTransfer) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            key: const Key('payout-bank'),
+            initialValue: _bank,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Bank',
+              prefixIcon: Icon(AppIcons.store),
+            ),
+            items: [
+              for (final bank in malaysianBanks)
+                DropdownMenuItem(value: bank, child: Text(bank)),
+            ],
+            onChanged: (value) => setState(() => _bank = value),
+            validator: (value) => value == null ? 'Choose your bank.' : null,
+          ),
+        ],
+        if (_payoutMethod != PayoutMethod.cash) ...[
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const Key('payout-name'),
+            controller: _accountName,
+            maxLength: 100,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Account holder name',
+              prefixIcon: Icon(AppIcons.user),
+            ),
+            validator: _accountNameError,
+          ),
+          TextFormField(
+            key: const Key('payout-account'),
+            controller: _accountRef,
+            maxLength: 30,
+            keyboardType: _payoutMethod == PayoutMethod.bankTransfer
+                ? TextInputType.number
+                : TextInputType.text,
+            decoration: InputDecoration(
+              labelText: _payoutMethod == PayoutMethod.bankTransfer
+                  ? 'Account number'
+                  : 'DuitNow ID (mobile number or NRIC)',
+              prefixIcon: const Icon(AppIcons.idCard),
+            ),
+            validator: _accountRefError,
+          ),
+          const Text(
+            'Only EcoCycle administrators can see these details. Collectors '
+            'never see them.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Project 1 Figure 4.8: the customer's data-wipe consent before handover.
+class _WipeConsentCard extends StatelessWidget {
+  const _WipeConsentCard({
+    required this.dataRemoved,
+    required this.resetAllowed,
+    required this.wantsCertificate,
+    required this.onDataRemoved,
+    required this.onResetAllowed,
+    required this.onCertificate,
+  });
+
+  final bool dataRemoved;
+  final bool resetAllowed;
+  final bool wantsCertificate;
+  final ValueChanged<bool> onDataRemoved;
+  final ValueChanged<bool> onResetAllowed;
+  final ValueChanged<bool> onCertificate;
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+    // List tiles paint their ink on the nearest Material, not on the card.
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Data wipe consent',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                ),
+              ),
+              StatusBadge('Required', color: AppColors.amber),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Your personal data must not reach the next owner.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          _ConsentTile(
+            tileKey: const Key('wipe-removal'),
+            icon: AppIcons.check,
+            title: 'I will remove photos, contacts and apps',
+            subtitle:
+                'Back up first, then sign out of iCloud or Google before handover.',
+            value: dataRemoved,
+            onChanged: onDataRemoved,
+          ),
+          _ConsentTile(
+            tileKey: const Key('wipe-reset'),
+            icon: AppIcons.shield,
+            title: 'Allow factory reset',
+            subtitle:
+                'EcoCycle erases the device before refurbishment or resale.',
+            value: resetAllowed,
+            onChanged: onResetAllowed,
+          ),
+          _ConsentTile(
+            tileKey: const Key('wipe-certificate'),
+            icon: AppIcons.receipt,
+            title: 'Send me a wipe certificate (optional)',
+            subtitle: 'Issued in Activity after the device is erased.',
+            value: wantsCertificate,
+            onChanged: onCertificate,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ConsentTile extends StatelessWidget {
+  const _ConsentTile({
+    required this.tileKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Key tileKey;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => CheckboxListTile(
+    key: tileKey,
+    value: value,
+    onChanged: (checked) => onChanged(checked ?? false),
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    secondary: Icon(icon, color: AppColors.muted, size: 20),
+    title: Text(
+      title,
+      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    ),
+    subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
   );
 }
 
@@ -448,21 +865,21 @@ class _StepBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const Icon(Icons.check_circle, color: AppColors.green, size: 20),
+      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Device',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      const Icon(Icons.check_circle, color: AppColors.green, size: 20),
+      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Condition',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      const Icon(Icons.check_circle, color: AppColors.green, size: 20),
+      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Quote',

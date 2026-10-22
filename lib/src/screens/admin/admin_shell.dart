@@ -4,19 +4,40 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app_routes.dart';
 import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
+import '../../services/admin_store.dart';
 import '../../services/auth_service.dart';
+import '../../services/document_store.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/marketplace_store.dart';
+import '../../services/notification_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/motion.dart';
+import '../shared/notification_center.dart';
+import 'admin_notifications_page.dart';
+import 'admin_pricing_page.dart';
+import 'admin_reports_page.dart';
+import 'admin_security_page.dart';
+import 'admin_users_page.dart';
 import 'home_collection_admin_page.dart';
 import 'marketplace_admin_page.dart';
 
 class AdminShell extends StatefulWidget {
-  const AdminShell({super.key, this.collectionStore, this.marketplaceStore});
+  const AdminShell({
+    super.key,
+    this.collectionStore,
+    this.marketplaceStore,
+    this.notificationStore,
+    this.adminStore,
+    this.documentStore,
+  });
 
   final HomeCollectionStore? collectionStore;
   final MarketplaceStore? marketplaceStore;
+  final NotificationStore? notificationStore;
+  final AdminStore? adminStore;
+  final DocumentStore? documentStore;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -26,19 +47,19 @@ class _AdminShellState extends State<AdminShell> {
   int index = 0;
 
   static const navItems = [
-    AdminNavData('Dashboard', Icons.grid_view_rounded),
-    AdminNavData('Home Collection', Icons.local_shipping_outlined),
-    AdminNavData('Collectors', Icons.groups_2_outlined),
-    AdminNavData('AI Pricing', Icons.price_check_outlined),
-    AdminNavData('Marketplace', Icons.storefront_outlined),
-    AdminNavData('Orders & Payments', Icons.receipt_long_outlined),
-    AdminNavData('Users & Roles', Icons.people_alt_outlined),
-    AdminNavData('Rewards', Icons.card_giftcard_outlined),
-    AdminNavData('Smart Bins', Icons.delete_outline),
-    AdminNavData('Disposal AI', Icons.memory_outlined),
-    AdminNavData('Reports & Audit', Icons.insert_chart_outlined),
-    AdminNavData('Notifications', Icons.notifications_none_outlined),
-    AdminNavData('Security', Icons.shield_outlined),
+    AdminNavData('Dashboard', AppIcons.grid),
+    AdminNavData('Home Collection', AppIcons.truck),
+    AdminNavData('Collectors', AppIcons.group),
+    AdminNavData('AI Pricing', AppIcons.priceCheck),
+    AdminNavData('Marketplace', AppIcons.store),
+    AdminNavData('Orders & Payments', AppIcons.receipt),
+    AdminNavData('Users & Roles', AppIcons.userCheck),
+    AdminNavData('Rewards', AppIcons.gift, live: false),
+    AdminNavData('Smart Bins', AppIcons.trash, live: false),
+    AdminNavData('Disposal AI', AppIcons.chip, live: false),
+    AdminNavData('Reports & Audit', AppIcons.chart),
+    AdminNavData('Notifications', AppIcons.bell),
+    AdminNavData('Security', AppIcons.shield),
   ];
 
   HomeCollectionStore get _store =>
@@ -71,8 +92,16 @@ class _AdminShellState extends State<AdminShell> {
     ),
     1 => HomeCollectionAdminPage(store: _store),
     2 => _AdminCollectorsPage(store: _store),
+    3 => AdminPricingPage(store: widget.adminStore),
     4 => AdminMarketplacePage(store: widget.marketplaceStore),
     5 => AdminMarketplaceOrdersPage(store: widget.marketplaceStore),
+    6 => AdminUsersPage(store: widget.adminStore),
+    10 => AdminReportsPage(
+      store: widget.adminStore,
+      documents: widget.documentStore,
+    ),
+    11 => AdminNotificationsPage(store: widget.notificationStore),
+    12 => AdminSecurityPage(store: widget.adminStore),
     _ => _AdminDesignPage(spec: _moduleSpecs[index]!),
   };
 
@@ -83,8 +112,17 @@ class _AdminShellState extends State<AdminShell> {
       final content = Column(
         children: [
           if (desktop)
-            _AdminTopBar(section: navItems[index].label, onLogout: _logout),
-          Expanded(child: _page()),
+            _AdminTopBar(
+              section: navItems[index].label,
+              onLogout: _logout,
+              notificationStore: widget.notificationStore,
+            ),
+          Expanded(
+            child: TabSwitchTransition(
+              index: index,
+              child: KeyedSubtree(key: ValueKey(index), child: _page()),
+            ),
+          ),
         ],
       );
       if (desktop) {
@@ -111,10 +149,11 @@ class _AdminShellState extends State<AdminShell> {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
           actions: [
+            NotificationBell(store: widget.notificationStore),
             IconButton(
               tooltip: 'Log out',
               onPressed: _logout,
-              icon: const Icon(Icons.logout_outlined),
+              icon: const Icon(AppIcons.logOut),
             ),
           ],
         ),
@@ -166,10 +205,14 @@ class AdminSideNav extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: AppColors.green,
-                  borderRadius: BorderRadius.circular(8),
+                  gradient: const LinearGradient(
+                    colors: [AppColors.green2, AppColors.greenDeep],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
-                child: const Icon(Icons.recycling, color: Colors.white),
+                child: const Icon(AppIcons.recycle, color: Colors.white),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -214,20 +257,25 @@ class AdminSideNav extends StatelessWidget {
                   color: i == selectedIndex
                       ? const Color(0xFF214E45)
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
                   child: InkWell(
                     onTap: () => onSelected(i),
-                    borderRadius: BorderRadius.circular(7),
+                    hoverColor: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
                     child: SizedBox(
                       height: 42,
                       child: Row(
                         children: [
-                          Container(
+                          AnimatedContainer(
+                            duration: AppMotion.of(context, AppMotion.medium),
                             width: 3,
-                            height: 26,
-                            color: i == selectedIndex
-                                ? AppColors.green2
-                                : Colors.transparent,
+                            height: i == selectedIndex ? 26 : 0,
+                            decoration: BoxDecoration(
+                              color: AppColors.green2,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 11),
                           Icon(
@@ -254,6 +302,8 @@ class AdminSideNav extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (!items[i].live) const _SoonTag(),
+                          const SizedBox(width: 8),
                         ],
                       ),
                     ),
@@ -270,7 +320,7 @@ class AdminSideNav extends StatelessWidget {
           leading: const CircleAvatar(
             radius: 17,
             backgroundColor: Color(0xFF305852),
-            child: Icon(Icons.person_outline, color: Colors.white, size: 20),
+            child: Icon(AppIcons.user, color: Colors.white, size: 20),
           ),
           title: const Text(
             'Administrator',
@@ -283,10 +333,35 @@ class AdminSideNav extends StatelessWidget {
           trailing: IconButton(
             tooltip: 'Log out',
             onPressed: onLogout,
-            icon: const Icon(Icons.logout, color: Color(0xFFCFDADB), size: 19),
+            icon: const Icon(
+              AppIcons.logOut,
+              color: Color(0xFFCFDADB),
+              size: 19,
+            ),
           ),
         ),
       ],
+    ),
+  );
+}
+
+class _SoonTag extends StatelessWidget {
+  const _SoonTag();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+    ),
+    child: const Text(
+      'Soon',
+      style: TextStyle(
+        color: Color(0xFF91A9AA),
+        fontSize: 9.5,
+        fontWeight: FontWeight.w800,
+      ),
     ),
   );
 }
@@ -310,9 +385,14 @@ class _NavSection extends StatelessWidget {
 }
 
 class _AdminTopBar extends StatelessWidget {
-  const _AdminTopBar({required this.section, required this.onLogout});
+  const _AdminTopBar({
+    required this.section,
+    required this.onLogout,
+    this.notificationStore,
+  });
   final String section;
   final VoidCallback onLogout;
+  final NotificationStore? notificationStore;
 
   @override
   Widget build(BuildContext context) {
@@ -326,9 +406,9 @@ class _AdminTopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.home_outlined, size: 18, color: AppColors.muted),
+          const Icon(AppIcons.home, size: 18, color: AppColors.muted),
           const SizedBox(width: 8),
-          const Icon(Icons.chevron_right, size: 16, color: AppColors.muted),
+          const Icon(AppIcons.chevronRight, size: 16, color: AppColors.muted),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -344,17 +424,19 @@ class _AdminTopBar extends StatelessWidget {
             '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
             style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
-          const SizedBox(width: 20),
+          const SizedBox(width: 12),
+          NotificationBell(store: notificationStore, color: AppColors.muted),
+          const SizedBox(width: 8),
           Container(width: 1, height: 22, color: AppColors.line),
           const SizedBox(width: 14),
-          const Icon(Icons.shield_outlined, color: AppColors.green, size: 19),
+          const Icon(AppIcons.shield, color: AppColors.green, size: 19),
           const SizedBox(width: 6),
           const Text('Admin', style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(width: 8),
           IconButton(
             tooltip: 'Log out',
             onPressed: onLogout,
-            icon: const Icon(Icons.logout_outlined, size: 20),
+            icon: const Icon(AppIcons.logOut, size: 20),
           ),
         ],
       ),
@@ -397,7 +479,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           IconButton(
             tooltip: 'Refresh dashboard',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
@@ -409,7 +491,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             return SurfaceCard(
               child: Row(
                 children: [
-                  const Icon(Icons.cloud_off_outlined, color: AppColors.amber),
+                  const Icon(AppIcons.offline, color: AppColors.amber),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -420,7 +502,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   IconButton(
                     tooltip: 'Retry',
                     onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(AppIcons.refresh),
                   ),
                 ],
               ),
@@ -433,15 +515,17 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             );
           }
           final jobs = snapshot.data!;
-          final upcoming = jobs
-              .where(
-                (j) =>
-                    j.bookingStatus == 'pending' ||
-                    j.bookingStatus == 'confirmed' ||
-                    j.isActive,
-              )
-              .take(5)
-              .toList();
+          // Soonest pickups first; the feed itself is newest-date first.
+          final upcoming =
+              jobs
+                  .where(
+                    (j) =>
+                        j.bookingStatus == 'pending' ||
+                        j.bookingStatus == 'confirmed' ||
+                        j.isActive,
+                  )
+                  .toList()
+                ..sort(CollectionJob.bySchedule);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -450,24 +534,24 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   StatData(
                     '${jobs.where((j) => j.bookingStatus == 'pending').length}',
                     'New requests',
-                    Icons.inbox_outlined,
+                    AppIcons.inbox,
                     color: AppColors.amber,
                   ),
                   StatData(
                     '${jobs.where((j) => j.bookingStatus == 'confirmed').length}',
                     'To dispatch',
-                    Icons.person_add_alt_outlined,
+                    AppIcons.userPlus,
                     color: AppColors.blue,
                   ),
                   StatData(
                     '${jobs.where((j) => j.isActive).length}',
                     'Active pickups',
-                    Icons.local_shipping_outlined,
+                    AppIcons.truck,
                   ),
                   StatData(
                     '${jobs.where((j) => j.bookingStatus == 'completed').length}',
                     'Completed',
-                    Icons.task_alt_outlined,
+                    AppIcons.taskDone,
                   ),
                 ],
               ),
@@ -475,7 +559,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final schedule = _DashboardSchedule(
-                    jobs: upcoming,
+                    jobs: upcoming.take(5).toList(),
                     onOpen: widget.onOpenCollection,
                   );
                   const workspace = _DashboardWorkspace();
@@ -527,7 +611,7 @@ class _DashboardSchedule extends StatelessWidget {
             ),
             TextButton.icon(
               onPressed: onOpen,
-              icon: const Icon(Icons.arrow_forward, size: 17),
+              icon: const Icon(AppIcons.arrowRight, size: 17),
               label: const Text('Open dispatch'),
             ),
           ],
@@ -555,10 +639,10 @@ class _DashboardSchedule extends StatelessWidget {
                     height: 38,
                     decoration: BoxDecoration(
                       color: AppColors.greenSoft,
-                      borderRadius: BorderRadius.circular(7),
+                      borderRadius: BorderRadius.circular(AppRadii.sm),
                     ),
                     child: const Icon(
-                      Icons.devices_outlined,
+                      AppIcons.devices,
                       color: AppColors.green,
                       size: 19,
                     ),
@@ -629,10 +713,10 @@ class _DashboardWorkspace extends StatelessWidget {
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 13),
-        _line(Icons.local_shipping_outlined, 'Home collection', 'Live'),
-        _line(Icons.storefront_outlined, 'Marketplace', 'Live'),
-        _line(Icons.delete_outline, 'Smart bins', 'Design'),
-        _line(Icons.insert_chart_outlined, 'Reports', 'Design'),
+        _line(AppIcons.truck, 'Home collection', 'Live'),
+        _line(AppIcons.store, 'Marketplace', 'Live'),
+        _line(AppIcons.trash, 'Smart bins', 'Coming soon'),
+        _line(AppIcons.chart, 'Reports', 'Coming soon'),
       ],
     ),
   );
@@ -675,8 +759,9 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
       .loadCollectors();
   String _query = '';
 
-  void _refresh() =>
-      setState(() => _collectors = widget.store.loadCollectors());
+  void _refresh() => setState(() {
+    _collectors = widget.store.loadCollectors();
+  });
 
   @override
   Widget build(BuildContext context) => AppPage(
@@ -695,7 +780,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
           IconButton(
             tooltip: 'Refresh collectors',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
@@ -707,7 +792,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
             return SurfaceCard(
               child: Row(
                 children: [
-                  const Icon(Icons.cloud_off_outlined, color: AppColors.amber),
+                  const Icon(AppIcons.offline, color: AppColors.amber),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(collectionErrorMessage(snapshot.error!)),
@@ -715,7 +800,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
                   IconButton(
                     tooltip: 'Retry',
                     onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(AppIcons.refresh),
                   ),
                 ],
               ),
@@ -744,17 +829,17 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
                   StatData(
                     '${collectors.length}',
                     'Team members',
-                    Icons.groups_2_outlined,
+                    AppIcons.group,
                   ),
                   StatData(
                     '${collectors.where((c) => c.readyForAssignment).length}',
                     'Available',
-                    Icons.task_alt_outlined,
+                    AppIcons.taskDone,
                   ),
                   StatData(
                     '${collectors.where((c) => !c.readyForAssignment).length}',
                     'Unavailable',
-                    Icons.schedule_outlined,
+                    AppIcons.time,
                     color: AppColors.amber,
                   ),
                 ],
@@ -766,7 +851,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
                   onChanged: (value) =>
                       setState(() => _query = value.trim().toLowerCase()),
                   decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: Icon(AppIcons.search),
                     hintText: 'Search collector, vehicle or area',
                     isDense: true,
                   ),
@@ -909,66 +994,24 @@ class _ModuleSpec {
 }
 
 const _moduleSpecs = <int, _ModuleSpec>{
-  3: _ModuleSpec(
-    'AI Pricing',
-    'Price references and appraisal rules',
-    Icons.price_check_outlined,
-    ['DEVICE', 'CAPACITY', 'REFERENCE', 'RULE'],
-  ),
-  4: _ModuleSpec(
-    'Marketplace',
-    'Refurbished product listings',
-    Icons.storefront_outlined,
-    ['PRODUCT', 'CONDITION', 'PRICE', 'STATUS'],
-  ),
-  5: _ModuleSpec(
-    'Orders & Payments',
-    'Marketplace order activity',
-    Icons.receipt_long_outlined,
-    ['ORDER', 'CUSTOMER', 'TOTAL', 'STATUS'],
-  ),
-  6: _ModuleSpec(
-    'Users & Roles',
-    'Account directory and access',
-    Icons.people_alt_outlined,
-    ['USER', 'EMAIL', 'ROLE', 'STATUS'],
-  ),
-  7: _ModuleSpec(
-    'Rewards',
-    'Points and transaction history',
-    Icons.card_giftcard_outlined,
-    ['ACCOUNT', 'SOURCE', 'POINTS', 'DATE'],
-  ),
-  8: _ModuleSpec(
-    'Smart Bins',
-    'Locations and fill levels',
-    Icons.delete_outline,
-    ['BIN', 'LOCATION', 'FILL LEVEL', 'STATUS'],
-  ),
-  9: _ModuleSpec(
-    'Disposal AI',
-    'Recognition and review queue',
-    Icons.memory_outlined,
-    ['RECORD', 'ITEM', 'CONFIDENCE', 'STATUS'],
-  ),
-  10: _ModuleSpec(
-    'Reports & Audit',
-    'Operational exports and audit trail',
-    Icons.insert_chart_outlined,
-    ['REPORT', 'PERIOD', 'FORMAT', 'STATUS'],
-  ),
-  11: _ModuleSpec(
-    'Notifications',
-    'Customer and staff messages',
-    Icons.notifications_none_outlined,
-    ['MESSAGE', 'AUDIENCE', 'CHANNEL', 'STATUS'],
-  ),
-  12: _ModuleSpec(
-    'Security',
-    'Access policy and audit events',
-    Icons.shield_outlined,
-    ['EVENT', 'ACTOR', 'DATE', 'STATUS'],
-  ),
+  7: _ModuleSpec('Rewards', 'Points and transaction history', AppIcons.gift, [
+    'ACCOUNT',
+    'SOURCE',
+    'POINTS',
+    'DATE',
+  ]),
+  8: _ModuleSpec('Smart Bins', 'Locations and fill levels', AppIcons.trash, [
+    'BIN',
+    'LOCATION',
+    'FILL LEVEL',
+    'STATUS',
+  ]),
+  9: _ModuleSpec('Disposal AI', 'Recognition and review queue', AppIcons.chip, [
+    'RECORD',
+    'ITEM',
+    'CONFIDENCE',
+    'STATUS',
+  ]),
 };
 
 class _AdminDesignPage extends StatelessWidget {
@@ -980,7 +1023,11 @@ class _AdminDesignPage extends StatelessWidget {
     maxWidth: 1240,
     padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
     children: [
-      AdminHeader(title: spec.title, subtitle: spec.subtitle, owner: 'Design'),
+      AdminHeader(
+        title: spec.title,
+        subtitle: spec.subtitle,
+        owner: 'Coming soon',
+      ),
       const SizedBox(height: 22),
       SurfaceCard(
         padding: EdgeInsets.zero,
@@ -1001,11 +1048,7 @@ class _AdminDesignPage extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Icon(
-                    Icons.tune_outlined,
-                    size: 19,
-                    color: AppColors.muted,
-                  ),
+                  const Icon(AppIcons.tune, size: 19, color: AppColors.muted),
                 ],
               ),
             ),

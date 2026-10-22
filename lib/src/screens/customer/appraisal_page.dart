@@ -8,8 +8,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/appraisal_data.dart';
 import '../../services/appraisal_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/motion.dart';
 
 class AppraisalPage extends StatefulWidget {
   const AppraisalPage({
@@ -208,7 +210,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                       autofocus: true,
                       decoration: const InputDecoration(
                         hintText: 'Search brands',
-                        prefixIcon: Icon(Icons.search),
+                        prefixIcon: Icon(AppIcons.search),
                       ),
                       onChanged: (value) => updateSheet(() => query = value),
                     ),
@@ -220,7 +222,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                       itemBuilder: (context, index) => ListTile(
                         title: Text(matches[index]),
                         trailing: matches[index] == _brand
-                            ? const Icon(Icons.check, color: AppColors.green)
+                            ? const Icon(AppIcons.check, color: AppColors.green)
                             : null,
                         onTap: () =>
                             Navigator.pop(sheetContext, matches[index]),
@@ -350,12 +352,12 @@ class _AppraisalPageState extends State<AppraisalPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: const Icon(AppIcons.images),
               title: const Text('Choose from gallery'),
               onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
+              leading: const Icon(AppIcons.camera),
               title: const Text('Take photo'),
               onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
             ),
@@ -503,7 +505,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
         title: 'Sell your device',
         subtitle: 'Home collection buyback estimate',
         trailing: SoftIcon(
-          icon: Icons.phone_android_outlined,
+          icon: AppIcons.mobile,
           color: AppColors.green,
           size: 46,
         ),
@@ -529,12 +531,12 @@ class _AppraisalPageState extends State<AppraisalPage> {
         ButtonSegment(
           value: 'Smartphone',
           label: Text('Phone'),
-          icon: Icon(Icons.smartphone_outlined),
+          icon: Icon(AppIcons.mobile),
         ),
         ButtonSegment(
           value: 'Tablet',
           label: Text('Tablet'),
-          icon: Icon(Icons.tablet_mac_outlined),
+          icon: Icon(AppIcons.tablet),
         ),
       ],
       selected: {_category},
@@ -546,7 +548,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     OutlinedButton.icon(
       key: const Key('choose-brand'),
       onPressed: _brands.isEmpty ? null : _openBrandPicker,
-      icon: const Icon(Icons.devices_outlined),
+      icon: const Icon(AppIcons.devices),
       label: Row(
         children: [
           Expanded(
@@ -555,7 +557,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const Icon(Icons.expand_more),
+          const Icon(AppIcons.chevronDown),
         ],
       ),
     ),
@@ -574,7 +576,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
           onChanged: _queueModels,
           decoration: InputDecoration(
             hintText: 'Search ${_brand!} models',
-            prefixIcon: const Icon(Icons.search),
+            prefixIcon: const Icon(AppIcons.search),
             suffixIcon: _loadingModels
                 ? const Padding(
                     padding: EdgeInsets.all(14),
@@ -604,7 +606,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                       const Divider(height: 1, color: AppColors.line),
                   itemBuilder: (context, index) => ListTile(
                     title: Text(_models[index]),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(AppIcons.chevronRight),
                     onTap: () => _chooseModel(_models[index]),
                   ),
                 ),
@@ -619,11 +621,11 @@ class _AppraisalPageState extends State<AppraisalPage> {
       ] else
         OutlinedButton.icon(
           onPressed: _changeModel,
-          icon: const Icon(Icons.smartphone_outlined),
+          icon: const Icon(AppIcons.mobile),
           label: Row(
             children: [
               Expanded(child: Text(_model!, overflow: TextOverflow.ellipsis)),
-              const Icon(Icons.edit_outlined, size: 18),
+              const Icon(AppIcons.edit, size: 18),
             ],
           ),
         ),
@@ -667,7 +669,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
               _step = 1;
               _message = null;
             }),
-      icon: const Icon(Icons.arrow_forward),
+      icon: const Icon(AppIcons.arrowRight),
       label: const Text('Continue to condition'),
     ),
     const SizedBox(height: 30),
@@ -683,7 +685,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.refresh),
+              : const Icon(AppIcons.refresh),
         ),
       ],
     ),
@@ -694,16 +696,18 @@ class _AppraisalPageState extends State<AppraisalPage> {
       ..._history.map(
         (record) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: SurfaceCard(
-            child: InkWell(
-              onTap: () => setState(() {
-                _result = record;
-                _pendingSubmission = null;
-                _step = 2;
-              }),
+          child: Pressable(
+            onTap: () => setState(() {
+              _result = record;
+              _pendingSubmission = null;
+              _step = 2;
+            }),
+            border: Border.all(color: AppColors.lineSoft),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Icon(Icons.phone_android, color: AppColors.green),
+                  const Icon(AppIcons.mobileSolid, color: AppColors.green),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -736,7 +740,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(Icons.chevron_right, size: 18),
+                  const Icon(AppIcons.chevronRight, size: 18),
                 ],
               ),
             ),
@@ -751,7 +755,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
         IconButton(
           tooltip: 'Back to device',
           onPressed: () => setState(() => _step = 0),
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(AppIcons.arrowLeft),
         ),
         const SizedBox(width: 4),
         const Expanded(child: _SectionHeader(title: 'Device condition')),
@@ -762,7 +766,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       color: AppColors.greenSoft,
       child: Row(
         children: [
-          const Icon(Icons.devices_outlined, color: AppColors.green),
+          const Icon(AppIcons.devices, color: AppColors.green),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -789,7 +793,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     LinearProgressIndicator(
       value: (_answers.length + (_issuesAnswered ? 1 : 0)) / 8,
       minHeight: 5,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.md),
       backgroundColor: AppColors.line,
       color: AppColors.green,
     ),
@@ -901,19 +905,19 @@ class _AppraisalPageState extends State<AppraisalPage> {
           height: 68,
           decoration: BoxDecoration(
             color: AppColors.greenSoft,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadii.md),
             border: Border.all(color: AppColors.line),
           ),
           clipBehavior: Clip.antiAlias,
           child: _photo == null
-              ? const Icon(Icons.phone_android, color: AppColors.green)
+              ? const Icon(AppIcons.mobileSolid, color: AppColors.green)
               : Image.memory(_photo!, fit: BoxFit.cover),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: OutlinedButton.icon(
             onPressed: _photoBusy || _submitting ? null : _pickPhoto,
-            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+            icon: const Icon(AppIcons.cameraPlus, size: 18),
             label: Text(_photoBusy ? 'Preparing...' : 'Add photo'),
           ),
         ),
@@ -921,7 +925,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
           IconButton(
             tooltip: 'Remove photo',
             onPressed: _submitting ? null : () => setState(() => _photo = null),
-            icon: const Icon(Icons.close),
+            icon: const Icon(AppIcons.close),
           ),
       ],
     ),
@@ -942,7 +946,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                 color: Colors.white,
               ),
             )
-          : const Icon(Icons.calculate_outlined),
+          : const Icon(AppIcons.calculator),
       label: Text(_submitting ? 'Calculating...' : 'Get buyback estimate'),
     ),
   ];
@@ -996,7 +1000,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.refresh),
+                : const Icon(AppIcons.refresh),
           ),
       ],
     ),
@@ -1036,9 +1040,12 @@ class _AppraisalPageState extends State<AppraisalPage> {
       active: _result!.finalPrice != null,
     ),
     const SizedBox(height: 16),
+    // A device with a confirmed final price has already been collected, so
+    // it cannot be booked again.
     if (widget.onContinue != null &&
         (_pendingSubmission != null || _result!.itemId != null) &&
-        _result!.hasEstimate) ...[
+        _result!.hasEstimate &&
+        _result!.finalPrice == null) ...[
       FilledButton.icon(
         key: const Key('continue-booking'),
         onPressed: _submitting ? null : _continueToPickup,
@@ -1048,7 +1055,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                 height: 18,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : const Icon(Icons.calendar_month_outlined),
+            : const Icon(AppIcons.calendar),
         label: Text(
           _submitting ? 'Saving estimate...' : 'Continue to pickup details',
         ),
@@ -1061,7 +1068,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ],
     OutlinedButton.icon(
       onPressed: _submitting ? null : _startAnother,
-      icon: const Icon(Icons.refresh),
+      icon: const Icon(AppIcons.refresh),
       label: const Text('Appraise another device'),
     ),
   ];
@@ -1097,7 +1104,7 @@ class _ProgressHeader extends StatelessWidget {
                 ),
               ),
               child: step > index
-                  ? const Icon(Icons.check, size: 18, color: Colors.white)
+                  ? const Icon(AppIcons.check, size: 18, color: Colors.white)
                   : Text(
                       '${index + 1}',
                       style: TextStyle(
@@ -1193,17 +1200,17 @@ class _InlineNotice extends StatelessWidget {
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
       color: AppColors.amberSoft,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.md),
     ),
     child: Row(
       children: [
-        const Icon(Icons.info_outline, color: AppColors.amber),
+        const Icon(AppIcons.info, color: AppColors.amber),
         const SizedBox(width: 8),
         Expanded(child: Text(message, style: const TextStyle(fontSize: 12))),
         IconButton(
           tooltip: 'Retry catalog',
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh, size: 20),
+          icon: const Icon(AppIcons.refresh, size: 20),
         ),
       ],
     ),
@@ -1279,11 +1286,7 @@ class _EstimateResult extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.warning_amber_rounded,
-                  size: 18,
-                  color: AppColors.amber,
-                ),
+                const Icon(AppIcons.warning, size: 18, color: AppColors.amber),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

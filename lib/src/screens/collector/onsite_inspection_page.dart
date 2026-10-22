@@ -6,6 +6,7 @@ import '../../models/home_collection_data.dart';
 import '../../models/onsite_collection_data.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/onsite_collection_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -51,7 +52,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() ||
-        _answers.length != 7 ||
+        _answers.length != 8 ||
         !_issuesAnswered ||
         _proof == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -105,6 +106,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           report: _report.text.trim(),
           proposedPrice: price,
           proofJpeg: _proof!,
+          dataRemoval: _answers['data_removal']!,
         ),
       );
       if (mounted) Navigator.pop(context, true);
@@ -185,6 +187,13 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 ('Healthy', 'healthy'),
                 ('Reduced capacity', 'reduced'),
                 ('Weak', 'weak'),
+              ]),
+              _select('Personal data on the device', 'data_removal', const [
+                ('Customer removed it before handover', 'customer_removed'),
+                (
+                  'Still on device: factory reset at facility',
+                  'reset_at_facility',
+                ),
               ]),
               TextFormField(
                 controller: _batteryHealth,
@@ -284,7 +293,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
               const SizedBox(height: 18),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _addPhoto,
-                icon: const Icon(Icons.photo_camera_outlined),
+                icon: const Icon(AppIcons.camera),
                 label: Text(
                   _proof == null ? 'Add device photo' : 'Change photo',
                 ),
@@ -298,7 +307,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: _busy ? null : _submit,
-                  icon: const Icon(Icons.send_outlined),
+                  icon: const Icon(AppIcons.send),
                   label: Text(_busy ? 'Sending...' : 'Send offer to customer'),
                 ),
               ),

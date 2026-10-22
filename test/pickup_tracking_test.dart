@@ -30,7 +30,10 @@ class _FakeTrackingStore implements PickupTrackingStore {
   Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
       Stream.value(location);
   @override
-  Future<void> publish(String pickupTaskId, PositionSample position) async {}
+  Future<void> record(
+    String pickupTaskId,
+    List<PositionSample> samples,
+  ) async {}
   @override
   Future<void> pause(String pickupTaskId) async {}
 }
@@ -349,18 +352,41 @@ void main() {
       accuracyMeters: 8,
       sampledAt: DateTime.utc(2026, 10, 18, 4),
     );
-    await store.publish(taskId, sample);
+    await store.record(taskId, [sample]);
     expect(
       requests.last.url.path,
-      endsWith('/collector_publish_pickup_location'),
+      endsWith('/collector_record_pickup_locations'),
     );
     expect(jsonDecode(requests.last.body), {
       'p_pickup_task_id': taskId,
-      'p_latitude': 2.5149,
-      'p_longitude': 102.8158,
-      'p_accuracy_m': 8,
-      'p_sampled_at': '2026-10-18T04:00:00.000Z',
+      'p_points': [
+        {
+          'latitude': 2.5149,
+          'longitude': 102.8158,
+          'accuracy_m': 8,
+          'sampled_at': '2026-10-18T04:00:00.000Z',
+        },
+      ],
     });
+    final trip = List.generate(
+      SupabasePickupTrackingStore.maxBatch + 5,
+      (i) => PositionSample(
+        point: const LatLng(2.5149, 102.8158),
+        accuracyMeters: 8,
+        sampledAt: DateTime.utc(2026, 10, 18, 4).add(Duration(seconds: i)),
+      ),
+    );
+    final before = requests.length;
+    await store.record(taskId, trip);
+    // Long offline stretches are sent in server-sized batches, none dropped.
+    final batches = requests.sublist(before);
+    expect(batches, hasLength(2));
+    expect(
+      batches
+          .map((r) => (jsonDecode(r.body)['p_points'] as List).length)
+          .toList(),
+      [SupabasePickupTrackingStore.maxBatch, 5],
+    );
     await store.pause(taskId);
     expect(
       requests.last.url.path,

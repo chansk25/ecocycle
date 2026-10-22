@@ -3,8 +3,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/home_collection_data.dart';
 import '../../models/pickup_exception_data.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/pickup_exception_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -64,6 +66,49 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
 
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _markPayoutPaid(CollectionJob job) async {
+    final reference = await showDialog<String>(
+      context: context,
+      builder: (_) => _PayoutReferenceDialog(job: job),
+    );
+    if (reference != null && mounted) {
+      await _run(
+        job.bookingId,
+        () => store.markPayoutPaid(job.bookingId, reference),
+      );
+    }
+  }
+
+  Future<void> _issueCertificate(CollectionJob job) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Issue data wipe certificate?'),
+        content: Text(
+          'Confirm ${job.deviceName} (${job.reference}) has been factory '
+          'reset and all user data erased. The customer can then view the '
+          'certificate.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not yet'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Issue certificate'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _run(
+        job.bookingId,
+        () => store.issueWipeCertificate(job.bookingId),
+      );
+    }
+  }
 
   Future<void> _assign(CollectionJob job) async {
     setState(() => _busyId = job.bookingId);
@@ -241,59 +286,69 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           '',
     );
     final note = TextEditingController();
+    String? priceError;
     try {
       final result = await showDialog<(double, String)>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Final buyback price'),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${job.deviceName} · Estimated RM ${job.estimatedPrice?.toStringAsFixed(0) ?? '—'}',
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: price,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Final buyback price'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${job.deviceName} · Estimated RM ${job.estimatedPrice?.toStringAsFixed(0) ?? '—'}',
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Inspected price (RM)',
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Inspected price (RM)',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: note,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Inspection note (optional)',
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: note,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Inspection note (optional)',
+                    ),
                   ),
-                ),
-              ],
+                  // Shown inline: a snackbar would sit behind the dialog.
+                  if (priceError != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        priceError!,
+                        style: const TextStyle(color: AppColors.red),
+                      ),
+                    ),
+                ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final value = double.tryParse(price.text.trim());
+                  if (value == null || value < 0 || value > 99999999) {
+                    update(() => priceError = 'Enter a valid RM amount.');
+                    return;
+                  }
+                  Navigator.pop(dialogContext, (value, note.text));
+                },
+                child: const Text('Save final price'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final value = double.tryParse(price.text.trim());
-                if (value == null || value < 0 || value > 99999999) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(content: Text('Enter a valid RM amount.')),
-                  );
-                  return;
-                }
-                Navigator.pop(dialogContext, (value, note.text));
-              },
-              child: const Text('Save final price'),
-            ),
-          ],
         ),
       );
       if (result != null && mounted) {
@@ -505,7 +560,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           IconButton(
             tooltip: 'Refresh',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
@@ -582,7 +637,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                           setState(() => _query = value.trim().toLowerCase()),
                       decoration: const InputDecoration(
                         hintText: 'Search customer or device',
-                        prefixIcon: Icon(Icons.search),
+                        prefixIcon: Icon(AppIcons.search),
                         isDense: true,
                       ),
                     ),
@@ -650,6 +705,18 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     onViewException: job.exceptionStatus == null
                         ? null
                         : () => _reviewException(job),
+                    // Cash is recorded by the collector at the door.
+                    onMarkPayoutPaid:
+                        job.payout?.status == 'pending' &&
+                            job.payout?.method != PayoutMethod.cash
+                        ? () => _markPayoutPaid(job)
+                        : null,
+                    onIssueCertificate:
+                        job.bookingStatus == 'completed' &&
+                            job.wipeCertificateRequested &&
+                            job.wipeCertifiedAt == null
+                        ? () => _issueCertificate(job)
+                        : null,
                   );
                   return Column(
                     children: [
@@ -747,7 +814,7 @@ class _CountChip extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
       border: Border(left: BorderSide(color: color, width: 4)),
     ),
     child: Column(
@@ -795,10 +862,10 @@ class _QueueRow extends StatelessWidget {
               height: 37,
               decoration: BoxDecoration(
                 color: selected ? Colors.white : AppColors.bg,
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
               child: const Icon(
-                Icons.devices_outlined,
+                AppIcons.devices,
                 color: AppColors.green,
                 size: 19,
               ),
@@ -846,7 +913,7 @@ class _QueueRow extends StatelessWidget {
               ],
             ),
             const SizedBox(width: 5),
-            const Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
+            const Icon(AppIcons.chevronRight, size: 18, color: AppColors.muted),
           ],
         ),
       ),
@@ -890,7 +957,7 @@ class _CollectorRoster extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.bgTop,
                     border: Border.all(color: AppColors.line),
-                    borderRadius: BorderRadius.circular(7),
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -940,6 +1007,8 @@ class _AdminJobCard extends StatelessWidget {
     required this.onFinalize,
     this.onViewProof,
     this.onViewException,
+    this.onMarkPayoutPaid,
+    this.onIssueCertificate,
   });
 
   final CollectionJob job;
@@ -950,6 +1019,8 @@ class _AdminJobCard extends StatelessWidget {
   final VoidCallback onFinalize;
   final VoidCallback? onViewProof;
   final VoidCallback? onViewException;
+  final VoidCallback? onMarkPayoutPaid;
+  final VoidCallback? onIssueCertificate;
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
@@ -978,6 +1049,11 @@ class _AdminJobCard extends StatelessWidget {
                   : AppColors.green,
             ),
           ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          job.reference,
+          style: const TextStyle(color: AppColors.muted, fontSize: 11),
         ),
         const Divider(height: 24, color: AppColors.line),
         InfoRow(label: 'Customer', value: job.customerName),
@@ -1031,6 +1107,37 @@ class _AdminJobCard extends StatelessWidget {
             value:
                 'Visit ${job.processRating}/5 · Collector ${job.collectorRating}/5',
           ),
+        if (job.handoverVerified)
+          InfoRow(
+            label: 'Handover',
+            value:
+                '${job.handoverMethod == 'demo' ? 'Demo check' : 'Code matched'}'
+                '${job.deviceSerial == null ? '' : ' · ${job.deviceSerial}'}',
+          ),
+        if (job.payout case final payout?)
+          InfoRow(
+            label: 'Payout',
+            value: [
+              payout.method == PayoutMethod.cash
+                  ? payout.method.label
+                  : '${payout.method.label} · ${payout.accountName ?? ''}'
+                        '${payout.bankName == null ? '' : ' · ${payout.bankName}'}'
+                        ' · ${payout.accountRef ?? ''}',
+              if (payout.amount != null) formatRm(payout.amount!),
+              payout.paid
+                  ? 'Paid ${payout.payoutRef ?? ''}'.trim()
+                  : payoutStatusLabel(payout.status),
+            ].join(' · '),
+          ),
+        if (job.wipeConsentedAt != null)
+          InfoRow(
+            label: 'Data wipe',
+            value: job.wipeCertifiedAt != null
+                ? 'Certificate issued ${formatDay(job.wipeCertifiedAt!)}'
+                : job.wipeCertificateRequested
+                ? 'Consent given · certificate requested'
+                : 'Consent given',
+          ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -1039,7 +1146,7 @@ class _AdminJobCard extends StatelessWidget {
             if (job.bookingStatus == 'pending') ...[
               FilledButton.icon(
                 onPressed: busy ? null : onConfirm,
-                icon: const Icon(Icons.check),
+                icon: const Icon(AppIcons.check),
                 label: const Text('Confirm'),
               ),
               OutlinedButton(
@@ -1051,7 +1158,7 @@ class _AdminJobCard extends StatelessWidget {
                 job.bookingStatus == 'assigned')
               FilledButton.icon(
                 onPressed: busy ? null : onAssign,
-                icon: const Icon(Icons.person_add_alt_1_outlined),
+                icon: const Icon(AppIcons.userPlus),
                 label: Text(
                   job.collectorId == null ? 'Assign collector' : 'Reassign',
                 ),
@@ -1064,20 +1171,32 @@ class _AdminJobCard extends StatelessWidget {
             if (onViewProof != null)
               OutlinedButton.icon(
                 onPressed: onViewProof,
-                icon: const Icon(Icons.image_outlined),
+                icon: const Icon(AppIcons.image),
                 label: const Text('View proof'),
               ),
             if (onViewException != null)
               OutlinedButton.icon(
                 onPressed: onViewException,
-                icon: const Icon(Icons.report_outlined),
+                icon: const Icon(AppIcons.report),
                 label: const Text('Review exception'),
+              ),
+            if (onMarkPayoutPaid != null)
+              FilledButton.icon(
+                onPressed: busy ? null : onMarkPayoutPaid,
+                icon: const Icon(AppIcons.wallet),
+                label: const Text('Mark payout paid'),
+              ),
+            if (onIssueCertificate != null)
+              OutlinedButton.icon(
+                onPressed: busy ? null : onIssueCertificate,
+                icon: const Icon(AppIcons.shieldCheck),
+                label: const Text('Issue wipe certificate'),
               ),
             if (job.bookingStatus == 'completed' &&
                 job.inspectionStatus == null)
               FilledButton.icon(
                 onPressed: busy ? null : onFinalize,
-                icon: const Icon(Icons.price_check_outlined),
+                icon: const Icon(AppIcons.priceCheck),
                 label: Text(
                   job.finalPrice == null
                       ? 'Set final price'
@@ -1104,10 +1223,93 @@ class _StatePanel extends StatelessWidget {
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
           label: const Text('Refresh'),
         ),
       ],
     ),
   );
+}
+
+/// Owns its text controller, so it is disposed only after the dialog's
+/// closing animation has finished.
+class _PayoutReferenceDialog extends StatefulWidget {
+  const _PayoutReferenceDialog({required this.job});
+
+  final CollectionJob job;
+
+  @override
+  State<_PayoutReferenceDialog> createState() => _PayoutReferenceDialogState();
+}
+
+class _PayoutReferenceDialogState extends State<_PayoutReferenceDialog> {
+  final _reference = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _reference.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final text = _reference.text.trim();
+    if (text.length < 4) {
+      setState(() => _error = 'Enter the transfer reference.');
+      return;
+    }
+    Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final job = widget.job;
+    final payout = job.payout!;
+    return AlertDialog(
+      title: const Text('Record payout'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Send ${formatRm(payout.amount ?? 0)} to '
+              '${payout.accountName ?? job.customerName}.',
+            ),
+            const SizedBox(height: 8),
+            InfoRow(label: 'Method', value: payout.method.label),
+            if (payout.bankName != null)
+              InfoRow(label: 'Bank', value: payout.bankName!),
+            if (payout.accountRef != null)
+              InfoRow(
+                label: payout.method == PayoutMethod.duitnow
+                    ? 'DuitNow ID'
+                    : 'Account number',
+                value: payout.accountRef!,
+              ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _reference,
+              maxLength: 60,
+              decoration: const InputDecoration(
+                labelText: 'Transfer reference',
+                helperText: 'As shown in your banking app',
+              ),
+            ),
+            // Shown inline: a snackbar would sit behind the dialog.
+            if (_error != null)
+              Text(_error!, style: const TextStyle(color: AppColors.red)),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Mark as paid')),
+      ],
+    );
+  }
 }

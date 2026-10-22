@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../admin/admin_shell.dart';
 import '../collector/collector_shell.dart';
 import 'auth_navigation.dart';
 import 'auth_widgets.dart';
 import 'login_screen.dart';
+import 'privacy_notice.dart';
 import 'subsystem_selection_screen.dart';
 
 class SessionGate extends StatefulWidget {
@@ -43,33 +45,24 @@ class _SessionGateState extends State<SessionGate> {
           children: [
             AuthNotice(message: authErrorMessage(snapshot.error!), error: true),
             FilledButton.icon(
-              onPressed: () => setState(
-                () => _profile = AuthScope.of(context).currentProfile(),
-              ),
-              icon: const Icon(Icons.refresh),
+              onPressed: () => setState(() {
+                _profile = AuthScope.of(context).currentProfile();
+              }),
+              icon: const Icon(AppIcons.refresh),
               label: const Text('Try again'),
             ),
             const SizedBox(height: 16),
             TextButton(
-              onPressed: () async {
-                try {
-                  await AuthScope.of(context).signOut();
-                  if (context.mounted) returnToLogin(context);
-                } catch (error) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(authErrorMessage(error))),
-                    );
-                  }
-                }
-              },
+              onPressed: () => _signOut(context),
               child: const Text('Back to login'),
             ),
           ],
         );
       }
       final profile = snapshot.data;
-      if (profile == null) return const LoginScreen();
+      if (profile == null) {
+        return LoginScreen(message: AuthScope.of(context).sessionNotice);
+      }
       if (widget.requiredRole != null && profile.role != widget.requiredRole) {
         return AuthLayout(
           title: 'Account access',
@@ -82,6 +75,15 @@ class _SessionGateState extends State<SessionGate> {
           ],
         );
       }
+      if (profile.needsPrivacyConsent) {
+        return PrivacyConsentScreen(
+          profile: profile,
+          onAccepted: (updated) => setState(() {
+            _profile = Future.value(updated);
+          }),
+          onDeclined: () => _signOut(context),
+        );
+      }
       return switch (profile.role) {
         LoginRole.customer => const SubsystemSelectionScreen(),
         LoginRole.collector => const CollectorShell(),
@@ -89,4 +91,17 @@ class _SessionGateState extends State<SessionGate> {
       };
     },
   );
+
+  Future<void> _signOut(BuildContext context) async {
+    try {
+      await AuthScope.of(context).signOut();
+      if (context.mounted) returnToLogin(context);
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+      }
+    }
+  }
 }

@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/reverse_geocoding_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 
 class PickupMapSelection {
@@ -180,7 +181,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                     width: 48,
                     height: 48,
                     child: const Icon(
-                      Icons.location_on,
+                      AppIcons.mapPinSolid,
                       color: AppColors.green,
                       size: 44,
                     ),
@@ -198,7 +199,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
           right: 16,
           child: Material(
             elevation: 3,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadii.md),
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Text(
@@ -224,7 +225,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.my_location),
+                : const Icon(AppIcons.currentLocation),
           ),
         ),
       ],
@@ -270,7 +271,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.check),
+                  : const Icon(AppIcons.check),
               label: Text(_resolving ? 'Finding address...' : 'Use this point'),
             ),
           ],

@@ -59,6 +59,9 @@ class _PreviewStore implements AccountStore {
 
   @override
   Future<AccountDetails> removeAvatar() async => details;
+
+  @override
+  Future<bool> deleteAccount() async => true;
 }
 
 class _Preview extends StatefulWidget {

@@ -2,13 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
 import '../../services/home_collection_store.dart';
+import '../../services/notification_store.dart';
+import '../../theme/app_icons.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/motion.dart';
 import 'home_collection_collector_page.dart';
 
 class CollectorShell extends StatefulWidget {
-  const CollectorShell({super.key, this.collectionStore});
+  const CollectorShell({
+    super.key,
+    this.collectionStore,
+    this.notificationStore,
+  });
 
   final HomeCollectionStore? collectionStore;
+  final NotificationStore? notificationStore;
 
   @override
   State<CollectorShell> createState() => _CollectorShellState();
@@ -19,28 +27,28 @@ class _CollectorShellState extends State<CollectorShell> {
 
   static const navItems = [
     EcoNavItem(
-      icon: Icons.assignment_outlined,
-      activeIcon: Icons.assignment,
+      icon: AppIcons.clipboard,
+      activeIcon: AppIcons.clipboardSolid,
       label: 'Tasks',
     ),
     EcoNavItem(
-      icon: Icons.route_outlined,
-      activeIcon: Icons.route,
+      icon: AppIcons.route,
+      activeIcon: AppIcons.routeSolid,
       label: 'Route',
     ),
     EcoNavItem(
-      icon: Icons.verified_user_outlined,
-      activeIcon: Icons.verified_user,
+      icon: AppIcons.shieldCheck,
+      activeIcon: AppIcons.shieldCheckSolid,
       label: 'Verify',
     ),
     EcoNavItem(
-      icon: Icons.history_outlined,
-      activeIcon: Icons.history,
+      icon: AppIcons.history,
+      activeIcon: AppIcons.history,
       label: 'History',
     ),
     EcoNavItem(
-      icon: Icons.person_outline,
-      activeIcon: Icons.person,
+      icon: AppIcons.user,
+      activeIcon: AppIcons.userSolid,
       label: 'Me',
     ),
   ];
@@ -49,9 +57,13 @@ class _CollectorShellState extends State<CollectorShell> {
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       bottom: false,
-      child: HomeCollectionCollectorPage(
-        view: index,
-        store: widget.collectionStore,
+      child: TabSwitchTransition(
+        index: index,
+        child: HomeCollectionCollectorPage(
+          view: index,
+          store: widget.collectionStore,
+          notificationStore: widget.notificationStore,
+        ),
       ),
     ),
     bottomNavigationBar: EcoBottomNav(

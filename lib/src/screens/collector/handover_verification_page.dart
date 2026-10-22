@@ -1,0 +1,351 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../models/home_collection_data.dart';
+import '../../models/service_flow_data.dart';
+import '../../services/handover_qr.dart';
+import '../../services/home_collection_store.dart';
+import '../../theme/app_icons.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_widgets.dart';
+
+/// Debug builds keep a demo shortcut; the server still refuses it unless
+/// its demo switch is on (service_flow_setup.sql).
+const _demoVerifyEnabled = kDebugMode;
+
+/// Project 1 Figure 4.12: the collector enters the customer's 6-digit
+/// handover code and records the device serial before inspecting.
+class HandoverVerificationPanel extends StatefulWidget {
+  const HandoverVerificationPanel({
+    super.key,
+    required this.job,
+    required this.store,
+    required this.onVerified,
+    this.takePhoto,
+  });
+
+  final CollectionJob job;
+  final HomeCollectionStore store;
+  final ValueChanged<HandoverResult> onVerified;
+
+  /// Photo source for scanning the customer's QR code; the camera by default.
+  final Future<Uint8List?> Function()? takePhoto;
+
+  @override
+  State<HandoverVerificationPanel> createState() =>
+      _HandoverVerificationPanelState();
+}
+
+Future<Uint8List?> _cameraPhoto() async {
+  final picked = await ImagePicker().pickImage(
+    source: ImageSource.camera,
+    maxWidth: 1600,
+    maxHeight: 1600,
+    imageQuality: 85,
+  );
+  return picked?.readAsBytes();
+}
+
+class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
+  final _code = TextEditingController();
+  final _serial = TextEditingController();
+  bool _busy = false;
+  bool _scanning = false;
+  bool _scanned = false;
+  String? _error;
+
+  Future<void> _scan() async {
+    setState(() {
+      _scanning = true;
+      _error = null;
+    });
+    try {
+      final bytes = await (widget.takePhoto ?? _cameraPhoto)();
+      if (bytes == null || !mounted) return;
+      final payload = await decodeQrPhoto(bytes);
+      final code = handoverCodeFromQr(payload, widget.job.bookingId);
+      if (!mounted) return;
+      _code.text = code;
+      setState(() => _scanned = true);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on PlatformException {
+      if (mounted) {
+        setState(
+          () => _error = 'Camera is unavailable. Check the camera permission.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not read the QR code. Type the code instead.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _serial.dispose();
+    super.dispose();
+  }
+
+  Future<void> _verify({bool demo = false}) async {
+    final code = _code.text.trim();
+    final serial = _serial.text.replaceAll(RegExp(r'\s'), '');
+    if (!demo && !RegExp(r'^[0-9]{6}$').hasMatch(code)) {
+      setState(() => _error = 'Enter the 6-digit code shown to the customer.');
+      return;
+    }
+    if (!RegExp(r'^[A-Za-z0-9-]{4,40}$').hasMatch(serial)) {
+      setState(
+        () => _error =
+            'Enter the device serial number or IMEI (4-40 characters).',
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.store.verifyHandover(
+        widget.job.pickupTaskId!,
+        code: code,
+        deviceSerial: serial,
+        demo: demo,
+      );
+      if (!mounted) return;
+      if (result.verified) {
+        widget.onVerified(result);
+      } else {
+        _code.clear();
+        setState(
+          () => _error = result.attemptsLeft <= 0
+              ? 'Too many wrong codes. Ask the customer to tap New code.'
+              : 'Wrong code. ${result.attemptsLeft} '
+                    '${result.attemptsLeft == 1 ? 'try' : 'tries'} left.',
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = collectionErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+    decoration: BoxDecoration(
+      color: AppColors.greenSoft.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      border: Border.all(
+        color: AppColors.green.withValues(alpha: 0.45),
+        width: 1.5,
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Enter OTP from customer',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: AppColors.greenDeep,
+            fontSize: 19,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'The customer opens Activity and shows a 6-digit code or QR code.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          key: const Key('handover-code-field'),
+          controller: _code,
+          enabled: !_busy,
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 8,
+          ),
+          decoration: const InputDecoration(
+            hintText: '000000',
+            counterText: '',
+          ),
+        ),
+        OutlinedButton.icon(
+          key: const Key('scan-handover-qr'),
+          onPressed: _busy || _scanning ? null : _scan,
+          icon: _scanning
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(AppIcons.qrScan),
+          label: Text(_scanning ? 'Reading QR code...' : 'Scan QR code'),
+        ),
+        if (_scanned)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Code filled from the QR code. Record the serial, then verify.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.greenDeep,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('handover-serial-field'),
+          controller: _serial,
+          enabled: !_busy,
+          maxLength: 40,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'Device serial number or IMEI',
+            helperText: 'Settings › About, or dial *#06# on a phone.',
+            prefixIcon: Icon(AppIcons.idCard),
+            counterText: '',
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _error!,
+            style: const TextStyle(
+              color: AppColors.red,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const Key('verify-handover'),
+          onPressed: _busy ? null : _verify,
+          icon: const Icon(AppIcons.shieldCheck),
+          label: Text(_busy ? 'Checking...' : 'Verify handover'),
+        ),
+        if (_demoVerifyEnabled)
+          TextButton(
+            key: const Key('demo-verify'),
+            onPressed: _busy ? null : () => _verify(demo: true),
+            child: const Text('Demo: skip code check'),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The Figure 4.12 checklist for one pickup.
+class HandoverChecklist extends StatelessWidget {
+  const HandoverChecklist({
+    super.key,
+    required this.job,
+    this.verified = false,
+    this.deviceSerial,
+  });
+
+  final CollectionJob job;
+  final bool verified;
+  final String? deviceSerial;
+
+  @override
+  Widget build(BuildContext context) {
+    final serial = deviceSerial ?? job.deviceSerial;
+    final matched = verified || job.handoverVerified;
+    return SurfaceCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Checklist',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                ),
+              ),
+              StatusBadge(
+                matched ? 'Verified' : 'Required',
+                color: matched ? AppColors.green : AppColors.amber,
+              ),
+            ],
+          ),
+          const Divider(height: 22, color: AppColors.line),
+          InfoRow(
+            label: 'Customer OTP matched',
+            value: matched ? 'Yes' : 'Pending',
+          ),
+          InfoRow(label: 'Device serial recorded', value: serial ?? 'Pending'),
+          InfoRow(
+            label: 'Photos uploaded',
+            value: job.proofImageUrl == null ? 'At inspection' : 'Uploaded',
+          ),
+          InfoRow(
+            label: 'Data wipe consent',
+            value: job.wipeConsentedAt == null ? 'Not recorded' : 'Given',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Opened from a task card when the collector inspects before verifying.
+class HandoverVerificationPage extends StatelessWidget {
+  const HandoverVerificationPage({
+    super.key,
+    required this.job,
+    required this.store,
+  });
+
+  final CollectionJob job;
+  final HomeCollectionStore store;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pickup verification')),
+    body: AppPage(
+      maxWidth: 560,
+      children: [
+        ScreenTitle(
+          title: job.deviceName,
+          subtitle: '${job.reference} · ${job.customerName}',
+        ),
+        const SizedBox(height: 10),
+        HandoverVerificationPanel(
+          job: job,
+          store: store,
+          onVerified: (_) => Navigator.of(context).pop(true),
+        ),
+        const SizedBox(height: 14),
+        HandoverChecklist(job: job),
+      ],
+    ),
+  );
+}
+
+String payoutSummary(BuybackPayout payout) => [
+  payout.method.label,
+  if (payout.amount != null) formatRm(payout.amount!),
+  payout.paid
+      ? 'Paid ${payout.payoutRef ?? ''}'.trim()
+      : payoutStatusLabel(payout.status),
+].join(' · ');

@@ -40,9 +40,12 @@ class _FakeExceptionStore implements PickupExceptionStore {
   String? responseNote;
   String? reportReason;
   PositionSample? reportedPosition;
+  bool? reportedDemo;
+  DateTime arrivedAt = DateTime.now();
+  List<PickupContactAttempt>? attempts;
 
   @override
-  Future<DateTime?> arrivalTime(String taskId) async => DateTime.now();
+  Future<DateTime?> arrivalTime(String taskId) async => arrivedAt;
 
   @override
   Future<void> logContact(String taskId, String method) async {
@@ -51,17 +54,19 @@ class _FakeExceptionStore implements PickupExceptionStore {
 
   @override
   Future<List<PickupContactAttempt>> contactAttempts(String taskId) async =>
-      visit.contactAttempts;
+      attempts ?? visit.contactAttempts;
 
   @override
   Future<void> report({
     required String taskId,
     required String reasonCode,
     required String note,
-    required PositionSample position,
+    required PositionSample? position,
+    bool demo = false,
   }) async {
     reportReason = reasonCode;
     reportedPosition = position;
+    reportedDemo = demo;
   }
 
   @override
@@ -222,51 +227,109 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.response, 'confirm');
       expect(find.text('Book a new pickup'), findsOneWidget);
+      await tester.ensureVisible(find.text('Book a new pickup'));
+      await tester.tap(find.text('Book a new pickup'));
+      await tester.pumpAndSettle();
+      // The previous pin and address are kept; the customer may change them.
+      expect(find.text('Previous pickup point · Change'), findsOneWidget);
+      expect(find.text('18 Jalan Maju, Segamat'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('collector logs contact attempts and sends a fresh GPS report', (
-    tester,
+  CollectionJob arrivedJob() => CollectionJob(
+    bookingId: _bookingId,
+    customerId: 'customer',
+    itemId: 'item',
+    pickupAddress: '18 Jalan Maju, Segamat',
+    pickupDate: DateTime(2026, 10, 20),
+    pickupTime: '09:00-11:00',
+    bookingStatus: 'arrived',
+    createdAt: DateTime(2026, 10, 18),
+    customerName: 'Customer A',
+    deviceName: 'Apple iPhone 16 128GB',
+    pickupTaskId: _taskId,
+    customerPhone: '0123456789',
+    pickupPoint: const LatLng(2.5200, 102.8200),
+  );
+
+  Future<void> showReport(
+    WidgetTester tester,
+    _FakeExceptionStore store,
   ) async {
-    final store = _FakeExceptionStore();
-    final job = CollectionJob(
-      bookingId: _bookingId,
-      customerId: 'customer',
-      itemId: 'item',
-      pickupAddress: '18 Jalan Maju, Segamat',
-      pickupDate: DateTime(2026, 10, 20),
-      pickupTime: '09:00-11:00',
-      bookingStatus: 'arrived',
-      createdAt: DateTime(2026, 10, 18),
-      customerName: 'Customer A',
-      deviceName: 'Apple iPhone 16 128GB',
-      pickupTaskId: _taskId,
-      customerPhone: '0123456789',
-    );
-    await tester.binding.setSurfaceSize(const Size(420, 1100));
+    await tester.binding.setSurfaceSize(const Size(420, 1300));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         home: PickupExceptionReportPage(
-          job: job,
+          job: arrivedJob(),
           store: store,
           positionSource: _Position(),
         ),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  Future<FilledButton> submitButton(WidgetTester tester) async {
+    final label = find.text('Submit exception report');
+    await tester.scrollUntilVisible(
+      label,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    return tester.widget<FilledButton>(
+      find.ancestor(
+        of: label,
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      ),
+    );
+  }
+
+  testWidgets('no-show stays locked until the server rules are met', (
+    tester,
+  ) async {
+    final store = _FakeExceptionStore()..attempts = const [];
+    await showReport(tester, store);
+    expect(find.textContaining('0 m from the pickup point'), findsOneWidget);
     await tester.tap(find.text('No one answered at the pickup address'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('10 minutes after arrival'), findsOneWidget);
+    expect(find.textContaining('Wait 10 minutes'), findsOneWidget);
+    expect((await submitButton(tester)).onPressed, isNull);
     await tester.ensureVisible(find.text('Log call'));
     await tester.tap(find.text('Log call'));
     await tester.pumpAndSettle();
     expect(store.contacts, ['call']);
-    expect(find.textContaining('Wait 10 minutes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('collector logs contact attempts and sends a fresh GPS report', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final store = _FakeExceptionStore()
+      ..arrivedAt = now.subtract(const Duration(minutes: 12))
+      ..attempts = [
+        PickupContactAttempt(
+          method: 'call',
+          attemptedAt: now.subtract(const Duration(minutes: 9)),
+        ),
+        PickupContactAttempt(
+          method: 'doorbell',
+          attemptedAt: now.subtract(const Duration(minutes: 5)),
+        ),
+      ];
+    await showReport(tester, store);
+    await tester.tap(find.text('No one answered at the pickup address'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('10 minutes after arrival'), findsNothing);
     await tester.enterText(
       find.byType(TextField).first,
       'Waited at the entrance and could not reach the customer.',
     );
+    await tester.pumpAndSettle();
+    expect((await submitButton(tester)).onPressed, isNotNull);
     await tester.ensureVisible(find.text('Submit exception report'));
     await tester.tap(find.text('Submit exception report'));
     await tester.pumpAndSettle();
@@ -274,6 +337,101 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.reportReason, 'no_show');
     expect(store.reportedPosition!.accuracyMeters, 12);
+    expect(store.reportedDemo, isFalse);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('demo report skips the locked rules after confirmation', (
+    tester,
+  ) async {
+    final store = _FakeExceptionStore()..attempts = const [];
+    await showReport(tester, store);
+    await tester.tap(find.text('No one answered at the pickup address'));
+    await tester.pumpAndSettle();
+    expect((await submitButton(tester)).onPressed, isNull);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Demo: nobody answered at the door.',
+    );
+    await tester.ensureVisible(find.text('Demo: submit report'));
+    await tester.tap(find.text('Demo: submit report'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo report'), findsOneWidget);
+    expect(store.reportReason, isNull);
+    await tester.tap(find.text('Submit demo report'));
+    await tester.pumpAndSettle();
+    expect(store.reportReason, 'no_show');
+    expect(store.reportedDemo, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('exception rules match the server', () {
+    final pin = const LatLng(2.5200, 102.8200);
+    PositionSample at(LatLng point, double accuracy) => PositionSample(
+      point: point,
+      accuracyMeters: accuracy,
+      sampledAt: DateTime.now(),
+    );
+
+    test('unreachable address needs no presence proof', () {
+      expect(
+        pickupExceptionBlocker(
+          'address_unreachable',
+          pickupPoint: null,
+          reading: null,
+          arrivedAt: null,
+          attempts: const [],
+          now: DateTime.now(),
+        ),
+        isNull,
+      );
+    });
+
+    test('refusal needs a pin, precise GPS and to be within 250 m', () {
+      String? blocker(LatLng? pickupPoint, PositionSample? reading) =>
+          pickupExceptionBlocker(
+            'customer_refused',
+            pickupPoint: pickupPoint,
+            reading: reading,
+            arrivedAt: DateTime.now(),
+            attempts: const [],
+            now: DateTime.now(),
+          );
+      expect(blocker(null, at(pin, 10)), contains('map point'));
+      expect(blocker(pin, at(pin, 150)), contains('100 m or better'));
+      expect(
+        blocker(pin, at(const LatLng(2.5300, 102.8200), 10)),
+        contains('be within 250 m'),
+      );
+      expect(blocker(pin, at(const LatLng(2.5210, 102.8200), 10)), isNull);
+    });
+
+    test('no-show needs 10 minutes and two attempts 3 minutes apart', () {
+      final now = DateTime(2026, 10, 20, 10, 30);
+      String? blocker(DateTime arrivedAt, List<DateTime> attempts) =>
+          pickupExceptionBlocker(
+            'no_show',
+            pickupPoint: pin,
+            reading: at(pin, 10),
+            arrivedAt: arrivedAt,
+            attempts: [
+              for (final time in attempts)
+                PickupContactAttempt(method: 'call', attemptedAt: time),
+            ],
+            now: now,
+          );
+      final early = now.subtract(const Duration(minutes: 5));
+      final late = now.subtract(const Duration(minutes: 15));
+      expect(blocker(early, const []), contains('10:35'));
+      expect(blocker(late, [late]), contains('1 logged'));
+      expect(
+        blocker(late, [late, late.add(const Duration(minutes: 2))]),
+        contains('3 minutes apart'),
+      );
+      expect(
+        blocker(late, [late, late.add(const Duration(minutes: 4))]),
+        isNull,
+      );
+    });
   });
 }

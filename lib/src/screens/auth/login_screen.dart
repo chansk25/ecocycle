@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app_routes.dart';
 import '../../models/app_models.dart';
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import 'auth_navigation.dart';
 import 'auth_validators.dart';
@@ -20,13 +21,34 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _form = GlobalKey<FormState>();
+  var _form = GlobalKey<FormState>();
   late final _email = TextEditingController(text: widget.email);
   final _password = TextEditingController();
   bool _staff = false;
   bool _loading = false;
   String? _error;
   String? _unconfirmedEmail;
+
+  bool _lookedUpEmail = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_lookedUpEmail) return;
+    _lookedUpEmail = true;
+    if (widget.email == null) _fillRememberedEmail(AuthScope.of(context));
+  }
+
+  Future<void> _fillRememberedEmail(AuthService auth) async {
+    final email = await auth.rememberedEmail();
+    if (!mounted || email == null || _email.text.isNotEmpty) return;
+    setState(() {
+      _email.text = email;
+      // A fresh form, so the filled email does not count as typing and the
+      // empty password is not flagged before the person touches it.
+      _form = GlobalKey<FormState>();
+    });
+  }
 
   @override
   void dispose() {
@@ -130,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_unconfirmedEmail != null) ...[
         OutlinedButton.icon(
           onPressed: _loading ? null : _verifyEmail,
-          icon: const Icon(Icons.mark_email_read_outlined),
+          icon: const Icon(AppIcons.envelopeOpen),
           label: const Text('Verify email address'),
         ),
         const SizedBox(height: 16),
@@ -146,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: 'Email address',
                 hint: 'name@example.com',
                 controller: _email,
-                icon: Icons.mail_outline,
+                icon: AppIcons.envelope,
                 validator: AuthValidators.email,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [
@@ -159,7 +181,7 @@ class _LoginScreenState extends State<LoginScreen> {
               AuthField(
                 label: 'Password',
                 controller: _password,
-                icon: Icons.lock_outline,
+                icon: AppIcons.lock,
                 password: true,
                 validator: AuthValidators.loginPassword,
                 autofillHints: const [AutofillHints.password],
@@ -190,7 +212,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     : const Duration(milliseconds: 240),
                 builder: (context, color, _) => AuthSubmitButton(
                   label: 'Log in',
-                  icon: Icons.login,
+                  icon: AppIcons.logIn,
                   loading: _loading,
                   onPressed: _login,
                   backgroundColor: color,
@@ -261,7 +283,7 @@ class _LoginModeToggle extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFECF3F0),
         border: Border.all(color: AppColors.line),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadii.md),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Stack(
@@ -276,7 +298,7 @@ class _LoginModeToggle extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: staff ? AppColors.blue : AppColors.green,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
               ),
             ),
@@ -284,13 +306,13 @@ class _LoginModeToggle extends StatelessWidget {
               children: [
                 _modeButton(
                   'Customer',
-                  Icons.person_outline,
+                  AppIcons.user,
                   false,
                   compact: constraints.maxWidth < 320,
                 ),
                 _modeButton(
                   'Staff',
-                  Icons.badge_outlined,
+                  AppIcons.idCard,
                   true,
                   compact: constraints.maxWidth < 320,
                 ),
@@ -316,7 +338,9 @@ class _LoginModeToggle extends StatelessWidget {
         foregroundColor: staff == value ? Colors.white : AppColors.ink,
         disabledForegroundColor: AppColors.muted,
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+        ),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,

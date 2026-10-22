@@ -25,6 +25,12 @@ const listing = MarketplaceProduct(
 
 class FakeAdminMarketStore implements MarketplaceStore {
   String orderStatus = 'processing';
+  String? courier;
+  String? tracking;
+  String paymentStatus = 'paid';
+  ReturnRequest? request;
+  final calls = <String>[];
+
   @override
   Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async => [
     listing,
@@ -47,12 +53,15 @@ class FakeAdminMarketStore implements MarketplaceStore {
       status: orderStatus,
       createdAt: DateTime(2026, 10, 18),
       deliveryAddress: '33 Jalan Setia Jaya',
-      payment: const MarketplacePayment(
+      courierName: courier,
+      trackingNo: tracking,
+      returnRequest: request,
+      payment: MarketplacePayment(
         paymentId: 'payment-1',
         orderId: '12345678-0000-0000-0000-000000000000',
         paymentMethod: 'stripe_card',
         amount: 1199,
-        paymentStatus: 'paid',
+        paymentStatus: paymentStatus,
         paidAt: null,
         transactionRef: 'pi_test_1',
       ),
@@ -70,11 +79,89 @@ class FakeAdminMarketStore implements MarketplaceStore {
 
   @override
   Future<void> advanceOrder(String orderId, String status) async {
+    calls.add('advance:$status');
     orderStatus = status;
   }
 
   @override
+  Future<void> shipOrder(
+    String orderId,
+    String courier,
+    String trackingNo,
+  ) async {
+    calls.add('ship:$courier:$trackingNo');
+    orderStatus = 'shipped';
+    this.courier = courier;
+    tracking = trackingNo.toUpperCase();
+  }
+
+  ReturnRequest _withStatus(String status, {String? note}) => ReturnRequest(
+    returnId: request!.returnId,
+    orderId: request!.orderId,
+    requestType: request!.requestType,
+    reasonCode: request!.reasonCode,
+    details: request!.details,
+    status: status,
+    requestedAt: request!.requestedAt,
+    adminNote: note ?? request!.adminNote,
+    refundAmount: status == 'refunded' ? 1199 : null,
+    refundRef: status == 'refunded' ? 're_test_1' : null,
+    refundedAt: status == 'refunded' ? DateTime(2026, 10, 21) : null,
+  );
+
+  @override
+  Future<void> decideReturn(String returnId, bool approve, String? note) async {
+    calls.add('decide:$approve:${note ?? ''}');
+    request = _withStatus(approve ? 'approved' : 'rejected', note: note);
+  }
+
+  bool refundPending = false;
+
+  @override
+  Future<bool> refundReturn(String returnId) async {
+    calls.add('refund');
+    if (refundPending) return false;
+    request = _withStatus('refunded');
+    orderStatus = 'refunded';
+    paymentStatus = 'refunded';
+    return true;
+  }
+
+  @override
+  Future<void> recordManualRefund(String returnId, String reference) async {
+    calls.add('manual:$reference');
+    request = _withStatus('refunded');
+    orderStatus = 'refunded';
+    paymentStatus = 'refunded';
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+ReturnRequest returnRequest(String type) => ReturnRequest(
+  returnId: 'return-1',
+  orderId: '12345678-0000-0000-0000-000000000000',
+  requestType: type,
+  reasonCode: type == 'cancel' ? 'changed_mind' : 'defective',
+  details: 'The screen flickers when the brightness is low.',
+  status: 'requested',
+  requestedAt: DateTime(2026, 10, 20, 9),
+);
+
+Future<void> pumpOrders(WidgetTester tester, FakeAdminMarketStore store) async {
+  // Tall enough that every order action is laid out without scrolling.
+  tester.view.physicalSize = const Size(1200, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(body: AdminMarketplaceOrdersPage(store: store)),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -101,21 +188,160 @@ void main() {
     expect(find.textContaining('Complete all required fields'), findsOneWidget);
   });
 
-  testWidgets('Paid order can progress to shipped', (tester) async {
+  testWidgets('Paid order ships with a courier and tracking number', (
+    tester,
+  ) async {
     final store = FakeAdminMarketStore();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: Scaffold(body: AdminMarketplaceOrdersPage(store: store)),
+    await pumpOrders(tester, store);
+    expect(find.text('pi_test_1', findRichText: true), findsNothing);
+    await tester.tap(find.text('Ship order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ship ORD-12345678'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-ship')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter the tracking number (4-60 characters).'),
+      findsOneWidget,
+    );
+    expect(store.calls, isEmpty);
+    await tester.tap(find.text('Pos Laju'));
+    await tester.enterText(
+      find.byKey(const Key('tracking-field')),
+      'en123456789my',
+    );
+    await tester.tap(find.byKey(const Key('confirm-ship')));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['ship:Pos Laju:en123456789my']);
+    expect(find.text('Pos Laju · EN123456789MY'), findsOneWidget);
+    await tester.tap(find.text('Mark delivered'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark order as delivered?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Mark delivered').last);
+    await tester.pumpAndSettle();
+    expect(store.orderStatus, 'completed');
+    expect(find.text('Ship order'), findsNothing);
+  });
+
+  testWidgets('Open cancellation blocks shipping until it is decided', (
+    tester,
+  ) async {
+    final store = FakeAdminMarketStore()..request = returnRequest('cancel');
+    await pumpOrders(tester, store);
+    expect(find.text('Cancellation request · Changed my mind'), findsOneWidget);
+    final ship = tester.widget<FilledButton>(
+      find.byKey(
+        const ValueKey('advance-12345678-0000-0000-0000-000000000000'),
       ),
     );
+    expect(ship.onPressed, isNull);
+    expect(
+      find.text('Decide the cancellation request before shipping.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('reject-return-1')));
     await tester.pumpAndSettle();
-    expect(find.text('pi_test_1', findRichText: true), findsNothing);
-    expect(find.text('Mark shipped'), findsOneWidget);
-    await tester.tap(find.text('Mark shipped'));
+    await tester.tap(find.byKey(const Key('confirm-decision')));
     await tester.pumpAndSettle();
-    expect(store.orderStatus, 'shipped');
-    expect(find.text('Mark delivered'), findsOneWidget);
+    expect(
+      find.text('Give the customer a reason (5-500 characters).'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const Key('decision-note')),
+      'Already packed for the courier.',
+    );
+    await tester.tap(find.byKey(const Key('confirm-decision')));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['decide:false:Already packed for the courier.']);
+    expect(find.text('Declined'), findsOneWidget);
+    final enabled = tester.widget<FilledButton>(
+      find.byKey(
+        const ValueKey('advance-12345678-0000-0000-0000-000000000000'),
+      ),
+    );
+    expect(enabled.onPressed, isNotNull);
+  });
+
+  testWidgets('Approved return is refunded through Stripe', (tester) async {
+    final store = FakeAdminMarketStore()
+      ..orderStatus = 'completed'
+      ..request = returnRequest('return');
+    await pumpOrders(tester, store);
+    await tester.tap(find.byKey(const ValueKey('order-filter-requests')));
+    await tester.pumpAndSettle();
+    expect(find.text('Return request · Faulty or not working'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('approve-return-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-decision')));
+    await tester.pumpAndSettle();
+    expect(find.text('Approved · refund in progress'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('refund-return-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Refund through Stripe?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-stripe-refund')));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['decide:true:', 'refund']);
+    expect(find.text('Refunded'), findsWidgets);
+    expect(find.textContaining('re_test_1'), findsOneWidget);
+  });
+
+  testWidgets('a pending Stripe refund is not shown as refunded', (
+    tester,
+  ) async {
+    final store = FakeAdminMarketStore()
+      ..orderStatus = 'completed'
+      ..refundPending = true;
+    store.request = ReturnRequest(
+      returnId: 'return-1',
+      orderId: '12345678-0000-0000-0000-000000000000',
+      requestType: 'return',
+      reasonCode: 'defective',
+      details: 'The screen flickers when the brightness is low.',
+      status: 'approved',
+      requestedAt: DateTime(2026, 10, 20, 9),
+    );
+    await pumpOrders(tester, store);
+    await tester.tap(find.byKey(const ValueKey('refund-return-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-stripe-refund')));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['refund']);
+    expect(
+      find.textContaining('Stripe is still processing this refund.'),
+      findsOneWidget,
+    );
+    expect(find.text('Approved · refund in progress'), findsOneWidget);
+  });
+
+  testWidgets('Stripe Dashboard refund needs its reference', (tester) async {
+    final store = FakeAdminMarketStore()
+      ..orderStatus = 'completed'
+      ..request = returnRequest('return');
+    store.request = ReturnRequest(
+      returnId: 'return-1',
+      orderId: store.request!.orderId,
+      requestType: 'return',
+      reasonCode: 'defective',
+      details: store.request!.details,
+      status: 'approved',
+      requestedAt: store.request!.requestedAt,
+    );
+    await pumpOrders(tester, store);
+    await tester.tap(find.byKey(const ValueKey('manual-refund-return-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-manual-refund')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter the refund reference (4-100 characters).'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const Key('manual-refund-ref')),
+      're_dashboard_42',
+    );
+    await tester.tap(find.byKey(const Key('confirm-manual-refund')));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['manual:re_dashboard_42']);
   });
 
   testWidgets('Admin inventory does not overflow a narrow screen', (

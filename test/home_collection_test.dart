@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ecocycle/src/models/home_collection_data.dart';
 import 'package:ecocycle/src/models/pickup_tracking_data.dart';
+import 'package:ecocycle/src/models/service_flow_data.dart';
 import 'package:ecocycle/src/screens/admin/home_collection_admin_page.dart';
 import 'package:ecocycle/src/screens/admin/admin_shell.dart';
 import 'package:ecocycle/src/screens/collector/home_collection_collector_page.dart';
@@ -58,6 +59,7 @@ class FakeCollectionStore implements HomeCollectionStore {
   CollectionJob job;
   List<CollectionJob> otherJobs = [];
   final calls = <String>[];
+  final arrivalPositions = <PositionSample?>[];
   int collectorLoads = 0;
   CollectorAccount collector = const CollectorAccount(
     collectorId: collectorId,
@@ -104,9 +106,58 @@ class FakeCollectionStore implements HomeCollectionStore {
     String taskId,
     String nextStatus, {
     Uint8List? proof,
+    bool demo = false,
   }) async {
-    calls.add('advance:$nextStatus');
+    calls.add(demo ? 'advance:$nextStatus:demo' : 'advance:$nextStatus');
     job = jobWithStatus(nextStatus, withPoint: job.pickupPoint != null);
+  }
+
+  /// The code the fake customer shows; anything else is a wrong code.
+  String handoverCode = '482913';
+  int handoverAttempts = 5;
+
+  @override
+  Future<HandoverResult> verifyHandover(
+    String taskId, {
+    required String code,
+    required String deviceSerial,
+    bool demo = false,
+  }) async {
+    calls.add(
+      demo ? 'verify:demo:$deviceSerial' : 'verify:$code:$deviceSerial',
+    );
+    if (demo || code == handoverCode) {
+      return HandoverResult(
+        verified: true,
+        attemptsLeft: handoverAttempts,
+        deviceSerial: deviceSerial.toUpperCase(),
+        method: demo ? 'demo' : 'code',
+      );
+    }
+    handoverAttempts--;
+    return HandoverResult(verified: false, attemptsLeft: handoverAttempts);
+  }
+
+  @override
+  Future<void> markCashPaid(String taskId) async => calls.add('cash:$taskId');
+
+  @override
+  Future<void> markPayoutPaid(String bookingId, String reference) async =>
+      calls.add('payout:$reference');
+
+  @override
+  Future<void> issueWipeCertificate(String bookingId) async =>
+      calls.add('certificate:$bookingId');
+
+  @override
+  Future<void> markArrival(
+    String taskId, {
+    PositionSample? position,
+    bool demo = false,
+  }) async {
+    calls.add(demo ? 'arrive:demo' : 'arrive:gps');
+    arrivalPositions.add(position);
+    job = jobWithStatus('arrived', withPoint: job.pickupPoint != null);
   }
 
   @override
@@ -143,6 +194,7 @@ class FakePositionSource implements CollectorPositionSource {
 
 class FakeTrackingStore implements PickupTrackingStore {
   final published = <String>[];
+  final samples = <PositionSample>[];
   final paused = <String>[];
 
   @override
@@ -152,8 +204,9 @@ class FakeTrackingStore implements PickupTrackingStore {
   Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
       const Stream.empty();
   @override
-  Future<void> publish(String pickupTaskId, PositionSample position) async {
+  Future<void> record(String pickupTaskId, List<PositionSample> batch) async {
     published.add(pickupTaskId);
+    samples.addAll(batch);
   }
 
   @override
@@ -178,6 +231,38 @@ class FakeDirections implements RoadRoutingService {
           RoadStep(type: 'arrive', point: destination, distanceMeters: 0),
         ],
       );
+}
+
+String _ymd(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+/// [jobWithStatus] with extra fields from service_flow_setup.sql.
+CollectionJob serviceJob(
+  String status, {
+  DateTime? pickupDate,
+  Map<String, dynamic> extra = const {},
+}) {
+  final base = jobWithStatus(status);
+  return CollectionJob.fromMap({
+    'booking_id': base.bookingId,
+    'customer_id': base.customerId,
+    'item_id': base.itemId,
+    'pickup_address': base.pickupAddress,
+    'pickup_date': _ymd(pickupDate ?? base.pickupDate),
+    'pickup_time': base.pickupTime,
+    'booking_status': status,
+    'created_at': '2026-10-18T02:00:00Z',
+    'customer_name': base.customerName,
+    'device_name': base.deviceName,
+    'estimated_price': base.estimatedPrice,
+    'pickup_task_id': taskId,
+    'collector_id': collectorId,
+    'task_status': status,
+    'collector_name': 'Collector B',
+    ...extra,
+  });
 }
 
 void main() {
@@ -389,6 +474,80 @@ void main() {
     expect(find.text('Share live location'), findsOneWidget);
   });
 
+  testWidgets('every GPS sample is stored and none is dropped', (tester) async {
+    final store = FakeCollectionStore(jobWithStatus('assigned'));
+    final position = FakePositionSource();
+    final tracking = FakeTrackingStore();
+    addTearDown(position.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: tracking,
+            positionSource: position,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start journey'));
+    await tester.tap(find.text('Start journey'));
+    await tester.pumpAndSettle();
+    expect(tracking.samples, hasLength(1));
+
+    final start = DateTime.now();
+    for (var i = 1; i <= 5; i++) {
+      position.updatesController.add(
+        PositionSample(
+          point: LatLng(2.5149 + i * 0.0005, 102.8158),
+          accuracyMeters: 5,
+          sampledAt: start.add(Duration(seconds: i)),
+        ),
+      );
+      await tester.pump();
+    }
+    // Samples between uploads wait in the queue instead of being skipped.
+    expect(tracking.samples, hasLength(1));
+
+    await tester.ensureVisible(find.text('Pause live location'));
+    await tester.tap(find.text('Pause live location'));
+    await tester.pumpAndSettle();
+    expect(tracking.samples, hasLength(6));
+    expect(tracking.samples.skip(1).map((s) => s.sampledAt).toList(), [
+      for (var i = 1; i <= 5; i++) start.add(Duration(seconds: i)),
+    ]);
+    expect(tracking.paused, [taskId]);
+  });
+
+  testWidgets('arrival sends the current GPS reading for the server check', (
+    tester,
+  ) async {
+    final store = FakeCollectionStore(jobWithStatus('en_route'));
+    final position = FakePositionSource();
+    final tracking = FakeTrackingStore();
+    addTearDown(position.updatesController.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: tracking,
+            positionSource: position,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Mark arrival'));
+    await tester.tap(find.text('Mark arrival'));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['arrive:gps']);
+    expect(store.arrivalPositions.single?.accuracyMeters, 8);
+  });
+
   testWidgets('collector cannot start tracking without device location', (
     tester,
   ) async {
@@ -528,13 +687,13 @@ void main() {
       MaterialApp(home: CollectorShell(collectionStore: store)),
     );
     await tester.pumpAndSettle();
-    expect(find.text("Today's pickups"), findsOneWidget);
+    expect(find.text('Assigned pickups'), findsOneWidget);
     await tester.tap(find.text('Route').first);
     await tester.pumpAndSettle();
     expect(find.text('Scheduled stops'), findsOneWidget);
     await tester.tap(find.text('Verify').first);
     await tester.pumpAndSettle();
-    expect(find.text('On-site checklist'), findsOneWidget);
+    expect(find.text('Checklist'), findsOneWidget);
     await tester.tap(find.text('History').first);
     await tester.pumpAndSettle();
     expect(find.text('Pickup history'), findsOneWidget);
@@ -569,5 +728,213 @@ void main() {
     expect(find.text('Collector Team'), findsOneWidget);
     expect(find.text('Collector B'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('collector cannot start a journey before the pickup date', (
+    tester,
+  ) async {
+    final store = FakeCollectionStore(
+      serviceJob(
+        'assigned',
+        pickupDate: DateTime.now().add(const Duration(days: 3)),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 0,
+            store: store,
+            trackingStore: FakeTrackingStore(),
+            positionSource: FakePositionSource(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final locked = find.textContaining('Starts on');
+    expect(locked, findsOneWidget);
+    expect(find.text('Start journey'), findsNothing);
+    expect(find.text('Start journey & navigate'), findsNothing);
+    // Debug builds keep a demo start; the server checks its demo switch.
+    await tester.ensureVisible(find.text('Demo: start today'));
+    await tester.tap(find.text('Demo: start today'));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('advance:en_route:demo'));
+  });
+
+  testWidgets('collector verifies the handover code before the device check', (
+    tester,
+  ) async {
+    final store = FakeCollectionStore(
+      serviceJob(
+        'arrived',
+        extra: {'wipe_consented_at': '2026-10-18T02:00:00Z'},
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 2,
+            store: store,
+            trackingStore: FakeTrackingStore(),
+            positionSource: FakePositionSource(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final check = find.byKey(const Key('start-device-check'));
+    await tester.ensureVisible(check);
+    expect(tester.widget<FilledButton>(check).onPressed, isNull);
+    expect(find.text('Pending'), findsWidgets);
+
+    await tester.enterText(
+      find.byKey(const Key('handover-code-field')),
+      '111111',
+    );
+    await tester.enterText(
+      find.byKey(const Key('handover-serial-field')),
+      'sn 12345',
+    );
+    await tester.ensureVisible(find.byKey(const Key('verify-handover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('verify-handover')));
+    await tester.pumpAndSettle();
+    expect(find.text('Wrong code. 4 tries left.'), findsOneWidget);
+    expect(store.calls, contains('verify:111111:sn12345'));
+
+    await tester.enterText(
+      find.byKey(const Key('handover-code-field')),
+      '482913',
+    );
+    await tester.ensureVisible(find.byKey(const Key('verify-handover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('verify-handover')));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('verify:482913:sn12345'));
+    expect(find.byKey(const Key('verify-handover')), findsNothing);
+    expect(find.text('Yes'), findsOneWidget);
+    expect(find.text('SN12345'), findsOneWidget);
+    expect(find.text('Given'), findsOneWidget);
+    await tester.ensureVisible(check);
+    expect(tester.widget<FilledButton>(check).onPressed, isNotNull);
+  });
+
+  testWidgets('collector records a cash payout after the offer is accepted', (
+    tester,
+  ) async {
+    final store = FakeCollectionStore(
+      serviceJob(
+        'completed',
+        extra: {
+          'payout_method': 'cash',
+          'payout_status': 'pending',
+          'payout_amount': 788,
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeCollectionCollectorPage(
+            view: 3,
+            store: store,
+            trackingStore: FakeTrackingStore(),
+            positionSource: FakePositionSource(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.text('Mark cash paid · RM 788.00');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash paid'));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('cash:$taskId'));
+  });
+
+  testWidgets('admin cannot record a cash payout', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(
+      serviceJob(
+        'completed',
+        extra: {
+          'payout_method': 'cash',
+          'payout_status': 'pending',
+          'payout_amount': 700,
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cash on collection'), findsOneWidget);
+    expect(find.text('Mark payout paid'), findsNothing);
+  });
+
+  testWidgets('admin records a transfer payout and issues a wipe certificate', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = FakeCollectionStore(
+      serviceJob(
+        'completed',
+        extra: {
+          'payout_method': 'duitnow',
+          'payout_status': 'pending',
+          'payout_amount': 700,
+          'payout_account_name': 'Customer A',
+          'payout_account_ref': '0123456789',
+          'wipe_consented_at': '2026-10-18T02:00:00Z',
+          'wipe_certificate_requested': true,
+          'handover_verified_at': '2026-10-20T03:00:00Z',
+          'handover_method': 'code',
+          'device_serial': 'SN12345',
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('DuitNow transfer · Customer A'),
+      findsOneWidget,
+    );
+    expect(find.text('Code matched · SN12345'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Mark payout paid'));
+    await tester.tap(find.text('Mark payout paid'));
+    await tester.pumpAndSettle();
+    expect(find.text('0123456789'), findsWidgets);
+    await tester.tap(find.text('Mark as paid'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the transfer reference.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'DN-77881');
+    await tester.tap(find.text('Mark as paid'));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('payout:DN-77881'));
+
+    await tester.ensureVisible(find.text('Issue wipe certificate'));
+    await tester.tap(find.text('Issue wipe certificate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Issue certificate'));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('certificate:$bookingId'));
   });
 }

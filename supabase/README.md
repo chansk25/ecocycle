@@ -30,6 +30,14 @@ database password in the Flutter app.
    password recovery, invalid/expired OTP, resending, and login with the new
    password. Set up rate limits before a public release.
 
+**Staying signed in.** There is no Remember me box: like most mobile apps,
+EcoCycle keeps the phone signed in while it is used. Every launch, return to
+the app and page load restarts the idle window; after no use for **30 days**
+(customers and collectors) or **7 days** (admins) the app signs out and says
+why. The last email used is filled in on the login screen. This is enforced
+by the app on the device; Supabase itself keeps refresh tokens valid until
+sign-out unless session time-boxing is configured on a paid plan.
+
 ## Customer profile and pickup address
 
 After `auth_setup.sql`, run `profile_setup.sql` in the same project's SQL
@@ -482,6 +490,176 @@ https://compasia.my/pages/sell-your-devices and
 https://compasia.my/pages/terms-conditions-integrated-trade-in .
 The dictionary mapping and new attributes are documented in
 `data_dictionary_contract.md`.
+
+## Precise collector tracking and verified arrival
+
+Run `precise_tracking_setup.sql` after every file above (including
+`marketplace_setup.sql`), then `service_flow_setup.sql` (next section) last.
+Do not re-run `pickup_exception_setup.sql` afterwards: it would restore the
+older arrival rule that skipped the GPS check.
+
+- `pickup_tracking_point` keeps **every** GPS sample a Collector's phone
+  reports while sharing, not only the latest one. The app queues samples and
+  uploads them in batches, so a short loss of signal or network does not drop
+  points. Admins and the assigned Collector can read the history; customers
+  still see only the live point in `pickup_tracking`.
+- `collector_mark_arrival` verifies arrival on the server: a fresh GPS reading
+  (at most 2 minutes old) with 100 m accuracy or better, within 200 m of the
+  booked pickup point. `pickup_task.arrival_method`, `arrival_distance_m` and
+  `arrival_accuracy_m` record how each arrival was verified.
+- The debug-build "Demo: mark arrival" and "Demo: submit report" buttons
+  still work while the server switch is on. The demo report skips the GPS,
+  distance, 10-minute and contact-attempt checks for a visit exception. The
+  switch is on after this migration. Turn it off before real use:
+
+  ```sql
+  update private.app_setting set enabled = false
+  where setting_key = 'demo_arrival';
+  ```
+
+  Demo arrivals are stored with `arrival_method = 'demo'` and demo reports
+  with `pickup_exception.report_method = 'demo'`.
+- It also adds the missing Project 1 Table 4.9 attribute
+  `marketplace_product.listed_at` (backfilled from `created_at`).
+
+Run this SQL **before** installing the matching app build. The new app calls
+`collector_mark_arrival` and `collector_record_pickup_locations`, which older
+databases do not have.
+
+## Service flow: notifications, consent, handover and payout
+
+Run `service_flow_setup.sql` after `precise_tracking_setup.sql`, then
+`admin_operations_setup.sql` (next section). If you ever re-run an older file,
+run these two again afterwards, in that order. Both are safe to re-run and keep
+every Project 1 section 4.2.2 attribute.
+
+- **In-app notifications.** `notification` holds each person's messages
+  (Realtime-enabled, readable only by the recipient). Triggers create them
+  when a booking is received, confirmed or declined, a collector is assigned,
+  starts the journey or arrives, the final offer is ready, a collection or
+  payout completes, a visit exception is reported or closed, a wipe
+  certificate is issued, and when a marketplace payment, shipment or delivery
+  happens. Admins and collectors get their own events (new request, payout
+  due, new task, offer accepted, and so on). A failing notification never
+  blocks the booking or payment that caused it.
+- **Reminders.** `sync_my_notifications()` creates "pickup tomorrow" and
+  "quote expiring" reminders for the signed-in person whenever the app opens.
+  If the `pg_cron` extension is enabled (Database > Extensions) when this file
+  runs, a daily job `ecocycle-daily-reminders` also runs at 09:00 Malaysia time.
+- **Admin notices.** `announcement` stores notices sent from the admin
+  Notifications page to everyone, all customers, all collectors, or customers
+  with an active pickup. Deleting a notice removes it from every recipient.
+  `notification_setting` lets an admin switch each automatic event on or off.
+  Delivery is in-app only; there is no push (FCM) or email channel.
+- **Privacy notice (PDPA).** `profiles.privacy_notice_version` and
+  `privacy_accepted_at` record agreement. New accounts agree on the
+  registration form; existing accounts are asked once after signing in.
+- **Data-wipe consent (Figure 4.8).** `data_wipe_consent` records the
+  customer's consent at booking; an admin can issue the optional certificate
+  after the device is reset. The collector records on the inspection whether
+  personal data was already removed.
+- **Start on the pickup date.** A collector can start a journey only on the
+  pickup date (Malaysia time) or later. The debug-build "Demo: start today"
+  button works while the demo switch above is on.
+- **Handover code (Figure 4.12).** `pickup_handover` gets a 6-digit code when
+  the journey starts. Only the customer can read it (Activity). The collector
+  must type it and the device serial or IMEI before the inspection can be
+  submitted. Five wrong codes lock it until the customer taps **New code**.
+  The debug-build "Demo: skip code check" also follows the demo switch.
+- **Buyback payout.** `buyback_payout` stores the method chosen at booking:
+  cash on collection, DuitNow or bank transfer. It becomes payable with the
+  accepted final price; the collector records cash, an admin records a
+  transfer with its reference (admins cannot mark cash as paid). Collectors
+  never receive account details. Bookings made before this file ran have no
+  payout record; settle those outside the app.
+- **Quote validity.** A saved estimate can be booked for 7 days.
+- **Slot capacity.** Each date and slot accepts at most one live booking per
+  collector who has a vehicle and area set (minimum one), matching the rule
+  that a collector serves one booking per slot.
+
+Rows inserted directly from the SQL Editor (for example
+`marketplace_demo_seed.sql`) skip the handover check and do not create
+"new request" or "assigned" notifications; the seed can run before or after
+this file.
+
+The old `create_customer_booking` and `create_customer_booking_with_point`
+RPCs now ask older app builds to update, so run this file together with the
+matching app build. The demo switch now covers demo arrival, demo reports,
+demo starts and demo handover checks; turn it off before real use (SQL above).
+
+## Admin operations, returns and account privacy
+
+Run `admin_operations_setup.sql` **last**, after `service_flow_setup.sql`.
+It is safe to re-run and only adds; no Project 1 attribute is removed or
+renamed.
+
+- **Audit trail.** `audit_log` records who changed what: role and status
+  changes, account deletion, booking decisions, collector assignment, payouts,
+  wipe certificates, visit-exception decisions, notices, notification and demo
+  switches, pricing edits, order status, and return requests. Only admins can
+  read it (Reports & Audit page). An audit failure never blocks the action.
+- **Users & Roles.** `admin_set_user_role` and `admin_set_user_status`. An
+  admin cannot change their own account, the last active admin is kept, and a
+  collector with active pickups (or a customer with an open booking or an
+  undelivered order) cannot be moved or deactivated until that work is
+  finished. A deactivated collector is set unavailable.
+- **AI Pricing.** Admins can read every condition rule and catalog row,
+  change a condition factor (0.01-1.00, `admin_set_condition_factor`) and a
+  model's trade-in reference price or whether it is offered
+  (`admin_update_price_reference`). New estimates use the change at once;
+  saved estimates keep the factors stored in their `calculation_breakdown`.
+- **Reports.** `admin_report_summary(from, to)` and
+  `admin_report_rows(kind, from, to)` (bookings, orders or payouts) use
+  Malaysia calendar days, at most one year. CSV exports never include bank or
+  DuitNow account numbers.
+- **Security page.** `admin_security_overview()` shows active accounts by
+  role, deactivated and deleted accounts, accounts without privacy consent and
+  the last 40 sign-in events. `admin_set_demo_mode(on)` flips the demo switch
+  used by demo arrival, starts, reports and handover checks.
+- **Courier tracking.** `orders.courier_name` and `orders.tracking_no`.
+  Shipping now goes through `admin_ship_marketplace_order(order, courier,
+  tracking)`; the old "mark shipped" call asks older app builds to update.
+  The shipped notification includes the courier and tracking number.
+- **Returns and refunds (Figure 4.27).** `return_request`: before shipping a
+  customer can ask to cancel; after delivery they can ask to return within
+  7 days. Each order allows one cancellation and one return request, so a
+  declined cancellation still allows a return after delivery. An admin
+  approves or declines (a reason is required to decline).
+  An approved request is refunded in full either by the `marketplace-refund`
+  Edge Function (Stripe refund, below) or by refunding in the Stripe Dashboard
+  and recording the `re_...` reference in the app. A refund marks the payment
+  `refunded`, the order `refunded` (new status), and withdraws the device
+  listing (`archived`) because one listing is one physical device.
+- **Account deletion (PDPA).** `delete_my_account()` lets a customer erase
+  their name, phone, email, address, photo and notifications once nothing is
+  open (booking, undelivered order, pending payout or open return). Bookings,
+  orders and payouts stay as anonymous records and `profiles.deleted_at` is
+  set. The Supabase Auth row cannot be deleted (customer records reference
+  it), so the function closes it instead: the email becomes
+  `deleted+<id>@deleted.invalid`, phone, metadata and password are cleared,
+  identities and sessions are removed and the user is banned. If a project
+  does not allow that change, the profile is still erased, the app asks the
+  customer to contact EcoCycle, and the audit entry says "Auth login still
+  open". Staff accounts are closed by an admin instead.
+- **Documents bucket.** Private bucket `ecocycle-documents` (PDF and CSV,
+  5 MB). Each person can read and write only their own folder
+  (`<user id>/receipts/...`, `<user id>/reports/...`). The app opens a
+  10-minute signed link so the phone's viewer can save or share the file.
+
+Deploy the refund function after running the SQL (it uses the same
+`STRIPE_SECRET_KEY` secret as checkout):
+
+```bash
+supabase functions deploy marketplace-refund
+```
+
+It accepts only active admins, refunds only approved requests, sends one
+Stripe refund per request (it reuses an earlier refund for the same request
+and sends `Idempotency-Key: refund-<return id>`) and records it only when
+Stripe reports `succeeded` and the amount equals the payment. While Stripe
+still shows the refund as pending, the request stays approved; tap **Refund**
+again later to record it. Without the function, use **Record Stripe Dashboard
+refund** in Orders & Payments.
 
 ## Map address lookup
 

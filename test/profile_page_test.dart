@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:ecocycle/src/app_routes.dart';
 import 'package:ecocycle/src/models/account_data.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/models/marketplace_data.dart';
+import 'package:ecocycle/src/screens/auth/auth_navigation.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
 import 'package:ecocycle/src/screens/customer/profile_page.dart';
 import 'package:ecocycle/src/services/account_store.dart';
@@ -71,6 +73,16 @@ class MemoryAccountStore implements AccountStore {
 
   @override
   Future<AccountDetails> removeAvatar() async => details;
+
+  int deleteCount = 0;
+  Object? deleteError;
+
+  @override
+  Future<bool> deleteAccount() async {
+    deleteCount++;
+    if (deleteError != null) throw deleteError!;
+    return true;
+  }
 }
 
 AccountDetails record(String id, String name) => AccountDetails(
@@ -125,6 +137,90 @@ Future<void> tapInView(WidgetTester tester, Finder finder) async {
 
 void main() {
   WidgetController.hitTestWarningShouldBeFatal = true;
+
+  group('Delete my account', () {
+    Future<FakeAuthService> pumpWithLogin(
+      WidgetTester tester,
+      MemoryAccountStore store,
+    ) async {
+      tester.view.physicalSize = const Size(600, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = FakeAuthService();
+      auth.profile = auth.makeProfile();
+      await tester.pumpWidget(
+        AuthScope(
+          service: auth,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            initialRoute: '/profile',
+            routes: {
+              AppRoutes.login: (context) {
+                final args = ModalRoute.of(context)!.settings.arguments;
+                return Scaffold(
+                  body: Text(
+                    args is LoginArguments ? args.message ?? '' : 'login',
+                  ),
+                );
+              },
+              '/profile': (_) => Scaffold(
+                body: ProfilePage(
+                  subsystem: Subsystem.homeCollection,
+                  store: store,
+                ),
+              ),
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return auth;
+    }
+
+    testWidgets('needs DELETE typed, then erases and signs out', (
+      tester,
+    ) async {
+      final store = MemoryAccountStore(record('alice', 'Alice Tan'));
+      final auth = await pumpWithLogin(tester, store);
+      await tapInView(tester, find.byKey(const Key('delete-account')));
+      expect(find.text('Delete your account?'), findsOneWidget);
+      final confirm = find.byKey(const Key('confirm-delete-account'));
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tester.enterText(find.byKey(const Key('delete-confirm')), 'delete');
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(store.deleteCount, 1);
+      expect(auth.signOutCount, 1);
+      expect(
+        find.textContaining('Your EcoCycle account was deleted.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a refusal from the server keeps the account signed in', (
+      tester,
+    ) async {
+      final store = MemoryAccountStore(record('alice', 'Alice Tan'))
+        ..deleteError = const AccountDataException(
+          'This account has an open pickup booking. Finish it before deleting your account.',
+        );
+      final auth = await pumpWithLogin(tester, store);
+      await tapInView(tester, find.byKey(const Key('delete-account')));
+      await tester.enterText(find.byKey(const Key('delete-confirm')), 'DELETE');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm-delete-account')));
+      await tester.pumpAndSettle();
+      expect(auth.signOutCount, 0);
+      expect(
+        find.text(
+          'This account has an open pickup booking. Finish it before deleting your account.',
+        ),
+        findsOneWidget,
+      );
+    });
+  });
 
   testWidgets(
     'Saved personal data appears and a second account has its own data',

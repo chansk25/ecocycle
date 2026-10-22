@@ -14,7 +14,7 @@ recorded separately and reported to the project owner.
 | booking_appointment | booking_id, customer_id, item_id, pickup_address, pickup_date, pickup_time, booking_status, created_at |
 | collector | collector_id, user_id, vehicle_no, availability_status, assigned_area |
 | pickup_task | pickup_task_id, booking_id, collector_id, task_status, started_at, completed_at, proof_image_url |
-| marketplace_product | product_id, item_id, refurbishment_id, product_name, price, product_status, stock_quantity |
+| marketplace_product | product_id, item_id, refurbishment_id, product_name, price, product_status, stock_quantity, listed_at |
 | orders | order_id, customer_id, total_amount, order_status, created_at |
 | order_item | order_item_id, order_id, product_id, quantity, price, subtotal |
 | payment | payment_id, order_id, payment_method, amount, payment_status, paid_at, transaction_ref |
@@ -326,3 +326,197 @@ entities; Project 1 diagrams are historical and remain unchanged.
 address and its refresh time. The private throttle table stores the next
 permitted upstream request time. Neither table replaces the Project 1
 User/Customer address or saved pickup latitude/longitude fields.
+
+## Precise tracking additions to the FYP2 dictionary
+
+`precise_tracking_setup.sql` keeps every Project 1 section 4.2.2 attribute.
+It restores the Table 4.9 attribute `marketplace_product.listed_at`
+(`timestamptz`, not null, default `now()`), which earlier migrations had
+omitted; existing rows are backfilled from `created_at`.
+
+Add `Pickup_Tracking_Point` (many per Pickup_Task) to the FYP2 ERD:
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `point_id` | bigint identity, PK | Sample identifier. |
+| `pickup_task_id` | UUID, FK | Task being tracked. |
+| `booking_id` | UUID, FK | Appointment being tracked. |
+| `latitude`, `longitude` | double precision | Collector GPS position. |
+| `accuracy_m` | double precision | Device-reported accuracy in metres. |
+| `sampled_at` | timestamptz | Time the device measured the point; unique per task. |
+| `received_at` | timestamptz | Time Supabase stored the sample. |
+
+Added `pickup_task` attributes (nullable):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `arrival_method` | text | `gps` (server-verified) or `demo` (demo switch). |
+| `arrival_distance_m` | double precision | Server-computed distance to the booked pin at arrival. |
+| `arrival_accuracy_m` | double precision | GPS accuracy of the arrival reading. |
+
+Added `pickup_exception` attribute (nullable):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `report_method` | text | `gps` (server-checked) or `demo` for a Collector report; null for customer cancellations. |
+
+`private.app_setting` is configuration, not a business entity.
+
+
+## Service flow additions to the FYP2 dictionary
+
+`service_flow_setup.sql` keeps every Project 1 section 4.2.2 attribute and
+renames none. It adds no column to `booking_appointment`, `pickup_task`,
+`price_appraisal`, `orders` or `payment`. Quote validity (7 days) is derived
+from the existing `price_appraisal.appraised_at`; slot capacity is derived
+from `collector` records. Project 1 tables 4.1-4.20 have no notification,
+payout, handover or consent entity, so each table below is new.
+
+Added `user` attributes (Supabase `profiles`):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `privacy_notice_version` | text, nullable | Version of the privacy notice the person agreed to. |
+| `privacy_accepted_at` | timestamptz, nullable | Server time of that agreement. |
+
+Add `Notification` (many per User):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `notification_id` | UUID, PK | Notification identifier. |
+| `recipient_id` | UUID, FK to `profiles.id` | Person who receives it. |
+| `subsystem` | text | `home_collection`, `smart_bin` or `general`. |
+| `category` | text | `collection`, `market`, `reward` or `announcement` (filter chips). |
+| `event_key` | text | Event that created it, e.g. `collector_assigned`. |
+| `title`, `body` | text | Message shown in the notification center. |
+| `related_type`, `related_id` | text / UUID, nullable | Booking, order or notice it refers to. |
+| `announcement_id` | UUID, FK, nullable | Admin notice that created it (deleted with the notice). |
+| `dedupe_key` | text, nullable | Prevents duplicate reminders per recipient. |
+| `created_at` | timestamptz | Server creation time. |
+| `read_at` | timestamptz, nullable | When the recipient read it. |
+
+Add `Announcement` (an admin notice, one to many Notification):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `announcement_id` | UUID, PK | Notice identifier. |
+| `subsystem` | text | Subsystem the notice is about. |
+| `audience` | text | `everyone`, `customers`, `collectors` or `active_pickups`. |
+| `title`, `body` | text | Notice content. |
+| `recipient_count` | integer | Number of people it was delivered to. |
+| `created_by` | UUID, FK to `profiles.id` | Admin who sent it. |
+| `created_at` | timestamptz | Server send time. |
+
+Add `Notification_Setting` (configuration):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `event_key` | text, PK | Automatic event. |
+| `category`, `audience`, `label` | text | Filter category, recipient role and admin label. |
+| `enabled` | boolean | Whether the event creates notifications. |
+| `updated_at`, `updated_by` | timestamptz / UUID | Last change and admin. |
+
+Add `Data_Wipe_Consent` (Project 1 Figure 4.8; zero or one per Booking):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `booking_id` | UUID, PK/FK | Appointment the consent belongs to. |
+| `data_removal_confirmed` | boolean | Customer will remove photos, contacts, apps and accounts. |
+| `factory_reset_allowed` | boolean | Customer allows EcoCycle to factory-reset the device. |
+| `certificate_requested` | boolean | Customer asked for a wipe certificate. |
+| `consented_at` | timestamptz | Server time of consent (kept when a visit is rebooked). |
+| `certified_at`, `certified_by` | timestamptz / UUID, nullable | When and by which admin the certificate was issued. |
+
+Add `Buyback_Payout` (zero or one per Booking; separate from the Project 1
+marketplace `payment`, which records customers paying EcoCycle):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `payout_id` | UUID, PK | Payout identifier. |
+| `booking_id` | UUID, unique FK | Collected appointment. |
+| `customer_id` | UUID, FK | Customer being paid. |
+| `payout_method` | text | `cash`, `duitnow` or `bank_transfer`. |
+| `account_name`, `account_ref`, `bank_name` | text, nullable | Transfer details (admin and owner only). |
+| `amount` | numeric(10,2), nullable | Accepted final price, set on acceptance. |
+| `payout_status` | text | `awaiting_offer`, `pending`, `paid` or `cancelled`. |
+| `payout_ref`, `paid_by`, `paid_at` | text / UUID / timestamptz, nullable | Cash receipt or transfer reference, payer and time. |
+| `created_at`, `updated_at` | timestamptz | Server times. |
+
+Add `Pickup_Handover` (Project 1 Figure 4.12; zero or one per Pickup_Task):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `pickup_task_id` | UUID, PK/FK | Task being handed over. |
+| `booking_id` | UUID, unique FK | Appointment. |
+| `handover_code` | text | 6-digit code readable only by the customer. |
+| `code_issued_at` | timestamptz | When the current code was issued. |
+| `failed_attempts` | smallint | Wrong codes entered (locked at 5). |
+| `device_serial` | text, nullable | Serial number or IMEI recorded by the collector. |
+| `verified_at`, `verified_by`, `verify_method` | timestamptz / UUID / text, nullable | Successful check (`code`, or `demo` with the demo switch). |
+
+`pickup_inspection.condition_answers` (JSONB) also gains the key
+`data_removal` (`customer_removed` or `reset_at_facility`); no column is added.
+The FYP2 ERD should link User 1-to-many Notification, Announcement 1-to-many
+Notification, and Booking_Appointment 1-to-0..1 Data_Wipe_Consent and
+Buyback_Payout, and Pickup_Task 1-to-0..1 Pickup_Handover.
+
+## Admin operations additions to the FYP2 dictionary
+
+`admin_operations_setup.sql` keeps every Project 1 section 4.2.2 attribute and
+renames none. Pricing edits change values in the existing appraisal tables;
+reports and the security overview are computed and store nothing.
+
+Added `user` attribute (Supabase `profiles`):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `deleted_at` | timestamptz, nullable | When the customer deleted their own account. Personal attributes are then cleared; `user_id`, `user_type`, `status` (`inactive`) and `created_at` remain for linked records. In Supabase Auth the email is replaced with a placeholder, phone, metadata and `password_hash` (`encrypted_password`) are cleared, and the login is banned. |
+
+Added `orders` attributes and status value:
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `courier_name` | text, nullable | Courier that carries the shipment. |
+| `tracking_no` | text, nullable | Courier tracking number (stored upper-case). |
+| `order_status` value `refunded` | text | Order fully refunded after an approved cancellation or return. |
+
+`payment.payment_status` already allowed `refunded`; it is now set by the
+refund flow. `marketplace_product.product_status` `archived` is used for a
+refunded device, which is not relisted.
+
+Add `Return_Request` (Project 1 Figure 4.27; per Order at most one
+cancellation and one return, so a declined cancellation still allows a return):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `return_id` | UUID, PK | Request identifier. |
+| `order_id` | UUID, FK to `orders` (unique with `request_type`) | Order the request is for. |
+| `customer_id` | UUID, FK to `customer` | Customer who asked. |
+| `request_type` | text | `cancel` (before shipping) or `return` (within 7 days of delivery). |
+| `reason_code` | text | `changed_mind`, `not_as_described`, `defective`, `damaged_in_delivery` or `other`. |
+| `details` | text | Customer's description (10-1000 characters). |
+| `status` | text | `requested`, `approved`, `rejected` or `refunded`. |
+| `admin_note` | text, nullable | Reason given when declining, or a note on approval. |
+| `decided_by`, `decided_at` | UUID / timestamptz, nullable | Admin decision. |
+| `refund_amount`, `refund_ref`, `refunded_at` | numeric / text / timestamptz, nullable | Full refund amount, Stripe refund reference and time. |
+| `requested_at` | timestamptz | Server time of the request. |
+
+Add `Audit_Log` (system record; many per User as actor):
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `audit_id` | bigint, PK | Entry identifier. |
+| `actor_id` | UUID, FK to `profiles.id`, nullable | Person who acted (null for system actions). |
+| `actor_role` | text | Role at the time, or `system`. |
+| `action` | text | Event, e.g. `user.role_changed`, `order.shipped`, `pricing.factor_changed`. |
+| `target_type`, `target_id` | text | What changed (user, booking, order, setting, pricing rule, ...). |
+| `summary` | text | Readable description shown to admins. |
+| `details` | JSONB | Before and after values. |
+| `created_at` | timestamptz | Server time. |
+
+Storage: private bucket `ecocycle-documents` holds generated PDF receipts and
+CSV exports under each person's own folder. The sign-in idle window (30 days, admins 7) is
+stored on the device only and adds no database attribute.
+
+The FYP2 ERD should link Orders 1-to-0..2 Return_Request, Customer 1-to-many
+Return_Request, and User 1-to-many Audit_Log (as actor).

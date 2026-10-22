@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
+import '../../theme/app_theme.dart';
 import 'auth_navigation.dart';
 import 'auth_validators.dart';
 import 'auth_widgets.dart';
 import 'password_recovery_screens.dart';
+import 'privacy_notice.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -21,6 +24,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _loading = false;
+  bool _privacyAgreed = false;
+  bool _privacyMissing = false;
   String? _error;
 
   @override
@@ -32,7 +37,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (_loading || !_form.currentState!.validate()) return;
+    if (_loading) return;
+    final valid = _form.currentState!.validate();
+    setState(() => _privacyMissing = !_privacyAgreed);
+    if (!valid || !_privacyAgreed) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _loading = true;
@@ -88,7 +96,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Full name',
                   controller: _name,
-                  icon: Icons.person_outline,
+                  icon: AppIcons.user,
                   validator: AuthValidators.name,
                   autofillHints: const [AutofillHints.name],
                   enabled: !_loading,
@@ -97,7 +105,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Email address',
                   controller: _email,
-                  icon: Icons.mail_outline,
+                  icon: AppIcons.envelope,
                   validator: AuthValidators.email,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
@@ -108,7 +116,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   label: 'Phone number (optional)',
                   hint: '+60',
                   controller: _phone,
-                  icon: Icons.phone_outlined,
+                  icon: AppIcons.phone,
                   validator: AuthValidators.phone,
                   keyboardType: TextInputType.phone,
                   autofillHints: const [AutofillHints.telephoneNumber],
@@ -118,7 +126,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Password',
                   controller: _password,
-                  icon: Icons.lock_outline,
+                  icon: AppIcons.lock,
                   password: true,
                   validator: AuthValidators.newPassword,
                   autofillHints: const [AutofillHints.newPassword],
@@ -130,7 +138,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AuthField(
                   label: 'Confirm password',
                   controller: _confirm,
-                  icon: Icons.lock_outline,
+                  icon: AppIcons.lock,
                   password: true,
                   action: TextInputAction.done,
                   onSubmitted: _register,
@@ -141,10 +149,38 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ? 'Passwords do not match.'
                       : null,
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 14),
+                CheckboxListTile(
+                  key: const Key('register-privacy'),
+                  value: _privacyAgreed,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  onChanged: _loading
+                      ? null
+                      : (value) => setState(() {
+                          _privacyAgreed = value ?? false;
+                          if (_privacyAgreed) _privacyMissing = false;
+                        }),
+                  title: const Text('I agree to the EcoCycle privacy notice.'),
+                  subtitle: _privacyMissing
+                      ? const Text(
+                          'Agree to the privacy notice to create an account.',
+                          style: TextStyle(color: AppColors.red),
+                        )
+                      : null,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => openPrivacyNotice(context),
+                    icon: const Icon(AppIcons.shieldCheck, size: 18),
+                    label: const Text('Read the privacy notice'),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 AuthSubmitButton(
                   label: 'Create account',
-                  icon: Icons.person_add_outlined,
+                  icon: AppIcons.userPlus,
                   loading: _loading,
                   onPressed: _register,
                 ),

@@ -5,6 +5,7 @@ import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/models/appraisal_data.dart';
 import 'package:ecocycle/src/models/booking_data.dart';
 import 'package:ecocycle/src/models/pickup_tracking_data.dart';
+import 'package:ecocycle/src/models/service_flow_data.dart';
 import 'package:ecocycle/src/screens/customer/activity_page.dart';
 import 'package:ecocycle/src/screens/customer/booking_page.dart';
 import 'package:ecocycle/src/services/account_store.dart';
@@ -17,20 +18,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
-final quote = AppraisalRecord(
-  appraisalId: 'quote-1',
-  itemId: 'item-1',
-  deviceName: 'Apple iPhone 12 128GB',
-  status: 'estimated',
-  estimatedPrice: 820,
-  finalPrice: null,
-  referencePrice: 1000,
-  grade: 'B',
-  factor: 0.82,
-  ruleVersion: 2,
-  appraisedAt: DateTime.utc(2026, 10, 1),
-  adminNote: null,
-);
+AppraisalRecord makeQuote({DateTime? appraisedAt, String id = 'quote-1'}) =>
+    AppraisalRecord(
+      appraisalId: id,
+      itemId: 'item-1',
+      deviceName: 'Apple iPhone 12 128GB',
+      status: 'estimated',
+      estimatedPrice: 820,
+      finalPrice: null,
+      referencePrice: 1000,
+      grade: 'B',
+      factor: 0.82,
+      ruleVersion: 2,
+      appraisedAt: appraisedAt ?? DateTime.now(),
+      adminNote: null,
+    );
+
+final quote = makeQuote();
 
 class _MemoryAccountStore implements AccountStore {
   final details = AccountDetails(
@@ -61,6 +65,9 @@ class _MemoryAccountStore implements AccountStore {
   Future<AccountDetails> load() async => details;
   @override
   Future<AccountDetails> removeAvatar() async => details;
+
+  @override
+  Future<bool> deleteAccount() async => true;
   @override
   Future<AccountDetails> saveAvatar(Uint8List pngBytes) async => details;
   @override
@@ -77,6 +84,11 @@ class _MemoryAccountStore implements AccountStore {
 }
 
 class _MemoryAppraisalStore implements AppraisalStore {
+  _MemoryAppraisalStore({List<AppraisalRecord>? quotes})
+    : quotes = quotes ?? [quote];
+
+  final List<AppraisalRecord> quotes;
+
   @override
   Future<List<String>> brands(String category) async => ['Apple'];
   @override
@@ -92,7 +104,7 @@ class _MemoryAppraisalStore implements AppraisalStore {
     required String model,
   }) async => [];
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async => [quote];
+  Future<List<AppraisalRecord>> recent({int limit = 5}) async => quotes;
   @override
   Future<AppraisalRecord> preview(AppraisalSubmission submission) async =>
       quote;
@@ -101,14 +113,20 @@ class _MemoryAppraisalStore implements AppraisalStore {
 }
 
 class _MemoryBookingStore implements BookingStore {
-  _MemoryBookingStore({this.bookings = const []});
+  _MemoryBookingStore({this.bookings = const [], this.slots = const []});
 
   final List<BookingAppointment> bookings;
+  final List<SlotAvailability> slots;
   String? itemId;
   String? address;
   LatLng? point;
   DateTime? date;
   String? time;
+  bool? dataRemoved;
+  bool? resetAllowed;
+  bool? certificate;
+  PayoutDetails? payout;
+  final refreshedCodes = <String>[];
 
   @override
   Future<String> create({
@@ -117,14 +135,31 @@ class _MemoryBookingStore implements BookingStore {
     required LatLng pickupPoint,
     required DateTime pickupDate,
     required String pickupTime,
+    required bool dataRemovalConfirmed,
+    required bool factoryResetAllowed,
+    required bool wipeCertificateRequested,
+    required PayoutDetails payout,
   }) async {
     this.itemId = itemId;
     address = pickupAddress;
     point = pickupPoint;
     date = pickupDate;
     time = pickupTime;
+    dataRemoved = dataRemovalConfirmed;
+    resetAllowed = factoryResetAllowed;
+    certificate = wipeCertificateRequested;
+    this.payout = payout;
     return 'booking-1';
   }
+
+  @override
+  Future<List<SlotAvailability>> slotAvailability(DateTime date) async => slots;
+
+  @override
+  Future<void> refreshHandoverCode(String bookingId) async =>
+      refreshedCodes.add(bookingId);
+
+  int rescheduleCalls = 0;
 
   @override
   Future<void> cancel(String bookingId) async {}
@@ -133,7 +168,10 @@ class _MemoryBookingStore implements BookingStore {
     required String bookingId,
     required DateTime pickupDate,
     required String pickupTime,
-  }) async {}
+  }) async {
+    rescheduleCalls++;
+  }
+
   @override
   Stream<List<BookingAppointment>> watch() => Stream.value(bookings);
 }
@@ -155,7 +193,10 @@ class _MemoryTrackingStore implements PickupTrackingStore {
   Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
       Stream.value(null);
   @override
-  Future<void> publish(String pickupTaskId, PositionSample position) async {}
+  Future<void> record(
+    String pickupTaskId,
+    List<PositionSample> samples,
+  ) async {}
   @override
   Future<void> pause(String pickupTaskId) async {}
 }
@@ -272,14 +313,157 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     await tapVisible(tester, find.widgetWithText(ChoiceChip, '09:00 - 11:00'));
-    await tapVisible(tester, find.byType(CheckboxListTile));
+    await tapVisible(tester, find.byKey(const Key('wipe-removal')));
+    await tapVisible(tester, find.byKey(const Key('wipe-reset')));
+    await tapVisible(tester, find.byKey(const Key('booking-acknowledge')));
     await tapVisible(tester, find.byKey(const Key('confirm-booking')));
     expect(bookingStore.itemId, 'item-1');
     expect(bookingStore.address, '18 Jalan Maju, Segamat, Johor');
     expect(bookingStore.point, const LatLng(2.5149, 102.8158));
     expect(bookingStore.time, '09:00-11:00');
     expect(bookingStore.date, isNotNull);
+    expect(bookingStore.dataRemoved, isTrue);
+    expect(bookingStore.resetAllowed, isTrue);
+    expect(bookingStore.certificate, isFalse);
+    expect(bookingStore.payout?.method, PayoutMethod.cash);
     expect(booked, 'booking-1');
+    // The confirmation shows the booking reference.
+    expect(find.text('Pickup requested'), findsOneWidget);
+    expect(find.text('BK-BOOKING-'), findsOneWidget);
+  });
+
+  testWidgets('Booking needs data wipe consent and valid payout details', (
+    tester,
+  ) async {
+    final bookingStore = _MemoryBookingStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: BookingPage(
+            active: true,
+            requestedQuote: quote,
+            accountStore: _MemoryAccountStore(),
+            appraisalStore: _MemoryAppraisalStore(),
+            bookingStore: bookingStore,
+            onBooked: (_) {},
+            onOpenProfile: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('booking-date')));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, '09:00 - 11:00'));
+    await tapVisible(tester, find.byKey(const Key('booking-acknowledge')));
+    await tapVisible(tester, find.byKey(const Key('confirm-booking')));
+    expect(
+      find.text('Confirm the data wipe consent to book a pickup.'),
+      findsOneWidget,
+    );
+    expect(bookingStore.itemId, isNull);
+
+    await tapVisible(tester, find.byKey(const Key('wipe-removal')));
+    await tapVisible(tester, find.byKey(const Key('wipe-reset')));
+    await tapVisible(tester, find.byKey(const Key('wipe-certificate')));
+    await tapVisible(tester, find.text('DuitNow'));
+    await tester.enterText(find.byKey(const Key('payout-account')), '12');
+    await tapVisible(tester, find.byKey(const Key('confirm-booking')));
+    // Shown under the field and in the snackbar.
+    expect(
+      find.text('Enter a mobile number, NRIC or business number.'),
+      findsWidgets,
+    );
+    expect(bookingStore.itemId, isNull);
+
+    await tester.enterText(
+      find.byKey(const Key('payout-account')),
+      '012-345 6789',
+    );
+    await tapVisible(tester, find.byKey(const Key('confirm-booking')));
+    expect(bookingStore.payout?.method, PayoutMethod.duitnow);
+    expect(bookingStore.payout?.accountName, 'Alice');
+    expect(bookingStore.payout?.accountRef, '012-345 6789');
+    expect(bookingStore.certificate, isTrue);
+  });
+
+  testWidgets('An expired estimate cannot be booked', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: BookingPage(
+            active: true,
+            requestedQuote: makeQuote(
+              appraisedAt: DateTime.now().subtract(const Duration(days: 8)),
+            ),
+            accountStore: _MemoryAccountStore(),
+            appraisalStore: _MemoryAppraisalStore(),
+            bookingStore: _MemoryBookingStore(),
+            onBooked: (_) {},
+            onOpenProfile: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Expired'), findsOneWidget);
+    expect(find.text('Get a new estimate'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('confirm-booking')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final button = tester.widget<FilledButton>(
+      find.byKey(const Key('confirm-booking')),
+    );
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('Full slots cannot be chosen', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: BookingPage(
+            active: true,
+            requestedQuote: quote,
+            accountStore: _MemoryAccountStore(),
+            appraisalStore: _MemoryAppraisalStore(),
+            bookingStore: _MemoryBookingStore(
+              slots: const [
+                SlotAvailability(
+                  slot: '09:00-11:00',
+                  capacity: 1,
+                  booked: 1,
+                  available: 0,
+                ),
+                SlotAvailability(
+                  slot: '11:00-13:00',
+                  capacity: 1,
+                  booked: 0,
+                  available: 1,
+                ),
+              ],
+            ),
+            onBooked: (_) {},
+            onOpenProfile: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const Key('booking-date')));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Full'), findsOneWidget);
+    expect(find.text('1 left'), findsOneWidget);
+    final full = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '09:00 - 11:00'),
+    );
+    expect(full.onSelected, isNull);
   });
 
   testWidgets('assigned booking opens the customer tracking screen', (
@@ -334,5 +518,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No pickups yet'), findsOneWidget);
     expect(find.text('Appointment #EC-1042'), findsNothing);
+  });
+
+  testWidgets('Rescheduling to the same slot keeps the booking unchanged', (
+    tester,
+  ) async {
+    final date = DateUtils.dateOnly(
+      DateTime.now().add(const Duration(days: 5)),
+    );
+    final store = _MemoryBookingStore(
+      bookings: [
+        BookingAppointment(
+          bookingId: 'booking-1',
+          customerId: 'customer-1',
+          itemId: 'item-1',
+          pickupAddress: '33 Jalan Setia Jaya, Segamat',
+          pickupDate: date,
+          pickupTime: pickupSlots.first,
+          bookingStatus: 'confirmed',
+          createdAt: DateTime.now(),
+          deviceName: 'Apple iPhone 13 128GB',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: ActivityPage(
+            active: true,
+            bookingStore: store,
+            appraisalStore: _MemoryAppraisalStore(),
+            onBook: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Reschedule'));
+    await tester.tap(find.text('Reschedule'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(pickupSlots.first.replaceAll('-', ' - ')));
+    await tester.pumpAndSettle();
+    expect(store.rescheduleCalls, 0);
+    expect(
+      find.text('That is already your pickup slot. Nothing changed.'),
+      findsOneWidget,
+    );
   });
 }

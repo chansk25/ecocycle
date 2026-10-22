@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/marketplace_data.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 
 class MarketplaceProductImage extends StatelessWidget {
@@ -20,7 +21,7 @@ class MarketplaceProductImage extends StatelessWidget {
       color: AppColors.greenSoft,
       alignment: Alignment.center,
       child: Icon(
-        product.category == 'Tablet' ? Icons.tablet_android : Icons.smartphone,
+        product.category == 'Tablet' ? AppIcons.tablet : AppIcons.mobileSolid,
         color: AppColors.green,
         size: 48,
       ),

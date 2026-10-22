@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/appraisal_data.dart';
+import 'error_messages.dart';
 
 abstract class AppraisalStore {
   Future<List<String>> brands(String category);
@@ -222,11 +223,14 @@ String appraisalErrorMessage(Object error) {
   if (error is PostgrestException) {
     if (error.code == 'PGRST202') {
       return error.message.contains('preview_customer_appraisal_v2')
-          ? 'The preview function is missing. Run appraisal_preview.sql in Supabase.'
-          : 'The appraisal function is missing. Run appraisal_v2.sql in Supabase.';
+          ? setupMessage('Price preview', 'appraisal_preview.sql')
+          : setupMessage('Price estimates', 'appraisal_v2.sql');
     }
     if (error.code == 'PGRST205') {
-      return 'The appraisal catalog is missing. Run appraisal_setup.sql and appraisal_catalog_seed.sql in Supabase.';
+      return setupMessage(
+        'The device catalog',
+        'appraisal_setup.sql and appraisal_catalog_seed.sql',
+      );
     }
     return error.message;
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import '../theme/app_icons.dart';
 
 enum LoginRole { customer, collector, admin }
 
@@ -75,11 +76,18 @@ class MapPinData {
 }
 
 class AdminNavData {
-  const AdminNavData(this.label, this.icon);
+  const AdminNavData(this.label, this.icon, {this.live = true});
 
   final String label;
   final IconData icon;
+
+  /// False for sections that are planned but not connected to data yet.
+  final bool live;
 }
+
+/// Version of the privacy notice in lib/src/screens/auth/privacy_notice.dart.
+/// Changing the notice text means raising this, so everyone agrees again.
+const currentPrivacyNoticeVersion = '2026-10';
 
 class UserProfile {
   const UserProfile({
@@ -88,6 +96,8 @@ class UserProfile {
     required this.displayName,
     required this.role,
     required this.rewardPoints,
+    this.privacyNoticeVersion,
+    this.privacyConsentTracked = true,
   });
 
   final String id;
@@ -96,13 +106,29 @@ class UserProfile {
   final LoginRole role;
   final int rewardPoints;
 
-  factory UserProfile.fromMap(Map<String, dynamic> map) {
+  /// Privacy notice version this person last agreed to, if any.
+  final String? privacyNoticeVersion;
+
+  /// False until service_flow_setup.sql adds the consent columns; the app
+  /// then cannot record consent and does not ask for it.
+  final bool privacyConsentTracked;
+
+  bool get needsPrivacyConsent =>
+      privacyConsentTracked &&
+      privacyNoticeVersion != currentPrivacyNoticeVersion;
+
+  factory UserProfile.fromMap(
+    Map<String, dynamic> map, {
+    bool privacyConsentTracked = true,
+  }) {
     return UserProfile(
       id: map['id'] as String,
       email: map['email'] as String?,
       displayName: (map['display_name'] as String?) ?? 'EcoCycle User',
       role: _roleFromString(map['role'] as String?),
       rewardPoints: (map['reward_points'] as num?)?.toInt() ?? 0,
+      privacyNoticeVersion: map['privacy_notice_version'] as String?,
+      privacyConsentTracked: privacyConsentTracked,
     );
   }
 
@@ -165,7 +191,7 @@ class SmartBinRecord {
       title: name,
       subtitle: '$fillLevel% full - $statusLabel',
       point: point,
-      icon: Icons.delete_outline,
+      icon: AppIcons.trash,
       color: color,
     );
   }

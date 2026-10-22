@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/app_models.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
 
@@ -27,7 +28,7 @@ class EcoMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
       child: SizedBox(
         height: height,
         width: double.infinity,
@@ -104,11 +105,6 @@ class EcoMap extends StatelessWidget {
   void _showPinSheet(BuildContext context, MapPinData pin) {
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (context) {
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -143,10 +139,11 @@ class EcoMap extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              FilledButton.icon(
+              // The sheet only shows details; the button just closes it.
+              OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Select location'),
+                icon: const Icon(AppIcons.close),
+                label: const Text('Close'),
               ),
             ],
           ),

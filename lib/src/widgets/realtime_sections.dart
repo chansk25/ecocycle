@@ -7,20 +7,31 @@ import '../theme/app_theme.dart';
 import 'app_widgets.dart';
 import 'eco_map.dart';
 
-class SmartBinRealtimeMap extends StatelessWidget {
+class SmartBinRealtimeMap extends StatefulWidget {
   const SmartBinRealtimeMap({super.key, this.height = 230});
 
   final double height;
 
   @override
+  State<SmartBinRealtimeMap> createState() => _SmartBinRealtimeMapState();
+}
+
+class _SmartBinRealtimeMapState extends State<SmartBinRealtimeMap> {
+  // Held in state so a rebuild does not open another realtime channel.
+  late final Stream<List<SmartBinRecord>> _bins = EcoRepository.instance
+      .smartBinsStream();
+
+  double get height => widget.height;
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<SmartBinRecord>>(
-      stream: EcoRepository.instance.smartBinsStream(),
+      stream: _bins,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Column(
             children: [
-              _RealtimeError(message: snapshot.error.toString()),
+              const _RealtimeError(),
               const SizedBox(height: 12),
               EcoMap(
                 center: MockData.segamatCenter,
@@ -50,18 +61,27 @@ class SmartBinRealtimeMap extends StatelessWidget {
   }
 }
 
-class SmartBinRealtimeList extends StatelessWidget {
+class SmartBinRealtimeList extends StatefulWidget {
   const SmartBinRealtimeList({super.key});
+
+  @override
+  State<SmartBinRealtimeList> createState() => _SmartBinRealtimeListState();
+}
+
+class _SmartBinRealtimeListState extends State<SmartBinRealtimeList> {
+  late final Stream<List<SmartBinRecord>> _bins = EcoRepository.instance
+      .smartBinsStream();
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<SmartBinRecord>>(
-      stream: EcoRepository.instance.smartBinsStream(),
+      stream: _bins,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Column(
             children: [
-              _RealtimeError(message: snapshot.error.toString()),
+              const _RealtimeError(),
+              const SizedBox(height: 12),
               ...MockData.bins.map(
                 (bin) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -93,9 +113,7 @@ class SmartBinRealtimeList extends StatelessWidget {
 }
 
 class _RealtimeError extends StatelessWidget {
-  const _RealtimeError({required this.message});
-
-  final String message;
+  const _RealtimeError();
 
   @override
   Widget build(BuildContext context) {
@@ -104,12 +122,12 @@ class _RealtimeError extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.amberSoft,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
         border: Border.all(color: AppColors.amber.withValues(alpha: 0.35)),
       ),
-      child: Text(
-        'Supabase setup needed: run supabase/schema.sql first.\n$message',
-        style: const TextStyle(
+      child: const Text(
+        'Live bin data is unavailable right now. Showing sample bins.',
+        style: TextStyle(
           color: Color(0xFF7A5208),
           fontSize: 12,
           height: 1.35,

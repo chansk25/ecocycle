@@ -7,10 +7,14 @@ import '../../models/appraisal_data.dart';
 import '../../models/marketplace_data.dart';
 import '../../services/account_store.dart';
 import '../../services/marketplace_store.dart';
+import '../../services/notification_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/realtime_sections.dart';
+import '../shared/notification_center.dart';
 import 'activity_page.dart';
 import 'booking_page.dart';
 import 'marketplace_page.dart';
@@ -22,11 +26,13 @@ class CustomerShell extends StatefulWidget {
     required this.subsystem,
     this.accountStore,
     this.marketplaceStore,
+    this.notificationStore,
   });
 
   final Subsystem subsystem;
   final AccountStore? accountStore;
   final MarketplaceStore? marketplaceStore;
+  final NotificationStore? notificationStore;
 
   @override
   State<CustomerShell> createState() => _CustomerShellState();
@@ -38,6 +44,7 @@ class _CustomerShellState extends State<CustomerShell> {
   int _quoteRequestVersion = 0;
   String? _marketProductId;
   int _marketRequestVersion = 0;
+  int _homeVisits = 0;
   late Future<AccountDetails> _account;
 
   @override
@@ -66,28 +73,28 @@ class _CustomerShellState extends State<CustomerShell> {
     if (isHomeCollection) {
       return const [
         EcoNavItem(
-          icon: Icons.home_outlined,
-          activeIcon: Icons.home,
+          icon: AppIcons.home,
+          activeIcon: AppIcons.homeSolid,
           label: 'Home',
         ),
         EcoNavItem(
-          icon: Icons.storefront_outlined,
-          activeIcon: Icons.storefront,
+          icon: AppIcons.store,
+          activeIcon: AppIcons.storeSolid,
           label: 'Market',
         ),
         EcoNavItem(
-          icon: Icons.calendar_month_outlined,
-          activeIcon: Icons.calendar_month,
+          icon: AppIcons.calendar,
+          activeIcon: AppIcons.calendarSolid,
           label: 'Book',
         ),
         EcoNavItem(
-          icon: Icons.history_outlined,
-          activeIcon: Icons.history,
+          icon: AppIcons.history,
+          activeIcon: AppIcons.history,
           label: 'Activity',
         ),
         EcoNavItem(
-          icon: Icons.person_outline,
-          activeIcon: Icons.person,
+          icon: AppIcons.user,
+          activeIcon: AppIcons.userSolid,
           label: 'Me',
         ),
       ];
@@ -95,28 +102,28 @@ class _CustomerShellState extends State<CustomerShell> {
 
     return const [
       EcoNavItem(
-        icon: Icons.home_outlined,
-        activeIcon: Icons.home,
+        icon: AppIcons.home,
+        activeIcon: AppIcons.homeSolid,
         label: 'Home',
       ),
       EcoNavItem(
-        icon: Icons.map_outlined,
-        activeIcon: Icons.map,
+        icon: AppIcons.map,
+        activeIcon: AppIcons.mapSolid,
         label: 'Bins',
       ),
       EcoNavItem(
-        icon: Icons.qr_code_scanner_outlined,
-        activeIcon: Icons.qr_code_scanner,
+        icon: AppIcons.qrScan,
+        activeIcon: AppIcons.qrScan,
         label: 'Dispose',
       ),
       EcoNavItem(
-        icon: Icons.card_giftcard_outlined,
-        activeIcon: Icons.card_giftcard,
+        icon: AppIcons.gift,
+        activeIcon: AppIcons.giftSolid,
         label: 'Rewards',
       ),
       EcoNavItem(
-        icon: Icons.person_outline,
-        activeIcon: Icons.person,
+        icon: AppIcons.user,
+        activeIcon: AppIcons.userSolid,
         label: 'Me',
       ),
     ];
@@ -130,6 +137,8 @@ class _CustomerShellState extends State<CustomerShell> {
           onOpenProduct: _openMarketProduct,
           account: _account,
           marketplaceStore: widget.marketplaceStore,
+          notificationStore: widget.notificationStore,
+          refreshKey: _homeVisits,
         ),
         MarketplacePage(
           active: index == 1,
@@ -172,7 +181,10 @@ class _CustomerShellState extends State<CustomerShell> {
   void _setIndex(int value) {
     setState(() {
       index = value;
-      if (value == 0) _account = _loadAccount();
+      if (value == 0) {
+        _account = _loadAccount();
+        _homeVisits++;
+      }
     });
   }
 
@@ -199,7 +211,10 @@ class _CustomerShellState extends State<CustomerShell> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: IndexedStack(index: index, children: pages),
+        child: TabSwitchTransition(
+          index: index,
+          child: IndexedStack(index: index, children: pages),
+        ),
       ),
       bottomNavigationBar: isHomeCollection
           ? EcoPrimaryBottomNav(
@@ -248,12 +263,16 @@ class CollectionHomePage extends StatelessWidget {
     required this.account,
     this.onOpenProduct,
     this.marketplaceStore,
+    this.notificationStore,
+    this.refreshKey = 0,
   });
 
   final ValueChanged<int> onNavigate;
   final Future<AccountDetails> account;
   final ValueChanged<MarketplaceProduct>? onOpenProduct;
   final MarketplaceStore? marketplaceStore;
+  final NotificationStore? notificationStore;
+  final int refreshKey;
 
   @override
   Widget build(BuildContext context) {
@@ -262,51 +281,33 @@ class CollectionHomePage extends StatelessWidget {
         ScreenTitle(
           title: 'EcoCycle',
           subtitle: 'Home collection and marketplace',
-          trailing: _HomeProfileButton(
-            account: account,
-            onTap: () => onNavigate(4),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NotificationBell(store: notificationStore),
+              const SizedBox(width: 4),
+              _HomeProfileButton(account: account, onTap: () => onNavigate(4)),
+            ],
           ),
         ),
-        ModuleHero(
+        const ModuleHero(
           title: 'Sell your device\nfrom home',
           subtitle: 'Get an indicative buyback price, then request collection.',
-          icon: Icons.calendar_month_outlined,
+          icon: AppIcons.truck,
           color: AppColors.green,
           badge: 'Home collection',
         ),
         const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: () => onNavigate(2),
-          icon: const Icon(Icons.calendar_month_outlined),
-          label: const Text('Book a home pickup'),
+          icon: const Icon(AppIcons.quote),
+          label: const Text('Estimate & book pickup'),
         ),
-        const SizedBox(height: 18),
-        ShortcutStrip(
-          items: [
-            ActionData(
-              title: 'Book',
-              subtitle: 'Pickup',
-              icon: Icons.calendar_month_outlined,
-              color: AppColors.green,
-              onTap: () => onNavigate(2),
-            ),
-            ActionData(
-              title: 'Market',
-              subtitle: 'Store',
-              icon: Icons.shopping_bag_outlined,
-              color: AppColors.purple,
-              onTap: () => onNavigate(1),
-            ),
-            ActionData(
-              title: 'Activity',
-              subtitle: 'History',
-              icon: Icons.history_outlined,
-              color: AppColors.blue,
-              onTap: () => onNavigate(3),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
+        const SectionTitle(title: 'How it works'),
+        const SizedBox(height: 10),
+        const _HowItWorks(),
+        const SizedBox(height: 22),
         SectionTitle(
           title: 'Certified Refurbished Picks',
           action: TextButton(
@@ -317,6 +318,7 @@ class CollectionHomePage extends StatelessWidget {
         const SizedBox(height: 10),
         MarketplacePreview(
           store: marketplaceStore,
+          refreshKey: refreshKey,
           onOpen: onOpenProduct ?? (_) => onNavigate(1),
         ),
       ],
@@ -348,15 +350,15 @@ class SmartBinHomePage extends StatelessWidget {
         ),
         const SearchPill(
           text: 'Search Smart Bin, cable, charger, mouse',
-          icon: Icons.search,
+          icon: AppIcons.search,
         ),
         const SizedBox(height: 14),
-        ModuleHero(
+        const ModuleHero(
           title: 'Dispose Low-Value\nE-Waste',
           subtitle: 'Find Smart Bins, scan QR, earn reward points.',
-          icon: Icons.delete_outline,
+          icon: AppIcons.recycle,
           color: AppColors.blue,
-          badge: 'Teammate',
+          badge: 'Smart Bin rewards',
         ),
         const SizedBox(height: 18),
         ShortcutStrip(
@@ -364,28 +366,28 @@ class SmartBinHomePage extends StatelessWidget {
             ActionData(
               title: 'Bin Map',
               subtitle: 'Nearby',
-              icon: Icons.map_outlined,
+              icon: AppIcons.map,
               color: AppColors.green,
               onTap: () => onNavigate(1),
             ),
             ActionData(
               title: 'QR Code',
               subtitle: 'Session',
-              icon: Icons.qr_code_scanner_outlined,
+              icon: AppIcons.qrScan,
               color: AppColors.amber,
               onTap: () => onNavigate(2),
             ),
             ActionData(
               title: 'AI Result',
               subtitle: 'Recognise',
-              icon: Icons.sync_alt,
+              icon: AppIcons.transfer,
               color: AppColors.blue,
               onTap: () => onNavigate(2),
             ),
             ActionData(
               title: 'Rewards',
               subtitle: 'Points',
-              icon: Icons.card_giftcard_outlined,
+              icon: AppIcons.gift,
               color: AppColors.purple,
               onTap: () => onNavigate(3),
             ),
@@ -415,7 +417,7 @@ class SmartBinHomePage extends StatelessWidget {
               InfoRow(label: 'Segamat Community Hall', value: '0.8 km'),
               InfoRow(label: 'Fill level', value: '56%'),
               SizedBox(height: 6),
-              _FillMeter(value: 0.56),
+              FillMeter(value: 0.56, height: 12),
             ],
           ),
         ),
@@ -656,22 +658,65 @@ class RewardsPage extends StatelessWidget {
   }
 }
 
-class _FillMeter extends StatelessWidget {
-  const _FillMeter({required this.value});
+class _HowItWorks extends StatelessWidget {
+  const _HowItWorks();
 
-  final double value;
+  static const _steps = [
+    (AppIcons.quote, 'Estimate', 'Answer a few questions'),
+    (AppIcons.truck, 'Pickup', 'Pick a date and slot'),
+    (AppIcons.wallet, 'Final offer', 'Confirm after inspection'),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: SizedBox(
-        height: 12,
-        child: LinearProgressIndicator(
-          value: value,
-          backgroundColor: const Color(0xFFE5EFEC),
-          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.green),
-        ),
+    return SurfaceCard(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < _steps.length; i++) ...[
+            if (i > 0)
+              const Padding(
+                padding: EdgeInsets.only(top: 14),
+                child: Icon(
+                  AppIcons.chevronRight,
+                  color: AppColors.line,
+                  size: 18,
+                ),
+              ),
+            Expanded(
+              child: Column(
+                children: [
+                  SoftIcon(
+                    icon: _steps[i].$1,
+                    color: AppColors.green,
+                    size: 44,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${i + 1}. ${_steps[i].$2}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    _steps[i].$3,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -726,15 +771,9 @@ class _ProfileBanner extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.green2,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.green.withValues(alpha: 0.18),
-            blurRadius: 22,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        gradient: AppGradients.brand,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        boxShadow: AppShadows.glow(AppColors.green),
       ),
       child: Row(
         children: [

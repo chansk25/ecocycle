@@ -8,9 +8,11 @@ import '../../models/account_data.dart';
 import '../../models/app_models.dart';
 import '../../services/account_store.dart';
 import '../../services/auth_service.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
+import '../auth/auth_navigation.dart';
 import 'profile_edit_screens.dart';
 import 'profile_photo_editor.dart';
 
@@ -37,6 +39,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<AccountDetails>? _details;
   bool _signingOut = false;
   bool _photoBusy = false;
+  bool _deleting = false;
 
   AccountStore get store =>
       _store ??= widget.store ?? SupabaseAccountStore(Supabase.instance.client);
@@ -101,18 +104,18 @@ class _ProfilePageState extends State<ProfilePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
+              leading: const Icon(AppIcons.images),
               title: const Text('Choose from gallery'),
               onTap: () => Navigator.pop(sheetContext, _PhotoAction.gallery),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
+              leading: const Icon(AppIcons.camera),
               title: const Text('Take photo'),
               onTap: () => Navigator.pop(sheetContext, _PhotoAction.camera),
             ),
             if (details.user.avatarPath != null)
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppColors.red),
+                leading: const Icon(AppIcons.trash, color: AppColors.red),
                 title: const Text('Remove photo'),
                 onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
               ),
@@ -188,6 +191,45 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> _deleteAccount() async {
+    if (_deleting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    final auth = AuthScope.of(context);
+    try {
+      final loginClosed = await store.deleteAccount();
+      try {
+        await auth.signOut();
+      } catch (_) {
+        // The profile is already closed; a failed sign-out only leaves an
+        // unusable local session that the next launch clears.
+      }
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppRoutes.login,
+        (_) => false,
+        arguments: LoginArguments(
+          message:
+              'Your EcoCycle account was deleted. Your personal details were '
+              'erased; transaction records are kept without them.'
+              '${loginClosed ? '' : ' Contact EcoCycle to remove your sign-in email.'}',
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(accountErrorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.active && _details == null) return const SizedBox.shrink();
@@ -199,7 +241,7 @@ class _ProfilePageState extends State<ProfilePage> {
           trailing: IconButton(
             tooltip: 'Refresh profile',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ),
         const SizedBox(height: 18),
@@ -217,10 +259,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.cloud_off_outlined,
-                      color: AppColors.muted,
-                    ),
+                    const Icon(AppIcons.offline, color: AppColors.muted),
                     const SizedBox(height: 10),
                     Text(
                       snapshot.hasError
@@ -231,7 +270,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: 12),
                     TextButton.icon(
                       onPressed: _refresh,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(AppIcons.refresh),
                       label: const Text('Try again'),
                     ),
                   ],
@@ -255,22 +294,102 @@ class _ProfilePageState extends State<ProfilePage> {
         const Divider(color: AppColors.line),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.swap_horiz, color: AppColors.blue),
+          leading: const Icon(AppIcons.swap, color: AppColors.blue),
           title: const Text('Switch subsystem'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(AppIcons.chevronRight),
           onTap: () => Navigator.of(
             context,
           ).pushNamedAndRemoveUntil(AppRoutes.subsystem, (_) => false),
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.logout, color: AppColors.muted),
+          leading: const Icon(AppIcons.logOut, color: AppColors.muted),
           title: Text(_signingOut ? 'Signing out...' : 'Log out'),
           onTap: _signingOut ? null : _signOut,
+        ),
+        ListTile(
+          key: const Key('delete-account'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(AppIcons.userX, color: AppColors.red),
+          title: Text(
+            _deleting ? 'Deleting account...' : 'Delete my account',
+            style: const TextStyle(color: AppColors.red),
+          ),
+          subtitle: const Text('Erase your personal details from EcoCycle'),
+          onTap: _deleting || _signingOut ? null : _deleteAccount,
         ),
       ],
     );
   }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _confirm = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _confirm.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Delete your account?'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'This cannot be undone.\n\n'
+            '• Your name, phone, email, address and photo are erased.\n'
+            '• Your notifications and saved receipts are removed.\n'
+            '• Completed bookings, orders and payouts stay as anonymous '
+            'records for accounting.\n'
+            '• You cannot sign in with this account again.\n\n'
+            'Finish or cancel open pickups, payouts and return requests first.',
+            style: TextStyle(height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('delete-confirm'),
+            controller: _confirm,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              labelText: 'Type DELETE to confirm',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Keep account'),
+      ),
+      FilledButton(
+        key: const Key('confirm-delete-account'),
+        style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+        onPressed: _confirm.text.trim().toUpperCase() == 'DELETE'
+            ? () => Navigator.pop(context, true)
+            : null,
+        child: const Text('Delete account'),
+      ),
+    ],
+  );
 }
 
 enum _PhotoAction { gallery, camera, remove }
@@ -302,7 +421,7 @@ class _ProfileContent extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             color: AppColors.green,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -335,7 +454,7 @@ class _ProfileContent extends StatelessWidget {
                           ),
                         ),
                         child: const Icon(
-                          Icons.camera_alt_outlined,
+                          AppIcons.camera,
                           size: 12,
                           color: AppColors.green,
                         ),
@@ -384,7 +503,7 @@ class _ProfileContent extends StatelessWidget {
         _SectionHeading(
           title: 'Personal details',
           action: 'Edit',
-          icon: Icons.edit_outlined,
+          icon: AppIcons.edit,
           onPressed: onEditDetails,
         ),
         const SizedBox(height: 10),
@@ -409,7 +528,7 @@ class _ProfileContent extends StatelessWidget {
         _SectionHeading(
           title: 'Pickup address',
           action: address == null || address.isEmpty ? 'Add' : 'Edit',
-          icon: Icons.edit_location_alt_outlined,
+          icon: AppIcons.editLocation,
           onPressed: onEditAddress,
         ),
         const SizedBox(height: 10),

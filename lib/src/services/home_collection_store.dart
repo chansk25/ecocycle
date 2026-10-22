@@ -4,6 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/home_collection_data.dart';
+import '../models/pickup_tracking_data.dart';
+import '../models/service_flow_data.dart';
+import 'error_messages.dart';
 
 enum CollectionRole { admin, collector }
 
@@ -19,13 +22,43 @@ abstract class HomeCollectionStore {
   });
   Future<void> decideBooking(String bookingId, String action);
   Future<void> assignPickup(String bookingId, String collectorId);
+
+  /// Starts the journey. Before the pickup date the server refuses unless
+  /// [demo] is set and its demo switch is on.
   Future<void> advancePickup(
     String taskId,
     String nextStatus, {
     Uint8List? proof,
+    bool demo = false,
+  });
+
+  /// Marks arrival. The server checks [position] against the booked pin
+  /// unless [demo] is set and the server's demo switch is on.
+  Future<void> markArrival(
+    String taskId, {
+    PositionSample? position,
+    bool demo = false,
   });
   Future<void> finalizePrice(String bookingId, double price, String note);
   Future<String> signedProofUrl(String path);
+
+  /// Checks the customer's 6-digit handover code and records the device
+  /// serial or IMEI. A wrong code returns a result instead of throwing.
+  Future<HandoverResult> verifyHandover(
+    String taskId, {
+    required String code,
+    required String deviceSerial,
+    bool demo = false,
+  });
+
+  /// Collector: the customer was paid the final price in cash.
+  Future<void> markCashPaid(String taskId);
+
+  /// Admin: a DuitNow or bank transfer was sent with [reference].
+  Future<void> markPayoutPaid(String bookingId, String reference);
+
+  /// Admin: the device was erased and the customer asked for a certificate.
+  Future<void> issueWipeCertificate(String bookingId);
 }
 
 class SupabaseHomeCollectionStore implements HomeCollectionStore {
@@ -155,6 +188,7 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
     String taskId,
     String nextStatus, {
     Uint8List? proof,
+    bool demo = false,
   }) async {
     final userId = _userId;
     String? path;
@@ -180,6 +214,7 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
           'p_pickup_task_id': taskId,
           'p_next_status': nextStatus,
           'p_proof_image_url': path,
+          'p_demo': demo,
         },
       );
     } catch (_) {
@@ -192,6 +227,26 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<void> markArrival(
+    String taskId, {
+    PositionSample? position,
+    bool demo = false,
+  }) async {
+    _userId;
+    await _client.rpc(
+      'collector_mark_arrival',
+      params: {
+        'p_pickup_task_id': taskId,
+        'p_latitude': position?.point.latitude,
+        'p_longitude': position?.point.longitude,
+        'p_accuracy_m': position?.accuracyMeters,
+        'p_sampled_at': position?.sampledAt.toUtc().toIso8601String(),
+        'p_demo': demo,
+      },
+    );
   }
 
   @override
@@ -218,6 +273,53 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
         .from('ecocycle-pickup-proofs')
         .createSignedUrl(path, 60);
   }
+
+  @override
+  Future<HandoverResult> verifyHandover(
+    String taskId, {
+    required String code,
+    required String deviceSerial,
+    bool demo = false,
+  }) async {
+    _userId;
+    final result = await _client.rpc(
+      'collector_verify_handover',
+      params: {
+        'p_pickup_task_id': taskId,
+        'p_code': code.trim(),
+        'p_device_serial': deviceSerial.trim(),
+        'p_demo': demo,
+      },
+    );
+    return HandoverResult.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
+  @override
+  Future<void> markCashPaid(String taskId) async {
+    _userId;
+    await _client.rpc(
+      'collector_mark_cash_paid',
+      params: {'p_pickup_task_id': taskId},
+    );
+  }
+
+  @override
+  Future<void> markPayoutPaid(String bookingId, String reference) async {
+    _userId;
+    await _client.rpc(
+      'admin_mark_payout_paid',
+      params: {'p_booking_id': bookingId, 'p_reference': reference.trim()},
+    );
+  }
+
+  @override
+  Future<void> issueWipeCertificate(String bookingId) async {
+    _userId;
+    await _client.rpc(
+      'admin_issue_wipe_certificate',
+      params: {'p_booking_id': bookingId},
+    );
+  }
 }
 
 class CollectionException implements Exception {
@@ -234,7 +336,7 @@ String collectionErrorMessage(Object error) {
     if (error.code == 'PGRST202' ||
         error.code == 'PGRST205' ||
         error.code == '42P01') {
-      return 'Home collection is not set up. Run home_collection_setup.sql in Supabase.';
+      return setupMessage('Home collection', 'service_flow_setup.sql');
     }
     return error.message;
   }

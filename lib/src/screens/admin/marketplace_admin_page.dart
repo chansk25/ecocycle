@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../models/app_models.dart';
 import '../../models/marketplace_data.dart';
 import '../../models/marketplace_order.dart';
-import '../../models/app_models.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/marketplace_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/marketplace_product_image.dart';
@@ -73,7 +75,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
           IconButton(
             tooltip: 'Refresh marketplace',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
@@ -84,12 +86,12 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
           segments: const [
             ButtonSegment(
               value: 0,
-              icon: Icon(Icons.inventory_2_outlined),
+              icon: Icon(AppIcons.package),
               label: Text('Inventory'),
             ),
             ButtonSegment(
               value: 1,
-              icon: Icon(Icons.build_outlined),
+              icon: Icon(AppIcons.wrench),
               label: Text('Ready to refurbish'),
             ),
           ],
@@ -120,18 +122,18 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                     StatData(
                       '${products.where((p) => p.productStatus == 'available').length}',
                       'Available',
-                      Icons.storefront_outlined,
+                      AppIcons.store,
                     ),
                     StatData(
                       '${products.where((p) => p.productStatus == 'reserved').length}',
                       'Reserved',
-                      Icons.lock_clock_outlined,
+                      AppIcons.lockTimer,
                       color: AppColors.amber,
                     ),
                     StatData(
                       '${products.where((p) => p.productStatus == 'sold').length}',
                       'Sold',
-                      Icons.check_circle_outline,
+                      AppIcons.checkCircle,
                     ),
                   ],
                 ),
@@ -157,7 +159,8 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                                 ),
                               ),
                               Text(
-                                'Grade ${product.grade} · ${product.productStatus} · 1 physical unit',
+                                'Grade ${product.grade} · ${product.productStatus} · 1 physical unit'
+                                '${product.listedAt == null ? '' : ' · listed ${product.listedAt!.day}/${product.listedAt!.month}/${product.listedAt!.year}'}',
                                 style: const TextStyle(
                                   color: AppColors.muted,
                                   fontSize: 12,
@@ -178,7 +181,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                           IconButton(
                             tooltip: 'Edit listing',
                             onPressed: () => _edit(product: product),
-                            icon: const Icon(Icons.edit_outlined),
+                            icon: const Icon(AppIcons.edit),
                           ),
                       ],
                     ),
@@ -211,10 +214,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                   SurfaceCard(
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.devices_outlined,
-                          color: AppColors.green,
-                        ),
+                        const Icon(AppIcons.devices, color: AppColors.green),
                         const SizedBox(width: 13),
                         Expanded(
                           child: Column(
@@ -243,7 +243,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                           width: 104,
                           child: FilledButton.icon(
                             onPressed: () => _edit(candidate: candidate),
-                            icon: const Icon(Icons.add),
+                            icon: const Icon(AppIcons.plus),
                             label: const Text('List'),
                           ),
                         ),
@@ -397,7 +397,7 @@ class _ListingEditorState extends State<_ListingEditor> {
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = marketplaceErrorMessage(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -455,7 +455,7 @@ class _ListingEditorState extends State<_ListingEditor> {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _saving ? null : _pickPhoto,
-              icon: const Icon(Icons.add_a_photo_outlined),
+              icon: const Icon(AppIcons.cameraPlus),
               label: Text(
                 _photo == null
                     ? widget.product?.imagePath == null
@@ -467,7 +467,7 @@ class _ListingEditorState extends State<_ListingEditor> {
             if (_photo != null) ...[
               const SizedBox(height: 10),
               ClipRRect(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
                 child: Image.memory(
                   _photo!,
                   height: 130,
@@ -514,7 +514,7 @@ class _ListingEditorState extends State<_ListingEditor> {
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
-            : const Icon(Icons.check),
+            : const Icon(AppIcons.check),
         label: Text(widget.product == null ? 'Publish' : 'Save'),
       ),
     ],
@@ -553,6 +553,14 @@ class _AdminMarketplaceOrdersPageState
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
   late Future<List<MarketplaceOrder>> _orders;
   String? _busyId;
+  String _filter = 'all';
+
+  static const _filters = <String, String>{
+    'all': 'All orders',
+    'ship': 'To ship',
+    'transit': 'In transit',
+    'requests': 'Returns & cancellations',
+  };
 
   @override
   void initState() {
@@ -564,21 +572,153 @@ class _AdminMarketplaceOrdersPageState
     _orders = store.loadOrders(admin: true);
   });
 
-  Future<void> _advance(MarketplaceOrder order) async {
-    final next = order.status == 'processing' ? 'shipped' : 'completed';
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  bool _visible(MarketplaceOrder order) => switch (_filter) {
+    'ship' => order.status == 'processing',
+    'transit' => order.status == 'shipped',
+    'requests' => order.returnRequest != null,
+    _ => true,
+  };
+
+  /// Runs [action] for [order]; shows [done] (when not empty) or the error.
+  /// Returns whether it succeeded.
+  Future<bool> _run(
+    MarketplaceOrder order,
+    Future<void> Function() action,
+    String done,
+  ) async {
     setState(() => _busyId = order.orderId);
     try {
-      await store.advanceOrder(order.orderId, next);
-      if (mounted) _refresh();
+      await action();
+      if (!mounted) return true;
+      if (done.isNotEmpty) _message(done);
+      _refresh();
+      return true;
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
-      }
+      if (mounted) _message(marketplaceErrorMessage(error));
+      return false;
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
+  }
+
+  Future<void> _ship(MarketplaceOrder order) async {
+    final result = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => _ShipDialog(order: order),
+    );
+    if (result == null || !mounted) return;
+    await _run(
+      order,
+      () => store.shipOrder(order.orderId, result.$1, result.$2),
+      '${orderRef(order.orderId)} shipped with ${result.$1}.',
+    );
+  }
+
+  Future<void> _deliver(MarketplaceOrder order) async {
+    // Order status only moves forward, so confirm before changing it.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mark order as delivered?'),
+        content: Text(
+          '${orderRef(order.orderId)} cannot be moved back after this. '
+          'The customer has 7 days from now to request a return.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Mark delivered'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _run(
+      order,
+      () => store.advanceOrder(order.orderId, 'completed'),
+      '${orderRef(order.orderId)} marked delivered.',
+    );
+  }
+
+  Future<void> _decide(MarketplaceOrder order, bool approve) async {
+    final request = order.returnRequest!;
+    final note = await showDialog<String>(
+      context: context,
+      builder: (_) => _DecisionDialog(request: request, approve: approve),
+    );
+    if (note == null || !mounted) return;
+    await _run(
+      order,
+      () => store.decideReturn(
+        request.returnId,
+        approve,
+        note.isEmpty ? null : note,
+      ),
+      approve
+          ? '${request.typeLabel} approved. Refund the payment next.'
+          : '${request.typeLabel} declined. The customer was told why.',
+    );
+  }
+
+  Future<void> _refundStripe(MarketplaceOrder order) async {
+    final request = order.returnRequest!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Refund through Stripe?'),
+        content: Text(
+          '${formatRm(order.payment?.amount ?? order.totalAmount)} goes back '
+          'to the customer\'s original payment method. The device is '
+          'withdrawn from the marketplace for inspection.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm-stripe-refund'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Refund now'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    var done = true;
+    final ok = await _run(
+      order,
+      () async => done = await store.refundReturn(request.returnId),
+      '',
+    );
+    if (!ok || !mounted) return;
+    _message(
+      done
+          ? '${orderRef(order.orderId)} refunded.'
+          : 'Stripe is still processing this refund. Tap Refund again later '
+                'to record it.',
+    );
+  }
+
+  Future<void> _refundManual(MarketplaceOrder order) async {
+    final request = order.returnRequest!;
+    final reference = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ManualRefundDialog(),
+    );
+    if (reference == null || !mounted) return;
+    await _run(
+      order,
+      () => store.recordManualRefund(request.returnId, reference),
+      'Refund recorded for ${orderRef(order.orderId)}.',
+    );
   }
 
   @override
@@ -591,18 +731,45 @@ class _AdminMarketplaceOrdersPageState
           const Expanded(
             child: AdminHeader(
               title: 'Orders & Payments',
-              subtitle: 'Paid marketplace orders and fulfilment',
+              subtitle: 'Paid orders, shipping, returns and refunds',
               owner: 'Live',
             ),
           ),
           IconButton(
             tooltip: 'Refresh orders',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh, color: AppColors.green),
+            icon: const Icon(AppIcons.refresh, color: AppColors.green),
           ),
         ],
       ),
-      const SizedBox(height: 20),
+      const SizedBox(height: 16),
+      FutureBuilder<List<MarketplaceOrder>>(
+        future: _orders,
+        builder: (context, snapshot) {
+          final orders = snapshot.data ?? const <MarketplaceOrder>[];
+          final open = orders
+              .where((o) => o.returnRequest?.isOpen ?? false)
+              .length;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in _filters.entries)
+                ChoiceChip(
+                  key: ValueKey('order-filter-${entry.key}'),
+                  label: Text(
+                    entry.key == 'requests' && open > 0
+                        ? '${entry.value} ($open)'
+                        : entry.value,
+                  ),
+                  selected: _filter == entry.key,
+                  onSelected: (_) => setState(() => _filter = entry.key),
+                ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 16),
       FutureBuilder<List<MarketplaceOrder>>(
         future: _orders,
         builder: (context, snapshot) {
@@ -615,98 +782,511 @@ class _AdminMarketplaceOrdersPageState
           if (snapshot.data!.isEmpty) {
             return const _AdminEmpty('No paid orders yet.');
           }
+          final orders = snapshot.data!.where(_visible).toList();
+          if (orders.isEmpty) {
+            return const _AdminEmpty('No orders in this view.');
+          }
           return Column(
             children: [
-              for (final order in snapshot.data!) ...[
-                SurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Order ${order.orderId.substring(0, 8).toUpperCase()}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          StatusBadge(order.status, color: AppColors.green),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${order.createdAt.day}/${order.createdAt.month}/${order.createdAt.year} · ${order.paymentStatus ?? 'Unknown payment'}',
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 12,
-                        ),
-                      ),
-                      if (order.customerId.isNotEmpty)
-                        Text(
-                          'Customer ID: ${order.customerId}',
-                          style: const TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      const Divider(height: 22),
-                      for (final item in order.items)
-                        Text(
-                          '${item.productName} × ${item.quantity} · RM ${item.subtotal.toStringAsFixed(2)}',
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'RM ${order.totalAmount.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          color: AppColors.green,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Deliver to: ${order.deliveryAddress}',
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 12,
-                        ),
-                      ),
-                      if (order.transactionRef != null)
-                        Text(
-                          'Stripe: ${order.transactionRef}',
-                          style: const TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 11,
-                          ),
-                        ),
-                      if (order.status == 'processing' ||
-                          order.status == 'shipped') ...[
-                        const SizedBox(height: 14),
-                        FilledButton.icon(
-                          onPressed: _busyId == order.orderId
-                              ? null
-                              : () => _advance(order),
-                          icon: Icon(
-                            order.status == 'processing'
-                                ? Icons.local_shipping_outlined
-                                : Icons.task_alt_outlined,
-                          ),
-                          label: Text(
-                            order.status == 'processing'
-                                ? 'Mark shipped'
-                                : 'Mark delivered',
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+              for (final order in orders) ...[
+                _AdminOrderCard(
+                  order: order,
+                  busy: _busyId == order.orderId,
+                  onShip: () => _ship(order),
+                  onDeliver: () => _deliver(order),
+                  onDecide: (approve) => _decide(order, approve),
+                  onRefundStripe: () => _refundStripe(order),
+                  onRefundManual: () => _refundManual(order),
                 ),
                 const SizedBox(height: 10),
               ],
             ],
           );
         },
+      ),
+    ],
+  );
+}
+
+class _AdminOrderCard extends StatelessWidget {
+  const _AdminOrderCard({
+    required this.order,
+    required this.busy,
+    required this.onShip,
+    required this.onDeliver,
+    required this.onDecide,
+    required this.onRefundStripe,
+    required this.onRefundManual,
+  });
+
+  final MarketplaceOrder order;
+  final bool busy;
+  final VoidCallback onShip;
+  final VoidCallback onDeliver;
+  final ValueChanged<bool> onDecide;
+  final VoidCallback onRefundStripe;
+  final VoidCallback onRefundManual;
+
+  @override
+  Widget build(BuildContext context) {
+    final request = order.returnRequest;
+    final cancelPending = request != null && request.isCancel && request.isOpen;
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Order ${orderRef(order.orderId)}',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+              OrderStatusBadge(order.status),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${formatDayTime(order.createdAt)} · '
+            '${order.paymentStatus == null
+                ? 'Unknown payment'
+                : order.paymentStatus == 'paid'
+                ? 'Paid'
+                : 'Refunded'}',
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          const Divider(height: 22),
+          for (final item in order.items)
+            Text(
+              '${item.productName} × ${item.quantity} · ${formatRm(item.subtotal)}',
+            ),
+          const SizedBox(height: 8),
+          Text(
+            formatRm(order.totalAmount),
+            style: const TextStyle(
+              color: AppColors.green,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Deliver to: ${order.deliveryAddress}',
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          if (order.courierName != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${order.courierName} · ${order.trackingNo ?? '-'}',
+                key: ValueKey('tracking-${order.orderId}'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          if (order.transactionRef != null)
+            Text(
+              'Stripe: ${order.transactionRef}',
+              style: const TextStyle(color: AppColors.muted, fontSize: 11),
+            ),
+          if (request != null) ...[
+            const SizedBox(height: 12),
+            _RequestPanel(
+              order: order,
+              request: request,
+              busy: busy,
+              onDecide: onDecide,
+              onRefundStripe: onRefundStripe,
+              onRefundManual: onRefundManual,
+            ),
+          ],
+          if (order.status == 'processing' || order.status == 'shipped') ...[
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              key: ValueKey('advance-${order.orderId}'),
+              onPressed: busy || cancelPending
+                  ? null
+                  : order.status == 'processing'
+                  ? onShip
+                  : onDeliver,
+              icon: Icon(
+                order.status == 'processing'
+                    ? AppIcons.truck
+                    : AppIcons.taskDone,
+              ),
+              label: Text(
+                order.status == 'processing' ? 'Ship order' : 'Mark delivered',
+              ),
+            ),
+            if (cancelPending)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Decide the cancellation request before shipping.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The theme's buttons fill the width; request actions sit side by side.
+final _compact = FilledButton.styleFrom(minimumSize: const Size(0, 46));
+
+class _RequestPanel extends StatelessWidget {
+  const _RequestPanel({
+    required this.order,
+    required this.request,
+    required this.busy,
+    required this.onDecide,
+    required this.onRefundStripe,
+    required this.onRefundManual,
+  });
+
+  final MarketplaceOrder order;
+  final ReturnRequest request;
+  final bool busy;
+  final ValueChanged<bool> onDecide;
+  final VoidCallback onRefundStripe;
+  final VoidCallback onRefundManual;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (request.status) {
+      'requested' => AppColors.amber,
+      'approved' => AppColors.blue,
+      'rejected' => AppColors.muted,
+      _ => AppColors.red,
+    };
+    return Container(
+      key: ValueKey('request-${request.returnId}'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.undo, color: color, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${request.typeLabel} request · ${request.reasonLabel}',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+              StatusBadge(request.statusLabel, color: color),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text('"${request.details}"'),
+          const SizedBox(height: 4),
+          Text(
+            'Requested ${formatDayTime(request.requestedAt)}'
+            '${request.adminNote == null ? '' : ' · Note: ${request.adminNote}'}',
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+          if (request.status == 'refunded')
+            Text(
+              '${formatRm(request.refundAmount ?? 0)} refunded · '
+              'ref ${request.refundRef}'
+              '${request.refundedAt == null ? '' : ' · ${formatDayTime(request.refundedAt!)}'}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          if (request.status == 'requested') ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  key: ValueKey('approve-${request.returnId}'),
+                  style: _compact,
+                  onPressed: busy ? null : () => onDecide(true),
+                  icon: const Icon(AppIcons.check),
+                  label: const Text('Approve'),
+                ),
+                OutlinedButton.icon(
+                  key: ValueKey('reject-${request.returnId}'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                  ),
+                  onPressed: busy ? null : () => onDecide(false),
+                  icon: const Icon(AppIcons.close),
+                  label: const Text('Decline'),
+                ),
+              ],
+            ),
+          ],
+          if (request.status == 'approved') ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  key: ValueKey('refund-${request.returnId}'),
+                  style: _compact,
+                  onPressed: busy ? null : onRefundStripe,
+                  icon: const Icon(AppIcons.wallet),
+                  label: Text(
+                    'Refund ${formatRm(order.payment?.amount ?? order.totalAmount)}',
+                  ),
+                ),
+                OutlinedButton(
+                  key: ValueKey('manual-refund-${request.returnId}'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                  ),
+                  onPressed: busy ? null : onRefundManual,
+                  child: const Text('Record Stripe Dashboard refund'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ShipDialog extends StatefulWidget {
+  const _ShipDialog({required this.order});
+
+  final MarketplaceOrder order;
+
+  @override
+  State<_ShipDialog> createState() => _ShipDialogState();
+}
+
+class _ShipDialogState extends State<_ShipDialog> {
+  final _courier = TextEditingController(text: malaysianCouriers.first);
+  final _tracking = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _courier.dispose();
+    _tracking.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final courier = _courier.text.trim();
+    final tracking = _tracking.text.trim();
+    if (courier.length < 2 || courier.length > 60) {
+      setState(() => _error = 'Enter the courier name.');
+      return;
+    }
+    if (tracking.length < 4 || tracking.length > 60) {
+      setState(() => _error = 'Enter the tracking number (4-60 characters).');
+      return;
+    }
+    Navigator.pop(context, (courier, tracking));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Ship ${orderRef(widget.order.orderId)}'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final courier in malaysianCouriers)
+              ChoiceChip(
+                label: Text(courier),
+                selected: _courier.text == courier,
+                onSelected: (_) => setState(() => _courier.text = courier),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('courier-field'),
+          controller: _courier,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(labelText: 'Courier'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('tracking-field'),
+          controller: _tracking,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: InputDecoration(
+            labelText: 'Tracking number',
+            errorText: _error,
+          ),
+          onSubmitted: (_) => _save(),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'The customer is notified with the courier and tracking number.',
+          style: TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('confirm-ship'),
+        onPressed: _save,
+        child: const Text('Mark shipped'),
+      ),
+    ],
+  );
+}
+
+class _DecisionDialog extends StatefulWidget {
+  const _DecisionDialog({required this.request, required this.approve});
+
+  final ReturnRequest request;
+  final bool approve;
+
+  @override
+  State<_DecisionDialog> createState() => _DecisionDialogState();
+}
+
+class _DecisionDialogState extends State<_DecisionDialog> {
+  final _note = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final note = _note.text.trim();
+    if (!widget.approve && (note.length < 5 || note.length > 500)) {
+      setState(() => _error = 'Give the customer a reason (5-500 characters).');
+      return;
+    }
+    Navigator.pop(context, note);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(
+      widget.approve
+          ? 'Approve ${widget.request.typeLabel.toLowerCase()}?'
+          : 'Decline ${widget.request.typeLabel.toLowerCase()}?',
+    ),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.approve
+              ? widget.request.isCancel
+                    ? 'The order will not ship. Refund the payment next.'
+                    : 'Arrange collection of the device, then refund the payment.'
+              : 'The customer sees your reason in their notifications.',
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('decision-note'),
+          controller: _note,
+          maxLength: 500,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: widget.approve ? 'Note (optional)' : 'Reason',
+            errorText: _error,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('confirm-decision'),
+        style: widget.approve
+            ? null
+            : FilledButton.styleFrom(backgroundColor: AppColors.red),
+        onPressed: _save,
+        child: Text(widget.approve ? 'Approve' : 'Decline'),
+      ),
+    ],
+  );
+}
+
+class _ManualRefundDialog extends StatefulWidget {
+  const _ManualRefundDialog();
+
+  @override
+  State<_ManualRefundDialog> createState() => _ManualRefundDialogState();
+}
+
+class _ManualRefundDialogState extends State<_ManualRefundDialog> {
+  final _reference = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _reference.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final reference = _reference.text.trim();
+    if (reference.length < 4 || reference.length > 100) {
+      setState(() => _error = 'Enter the refund reference (4-100 characters).');
+      return;
+    }
+    Navigator.pop(context, reference);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Record a Stripe Dashboard refund'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Use this only after refunding the full payment in the Stripe '
+          'Dashboard. Paste the refund ID (starts with re_).',
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('manual-refund-ref'),
+          controller: _reference,
+          decoration: InputDecoration(
+            labelText: 'Refund reference',
+            errorText: _error,
+          ),
+          onSubmitted: (_) => _save(),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('confirm-manual-refund'),
+        onPressed: _save,
+        child: const Text('Record refund'),
       ),
     ],
   );
@@ -721,13 +1301,13 @@ class _AdminError extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Row(
       children: [
-        const Icon(Icons.cloud_off_outlined, color: AppColors.amber),
+        const Icon(AppIcons.offline, color: AppColors.amber),
         const SizedBox(width: 12),
-        Expanded(child: Text('$error')),
+        Expanded(child: Text(marketplaceErrorMessage(error))),
         IconButton(
           tooltip: 'Retry',
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
         ),
       ],
     ),

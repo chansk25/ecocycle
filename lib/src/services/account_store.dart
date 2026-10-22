@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/account_data.dart';
+import 'error_messages.dart';
 
 abstract class AccountStore {
   Future<AccountDetails> load();
@@ -19,6 +20,12 @@ abstract class AccountStore {
   });
   Future<AccountDetails> saveAvatar(Uint8List pngBytes);
   Future<AccountDetails> removeAvatar();
+
+  /// Erases the customer's personal details (PDPA right to erasure) after the
+  /// server confirms nothing is still open. Bookings, orders and payouts stay
+  /// as anonymous records. The caller signs out afterwards. Returns whether
+  /// the sign-in record was closed too (see admin_operations_setup.sql).
+  Future<bool> deleteAccount();
 }
 
 class SupabaseAccountStore implements AccountStore {
@@ -170,6 +177,31 @@ class SupabaseAccountStore implements AccountStore {
     } catch (_) {}
     return load();
   }
+
+  @override
+  Future<bool> deleteAccount() async {
+    final id = _userId;
+    final blocker = await _client.rpc('my_account_deletion_blocker');
+    if (blocker is String && blocker.isNotEmpty) {
+      throw AccountDataException(blocker);
+    }
+    // Files are removed while the account can still reach its folders.
+    try {
+      await removeAvatar();
+    } catch (_) {}
+    try {
+      final documents = _client.storage.from('ecocycle-documents');
+      for (final folder in const ['receipts', 'reports']) {
+        final files = await documents.list(path: '$id/$folder');
+        if (files.isNotEmpty) {
+          await documents.remove([
+            for (final file in files) '$id/$folder/${file.name}',
+          ]);
+        }
+      }
+    } catch (_) {}
+    return await _client.rpc('delete_my_account') != false;
+  }
 }
 
 class AccountDataException implements Exception {
@@ -183,6 +215,11 @@ String accountErrorMessage(Object error) {
     return 'Your session has expired. Please log in again.';
   }
   if (error is PostgrestException) {
+    if (error.code == 'PGRST202') {
+      return setupMessage('Account deletion', 'admin_operations_setup.sql');
+    }
+    // Messages raised by delete_my_account() are written for customers.
+    if (error.code == 'P0001') return error.message;
     return 'Account data is unavailable. Please try again.';
   }
   if (error is StorageException) {

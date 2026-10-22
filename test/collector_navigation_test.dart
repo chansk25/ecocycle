@@ -95,14 +95,18 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     var arrivalCalls = 0;
+    PositionSample? arrivalReading;
+    bool? arrivalDemo;
     await tester.pumpWidget(
       MaterialApp(
         home: CollectorNavigationPage(
           job: _job(),
           positionSource: gps,
           routingService: routes,
-          onMarkArrival: () async {
+          onMarkArrival: (position, {demo = false}) async {
             arrivalCalls++;
+            arrivalReading = position;
+            arrivalDemo = demo;
             return false;
           },
         ),
@@ -147,9 +151,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mark arrival available within 200 m'), findsOneWidget);
     expect(
-      find.textContaining('GPS accuracy must be +/-200 m'),
+      find.textContaining('GPS accuracy must be +/-100 m'),
       findsOneWidget,
     );
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
+      isNull,
+    );
+
+    // Arrival needs the same 100 m accuracy the server enforces.
+    gps.changes.add(
+      PositionSample(
+        point: const LatLng(2.5190, 102.8190),
+        accuracyMeters: 159,
+        sampledAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mark arrival available within 200 m'), findsOneWidget);
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
       isNull,
@@ -158,7 +177,7 @@ void main() {
     gps.changes.add(
       PositionSample(
         point: const LatLng(2.5190, 102.8190),
-        accuracyMeters: 159,
+        accuracyMeters: 80,
         sampledAt: DateTime.now(),
       ),
     );
@@ -183,6 +202,9 @@ void main() {
     await tester.tap(find.text('Mark arrival at pickup'));
     await tester.pumpAndSettle();
     expect(arrivalCalls, 1);
+    // The server re-checks the exact reading the Collector saw.
+    expect(arrivalReading?.accuracyMeters, 8);
+    expect(arrivalDemo, isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -194,14 +216,16 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     var arrivalCalls = 0;
+    var demoRequested = false;
     await tester.pumpWidget(
       MaterialApp(
         home: CollectorNavigationPage(
           job: _job(),
           positionSource: gps,
           routingService: _Routes(_route()),
-          onMarkArrival: () async {
+          onMarkArrival: (_, {demo = false}) async {
             arrivalCalls++;
+            demoRequested = demo;
             return false;
           },
         ),
@@ -230,6 +254,7 @@ void main() {
     await tester.tap(find.text('Mark arrived'));
     await tester.pumpAndSettle();
     expect(arrivalCalls, 1);
+    expect(demoRequested, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -274,7 +299,7 @@ void main() {
             job: _job(),
             positionSource: gps,
             routingService: routes,
-            onMarkArrival: () async => true,
+            onMarkArrival: (_, {demo = false}) async => true,
           ),
         ),
       );
@@ -334,7 +359,7 @@ void main() {
           job: _job(),
           positionSource: gps,
           routingService: _Routes(_route()),
-          onMarkArrival: () async => false,
+          onMarkArrival: (_, {demo = false}) async => false,
           jobsStream: jobs.stream,
           onTaskClosed: () async => stopped = true,
         ),

@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import 'service_flow_data.dart';
+
 class BookingAppointment {
   const BookingAppointment({
     required this.bookingId,
@@ -18,6 +20,9 @@ class BookingAppointment {
     this.exceptionStatus,
     this.exceptionReason,
     this.rebookedBookingId,
+    this.payout,
+    this.wipeConsent,
+    this.handover,
   });
 
   final String bookingId;
@@ -36,6 +41,16 @@ class BookingAppointment {
   final String? exceptionStatus;
   final String? exceptionReason;
   final String? rebookedBookingId;
+  final BuybackPayout? payout;
+  final DataWipeConsent? wipeConsent;
+  final HandoverStatus? handover;
+
+  String get reference => bookingRef(bookingId);
+
+  /// The customer shows this code to the collector at the door.
+  bool get showsHandoverCode =>
+      const {'en_route', 'arrived'}.contains(bookingStatus) &&
+      handover?.code != null;
 
   bool get canChange =>
       bookingStatus == 'pending' || bookingStatus == 'confirmed';
@@ -50,6 +65,9 @@ class BookingAppointment {
     Map<String, dynamic>? appraisal,
     Map<String, dynamic>? inspection,
     Map<String, dynamic>? pickupException,
+    Map<String, dynamic>? payout,
+    Map<String, dynamic>? wipeConsent,
+    HandoverStatus? handover,
   }) => BookingAppointment(
     bookingId: row['booking_id'] as String,
     customerId: row['customer_id'] as String,
@@ -68,6 +86,9 @@ class BookingAppointment {
     exceptionStatus: pickupException?['case_status'] as String?,
     exceptionReason: pickupException?['reason_code'] as String?,
     rebookedBookingId: pickupException?['rebooked_booking_id'] as String?,
+    payout: BuybackPayout.fromMap(payout),
+    wipeConsent: DataWipeConsent.fromMap(wipeConsent),
+    handover: handover,
     pickupPoint: row['pickup_lat'] == null || row['pickup_lng'] == null
         ? null
         : LatLng(

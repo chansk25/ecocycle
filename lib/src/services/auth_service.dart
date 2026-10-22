@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import '../models/app_models.dart';
+import 'session_policy.dart';
 
 enum VerificationPurpose { registration, passwordRecovery }
 
@@ -14,7 +15,21 @@ class AuthFlowException implements Exception {
 
 abstract class AuthService {
   Future<UserProfile?> currentProfile();
+
+  /// Signs in. The device stays signed in while the app keeps being used
+  /// (see session_policy.dart).
   Future<UserProfile> signIn(String email, String password);
+
+  /// The email of the last sign-in on this device, to fill the login form.
+  Future<String?> rememberedEmail();
+
+  /// Why the app signed this device out on its own, if it did.
+  String? get sessionNotice;
+
+  /// Called when the app is opened or left. Moves the idle window forward,
+  /// or signs out and returns true when the window has already passed.
+  Future<bool> recordAppActivity();
+
   Future<UserProfile?> register({
     required String name,
     required String email,
@@ -31,13 +46,21 @@ abstract class AuthService {
   Future<void> updateRecoveredPassword(String password);
   Future<void> cancelRecovery();
   Future<void> signOut();
+
+  /// Records agreement to the current privacy notice and returns the
+  /// refreshed profile.
+  Future<UserProfile> acceptPrivacyNotice();
 }
 
 class SupabaseAuthService implements AuthService {
   SupabaseAuthService(
     this._client, {
     SupabaseClient Function()? recoveryClientFactory,
-  }) : _createRecoveryClient = recoveryClientFactory ?? _newRecoveryClient;
+    SessionPrefs sessionPrefs = const SharedSessionPrefs(),
+    DateTime Function()? clock,
+  }) : _createRecoveryClient = recoveryClientFactory ?? _newRecoveryClient,
+       _prefs = sessionPrefs,
+       _now = clock ?? DateTime.now;
 
   static SupabaseClient _newRecoveryClient() => SupabaseClient(
     SupabaseConfig.url,
@@ -53,17 +76,99 @@ class SupabaseAuthService implements AuthService {
   final SupabaseClient Function() _createRecoveryClient;
   SupabaseClient? _recoveryClient;
   String? _recoveryEmail;
+  final SessionPrefs _prefs;
+  final DateTime Function() _now;
+
+  /// The saved session is checked against its idle window once per app start.
+  bool _launchChecked = false;
+  String? _sessionNotice;
+
+  @override
+  String? get sessionNotice => _sessionNotice;
+
+  @override
+  Future<String?> rememberedEmail() async {
+    try {
+      return await _prefs.rememberedEmail();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Signs out when the saved session has been idle for its whole window.
+  Future<bool> _signOutIfIdle() async {
+    Duration window;
+    bool expired;
+    try {
+      window = sessionWindowFor(await _prefs.role());
+      expired = sessionExpired(
+        lastActive: await _prefs.lastActive(),
+        window: window,
+        now: _now(),
+      );
+    } catch (_) {
+      // Unreadable device storage keeps the session rather than locking out.
+      return false;
+    }
+    if (!expired) return false;
+    await signOut();
+    _sessionNotice = sessionExpiredMessage(window);
+    return true;
+  }
+
+  Future<bool> _applyLaunchPolicy() async {
+    if (_launchChecked) return false;
+    _launchChecked = true;
+    return _signOutIfIdle();
+  }
+
+  Future<void> _touch({String? role}) async {
+    try {
+      await _prefs.touch(_now(), role: role);
+    } catch (_) {
+      // Staying signed in is a convenience; storage errors never block use.
+    }
+  }
+
+  @override
+  Future<bool> recordAppActivity() async {
+    if (_client.auth.currentSession == null) return false;
+    if (!_launchChecked) return _applyLaunchPolicy();
+    if (await _signOutIfIdle()) return true;
+    await _touch();
+    return false;
+  }
 
   @override
   Future<UserProfile?> currentProfile() async {
-    if (_client.auth.currentSession == null) return null;
+    if (_client.auth.currentSession == null) {
+      _launchChecked = true;
+      return null;
+    }
+    if (await _applyLaunchPolicy()) return null;
     final user = (await _client.auth.getUser()).user;
     if (user == null) return null;
-    final row = await _client
-        .from('profiles')
-        .select('id,email,display_name,role,reward_points,status')
-        .eq('id', user.id)
-        .maybeSingle();
+    const columns = 'id,email,display_name,role,reward_points,status';
+    var consentTracked = true;
+    Map<String, dynamic>? row;
+    try {
+      row = await _client
+          .from('profiles')
+          .select('$columns,privacy_notice_version')
+          .eq('id', user.id)
+          .maybeSingle();
+    } on PostgrestException catch (error) {
+      // 42703: the consent column is not installed yet
+      // (service_flow_setup.sql), so sign in without the consent step.
+      // maybeSingle() reports it as code 400 with the code in the message.
+      if (error.code != '42703' && !error.message.contains('42703')) rethrow;
+      consentTracked = false;
+      row = await _client
+          .from('profiles')
+          .select(columns)
+          .eq('id', user.id)
+          .maybeSingle();
+    }
     if (row == null) {
       throw const AuthFlowException(
         'Account setup is incomplete. Please contact EcoCycle support.',
@@ -79,13 +184,36 @@ class SupabaseAuthService implements AuthService {
     if (!['customer', 'collector', 'admin'].contains(row['role'])) {
       throw const AuthFlowException('This account has no valid access role.');
     }
-    return UserProfile.fromMap(row);
+    await _touch(role: row['role'] as String);
+    return UserProfile.fromMap(row, privacyConsentTracked: consentTracked);
+  }
+
+  @override
+  Future<UserProfile> acceptPrivacyNotice() async {
+    await _client.rpc(
+      'accept_privacy_notice',
+      params: {'p_version': currentPrivacyNoticeVersion},
+    );
+    final profile = await currentProfile();
+    if (profile == null) {
+      throw const AuthFlowException('Please sign in again.');
+    }
+    return profile;
   }
 
   @override
   Future<UserProfile> signIn(String email, String password) async {
     await _client.auth.signInWithPassword(email: email, password: password);
+    await _startSession(email);
     return _finishAuthentication('login');
+  }
+
+  Future<void> _startSession(String email) async {
+    _launchChecked = true;
+    _sessionNotice = null;
+    try {
+      await _prefs.startSession(email: email, now: _now());
+    } catch (_) {}
   }
 
   @override
@@ -95,22 +223,32 @@ class SupabaseAuthService implements AuthService {
     required String password,
     String? phone,
   }) async {
+    // The registration form requires agreeing to the privacy notice; the
+    // version is recorded on the profile once the email is verified.
     final response = await _client.auth.signUp(
       email: email,
       password: password,
-      data: {'display_name': name, 'phone': phone},
+      data: {
+        'display_name': name,
+        'phone': phone,
+        'privacy_notice_version': currentPrivacyNoticeVersion,
+      },
     );
     if (response.session == null) return null;
+    await _startSession(email);
     return _finishAuthentication('registration_verified');
   }
 
   Future<UserProfile> _finishAuthentication(String event) async {
     try {
-      final profile = await currentProfile();
+      var profile = await currentProfile();
       if (profile == null) {
         throw const AuthFlowException('Please sign in again.');
       }
       await _recordActivity(_client, event);
+      if (event == 'registration_verified' && profile.needsPrivacyConsent) {
+        profile = await _recordSignupConsent(profile);
+      }
       return profile;
     } catch (_) {
       // An authenticated token must not bypass incomplete account provisioning.
@@ -142,6 +280,7 @@ class SupabaseAuthService implements AuthService {
         email: email,
         token: code,
       );
+      await _startSession(email);
       return _finishAuthentication('registration_verified');
     }
 
@@ -204,10 +343,32 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<void> signOut() async {
+    try {
+      await _prefs.endSession();
+    } catch (_) {}
     if (_client.auth.currentSession != null) {
       await _recordActivity(_client, 'logout');
     }
-    await _client.auth.signOut();
+    try {
+      await _client.auth.signOut();
+    } catch (_) {
+      // gotrue clears the local session before revoking it on the server.
+      // Offline, only the revoke fails and the device is already signed out.
+      if (_client.auth.currentSession != null) rethrow;
+    }
+  }
+
+  /// Saves the consent given on the registration form. If that fails, the
+  /// privacy step after sign-in asks again, so sign-up still completes.
+  Future<UserProfile> _recordSignupConsent(UserProfile profile) async {
+    final agreed =
+        _client.auth.currentUser?.userMetadata?['privacy_notice_version'];
+    if (agreed != currentPrivacyNoticeVersion) return profile;
+    try {
+      return await acceptPrivacyNotice();
+    } catch (_) {
+      return profile;
+    }
   }
 
   Future<void> _recordActivity(SupabaseClient client, String event) async {

@@ -174,6 +174,17 @@ void main() {
       tester,
       find.widgetWithText(FilledButton, 'Create account'),
     );
+    // The privacy notice must be accepted before an account is created.
+    expect(auth.registrationCount, 0);
+    expect(
+      find.text('Agree to the privacy notice to create an account.'),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.byKey(const Key('register-privacy')));
+    await tapVisible(
+      tester,
+      find.widgetWithText(FilledButton, 'Create account'),
+    );
     expect(auth.registrationCount, 1);
     expect(find.text('Verify your email'), findsOneWidget);
     await tester.enterText(field('Verification code'), '123456');

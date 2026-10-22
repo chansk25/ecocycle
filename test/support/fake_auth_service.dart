@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
+import 'package:ecocycle/src/services/session_policy.dart';
 
 class FakeAuthService implements AuthService {
   UserProfile? profile;
@@ -17,6 +18,16 @@ class FakeAuthService implements AuthService {
   String? lastPassword;
   VerificationPurpose? lastPurpose;
   bool recoveryVerified = false;
+  int privacyAcceptCount = 0;
+  String? savedEmail;
+  int activityCount = 0;
+  bool expireOnActivity = false;
+
+  @override
+  String? sessionNotice;
+
+  /// Profiles made by [makeProfile] have not yet agreed to the notice.
+  bool privacyConsentPending = false;
 
   UserProfile makeProfile([LoginRole role = LoginRole.customer]) => UserProfile(
     id: 'test-user-id',
@@ -24,12 +35,27 @@ class FakeAuthService implements AuthService {
     displayName: 'Test Customer',
     role: role,
     rewardPoints: 0,
+    privacyNoticeVersion: privacyConsentPending
+        ? null
+        : currentPrivacyNoticeVersion,
   );
 
   @override
   Future<UserProfile?> currentProfile() async {
     if (profileError != null) throw profileError!;
     return profile;
+  }
+
+  @override
+  Future<String?> rememberedEmail() async => savedEmail;
+
+  @override
+  Future<bool> recordAppActivity() async {
+    activityCount++;
+    if (!expireOnActivity || profile == null) return false;
+    profile = null;
+    sessionNotice = sessionExpiredMessage(customerSessionWindow);
+    return true;
   }
 
   @override
@@ -101,5 +127,19 @@ class FakeAuthService implements AuthService {
   Future<void> signOut() async {
     signOutCount++;
     profile = null;
+  }
+
+  @override
+  Future<UserProfile> acceptPrivacyNotice() async {
+    privacyAcceptCount++;
+    final current = profile ?? makeProfile();
+    return profile = UserProfile(
+      id: current.id,
+      email: current.email,
+      displayName: current.displayName,
+      role: current.role,
+      rewardPoints: current.rewardPoints,
+      privacyNoticeVersion: currentPrivacyNoticeVersion,
+    );
   }
 }

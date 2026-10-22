@@ -6,6 +6,7 @@ import '../../models/pickup_exception_data.dart';
 import '../../services/booking_store.dart';
 import '../../services/onsite_collection_store.dart';
 import '../../services/pickup_exception_store.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import 'pickup_map_picker.dart';
@@ -180,7 +181,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
         IconButton(
           tooltip: 'Refresh visit report',
           onPressed: _refresh,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(AppIcons.refresh),
         ),
       ],
     ),
@@ -196,7 +197,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
               ),
               TextButton.icon(
                 onPressed: _refresh,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(AppIcons.refresh),
                 label: const Text('Retry'),
               ),
             ],
@@ -295,7 +296,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: _busy ? null : () => _respond('confirm'),
-            icon: const Icon(Icons.check_circle_outline),
+            icon: const Icon(AppIcons.checkCircle),
             label: const Text('Confirm no collection'),
           ),
         ),
@@ -304,7 +305,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
           width: double.infinity,
           child: OutlinedButton.icon(
             onPressed: _busy ? null : () => _respond('dispute'),
-            icon: const Icon(Icons.report_outlined),
+            icon: const Icon(AppIcons.report),
             label: const Text('Dispute this report'),
           ),
         ),
@@ -316,7 +317,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: _busy ? null : () => _rebook(visit),
-              icon: const Icon(Icons.event_repeat_outlined),
+              icon: const Icon(AppIcons.calendarEdit),
               label: const Text('Book a new pickup'),
             ),
           )
@@ -353,7 +354,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: _busy ? null : _rate,
-                icon: const Icon(Icons.star_outline),
+                icon: const Icon(AppIcons.star),
                 label: const Text('Submit ratings'),
               ),
             ),
@@ -393,7 +394,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
                     tooltip: '$label: $score stars',
                     onPressed: () => onChange(score),
                     icon: Icon(
-                      score <= value ? Icons.star : Icons.star_border,
+                      score <= value ? AppIcons.starSolid : AppIcons.star,
                       color: AppColors.amber,
                     ),
                   ),
@@ -417,7 +418,10 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
   late final TextEditingController _address = TextEditingController(
     text: widget.visit.pickupAddress,
   );
-  LatLng? _point;
+  // The previous visit's pin and address are kept; the customer can change
+  // either before rebooking.
+  late LatLng? _point = widget.visit.pickupPoint;
+  String? _suggestedAddress;
   DateTime? _date;
   String? _slot;
   bool _busy = false;
@@ -438,9 +442,10 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
     if (selection != null && mounted) {
       setState(() {
         _point = selection.point;
-        if (selection.suggestedAddress != null) {
-          _address.text = selection.suggestedAddress!;
-        }
+        _suggestedAddress = pinAddressSuggestion(
+          _address,
+          selection.suggestedAddress,
+        );
       });
       if (selection.lookupFailed || selection.suggestedAddress == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -520,19 +525,31 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(labelText: 'Pickup address'),
         ),
+        if (_suggestedAddress != null)
+          AddressSuggestion(
+            address: _suggestedAddress!,
+            onUse: () => setState(() {
+              _address.text = _suggestedAddress!;
+              _suggestedAddress = null;
+            }),
+            onDismiss: () => setState(() => _suggestedAddress = null),
+          ),
         OutlinedButton.icon(
+          key: const Key('rebook-pickup-point'),
           onPressed: _pickPoint,
-          icon: const Icon(Icons.place_outlined),
+          icon: const Icon(AppIcons.mapPin),
           label: Text(
             _point == null
                 ? 'Select pickup point'
-                : 'Pickup point selected · Edit',
+                : _point == widget.visit.pickupPoint
+                ? 'Previous pickup point · Change'
+                : 'New pickup point selected · Change',
           ),
         ),
         const SizedBox(height: 14),
         OutlinedButton.icon(
           onPressed: _pickDate,
-          icon: const Icon(Icons.event_outlined),
+          icon: const Icon(AppIcons.calendarEvent),
           label: Text(
             _date == null
                 ? 'Select pickup date'
@@ -557,7 +574,7 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: _busy ? null : _submit,
-            icon: const Icon(Icons.calendar_month_outlined),
+            icon: const Icon(AppIcons.calendar),
             label: Text(_busy ? 'Requesting...' : 'Request new pickup'),
           ),
         ),
