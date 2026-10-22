@@ -470,7 +470,7 @@ Added `user` attribute (Supabase `profiles`):
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
-| `deleted_at` | timestamptz, nullable | When the customer deleted their own account. Personal attributes are then cleared; `user_id`, `user_type`, `status` (`inactive`) and `created_at` remain for linked records. |
+| `deleted_at` | timestamptz, nullable | When the customer deleted their own account. Personal attributes are then cleared; `user_id`, `user_type`, `status` (`inactive`) and `created_at` remain for linked records. In Supabase Auth the email is replaced with a placeholder, phone, metadata and `password_hash` (`encrypted_password`) are cleared, and the login is banned. |
 
 Added `orders` attributes and status value:
 
@@ -484,12 +484,13 @@ Added `orders` attributes and status value:
 refund flow. `marketplace_product.product_status` `archived` is used for a
 refunded device, which is not relisted.
 
-Add `Return_Request` (Project 1 Figure 4.27; zero or one per Order):
+Add `Return_Request` (Project 1 Figure 4.27; per Order at most one
+cancellation and one return, so a declined cancellation still allows a return):
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
 | `return_id` | UUID, PK | Request identifier. |
-| `order_id` | UUID, unique FK to `orders` | Order the request is for. |
+| `order_id` | UUID, FK to `orders` (unique with `request_type`) | Order the request is for. |
 | `customer_id` | UUID, FK to `customer` | Customer who asked. |
 | `request_type` | text | `cancel` (before shipping) or `return` (within 7 days of delivery). |
 | `reason_code` | text | `changed_mind`, `not_as_described`, `defective`, `damaged_in_delivery` or `other`. |
@@ -517,5 +518,5 @@ Storage: private bucket `ecocycle-documents` holds generated PDF receipts and
 CSV exports under each person's own folder. Remember me (30-day sign-in) is
 stored on the device only and adds no database attribute.
 
-The FYP2 ERD should link Orders 1-to-0..1 Return_Request, Customer 1-to-many
+The FYP2 ERD should link Orders 1-to-0..2 Return_Request, Customer 1-to-many
 Return_Request, and User 1-to-many Audit_Log (as actor).

@@ -77,6 +77,12 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
           () => _error = 'Camera is unavailable. Check the camera permission.',
         );
       }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not read the QR code. Type the code instead.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _scanning = false);
     }

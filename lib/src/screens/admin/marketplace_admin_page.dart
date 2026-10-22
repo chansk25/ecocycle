@@ -582,7 +582,9 @@ class _AdminMarketplaceOrdersPageState
     _ => true,
   };
 
-  Future<void> _run(
+  /// Runs [action] for [order]; shows [done] (when not empty) or the error.
+  /// Returns whether it succeeded.
+  Future<bool> _run(
     MarketplaceOrder order,
     Future<void> Function() action,
     String done,
@@ -590,11 +592,13 @@ class _AdminMarketplaceOrdersPageState
     setState(() => _busyId = order.orderId);
     try {
       await action();
-      if (!mounted) return;
-      _message(done);
+      if (!mounted) return true;
+      if (done.isNotEmpty) _message(done);
       _refresh();
+      return true;
     } catch (error) {
       if (mounted) _message(marketplaceErrorMessage(error));
+      return false;
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -688,10 +692,18 @@ class _AdminMarketplaceOrdersPageState
       ),
     );
     if (confirmed != true || !mounted) return;
-    await _run(
+    var done = true;
+    final ok = await _run(
       order,
-      () => store.refundReturn(request.returnId),
-      '${orderRef(order.orderId)} refunded.',
+      () async => done = await store.refundReturn(request.returnId),
+      '',
+    );
+    if (!ok || !mounted) return;
+    _message(
+      done
+          ? '${orderRef(order.orderId)} refunded.'
+          : 'Stripe is still processing this refund. Tap Refund again later '
+                'to record it.',
     );
   }
 

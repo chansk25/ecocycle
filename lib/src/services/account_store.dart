@@ -23,8 +23,9 @@ abstract class AccountStore {
 
   /// Erases the customer's personal details (PDPA right to erasure) after the
   /// server confirms nothing is still open. Bookings, orders and payouts stay
-  /// as anonymous records. The caller signs out afterwards.
-  Future<void> deleteAccount();
+  /// as anonymous records. The caller signs out afterwards. Returns whether
+  /// the sign-in record was closed too (see admin_operations_setup.sql).
+  Future<bool> deleteAccount();
 }
 
 class SupabaseAccountStore implements AccountStore {
@@ -178,7 +179,7 @@ class SupabaseAccountStore implements AccountStore {
   }
 
   @override
-  Future<void> deleteAccount() async {
+  Future<bool> deleteAccount() async {
     final id = _userId;
     final blocker = await _client.rpc('my_account_deletion_blocker');
     if (blocker is String && blocker.isNotEmpty) {
@@ -199,7 +200,7 @@ class SupabaseAccountStore implements AccountStore {
         }
       }
     } catch (_) {}
-    await _client.rpc('delete_my_account');
+    return await _client.rpc('delete_my_account') != false;
   }
 }
 

@@ -623,7 +623,9 @@ renamed.
   The shipped notification includes the courier and tracking number.
 - **Returns and refunds (Figure 4.27).** `return_request`: before shipping a
   customer can ask to cancel; after delivery they can ask to return within
-  7 days. An admin approves or declines (a reason is required to decline).
+  7 days. Each order allows one cancellation and one return request, so a
+  declined cancellation still allows a return after delivery. An admin
+  approves or declines (a reason is required to decline).
   An approved request is refunded in full either by the `marketplace-refund`
   Edge Function (Stripe refund, below) or by refunding in the Stripe Dashboard
   and recording the `re_...` reference in the app. A refund marks the payment
@@ -633,9 +635,13 @@ renamed.
   their name, phone, email, address, photo and notifications once nothing is
   open (booking, undelivered order, pending payout or open return). Bookings,
   orders and payouts stay as anonymous records and `profiles.deleted_at` is
-  set; the account can no longer sign in. The Supabase Auth login row is not
-  deleted: other records reference the profile, so removing it in the
-  dashboard fails. Staff accounts are closed by an admin instead.
+  set. The Supabase Auth row cannot be deleted (customer records reference
+  it), so the function closes it instead: the email becomes
+  `deleted+<id>@deleted.invalid`, phone, metadata and password are cleared,
+  identities and sessions are removed and the user is banned. If a project
+  does not allow that change, the profile is still erased, the app asks the
+  customer to contact EcoCycle, and the audit entry says "Auth login still
+  open". Staff accounts are closed by an admin instead.
 - **Documents bucket.** Private bucket `ecocycle-documents` (PDF and CSV,
   5 MB). Each person can read and write only their own folder
   (`<user id>/receipts/...`, `<user id>/reports/...`). The app opens a
@@ -649,9 +655,12 @@ supabase functions deploy marketplace-refund
 ```
 
 It accepts only active admins, refunds only approved requests, sends one
-Stripe refund per request (`Idempotency-Key: refund-<return id>`) and records
-it only when the refunded amount equals the payment. Without it, use
-**Record Stripe Dashboard refund** in Orders & Payments.
+Stripe refund per request (it reuses an earlier refund for the same request
+and sends `Idempotency-Key: refund-<return id>`) and records it only when
+Stripe reports `succeeded` and the amount equals the payment. While Stripe
+still shows the refund as pending, the request stays approved; tap **Refund**
+again later to record it. Without the function, use **Record Stripe Dashboard
+refund** in Orders & Payments.
 
 ## Map address lookup
 

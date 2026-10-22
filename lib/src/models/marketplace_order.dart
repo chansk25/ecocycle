@@ -43,16 +43,23 @@ class MarketplaceOrder {
 
   /// What the customer may ask for now: cancel before shipping, or return
   /// within [returnWindow] of delivery. The server checks the same rules.
+  /// [returnRequest] is the latest request; a declined cancellation does not
+  /// stop a later return, but each type can be asked for once.
   String? requestTypeAvailable({DateTime? now}) {
-    if (returnRequest != null || !isPaid) return null;
-    if (status == 'processing') return 'cancel';
+    final latest = returnRequest;
+    if (!isPaid || (latest != null && latest.status != 'rejected')) {
+      return null;
+    }
+    String? kind;
     final delivered = completedAt;
-    if (status == 'completed' &&
+    if (status == 'processing') {
+      kind = 'cancel';
+    } else if (status == 'completed' &&
         delivered != null &&
         (now ?? DateTime.now()).isBefore(delivered.add(returnWindow))) {
-      return 'return';
+      kind = 'return';
     }
-    return null;
+    return kind == latest?.requestType ? null : kind;
   }
 
   factory MarketplaceOrder.fromMap(Map<String, dynamic> row) {

@@ -282,6 +282,9 @@ begin
   if p_user_id = auth.uid() then
     raise exception 'You cannot change your own role.';
   end if;
+  -- One admin-access change at a time, so two admins cannot remove each
+  -- other at the same moment and leave no active admin.
+  perform pg_advisory_xact_lock(hashtext('ecocycle.admin_access'));
   select role::text, status, deleted_at into current_role_value, current_status, deleted
   from public.profiles where id = p_user_id for update;
   if current_role_value is null then raise exception 'Account not found.'; end if;
@@ -317,6 +320,7 @@ begin
   if p_user_id = auth.uid() then
     raise exception 'You cannot deactivate your own account.';
   end if;
+  perform pg_advisory_xact_lock(hashtext('ecocycle.admin_access'));
   select role::text, status, deleted_at into current_role_value, current_status, deleted
   from public.profiles where id = p_user_id for update;
   if current_role_value is null then raise exception 'Account not found.'; end if;
@@ -346,9 +350,20 @@ $$;
 
 -- 3. Self-service account deletion (PDPA) ----------------------------------------
 -- Transaction records (bookings, orders, payouts) are kept for legal and
--- accounting purposes; personal profile details are erased and the account
--- can no longer sign in. The Auth login itself is removed by an admin in the
--- Supabase dashboard.
+-- accounting purposes; personal profile details are erased. The Supabase Auth
+-- row cannot be deleted (customer records reference it), so its email, phone,
+-- metadata, password, identities and sessions are cleared and it is banned.
+
+-- An Auth email change is copied to the profile, except for deleted accounts.
+create or replace function public.sync_profile_email()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update public.profiles set email = new.email
+  where id = new.id and deleted_at is null;
+  return new;
+end;
+$$;
+
 create or replace function private.account_deletion_blocker(p_user_id uuid)
 returns text language plpgsql stable security definer set search_path = '' as $$
 declare blocker text;
@@ -380,11 +395,15 @@ begin
 end;
 $$;
 
-create or replace function public.delete_my_account()
-returns void language plpgsql security definer set search_path = '' as $$
+-- Returns whether the Auth login was closed too. If the project does not allow
+-- it, the profile is still erased and the audit entry says so.
+drop function if exists public.delete_my_account();
+create function public.delete_my_account()
+returns boolean language plpgsql security definer set search_path = '' as $$
 declare me uuid := auth.uid();
 declare my_role text;
 declare blocker text;
+declare login_closed boolean := false;
 begin
   if me is null then raise exception 'Authentication required.'; end if;
   select role::text into my_role from public.profiles
@@ -406,9 +425,24 @@ begin
     pickup_lng = null, customer_status = 'inactive'
   where user_id = me;
   delete from public.notification where recipient_id = me;
+  begin
+    update auth.users
+    set email = 'deleted+' || me::text || '@deleted.invalid', phone = null,
+      raw_user_meta_data = '{}'::jsonb, encrypted_password = '',
+      banned_until = 'infinity', updated_at = now()
+    where id = me;
+    delete from auth.identities where user_id = me;
+    delete from auth.sessions where user_id = me;
+    login_closed := true;
+  exception when others then
+    raise warning 'EcoCycle could not close the Auth login: %', sqlerrm;
+  end;
   perform private.audit('user.account_deleted', 'user', me::text,
-    'Customer deleted their own account');
+    'Customer deleted their own account' ||
+      case when login_closed then '' else ' (Auth login still open)' end,
+    jsonb_build_object('login_closed', login_closed));
   perform set_config('ecocycle.account_change', '', true);
+  return login_closed;
 end;
 $$;
 
@@ -498,7 +532,7 @@ alter table public.orders add constraint orders_tracking_valid check (
 
 create table if not exists public.return_request (
   return_id uuid primary key default gen_random_uuid(),
-  order_id uuid not null unique references public.orders(order_id),
+  order_id uuid not null references public.orders(order_id),
   customer_id uuid not null references public.customer(customer_id),
   request_type text not null check (request_type in ('cancel', 'return')),
   reason_code text not null check (reason_code in ('changed_mind',
@@ -517,6 +551,11 @@ create table if not exists public.return_request (
     (status = 'refunded') = (refund_ref is not null and refunded_at is not null
       and refund_amount is not null))
 );
+-- A declined cancellation must not block a later return, so the limit is one
+-- request of each type per order.
+alter table public.return_request drop constraint if exists return_request_order_id_key;
+create unique index if not exists return_request_order_type_idx
+  on public.return_request(order_id, request_type);
 alter table public.return_request enable row level security;
 drop policy if exists "Owners and admins read return requests" on public.return_request;
 create policy "Owners and admins read return requests" on public.return_request
@@ -673,6 +712,9 @@ begin
       and payment_status = 'paid') then
     raise exception 'Only a paid order can be refunded.';
   end if;
+  if private.open_return_exists(p_order_id) then
+    raise exception 'A request for this order is still open.';
+  end if;
   if target.order_status = 'processing' then
     kind := 'cancel';
   elsif target.order_status = 'completed' and target.completed_at >= now() - interval '7 days' then
@@ -688,7 +730,7 @@ begin
   returning return_id into new_id;
   return new_id;
 exception when unique_violation then
-  raise exception 'A request already exists for this order.';
+  raise exception 'You already sent this request for this order.';
 end;
 $$;
 
@@ -984,7 +1026,8 @@ begin
     join public.customer c on c.customer_id = o.customer_id
     join public.profiles p on p.id = c.user_id
     left join public.payment pay on pay.order_id = o.order_id
-    left join public.return_request r on r.order_id = o.order_id
+    left join lateral (select rr.status, rr.refund_amount from public.return_request rr
+      where rr.order_id = o.order_id order by rr.requested_at desc limit 1) r on true
     where o.created_at >= start_at and o.created_at < end_at;
   elsif p_kind = 'payouts' then
     select coalesce(jsonb_agg(jsonb_build_object(
@@ -1087,7 +1130,8 @@ grant execute on function public.admin_set_user_role(uuid, text),
   public.admin_report_summary(date, date), public.admin_report_rows(text, date, date),
   public.admin_security_overview(), public.admin_set_demo_mode(boolean)
   to authenticated;
-revoke execute on function public.marketplace_complete_refund(uuid, text, integer)
+revoke execute on function public.marketplace_complete_refund(uuid, text, integer),
+  public.sync_profile_email()
   from public, anon, authenticated;
 grant execute on function public.marketplace_complete_refund(uuid, text, integer)
   to service_role;

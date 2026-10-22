@@ -67,8 +67,9 @@ abstract class MarketplaceStore {
   Future<void> requestReturn(String orderId, String reasonCode, String details);
   Future<void> decideReturn(String returnId, bool approve, String? note);
 
-  /// Refunds an approved request in full through Stripe.
-  Future<void> refundReturn(String returnId);
+  /// Refunds an approved request in full through Stripe. Returns false while
+  /// Stripe is still processing it; calling again records it once it is done.
+  Future<bool> refundReturn(String returnId);
 
   /// Records a refund an admin made in the Stripe Dashboard.
   Future<void> recordManualRefund(String returnId, String reference);
@@ -359,6 +360,12 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
             'status,admin_note,decided_at,refund_amount,refund_ref,refunded_at,'
             'requested_at)',
           )
+          // Newest request first: the order shows its latest one.
+          .order(
+            'requested_at',
+            referencedTable: 'return_request',
+            ascending: false,
+          )
           .order('created_at', ascending: false);
       return rows.map(MarketplaceOrder.fromMap).toList();
     } on PostgrestException catch (error) {
@@ -432,7 +439,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
   }
 
   @override
-  Future<void> refundReturn(String returnId) async {
+  Future<bool> refundReturn(String returnId) async {
     _userId;
     late final FunctionResponse response;
     try {
@@ -463,6 +470,8 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
             : 'Could not refund. Please try again.',
       );
     }
+    final data = response.data;
+    return !(data is Map && data['state'] == 'pending');
   }
 
   @override

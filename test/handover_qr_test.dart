@@ -10,7 +10,7 @@ import 'package:image/image.dart' as img;
 import 'home_collection_test.dart' as hc;
 
 /// A photo-like JPEG of the QR symbol: scaled, with a grey border.
-Uint8List qrPhoto(String data) {
+Uint8List qrPhoto(String data, {img.Color? ink, img.Color? paper}) {
   final modules = qrModules(data);
   const scale = 9;
   const margin = 60;
@@ -23,7 +23,7 @@ Uint8List qrPhoto(String data) {
     y1: margin - 30,
     x2: size - margin + 30,
     y2: size - margin + 30,
-    color: img.ColorRgb8(255, 255, 255),
+    color: paper ?? img.ColorRgb8(255, 255, 255),
   );
   for (var y = 0; y < modules.length; y++) {
     for (var x = 0; x < modules.length; x++) {
@@ -34,7 +34,7 @@ Uint8List qrPhoto(String data) {
         y1: margin + y * scale,
         x2: margin + x * scale + scale - 1,
         y2: margin + y * scale + scale - 1,
-        color: img.ColorRgb8(20, 20, 20),
+        color: ink ?? img.ColorRgb8(20, 20, 20),
       );
     }
   }
@@ -84,6 +84,18 @@ void main() {
   test('a photographed QR code decodes back to the payload', () async {
     final payload = handoverQrPayload(hc.bookingId, '482913');
     expect(await decodeQrPhoto(qrPhoto(payload)), payload);
+  });
+
+  test('a QR code in coloured ink decodes too', () async {
+    // Blue on yellow: brightness must be read from the red, green and blue
+    // channels, otherwise the code looks inverted and is not found.
+    final payload = handoverQrPayload(hc.bookingId, '482913');
+    final photo = qrPhoto(
+      payload,
+      ink: img.ColorRgb8(0, 0, 255),
+      paper: img.ColorRgb8(255, 255, 0),
+    );
+    expect(await decodeQrPhoto(photo), payload);
   });
 
   test('a photo without a QR code explains what to do', () async {

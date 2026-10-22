@@ -67,7 +67,7 @@ class _MemoryAccountStore implements AccountStore {
   Future<AccountDetails> removeAvatar() async => details;
 
   @override
-  Future<void> deleteAccount() async {}
+  Future<bool> deleteAccount() async => true;
   @override
   Future<AccountDetails> saveAvatar(Uint8List pngBytes) async => details;
   @override

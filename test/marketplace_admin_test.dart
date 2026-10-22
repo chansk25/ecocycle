@@ -115,12 +115,16 @@ class FakeAdminMarketStore implements MarketplaceStore {
     request = _withStatus(approve ? 'approved' : 'rejected', note: note);
   }
 
+  bool refundPending = false;
+
   @override
-  Future<void> refundReturn(String returnId) async {
+  Future<bool> refundReturn(String returnId) async {
     calls.add('refund');
+    if (refundPending) return false;
     request = _withStatus('refunded');
     orderStatus = 'refunded';
     paymentStatus = 'refunded';
+    return true;
   }
 
   @override
@@ -279,6 +283,34 @@ void main() {
     expect(store.calls, ['decide:true:', 'refund']);
     expect(find.text('Refunded'), findsWidgets);
     expect(find.textContaining('re_test_1'), findsOneWidget);
+  });
+
+  testWidgets('a pending Stripe refund is not shown as refunded', (
+    tester,
+  ) async {
+    final store = FakeAdminMarketStore()
+      ..orderStatus = 'completed'
+      ..refundPending = true;
+    store.request = ReturnRequest(
+      returnId: 'return-1',
+      orderId: '12345678-0000-0000-0000-000000000000',
+      requestType: 'return',
+      reasonCode: 'defective',
+      details: 'The screen flickers when the brightness is low.',
+      status: 'approved',
+      requestedAt: DateTime(2026, 10, 20, 9),
+    );
+    await pumpOrders(tester, store);
+    await tester.tap(find.byKey(const ValueKey('refund-return-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-stripe-refund')));
+    await tester.pumpAndSettle();
+    expect(store.calls, ['refund']);
+    expect(
+      find.textContaining('Stripe is still processing this refund.'),
+      findsOneWidget,
+    );
+    expect(find.text('Approved · refund in progress'), findsOneWidget);
   });
 
   testWidgets('Stripe Dashboard refund needs its reference', (tester) async {

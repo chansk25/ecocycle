@@ -201,7 +201,7 @@ class _ProfilePageState extends State<ProfilePage> {
     setState(() => _deleting = true);
     final auth = AuthScope.of(context);
     try {
-      await store.deleteAccount();
+      final loginClosed = await store.deleteAccount();
       try {
         await auth.signOut();
       } catch (_) {
@@ -212,10 +212,11 @@ class _ProfilePageState extends State<ProfilePage> {
       Navigator.of(context).pushNamedAndRemoveUntil(
         AppRoutes.login,
         (_) => false,
-        arguments: const LoginArguments(
+        arguments: LoginArguments(
           message:
               'Your EcoCycle account was deleted. Your personal details were '
-              'erased; transaction records are kept without them.',
+              'erased; transaction records are kept without them.'
+              '${loginClosed ? '' : ' Contact EcoCycle to remove your sign-in email.'}',
         ),
       );
     } catch (error) {

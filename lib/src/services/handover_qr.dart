@@ -49,9 +49,11 @@ String _decode(Uint8List bytes) {
         ? img.copyResize(image, width: 1400)
         : img.copyResize(image, height: 1400);
   }
+  // B, G, R, A bytes read as little-endian ints give the 0xAARRGGBB pixels
+  // RGBLuminanceSource expects.
   final pixels = image
       .convert(numChannels: 4)
-      .getBytes(order: img.ChannelOrder.abgr)
+      .getBytes(order: img.ChannelOrder.bgra)
       .buffer
       .asInt32List();
   final source = RGBLuminanceSource(image.width, image.height, pixels);

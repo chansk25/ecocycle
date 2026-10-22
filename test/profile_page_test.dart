@@ -78,9 +78,10 @@ class MemoryAccountStore implements AccountStore {
   Object? deleteError;
 
   @override
-  Future<void> deleteAccount() async {
+  Future<bool> deleteAccount() async {
     deleteCount++;
     if (deleteError != null) throw deleteError!;
+    return true;
   }
 }
 

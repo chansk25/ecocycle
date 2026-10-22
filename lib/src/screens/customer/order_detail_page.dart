@@ -36,6 +36,7 @@ class OrderDetailPage extends StatefulWidget {
 class _OrderDetailPageState extends State<OrderDetailPage> {
   late MarketplaceOrder _order = widget.order;
   bool _sending = false;
+  bool _requested = false;
 
   MarketplaceStore get _store =>
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
@@ -52,14 +53,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     setState(() => _sending = true);
     try {
       await _store.requestReturn(_order.orderId, result.$1, result.$2);
-      final orders = await _store.loadOrders();
+      try {
+        final orders = await _store.loadOrders();
+        if (mounted) {
+          setState(() {
+            _order = orders.firstWhere(
+              (order) => order.orderId == _order.orderId,
+              orElse: () => _order,
+            );
+          });
+        }
+      } catch (_) {
+        // The request is saved; hide the button until the page reloads.
+        if (mounted) setState(() => _requested = true);
+      }
       if (!mounted) return;
-      setState(() {
-        _order = orders.firstWhere(
-          (order) => order.orderId == _order.orderId,
-          orElse: () => _order,
-        );
-      });
       widget.onChanged?.call();
       _message(
         type == 'cancel'
@@ -79,7 +87,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final payment = order.payment;
     final request = order.returnRequest;
     final delivered = order.status == 'completed' ? order.completedAt : null;
-    final available = order.requestTypeAvailable();
+    final available = _requested ? null : order.requestTypeAvailable();
     return Scaffold(
       appBar: AppBar(),
       body: AppPage(

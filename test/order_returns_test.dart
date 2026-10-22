@@ -58,6 +58,7 @@ class ReturnStore implements MarketplaceStore {
 
   MarketplaceOrder current;
   final calls = <String>[];
+  bool failReload = false;
 
   @override
   Future<void> requestReturn(
@@ -82,9 +83,10 @@ class ReturnStore implements MarketplaceStore {
   }
 
   @override
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async => [
-    current,
-  ];
+  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async {
+    if (failReload) throw StateError('offline');
+    return [current];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -155,6 +157,67 @@ void main() {
       order(paymentStatus: 'refunded').requestTypeAvailable(now: now),
       isNull,
     );
+  });
+
+  test('a declined cancellation still allows one return', () {
+    final now = DateTime(2026, 10, 20);
+    ReturnRequest declined(String type, {String status = 'rejected'}) =>
+        ReturnRequest(
+          returnId: 'r-$type',
+          orderId: orderId,
+          requestType: type,
+          reasonCode: 'other',
+          details: 'Some reason text here.',
+          status: status,
+          requestedAt: DateTime(2026, 10, 12),
+        );
+    final delivered = DateTime(2026, 10, 18);
+    expect(
+      order(
+        status: 'completed',
+        completedAt: delivered,
+        request: declined('cancel'),
+      ).requestTypeAvailable(now: now),
+      'return',
+    );
+    expect(
+      order(request: declined('cancel')).requestTypeAvailable(now: now),
+      isNull,
+    );
+    expect(
+      order(
+        status: 'completed',
+        completedAt: delivered,
+        request: declined('return'),
+      ).requestTypeAvailable(now: now),
+      isNull,
+    );
+    expect(
+      order(
+        status: 'completed',
+        completedAt: delivered,
+        request: declined('return', status: 'requested'),
+      ).requestTypeAvailable(now: now),
+      isNull,
+    );
+  });
+
+  testWidgets('a saved request is not offered again if the refresh fails', (
+    tester,
+  ) async {
+    final store = ReturnStore(order())..failReload = true;
+    await pumpDetail(tester, store.current, store: store);
+    await tester.tap(find.byKey(const Key('request-return')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('return-details')),
+      'Ordered the wrong colour by mistake.',
+    );
+    await tester.tap(find.byKey(const Key('send-return')));
+    await tester.pumpAndSettle();
+    expect(store.calls, hasLength(1));
+    expect(find.byKey(const Key('request-return')), findsNothing);
+    expect(find.textContaining('Cancellation requested.'), findsOneWidget);
   });
 
   test('order rows map tracking and the return request', () {

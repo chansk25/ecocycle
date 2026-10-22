@@ -87,47 +87,74 @@ Deno.serve(async (request) => {
           "This payment cannot be refunded automatically. Refund it in the Stripe Dashboard and record the reference.",
       }, 409);
     }
-    const form = new URLSearchParams({
-      payment_intent: intent,
-      reason: "requested_by_customer",
-      "metadata[return_id]": returnRequest.return_id,
-      "metadata[order_id]": returnRequest.order_id,
-    });
-    const response = await fetch("https://api.stripe.com/v1/refunds", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${stripeKey}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-        // The same request never refunds twice, even when retried.
-        "Idempotency-Key": `refund-${returnRequest.return_id}`,
-      },
-      body: form,
-    });
-    const refund = await response.json();
-    if (!response.ok) {
-      console.error("Stripe refund failed", returnRequest.return_id, refund);
-      return json({
-        error: refund?.error?.message ?? "Stripe could not refund this payment.",
-      }, 502);
+    // A refund already made for this request (an earlier attempt, perhaps
+    // still pending) is reused rather than sent again.
+    const listed = await fetch(
+      `https://api.stripe.com/v1/refunds?payment_intent=${
+        encodeURIComponent(intent)
+      }&limit=20`,
+      { headers: { Authorization: `Bearer ${stripeKey}` } },
+    );
+    const existing = listed.ok
+      ? ((await listed.json()).data as Array<Record<string, unknown>>).find(
+        (item) =>
+          (item.metadata as Record<string, string> | undefined)?.return_id ===
+            returnRequest.return_id &&
+          ["succeeded", "pending", "requires_action"].includes(
+            item.status as string,
+          ),
+      )
+      : undefined;
+    let refund = existing;
+    if (!refund) {
+      const form = new URLSearchParams({
+        payment_intent: intent,
+        reason: "requested_by_customer",
+        "metadata[return_id]": returnRequest.return_id,
+        "metadata[order_id]": returnRequest.order_id,
+      });
+      const response = await fetch("https://api.stripe.com/v1/refunds", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${stripeKey}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+          // A retried request never refunds twice.
+          "Idempotency-Key": `refund-${returnRequest.return_id}`,
+        },
+        body: form,
+      });
+      refund = await response.json();
+      if (!response.ok) {
+        console.error("Stripe refund failed", returnRequest.return_id, refund);
+        const message = (refund?.error as Record<string, string> | undefined)
+          ?.message;
+        return json({
+          error: message ?? "Stripe could not refund this payment.",
+        }, 502);
+      }
     }
-    if (!["succeeded", "pending"].includes(refund.status)) {
+    if (refund!.status === "pending" || refund!.status === "requires_action") {
+      // Recorded only once Stripe confirms; the admin taps Refund again later.
+      return json({ state: "pending", refund_id: refund!.id }, 202);
+    }
+    if (refund!.status !== "succeeded") {
       return json({
-        error: `Stripe refund is ${refund.status}. Check the Stripe Dashboard.`,
+        error: `Stripe refund is ${refund!.status}. Check the Stripe Dashboard.`,
       }, 502);
     }
     const { error } = await db.rpc("marketplace_complete_refund", {
       p_return_id: returnRequest.return_id,
-      p_refund_ref: refund.id,
-      p_amount_cents: refund.amount,
+      p_refund_ref: refund!.id,
+      p_amount_cents: refund!.amount,
     });
     if (error) {
       console.error("Refund not recorded", returnRequest.return_id, error);
       return json({
         error:
-          `Stripe refunded ${refund.id} but EcoCycle could not record it. Record it manually with this reference.`,
+          `Stripe refunded ${refund!.id} but EcoCycle could not record it. Record it manually with this reference.`,
       }, 500);
     }
-    return json({ state: "refunded", refund_id: refund.id });
+    return json({ state: "refunded", refund_id: refund!.id });
   } catch (error) {
     console.error("Refund error", returnRequest.return_id, error);
     return json({ error: "Could not reach Stripe. Retry shortly." }, 502);
