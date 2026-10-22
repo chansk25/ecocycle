@@ -1,69 +1,64 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Remember me on the login screen.
+/// Staying signed in.
 ///
-/// * Remembered: the device stays signed in until EcoCycle has not been
-///   opened for [rememberWindow]. Every launch, resume and page load moves
-///   the window forward, so someone who keeps using the app stays signed in.
-/// * Not remembered: the session ends the next time the app starts.
+/// A phone stays signed in while EcoCycle keeps being used: every launch,
+/// return to the app and page load moves the window forward. A device that
+/// has not opened the app for its window is signed out: 30 days for
+/// customers and collectors, 7 days for admins, whose access is wider.
 ///
 /// Supabase keeps the refresh token valid on its side; this policy signs the
 /// device out (which also revokes the token) when the window has passed.
-const rememberWindow = Duration(days: 30);
+const customerSessionWindow = Duration(days: 30);
+const adminSessionWindow = Duration(days: 7);
 
-const rememberWindowExpiredMessage =
-    'You were signed out because EcoCycle was not used for 30 days. '
-    'Please log in again.';
+/// The idle window for an account role (`customer`, `collector`, `admin`).
+/// An unknown role gets the longer window.
+Duration sessionWindowFor(String? role) =>
+    role == 'admin' ? adminSessionWindow : customerSessionWindow;
 
-enum LaunchDecision { keep, expired, notRemembered }
+String sessionExpiredMessage(Duration window) =>
+    'You were signed out because EcoCycle was not used for '
+    '${window.inDays} days. Please log in again.';
 
-/// What to do with a saved session when the app starts. [remember] is null
-/// for a session saved before Remember me existed; it is kept.
-LaunchDecision launchDecision({
-  required bool? remember,
+/// Whether a saved session has been idle for its whole [window]. A session
+/// saved before this policy existed has no [lastActive] and is kept.
+bool sessionExpired({
   required DateTime? lastActive,
+  required Duration window,
   required DateTime now,
-}) {
-  if (remember == false) return LaunchDecision.notRemembered;
-  if (remember == null || lastActive == null) return LaunchDecision.keep;
-  return now.difference(lastActive) >= rememberWindow
-      ? LaunchDecision.expired
-      : LaunchDecision.keep;
-}
+}) => lastActive != null && now.difference(lastActive) >= window;
 
-/// Device storage for the Remember me choice.
+/// Device storage for the idle window and the last signed-in email.
 abstract class SessionPrefs {
-  Future<bool?> remember();
   Future<DateTime?> lastActive();
 
-  /// The email of the last remembered sign-in, used to fill the login form.
+  /// Role of the signed-in account, which sets the idle window.
+  Future<String?> role();
+
+  /// The email of the last sign-in, used to fill the login form.
   Future<String?> rememberedEmail();
 
-  /// Saves the choice made at sign-in and starts the window at [now].
-  Future<void> startSession({
-    required bool remember,
-    required String email,
-    required DateTime now,
-  });
+  /// Starts the window at [now] for a new sign-in.
+  Future<void> startSession({required String email, required DateTime now});
 
-  /// Moves the window forward for a remembered session.
-  Future<void> touch(DateTime now);
+  /// Moves the window forward; [role] is saved when known.
+  Future<void> touch(DateTime now, {String? role});
 
-  /// Clears the window after signing out. The remembered email stays.
+  /// Clears the window after signing out. The email stays.
   Future<void> endSession();
 }
 
 class SharedSessionPrefs implements SessionPrefs {
   const SharedSessionPrefs();
 
-  static const _rememberKey = 'ecocycle.remember_me';
   static const _lastActiveKey = 'ecocycle.last_active_ms';
+  static const _roleKey = 'ecocycle.session_role';
   static const _emailKey = 'ecocycle.remembered_email';
+  // Written by the earlier Remember me build; no longer used.
+  static const _legacyRememberKey = 'ecocycle.remember_me';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
-
-  @override
-  Future<bool?> remember() async => (await _prefs).getBool(_rememberKey);
 
   @override
   Future<DateTime?> lastActive() async {
@@ -72,36 +67,36 @@ class SharedSessionPrefs implements SessionPrefs {
   }
 
   @override
+  Future<String?> role() async => (await _prefs).getString(_roleKey);
+
+  @override
   Future<String?> rememberedEmail() async =>
       (await _prefs).getString(_emailKey);
 
   @override
   Future<void> startSession({
-    required bool remember,
     required String email,
     required DateTime now,
   }) async {
     final prefs = await _prefs;
-    await prefs.setBool(_rememberKey, remember);
     await prefs.setInt(_lastActiveKey, now.millisecondsSinceEpoch);
-    if (remember) {
-      await prefs.setString(_emailKey, email);
-    } else {
-      await prefs.remove(_emailKey);
-    }
+    await prefs.setString(_emailKey, email);
+    await prefs.remove(_roleKey);
+    await prefs.remove(_legacyRememberKey);
   }
 
   @override
-  Future<void> touch(DateTime now) async {
+  Future<void> touch(DateTime now, {String? role}) async {
     final prefs = await _prefs;
-    if (prefs.getBool(_rememberKey) == false) return;
-    // A session from before Remember me is treated as remembered.
-    await prefs.setBool(_rememberKey, true);
     await prefs.setInt(_lastActiveKey, now.millisecondsSinceEpoch);
+    if (role != null) await prefs.setString(_roleKey, role);
+    await prefs.remove(_legacyRememberKey);
   }
 
   @override
   Future<void> endSession() async {
-    await (await _prefs).remove(_lastActiveKey);
+    final prefs = await _prefs;
+    await prefs.remove(_lastActiveKey);
+    await prefs.remove(_roleKey);
   }
 }

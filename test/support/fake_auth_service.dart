@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
+import 'package:ecocycle/src/services/session_policy.dart';
 
 class FakeAuthService implements AuthService {
   UserProfile? profile;
@@ -18,7 +19,6 @@ class FakeAuthService implements AuthService {
   VerificationPurpose? lastPurpose;
   bool recoveryVerified = false;
   int privacyAcceptCount = 0;
-  bool? lastRememberMe;
   String? savedEmail;
   int activityCount = 0;
   bool expireOnActivity = false;
@@ -54,21 +54,15 @@ class FakeAuthService implements AuthService {
     activityCount++;
     if (!expireOnActivity || profile == null) return false;
     profile = null;
-    sessionNotice =
-        'You were signed out because EcoCycle was not used for 30 days. Please log in again.';
+    sessionNotice = sessionExpiredMessage(customerSessionWindow);
     return true;
   }
 
   @override
-  Future<UserProfile> signIn(
-    String email,
-    String password, {
-    bool rememberMe = false,
-  }) async {
+  Future<UserProfile> signIn(String email, String password) async {
     loginCount++;
     lastEmail = email;
     lastPassword = password;
-    lastRememberMe = rememberMe;
     if (signInError != null) throw signInError!;
     return profile ??= makeProfile();
   }

@@ -25,7 +25,6 @@ class _LoginScreenState extends State<LoginScreen> {
   late final _email = TextEditingController(text: widget.email);
   final _password = TextEditingController();
   bool _staff = false;
-  bool _remember = false;
   bool _loading = false;
   String? _error;
   String? _unconfirmedEmail;
@@ -45,7 +44,6 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted || email == null || _email.text.isNotEmpty) return;
     setState(() {
       _email.text = email;
-      _remember = true;
       // A fresh form, so the filled email does not count as typing and the
       // empty password is not flagged before the person touches it.
       _form = GlobalKey<FormState>();
@@ -70,11 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = AuthScope.of(context);
     final email = _email.text.trim().toLowerCase();
     try {
-      final profile = await auth.signIn(
-        email,
-        _password.text,
-        rememberMe: _remember,
-      );
+      final profile = await auth.signIn(email, _password.text);
       if (!mounted) return;
       if (_staff == (profile.role == LoginRole.customer)) {
         await auth.signOut();
@@ -195,61 +189,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 onSubmitted: _login,
                 enabled: !_loading,
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  InkWell(
-                    key: const Key('remember-me'),
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
-                    onTap: _loading
-                        ? null
-                        : () => setState(() => _remember = !_remember),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Checkbox(
-                          value: _remember,
-                          onChanged: _loading
-                              ? null
-                              : (value) =>
-                                    setState(() => _remember = value ?? false),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _loading
+                      ? null
+                      : () => Navigator.of(context).pushNamed(
+                          AppRoutes.forgotPassword,
+                          arguments: _email.text.trim(),
                         ),
-                        const Flexible(
-                          child: Padding(
-                            padding: EdgeInsets.only(right: 8),
-                            child: Text(
-                              'Remember me for 30 days',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _loading
-                        ? null
-                        : () => Navigator.of(context).pushNamed(
-                            AppRoutes.forgotPassword,
-                            arguments: _email.text.trim(),
-                          ),
-                    child: const Text('Forgot password?'),
-                  ),
-                ],
-              ),
-              _reveal(
-                context,
-                _remember,
-                const Padding(
-                  padding: EdgeInsets.only(left: 12, bottom: 4),
-                  child: Text(
-                    'Stays signed in on this device while you keep using '
-                    'EcoCycle. Unused for 30 days, it signs out. Do not use on '
-                    'a shared phone.',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12),
-                  ),
+                  child: const Text('Forgot password?'),
                 ),
               ),
               const SizedBox(height: 10),

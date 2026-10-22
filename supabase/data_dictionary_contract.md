@@ -515,7 +515,7 @@ Add `Audit_Log` (system record; many per User as actor):
 | `created_at` | timestamptz | Server time. |
 
 Storage: private bucket `ecocycle-documents` holds generated PDF receipts and
-CSV exports under each person's own folder. Remember me (30-day sign-in) is
+CSV exports under each person's own folder. The sign-in idle window (30 days, admins 7) is
 stored on the device only and adds no database attribute.
 
 The FYP2 ERD should link Orders 1-to-0..2 Return_Request, Customer 1-to-many

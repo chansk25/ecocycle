@@ -30,14 +30,13 @@ database password in the Flutter app.
    password recovery, invalid/expired OTP, resending, and login with the new
    password. Set up rate limits before a public release.
 
-**Remember me.** The login screen has a *Remember me for 30 days* box. Ticked,
-the phone stays signed in while the app keeps being used: every launch,
-return to the app and page load moves the 30 days forward, and the app signs
-out only after 30 days without use. Unticked, the session ends the next time
-the app starts (Android can also end it when it closes the app in the
-background). New registrations count as remembered. This is enforced by the
-app on the device; Supabase itself keeps refresh tokens valid until sign-out
-unless session time-boxing is configured on a paid plan.
+**Staying signed in.** There is no Remember me box: like most mobile apps,
+EcoCycle keeps the phone signed in while it is used. Every launch, return to
+the app and page load restarts the idle window; after no use for **30 days**
+(customers and collectors) or **7 days** (admins) the app signs out and says
+why. The last email used is filled in on the login screen. This is enforced
+by the app on the device; Supabase itself keeps refresh tokens valid until
+sign-out unless session time-boxing is configured on a paid plan.
 
 ## Customer profile and pickup address
 

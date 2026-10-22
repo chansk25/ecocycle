@@ -16,21 +16,17 @@ class AuthFlowException implements Exception {
 abstract class AuthService {
   Future<UserProfile?> currentProfile();
 
-  /// Signs in. With [rememberMe] the device stays signed in until the app
-  /// has not been used for 30 days; without it, until the app is closed.
-  Future<UserProfile> signIn(
-    String email,
-    String password, {
-    bool rememberMe = false,
-  });
+  /// Signs in. The device stays signed in while the app keeps being used
+  /// (see session_policy.dart).
+  Future<UserProfile> signIn(String email, String password);
 
-  /// The email saved by Remember me, to fill the login form.
+  /// The email of the last sign-in on this device, to fill the login form.
   Future<String?> rememberedEmail();
 
   /// Why the app signed this device out on its own, if it did.
   String? get sessionNotice;
 
-  /// Called when the app is opened or left. Moves the 30-day window forward,
+  /// Called when the app is opened or left. Moves the idle window forward,
   /// or signs out and returns true when the window has already passed.
   Future<bool> recordAppActivity();
 
@@ -83,7 +79,7 @@ class SupabaseAuthService implements AuthService {
   final SessionPrefs _prefs;
   final DateTime Function() _now;
 
-  /// The saved session is checked against Remember me once per app start.
+  /// The saved session is checked against its idle window once per app start.
   bool _launchChecked = false;
   String? _sessionNotice;
 
@@ -99,34 +95,38 @@ class SupabaseAuthService implements AuthService {
     }
   }
 
-  /// Signs out a saved session that Remember me no longer covers.
-  Future<bool> _applyLaunchPolicy() async {
-    if (_launchChecked) return false;
-    _launchChecked = true;
-    LaunchDecision decision;
+  /// Signs out when the saved session has been idle for its whole window.
+  Future<bool> _signOutIfIdle() async {
+    Duration window;
+    bool expired;
     try {
-      decision = launchDecision(
-        remember: await _prefs.remember(),
+      window = sessionWindowFor(await _prefs.role());
+      expired = sessionExpired(
         lastActive: await _prefs.lastActive(),
+        window: window,
         now: _now(),
       );
     } catch (_) {
       // Unreadable device storage keeps the session rather than locking out.
-      decision = LaunchDecision.keep;
+      return false;
     }
-    if (decision == LaunchDecision.keep) return false;
+    if (!expired) return false;
     await signOut();
-    if (decision == LaunchDecision.expired) {
-      _sessionNotice = rememberWindowExpiredMessage;
-    }
+    _sessionNotice = sessionExpiredMessage(window);
     return true;
   }
 
-  Future<void> _touch() async {
+  Future<bool> _applyLaunchPolicy() async {
+    if (_launchChecked) return false;
+    _launchChecked = true;
+    return _signOutIfIdle();
+  }
+
+  Future<void> _touch({String? role}) async {
     try {
-      await _prefs.touch(_now());
+      await _prefs.touch(_now(), role: role);
     } catch (_) {
-      // Remember me is a convenience; storage errors never block the app.
+      // Staying signed in is a convenience; storage errors never block use.
     }
   }
 
@@ -134,17 +134,7 @@ class SupabaseAuthService implements AuthService {
   Future<bool> recordAppActivity() async {
     if (_client.auth.currentSession == null) return false;
     if (!_launchChecked) return _applyLaunchPolicy();
-    try {
-      final remember = await _prefs.remember();
-      final last = await _prefs.lastActive();
-      if (remember == true &&
-          last != null &&
-          _now().difference(last) >= rememberWindow) {
-        await signOut();
-        _sessionNotice = rememberWindowExpiredMessage;
-        return true;
-      }
-    } catch (_) {}
+    if (await _signOutIfIdle()) return true;
     await _touch();
     return false;
   }
@@ -156,7 +146,6 @@ class SupabaseAuthService implements AuthService {
       return null;
     }
     if (await _applyLaunchPolicy()) return null;
-    await _touch();
     final user = (await _client.auth.getUser()).user;
     if (user == null) return null;
     const columns = 'id,email,display_name,role,reward_points,status';
@@ -195,6 +184,7 @@ class SupabaseAuthService implements AuthService {
     if (!['customer', 'collector', 'admin'].contains(row['role'])) {
       throw const AuthFlowException('This account has no valid access role.');
     }
+    await _touch(role: row['role'] as String);
     return UserProfile.fromMap(row, privacyConsentTracked: consentTracked);
   }
 
@@ -212,21 +202,17 @@ class SupabaseAuthService implements AuthService {
   }
 
   @override
-  Future<UserProfile> signIn(
-    String email,
-    String password, {
-    bool rememberMe = false,
-  }) async {
+  Future<UserProfile> signIn(String email, String password) async {
     await _client.auth.signInWithPassword(email: email, password: password);
-    await _startSession(email, rememberMe);
+    await _startSession(email);
     return _finishAuthentication('login');
   }
 
-  Future<void> _startSession(String email, bool remember) async {
+  Future<void> _startSession(String email) async {
     _launchChecked = true;
     _sessionNotice = null;
     try {
-      await _prefs.startSession(remember: remember, email: email, now: _now());
+      await _prefs.startSession(email: email, now: _now());
     } catch (_) {}
   }
 
@@ -249,7 +235,7 @@ class SupabaseAuthService implements AuthService {
       },
     );
     if (response.session == null) return null;
-    await _startSession(email, true);
+    await _startSession(email);
     return _finishAuthentication('registration_verified');
   }
 
@@ -294,7 +280,7 @@ class SupabaseAuthService implements AuthService {
         email: email,
         token: code,
       );
-      await _startSession(email, true);
+      await _startSession(email);
       return _finishAuthentication('registration_verified');
     }
 

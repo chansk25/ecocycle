@@ -40,6 +40,7 @@ class AuthHttpFixture {
   bool invalidOtp = false;
   bool signupConfirmation = true;
   bool consentColumnMissing = false;
+  String role = 'customer';
   String? privacyVersion = currentPrivacyNoticeVersion;
   Map<String, dynamic> metadata = {};
 
@@ -96,7 +97,7 @@ class AuthHttpFixture {
                   'id': accountId,
                   'email': email,
                   'display_name': 'Customer',
-                  'role': 'customer',
+                  'role': role,
                   'status': inactive ? 'inactive' : 'active',
                   'reward_points': 0,
                   if (asksConsent) 'privacy_notice_version': privacyVersion,

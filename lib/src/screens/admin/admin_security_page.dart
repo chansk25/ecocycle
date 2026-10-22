@@ -192,8 +192,9 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                     ),
                     const _PolicyLine(
                       AppIcons.lockTimer,
-                      'Remember me keeps a device signed in for 30 days after '
-                      'its last use. Without it, the app signs out when closed.',
+                      'Phones stay signed in while EcoCycle is used. After no '
+                      'use for 30 days (customers and collectors) or 7 days '
+                      '(admins), the app signs out.',
                     ),
                     const _PolicyLine(
                       AppIcons.key,

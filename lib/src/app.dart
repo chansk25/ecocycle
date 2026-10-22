@@ -34,8 +34,8 @@ class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Remember me: each time the app is opened or left counts as use. A
-  /// device left unused past 30 days is signed out when it comes back.
+  /// Each time the app is opened or left counts as use. A device left unused
+  /// past its idle window (session_policy.dart) is signed out when it returns.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed &&
