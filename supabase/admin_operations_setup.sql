@@ -379,6 +379,14 @@ begin
       where c.user_id = p_user_id and r.status in ('requested', 'approved')) then
     blocker := 'A return or refund request is still open.';
   end if;
+  -- A Stripe payment link that can still be paid would create an order for
+  -- an erased account.
+  if blocker is null and exists (select 1 from public.marketplace_checkout ch
+      join public.customer c on c.customer_id = ch.customer_id
+      where c.user_id = p_user_id and ch.checkout_status in ('creating', 'open')
+        and ch.expires_at > now()) then
+    blocker := 'A marketplace checkout is still open (pay or cancel it).';
+  end if;
   return case when blocker is null then null
     else blocker || ' Finish it before deleting your account.' end;
 end;
@@ -797,6 +805,26 @@ begin
 end;
 $$;
 
+-- One listing is one physical device and order_item lets a product be sold
+-- once, so a refunded (archived) device that was sold before cannot be listed
+-- again: the next payment could not be turned into an order.
+create or replace function private.prevent_sold_product_relisting()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.product_status in ('available', 'reserved')
+     and old.product_status not in ('available', 'reserved')
+     and exists (select 1 from public.order_item oi
+       where oi.product_id = new.product_id) then
+    raise exception 'This device was sold before and cannot be listed again.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists prevent_sold_product_relisting on public.marketplace_product;
+create trigger prevent_sold_product_relisting
+before update of product_status on public.marketplace_product
+for each row execute function private.prevent_sold_product_relisting();
+
 create or replace function public.marketplace_complete_refund(
   p_return_id uuid, p_refund_ref text, p_amount_cents integer
 )
@@ -1101,6 +1129,7 @@ revoke execute on function private.audit(text, text, text, text, jsonb),
   private.has_open_work(uuid), private.account_deletion_blocker(uuid),
   private.open_return_exists(uuid),
   private.audit_order_change(), private.complete_refund(uuid, text),
+  private.prevent_sold_product_relisting(),
   private.notify_return_change(), private.check_report_period(date, date)
   from public, anon, authenticated;
 

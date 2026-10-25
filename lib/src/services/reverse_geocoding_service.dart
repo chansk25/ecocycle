@@ -22,7 +22,7 @@ class SupabaseReverseGeocodingService implements ReverseGeocodingService {
     late final FunctionResponse response;
     try {
       response = await request();
-    } on FunctionsHttpException catch (error) {
+    } on FunctionException catch (error) {
       if (error.status != 429) rethrow;
       await Future<void>.delayed(const Duration(seconds: 2));
       response = await request();

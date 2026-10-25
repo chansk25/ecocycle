@@ -238,7 +238,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
           'expected_total_cents': expectedTotalCents,
         },
       );
-    } on FunctionsHttpException catch (error) {
+    } on FunctionException catch (error) {
       if (error.status == 404) {
         throw const MarketplaceCheckoutException(
           'Payment service is not deployed in this Supabase project yet. '
@@ -276,7 +276,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
         'marketplace-sync',
         body: {'checkout_id': ?checkoutId},
       );
-    } on FunctionsHttpException catch (error) {
+    } on FunctionException catch (error) {
       if (error.status == 404 &&
           !(error.details is Map && error.details['error'] is String)) {
         throw const MarketplaceCheckoutException(
@@ -313,7 +313,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
         'marketplace-cancel',
         body: {'checkout_id': checkoutId},
       );
-    } on FunctionsHttpException catch (error) {
+    } on FunctionException catch (error) {
       if (error.status == 404 &&
           !(error.details is Map && error.details['error'] is String)) {
         throw const MarketplaceCheckoutException(
@@ -447,7 +447,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
         'marketplace-refund',
         body: {'return_id': returnId},
       );
-    } on FunctionsHttpException catch (error) {
+    } on FunctionException catch (error) {
       final details = error.details;
       if (error.status == 404 &&
           !(details is Map && details['error'] is String)) {
