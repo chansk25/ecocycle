@@ -207,14 +207,11 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
         );
         _error = null;
       });
-      if (selection.lookupFailed || selection.suggestedAddress == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No address found for this pin. Check the address before saving.',
-            ),
-          ),
-        );
+      final warning = selection.lookupWarning;
+      if (warning != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(warning)));
       }
     }
   }

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/link.dart';
 
 import '../../services/reverse_geocoding_service.dart';
 import '../../theme/app_icons.dart';
@@ -13,11 +14,20 @@ class PickupMapSelection {
     this.point, {
     this.suggestedAddress,
     this.lookupFailed = false,
+    this.lookupFailureMessage,
   });
 
   final LatLng point;
   final String? suggestedAddress;
   final bool lookupFailed;
+  final String? lookupFailureMessage;
+
+  String? get lookupWarning => lookupFailed
+      ? lookupFailureMessage ??
+            'Address lookup is temporarily unavailable. Your map pin is kept; enter the address manually or try again.'
+      : suggestedAddress == null
+      ? 'No mapped address was found here. Your map pin is kept; enter the address manually.'
+      : null;
 }
 
 class PickupMapPicker extends StatefulWidget {
@@ -119,8 +129,12 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
     setState(() => _resolving = true);
     String? address;
     var lookupFailed = false;
+    String? lookupFailureMessage;
     try {
       address = await _geocoder.addressAt(point);
+    } on AddressLookupException catch (error) {
+      lookupFailed = true;
+      lookupFailureMessage = error.message;
     } catch (_) {
       lookupFailed = true;
     }
@@ -130,6 +144,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
         point,
         suggestedAddress: address,
         lookupFailed: lookupFailed,
+        lookupFailureMessage: lookupFailureMessage,
       ),
     );
   }
@@ -256,11 +271,24 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                   style: const TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
               ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Address data \u00a9 OpenStreetMap contributors',
-                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Link(
+                    uri: Uri.parse('https://www.geoapify.com/'),
+                    target: LinkTarget.blank,
+                    builder: (context, followLink) => TextButton(
+                      onPressed: followLink,
+                      child: const Text('Powered by Geoapify'),
+                    ),
+                  ),
+                  const Text(
+                    'Address data \u00a9 OpenStreetMap contributors',
+                    style: TextStyle(color: AppColors.muted, fontSize: 11),
+                  ),
+                ],
               ),
             ),
             FilledButton.icon(

@@ -1,0 +1,12 @@
+{
+  "name": "ecocycle-qa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:database": "node database_test.mjs",
+    "test:cloud": "node cloud_probe.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.5.11"
+  }
+}

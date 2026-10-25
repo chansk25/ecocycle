@@ -689,17 +689,26 @@ text before saving. If lookup fails, the pin remains selected and manual
 address entry still works. This does not change any Project 1 User or Customer
 attributes; the new cache and throttle table are operational data only.
 
-The prototype proxy uses public OSM Nominatim only for user-confirmed points.
-It caches results for 30 days and enforces one upstream request every 1.1
-seconds across app users. It sends the application identity and displays OSM
-attribution. There is no autocomplete or bulk geocoding. The upstream URL is
-read from `GEOCODING_BASE_URL` (default: public Nominatim), so a compatible
-provider can be substituted through Edge Secrets without an app update.
-The selected latitude/longitude is sent to that geocoding provider; do not
-use this public endpoint for private location data without reviewing its
-privacy terms.
-Observe the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/);
-for real deployment or higher traffic, use a provider with a suitable quota.
+The proxy uses [Geoapify reverse geocoding](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/)
+only for user-confirmed points. In Supabase **Edge Functions > Secrets**, add
+`GEOAPIFY_API_KEY` using the key from a Geoapify project. Keep this key on the
+server; do not put it in Flutter, a public table, source control or screenshots.
+The former `GEOCODING_BASE_URL` setting is no longer used. Public Nominatim
+rejected requests from the deployed function with HTTP 403 during QA05.
+
+The selected latitude/longitude is sent from Supabase to Geoapify. Positive
+results are cached for 30 days; an empty result is cached for only 5 minutes.
+Provider failures are not cached as missing addresses. A shared throttle
+allows one upstream request every 1.1 seconds across app users; cache hits
+do not consume provider requests. Monitor the Geoapify project quota.
+The map picker displays a Geoapify attribution link and OSM credit; map tiles
+remain OpenStreetMap. Address lookup is independent of AI price appraisal.
+
+For an existing installation with `reverse_geocoding_setup.sql` already run,
+this provider change requires only the secret and redeploying `reverse-geocode`.
+No new SQL, table, column or Project 1 data-dictionary attribute is required.
+The App distinguishes service errors from a genuine absence of a mapped
+address, and keeps the chosen coordinates in both cases.
 
 No redirect/deep-link configuration is required for the code-entry flow.
 The Reset password template must send a code, not only a recovery link.

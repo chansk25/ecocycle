@@ -447,14 +447,11 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
           selection.suggestedAddress,
         );
       });
-      if (selection.lookupFailed || selection.suggestedAddress == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No address found for this pin. Check the address before booking.',
-            ),
-          ),
-        );
+      final warning = selection.lookupWarning;
+      if (warning != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(warning)));
       }
     }
   }

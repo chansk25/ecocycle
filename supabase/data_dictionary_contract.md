@@ -327,6 +327,13 @@ address and its refresh time. The private throttle table stores the next
 permitted upstream request time. Neither table replaces the Project 1
 User/Customer address or saved pickup latitude/longitude fields.
 
+QA05 switches the server-side lookup provider to Geoapify using the
+`GEOAPIFY_API_KEY` Edge Function secret. No schema or Project 1 section 4.2.2
+attribute changes are required. Suggested addresses are cached for 30 days;
+empty results for 5 minutes; service errors are not cached. The exact selected
+pin remains the saved pickup location even when the provider returns the
+nearest mapped address. API keys are never stored in public tables.
+
 ## Precise tracking additions to the FYP2 dictionary
 
 `precise_tracking_setup.sql` keeps every Project 1 section 4.2.2 attribute.

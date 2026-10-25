@@ -262,11 +262,8 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           selection.suggestedAddress,
         );
       });
-      if (selection.lookupFailed || selection.suggestedAddress == null) {
-        _showMessage(
-          'No address found for this pin. Check the address before booking.',
-        );
-      }
+      final warning = selection.lookupWarning;
+      if (warning != null) _showMessage(warning);
     }
   }
 

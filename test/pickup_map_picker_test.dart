@@ -81,5 +81,16 @@ void main() {
     expect(selection?.point.latitude, 1.86898);
     expect(selection?.suggestedAddress, isNull);
     expect(selection?.lookupFailed, true);
+    expect(selection?.lookupWarning, contains('temporarily unavailable'));
+    expect(selection?.lookupWarning, isNot(contains('No mapped address')));
+  });
+
+  testWidgets('A valid no-address result is distinct from a service failure', (
+    tester,
+  ) async {
+    final selection = await choosePoint(tester, FakeReverseGeocoder());
+    expect(selection?.lookupFailed, false);
+    expect(selection?.lookupWarning, contains('No mapped address'));
+    expect(selection?.point.latitude, 1.86898);
   });
 }
