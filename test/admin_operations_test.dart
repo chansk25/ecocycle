@@ -344,6 +344,10 @@ void main() {
       await tester.tap(find.byKey(const Key('save-factor')));
       await tester.pumpAndSettle();
       expect(store.calls, ['factor:battery=weak:0.8']);
+      // A second snack bar would only appear after the first one closes.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Something went wrong'), findsNothing);
     });
 
     testWidgets('catalog search and model edits use the store', (tester) async {

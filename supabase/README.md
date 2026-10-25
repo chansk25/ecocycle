@@ -88,6 +88,12 @@ Supabase project's SQL Editor, in this order:
    `appraisal_quote_fix.sql`; do not rerun that older file afterward.
 5. `appraisal_preview.sql` adds the read-only quote endpoint. If the earlier
    appraisal files are already installed, run **only this new file**.
+6. `appraisal_answers_fix.sql` makes a saved estimate equal its preview. The
+   save path used to store "basic functions OK" as false whenever fingerprint,
+   cameras or any fault failed, so those faults were charged twice. Run it
+   after the files above; it is safe to re-run. Existing saved estimates are
+   left as they are (the original answer cannot be recovered); they expire
+   after 7 days and final prices are set at inspection.
 
 The guided flow selects category, brand, model and capacity, then asks about
 activation lock, screen, body, biometric unlock, main functions, cameras,
@@ -423,7 +429,9 @@ review screen without creating an order or claiming a successful payment.
    with normal JWT verification. Deploy
    `marketplace-webhook` and `marketplace-return` with `--no-verify-jwt`.
    The webhook validates the raw `Stripe-Signature` HMAC; the return page has
-   no access to order data. Supabase provides `SUPABASE_URL`,
+   no access to order data. Supabase serves Edge Function pages as plain
+   text (HTML is not rendered on the functions domain), so the return page is
+   a short plain-text message telling the customer to go back to the app. Supabase provides `SUPABASE_URL`,
    `SUPABASE_PUBLISHABLE_KEYS` and `SUPABASE_SECRET_KEYS` to functions; the
    code also accepts the legacy `SUPABASE_ANON_KEY` and
    `SUPABASE_SERVICE_ROLE_KEY` while those keys remain enabled.
@@ -629,10 +637,13 @@ renamed.
   Edge Function (Stripe refund, below) or by refunding in the Stripe Dashboard
   and recording the `re_...` reference in the app. A refund marks the payment
   `refunded`, the order `refunded` (new status), and withdraws the device
-  listing (`archived`) because one listing is one physical device.
+  listing (`archived`) because one listing is one physical device. A device
+  that was sold once cannot be listed again (the database refuses it),
+  because the next payment could not become an order.
 - **Account deletion (PDPA).** `delete_my_account()` lets a customer erase
   their name, phone, email, address, photo and notifications once nothing is
-  open (booking, undelivered order, pending payout or open return). Bookings,
+  open (booking, undelivered order, pending payout, open return or an unpaid
+  checkout that can still be paid). Bookings,
   orders and payouts stay as anonymous records and `profiles.deleted_at` is
   set. The Supabase Auth row cannot be deleted (customer records reference
   it), so the function closes it instead: the email becomes

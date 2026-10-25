@@ -1,14 +1,24 @@
+// Stripe Checkout returns the customer here after paying or cancelling.
+// Supabase Edge Functions serve GET responses as text/plain (HTML is not
+// rendered on the default functions domain), so the page is plain text.
 Deno.serve((request) => {
   const state = new URL(request.url).searchParams.get("state");
   const cancelled = state === "cancel";
-  const title = cancelled ? "Payment cancelled" : "Payment submitted";
-  const message = cancelled
-    ? "Return to EcoCycle and cancel the unpaid checkout to release the reserved item."
-    : "Return to EcoCycle and tap Check payment status. Your order appears only after Stripe confirms payment.";
-  return new Response(
-    `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px system-ui;padding:32px;max-width:440px;margin:auto;color:#102629"><h1>${title}</h1><p>${message}</p></body></html>`,
-    {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    },
-  );
+  const text = cancelled
+    ? [
+      "EcoCycle - Payment cancelled",
+      "",
+      "No payment was taken.",
+      "Go back to the EcoCycle app and tap Cancel unpaid checkout to release the reserved item.",
+    ]
+    : [
+      "EcoCycle - Payment submitted",
+      "",
+      "Thank you. You can close this page.",
+      "Go back to the EcoCycle app and tap Check payment status.",
+      "Your order appears once Stripe confirms the payment. Do not pay again.",
+    ];
+  return new Response(text.join("\n") + "\n", {
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 });

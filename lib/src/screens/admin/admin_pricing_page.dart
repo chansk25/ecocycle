@@ -63,7 +63,11 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
       _message(
         '${rule.question}: ${rule.answer} saved. New estimates use it now.',
       );
-      setState(() => _rules = _store.loadPricingRules());
+      // A block body: an arrow would return the Future to setState, which
+      // debug builds reject with an assertion.
+      setState(() {
+        _rules = _store.loadPricingRules();
+      });
     } catch (error) {
       if (mounted) _message(adminErrorMessage(error));
     }
