@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Supabase CLI cache (project link, service versions); recreated by the CLI
+**/supabase/.temp/
