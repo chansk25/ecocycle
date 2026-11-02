@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,8 +10,8 @@ import '../../services/marketplace_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
-import '../../widgets/marketplace_product_image.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/marketplace_product_image.dart';
 import 'order_detail_page.dart';
 
 enum _MarketFilter { all, phone, tablet }
@@ -43,6 +44,7 @@ class _MarketplacePageState extends State<MarketplacePage>
   final _search = TextEditingController();
   final _address = TextEditingController();
   final Map<String, int> _cart = {};
+  final Set<String> _selectedCartIds = {};
   List<MarketplaceProduct> _products = [];
   List<MarketplaceOrder> _orders = [];
   String? _selectedId;
@@ -123,6 +125,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         _loading = false;
         if (_checkoutLink == null) {
           _cart.removeWhere((id, _) => !products.any((p) => p.productId == id));
+          _selectedCartIds.retainAll(_cart.keys);
         }
         if (_selectedId != null &&
             !products.any((p) => p.productId == _selectedId)) {
@@ -162,7 +165,11 @@ class _MarketplacePageState extends State<MarketplacePage>
               orders.any(
                 (order) => order.checkoutId == _checkoutLink!.checkoutId,
               )) {
-            _forgetCheckout();
+            _forgetCheckout(
+              paidProductIds: orders
+                  .where((o) => o.checkoutId == _checkoutLink!.checkoutId)
+                  .expand((o) => o.items.map((i) => i.productId)),
+            );
           }
         });
       }
@@ -190,15 +197,17 @@ class _MarketplacePageState extends State<MarketplacePage>
     }
   }
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
-  void _forgetCheckout() {
+  void _forgetCheckout({Iterable<String> paidProductIds = const []}) {
+    for (final id in paidProductIds) {
+      _cart.remove(id);
+      _selectedCartIds.remove(id);
+    }
     _checkoutLink = null;
     _pendingCheckout = null;
     _checkoutProducts = [];
     _checkoutAddress = '';
-    _cart.clear();
   }
 
   Future<MarketplaceCheckoutState?> _syncCheckout({bool silent = false}) async {
@@ -208,6 +217,18 @@ class _MarketplacePageState extends State<MarketplacePage>
       final state = await store.syncCheckout(
         checkoutId: _checkoutLink?.checkoutId ?? _pendingCheckout?.checkoutId,
       );
+      // A recovered checkout may not have an in-memory selection. Read the
+      // paid order so only its products are removed from this cart.
+      final paidIds = state.kind == MarketplaceCheckoutStateKind.paid
+          ? (await store.loadOrders())
+                .where((o) => o.checkoutId == state.checkoutId)
+                .expand((o) => o.items.map((i) => i.productId))
+                .toSet()
+          : <String>{};
+      if (state.kind == MarketplaceCheckoutStateKind.paid &&
+          state.checkoutId == _checkoutLink?.checkoutId) {
+        paidIds.addAll(_checkoutProducts.map((p) => p.productId));
+      }
       if (!mounted) return null;
       setState(() {
         _checkoutError = null;
@@ -225,7 +246,7 @@ class _MarketplacePageState extends State<MarketplacePage>
             }
           case MarketplaceCheckoutStateKind.paid:
           case MarketplaceCheckoutStateKind.expired:
-            _forgetCheckout();
+            _forgetCheckout(paidProductIds: paidIds);
             _showReview = false;
             _showCart = false;
         }
@@ -290,7 +311,10 @@ class _MarketplacePageState extends State<MarketplacePage>
   List<MarketplaceProduct> get _cartEntries => _products
       .where((product) => _cart.containsKey(product.productId))
       .toList();
-  double get _cartTotal => _products.fold(
+  List<MarketplaceProduct> get _selectedCartEntries => _cartEntries
+      .where((p) => _selectedCartIds.contains(p.productId))
+      .toList();
+  double get _cartTotal => _selectedCartEntries.fold(
     0,
     (sum, product) => sum + product.price * (_cart[product.productId] ?? 0),
   );
@@ -323,14 +347,16 @@ class _MarketplacePageState extends State<MarketplacePage>
     setState(() {
       if (next <= 0) {
         _cart.remove(product.productId);
+        _selectedCartIds.remove(product.productId);
       } else {
         _cart[product.productId] = next;
+        _selectedCartIds.add(product.productId);
       }
     });
   }
 
   void _reviewOrder() {
-    if (_cartEntries.isEmpty || _busy) return;
+    if (_selectedCartEntries.isEmpty || _busy) return;
     setState(() {
       _showCart = false;
       _showReview = true;
@@ -344,7 +370,7 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   Future<void> _checkout() async {
-    if (_cartEntries.isEmpty ||
+    if (_selectedCartEntries.isEmpty ||
         _busy ||
         _checkingPayment ||
         _checkoutLink != null) {
@@ -368,8 +394,12 @@ class _MarketplacePageState extends State<MarketplacePage>
       _busy = true;
       _checkoutError = null;
     });
-    final cart = Map<String, int>.from(_cart);
-    final reviewedProducts = List<MarketplaceProduct>.from(_cartEntries);
+    final cart = {
+      for (final p in _selectedCartEntries) p.productId: _cart[p.productId]!,
+    };
+    final reviewedProducts = List<MarketplaceProduct>.from(
+      _selectedCartEntries,
+    );
     final reviewedAddress = _address.text.trim();
     final reviewedTotalCents = (_cartTotal * 100).round();
     try {
@@ -419,7 +449,14 @@ class _MarketplacePageState extends State<MarketplacePage>
       final state = await store.cancelCheckout(checkoutId);
       if (!mounted) return;
       if (state.kind == MarketplaceCheckoutStateKind.paid) {
-        setState(_forgetCheckout);
+        final paidIds =
+            (await store.loadOrders())
+                .where((o) => o.checkoutId == checkoutId)
+                .expand((o) => o.items.map((i) => i.productId))
+                .toSet()
+              ..addAll(_checkoutProducts.map((p) => p.productId));
+        if (!mounted) return;
+        setState(() => _forgetCheckout(paidProductIds: paidIds));
         await _loadOrders();
         if (mounted) {
           _message(
@@ -461,15 +498,46 @@ class _MarketplacePageState extends State<MarketplacePage>
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop && widget.active) _back();
     },
-    child: _showOrders
-        ? _ordersView()
-        : _showReview
-        ? _reviewView()
-        : _showCart
-        ? _cartView()
-        : _selected != null
-        ? _detailView(_selected!)
-        : _catalogView(),
+    child: TabSwitchTransition(
+      index: _showOrders
+          ? 4
+          : _showReview
+          ? 3
+          : _showCart
+          ? 2
+          : _selected != null
+          ? 1
+          : 0,
+      child: _showOrders
+          ? _ordersView()
+          : _showReview
+          ? _reviewView()
+          : _showCart
+          ? _cartView()
+          : _selected != null
+          ? _detailView(_selected!)
+          : _catalogView(),
+    ),
+  );
+
+  Widget _cartButton() => TweenAnimationBuilder<double>(
+    key: ValueKey(_cartCount),
+    tween: Tween(begin: .90, end: 1),
+    duration: AppMotion.of(context, AppMotion.medium),
+    curve: Curves.easeOutBack,
+    builder: (context, scale, child) =>
+        Transform.scale(scale: scale, child: child),
+    child: Badge(
+      key: const Key('market-cart-badge'),
+      isLabelVisible: _cartCount > 0,
+      label: Text('$_cartCount'),
+      child: IconButton(
+        key: const Key('market-open-cart'),
+        tooltip: 'Open cart',
+        onPressed: _openCart,
+        icon: const Icon(AppIcons.shoppingBag),
+      ),
+    ),
   );
 
   Widget _catalogView() => AppPage(
@@ -488,16 +556,7 @@ class _MarketplacePageState extends State<MarketplacePage>
               onPressed: _loadOrders,
               icon: const Icon(AppIcons.receipt),
             ),
-            Badge(
-              isLabelVisible: _cartCount > 0,
-              label: Text('$_cartCount'),
-              child: IconButton(
-                key: const Key('market-open-cart'),
-                tooltip: 'Open cart',
-                onPressed: _openCart,
-                icon: const Icon(AppIcons.shoppingBag),
-              ),
-            ),
+            _cartButton(),
             IconButton(
               tooltip: 'Refresh products',
               onPressed: _refresh,
@@ -522,13 +581,13 @@ class _MarketplacePageState extends State<MarketplacePage>
                 _pendingCheckout!.kind == MarketplaceCheckoutStateKind.open
                     ? 'Payment is not complete. Check its status before paying again.'
                     : 'Stripe is processing this payment. Do not pay again yet.',
-                style: const TextStyle(color: AppColors.muted),
+                style: TextStyle(color: context.colors.muted),
               ),
               if (_checkoutError != null) ...[
                 const SizedBox(height: 8),
                 Text(
                   _checkoutError!,
-                  style: const TextStyle(color: AppColors.red),
+                  style: TextStyle(color: context.colors.red),
                 ),
               ],
               const SizedBox(height: 10),
@@ -645,8 +704,8 @@ class _MarketplacePageState extends State<MarketplacePage>
       else ...[
         Text(
           '${_visibleProducts.length} available ${_visibleProducts.length == 1 ? 'device' : 'devices'}',
-          style: const TextStyle(
-            color: AppColors.muted,
+          style: TextStyle(
+            color: context.colors.muted,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -666,11 +725,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       _MarketSubHeader(
         title: 'Product detail',
         onBack: _back,
-        trailing: IconButton(
-          tooltip: 'Open cart',
-          onPressed: _openCart,
-          icon: const Icon(AppIcons.shoppingBag),
-        ),
+        trailing: _cartButton(),
       ),
       const SizedBox(height: 12),
       ClipRRect(
@@ -695,8 +750,8 @@ class _MarketplacePageState extends State<MarketplacePage>
       const SizedBox(height: 8),
       Text(
         product.priceLabel,
-        style: const TextStyle(
-          color: AppColors.green,
+        style: TextStyle(
+          color: context.colors.green,
           fontSize: 26,
           fontWeight: FontWeight.w900,
         ),
@@ -718,14 +773,20 @@ class _MarketplacePageState extends State<MarketplacePage>
           value:
               '${product.listedAt!.day}/${product.listedAt!.month}/${product.listedAt!.year}',
         ),
-      InfoRow(label: 'Stock', value: '${product.stockQuantity} unit'),
       const SizedBox(height: 18),
       FilledButton.icon(
         key: const Key('market-add-cart'),
         onPressed: product.available && !_cart.containsKey(product.productId)
             ? () {
                 _changeCart(product, 1);
-                _message('Added to cart');
+                AppNotice.show(
+                  context,
+                  'Your device is in the cart. You can keep browsing or review your selected items.',
+                  title: 'Added to cart',
+                  kind: NoticeKind.success,
+                  actionLabel: 'View cart',
+                  onAction: _openCart,
+                );
               }
             : null,
         icon: const Icon(AppIcons.cartAdd),
@@ -755,9 +816,45 @@ class _MarketplacePageState extends State<MarketplacePage>
             actionIcon: AppIcons.store,
           )
         else ...[
+          CheckboxListTile(
+            key: const Key('market-select-all'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text('Select all (${entries.length})'),
+            subtitle: Text('${_selectedCartEntries.length} selected'),
+            tristate: true,
+            value: _selectedCartEntries.isEmpty
+                ? false
+                : _selectedCartEntries.length == entries.length
+                ? true
+                : null,
+            onChanged: _busy
+                ? null
+                : (_) => setState(() {
+                    if (_selectedCartEntries.length == entries.length) {
+                      _selectedCartIds.clear();
+                    } else {
+                      _selectedCartIds.addAll(entries.map((p) => p.productId));
+                    }
+                  }),
+          ),
           for (final product in entries) ...[
             Row(
               children: [
+                Checkbox(
+                  key: ValueKey('market-select-${product.productId}'),
+                  semanticLabel: 'Select ${product.productName}',
+                  value: _selectedCartIds.contains(product.productId),
+                  onChanged: _busy
+                      ? null
+                      : (selected) => setState(() {
+                          if (selected == true) {
+                            _selectedCartIds.add(product.productId);
+                          } else {
+                            _selectedCartIds.remove(product.productId);
+                          }
+                        }),
+                ),
                 SizedBox(
                   width: 72,
                   height: 72,
@@ -774,8 +871,8 @@ class _MarketplacePageState extends State<MarketplacePage>
                       ),
                       Text(
                         product.priceLabel,
-                        style: const TextStyle(
-                          color: AppColors.green,
+                        style: TextStyle(
+                          color: context.colors.green,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -795,14 +892,14 @@ class _MarketplacePageState extends State<MarketplacePage>
             children: [
               const Expanded(
                 child: Text(
-                  'Subtotal',
+                  'Selected subtotal',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
               Text(
                 'RM ${_cartTotal.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: AppColors.green,
+                style: TextStyle(
+                  color: context.colors.green,
                   fontSize: 21,
                   fontWeight: FontWeight.w900,
                 ),
@@ -812,7 +909,9 @@ class _MarketplacePageState extends State<MarketplacePage>
           const SizedBox(height: 16),
           FilledButton.icon(
             key: const Key('market-checkout'),
-            onPressed: _busy ? null : _reviewOrder,
+            onPressed: _busy || _selectedCartEntries.isEmpty
+                ? null
+                : _reviewOrder,
             icon: const Icon(AppIcons.arrowRight),
             label: const Text('Review order'),
           ),
@@ -822,7 +921,9 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   Widget _reviewView() {
-    final entries = _checkoutLink == null ? _cartEntries : _checkoutProducts;
+    final entries = _checkoutLink == null
+        ? _selectedCartEntries
+        : _checkoutProducts;
     final total = entries.fold<double>(0, (sum, item) => sum + item.price);
     return AppPage(
       key: const ValueKey('market-review'),
@@ -874,7 +975,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                       const SizedBox(height: 3),
                       Text(
                         'Qty 1  ·  ${product.priceLabel}',
-                        style: const TextStyle(color: AppColors.muted),
+                        style: TextStyle(color: context.colors.muted),
                       ),
                     ],
                   ),
@@ -922,17 +1023,17 @@ class _MarketplacePageState extends State<MarketplacePage>
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 9),
-          const Row(
+          Row(
             children: [
-              Icon(AppIcons.wallet, color: AppColors.green),
+              Icon(AppIcons.wallet, color: context.colors.green),
               SizedBox(width: 10),
               Expanded(child: Text('Secure checkout with Stripe')),
             ],
           ),
           const SizedBox(height: 5),
-          const Text(
+          Text(
             'Available card, online banking and wallet options appear at checkout.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const Divider(height: 32),
           Row(
@@ -959,8 +1060,8 @@ class _MarketplacePageState extends State<MarketplacePage>
               ),
               Text(
                 'RM ${total.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: AppColors.green,
+                style: TextStyle(
+                  color: context.colors.green,
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
                 ),
@@ -968,22 +1069,22 @@ class _MarketplacePageState extends State<MarketplacePage>
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'No shipping fee for this project prototype. Payment is processed after you confirm on Stripe.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           if (_checkoutError != null) ...[
             const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(AppIcons.error, color: AppColors.red),
+                Icon(AppIcons.error, color: context.colors.red),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _checkoutError!,
                     key: const Key('market-payment-error'),
-                    style: const TextStyle(color: AppColors.red),
+                    style: TextStyle(color: context.colors.red),
                   ),
                 ),
               ],
@@ -991,9 +1092,9 @@ class _MarketplacePageState extends State<MarketplacePage>
           ],
           const SizedBox(height: 18),
           if (_checkoutLink == null && _pendingCheckout != null) ...[
-            const Text(
+            Text(
               'Finish or cancel your earlier checkout before starting another payment.',
-              style: TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
@@ -1018,9 +1119,9 @@ class _MarketplacePageState extends State<MarketplacePage>
               label: const Text('Continue to secure payment'),
             )
           else ...[
-            const Text(
+            Text(
               'Check Stripe payment status here. Do not start another checkout while confirmation is pending.',
-              style: TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
             const SizedBox(height: 12),
             FilledButton.icon(
@@ -1098,7 +1199,7 @@ class _MarketplacePageState extends State<MarketplacePage>
               const SizedBox(height: 7),
               Text(
                 '${order.createdAt.day}/${order.createdAt.month}/${order.createdAt.year} · ${order.paymentStatus ?? 'Pending'}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
               const Divider(height: 20),
               for (final item in order.items)
@@ -1108,15 +1209,15 @@ class _MarketplacePageState extends State<MarketplacePage>
               const SizedBox(height: 8),
               Text(
                 'Total RM ${order.totalAmount.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: AppColors.green,
+                style: TextStyle(
+                  color: context.colors.green,
                   fontWeight: FontWeight.w900,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 order.deliveryAddress,
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
               if (order.courierName != null)
                 Padding(
@@ -1131,8 +1232,8 @@ class _MarketplacePageState extends State<MarketplacePage>
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     '${request.typeLabel}: ${request.statusLabel}',
-                    style: const TextStyle(
-                      color: AppColors.amber,
+                    style: TextStyle(
+                      color: context.colors.amber,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1200,9 +1301,9 @@ class _MarketplacePreviewState extends State<MarketplacePreview> {
     future: products,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return const Text(
+        return Text(
           'Marketplace is temporarily unavailable.',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         );
       }
       if (!snapshot.hasData) {
@@ -1213,9 +1314,9 @@ class _MarketplacePreviewState extends State<MarketplacePreview> {
       }
       final visible = snapshot.data!.take(2).toList();
       if (visible.isEmpty) {
-        return const Text(
+        return Text(
           'No refurbished devices listed yet.',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         );
       }
       return _ProductGrid(products: visible, onOpen: widget.onOpen);
@@ -1243,7 +1344,7 @@ class _ProductGrid extends StatelessWidget {
               child: Pressable(
                 key: Key('market-product-${product.productId}'),
                 onTap: () => onOpen(product),
-                border: Border.all(color: AppColors.lineSoft),
+                border: Border.all(color: context.colors.lineSoft),
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: Column(
@@ -1273,16 +1374,16 @@ class _ProductGrid extends StatelessWidget {
                         'Grade ${product.grade} · ${product.warrantyMonths} month warranty',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.muted,
+                        style: TextStyle(
+                          color: context.colors.muted,
                           fontSize: 11,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         product.priceLabel,
-                        style: const TextStyle(
-                          color: AppColors.green,
+                        style: TextStyle(
+                          color: context.colors.green,
                           fontSize: 17,
                           fontWeight: FontWeight.w900,
                         ),
@@ -1348,12 +1449,12 @@ class _MarketEmpty extends StatelessWidget {
     child: Center(
       child: Column(
         children: [
-          SoftIcon(icon: icon, color: AppColors.muted, size: 64),
+          SoftIcon(icon: icon, color: context.colors.muted, size: 64),
           const SizedBox(height: 12),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.muted),
+            style: TextStyle(color: context.colors.muted),
           ),
           if (onRetry != null)
             TextButton.icon(

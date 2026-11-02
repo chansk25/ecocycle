@@ -12,13 +12,13 @@ class AppColors {
   static const lineSoft = Color(0xFFE6F0EC);
   static const panel = Color(0xFFFFFFFF);
   static const field = Color(0xFFF7FBF9);
-  static const green = Color(0xFF079A6A);
+  static const green = Color(0xFF007C54);
   static const greenDeep = Color(0xFF05714F);
-  static const green2 = Color(0xFF27B87F);
+  static const green2 = Color(0xFF16835F);
   static const greenSoft = Color(0xFFD8F5E8);
   static const amber = Color(0xFFE0A126);
   static const amberSoft = Color(0xFFFFEFCF);
-  static const blue = Color(0xFF2F7DDA);
+  static const blue = Color(0xFF2367B5);
   static const blueDeep = Color(0xFF1F5FB0);
   static const blueSoft = Color(0xFFE6F0FF);
   static const red = Color(0xFFD95757);
@@ -120,28 +120,160 @@ class AppMotion {
       : duration;
 }
 
+/// Semantic colours interpolate with AnimatedTheme; no global mutable palette.
+class AppPalette extends ThemeExtension<AppPalette> {
+  const AppPalette(this.values);
+  final Map<String, Color> values;
+  Color get bg => values['bg']!;
+  Color get bgTop => values['bgTop']!;
+  Color get ink => values['ink']!;
+  Color get muted => values['muted']!;
+  Color get line => values['line']!;
+  Color get lineSoft => values['lineSoft']!;
+  Color get panel => values['panel']!;
+  Color get field => values['field']!;
+  Color get green => values['green']!;
+  Color get greenDeep => values['greenDeep']!;
+  Color get green2 => values['green2']!;
+  Color get greenSoft => values['greenSoft']!;
+  Color get blue => values['blue']!;
+  Color get blueDeep => values['blueDeep']!;
+  Color get blueSoft => values['blueSoft']!;
+  Color get amber => values['amber']!;
+  Color get amberSoft => values['amberSoft']!;
+  Color get red => values['red']!;
+  Color get redSoft => values['redSoft']!;
+  Color get purple => values['purple']!;
+  static const light = AppPalette({
+    'bg': Color(0xFFF1F7F4),
+    'bgTop': Color(0xFFF9FCFA),
+    'ink': Color(0xFF112C24),
+    'muted': Color(0xFF526B61),
+    'line': Color(0xFF9DB5A9),
+    'lineSoft': Color(0xFFDCE8E0),
+    'panel': Color(0xFFFFFFFF),
+    'field': Color(0xFFF5F9F6),
+    'green': Color(0xFF007C54),
+    'greenDeep': Color(0xFF005F40),
+    'green2': Color(0xFF16835F),
+    'greenSoft': Color(0xFFDCF3E6),
+    'blue': Color(0xFF2367B5),
+    'blueDeep': Color(0xFF184F92),
+    'blueSoft': Color(0xFFE7F0FD),
+    'amber': Color(0xFF875800),
+    'amberSoft': Color(0xFFFFF0CE),
+    'red': Color(0xFFB43D48),
+    'redSoft': Color(0xFFFCEAEC),
+    'purple': Color(0xFF6944B4),
+  });
+  static const dark = AppPalette({
+    'bg': Color(0xFF0D1714),
+    'bgTop': Color(0xFF111F1A),
+    'ink': Color(0xFFEDF7F1),
+    'muted': Color(0xFFA9C2B6),
+    'line': Color(0xFF527064),
+    'lineSoft': Color(0xFF2D4539),
+    'panel': Color(0xFF182A22),
+    'field': Color(0xFF12231B),
+    'green': Color(0xFF6BE3B3),
+    'greenDeep': Color(0xFF91EFCA),
+    'green2': Color(0xFF6BE3B3),
+    'greenSoft': Color(0xFF193F30),
+    'blue': Color(0xFF8FC1FF),
+    'blueDeep': Color(0xFFAED2FF),
+    'blueSoft': Color(0xFF20364E),
+    'amber': Color(0xFFF4CB79),
+    'amberSoft': Color(0xFF44351B),
+    'red': Color(0xFFFFABB2),
+    'redSoft': Color(0xFF48292F),
+    'purple': Color(0xFFC8B2FF),
+  });
+  Color tone(Color color) {
+    if (color == AppColors.green) return green;
+    if (color == AppColors.greenDeep) return greenDeep;
+    if (color == AppColors.green2) return green2;
+    if (color == AppColors.blue) return blue;
+    if (color == AppColors.blueDeep) return blueDeep;
+    if (color == AppColors.amber) return amber;
+    if (color == AppColors.red) return red;
+    if (color == AppColors.purple) return purple;
+    if (color == AppColors.ink) return ink;
+    if (color == AppColors.muted) return muted;
+    return color;
+  }
+
+  @override
+  AppPalette copyWith({Map<String, Color>? values}) =>
+      AppPalette(values ?? this.values);
+  @override
+  AppPalette lerp(covariant AppPalette? other, double t) => other == null
+      ? this
+      : AppPalette({
+          for (final key in values.keys)
+            key: Color.lerp(values[key], other.values[key], t)!,
+        });
+}
+
+extension EcoThemeContext on BuildContext {
+  AppPalette get colors =>
+      Theme.of(this).extension<AppPalette>() ??
+      (Theme.of(this).brightness == Brightness.dark
+          ? AppPalette.dark
+          : AppPalette.light);
+}
+
 class AppTheme {
   const AppTheme._();
-
-  static const _buttonShadow = Color(0xFF06402C);
-
-  // Component text styles are standalone, so they name the family too.
-  static const _fontFamily = 'Roboto';
-
-  static ThemeData get light {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.green,
-      brightness: Brightness.light,
-    ).copyWith(primary: AppColors.green, error: AppColors.red);
-    final buttonShape = RoundedRectangleBorder(
+  static ThemeData get light => _build(Brightness.light);
+  static ThemeData get dark => _build(Brightness.dark);
+  static ThemeData _build(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final p = dark ? AppPalette.dark : AppPalette.light;
+    final onAction = dark ? const Color(0xFF072D20) : Colors.white;
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: AppColors.green,
+          brightness: brightness,
+        ).copyWith(
+          primary: p.green,
+          onPrimary: onAction,
+          primaryContainer: p.greenSoft,
+          onPrimaryContainer: p.greenDeep,
+          secondary: p.blue,
+          onSecondary: dark ? const Color(0xFF09233D) : Colors.white,
+          secondaryContainer: p.blueSoft,
+          onSecondaryContainer: p.blue,
+          surface: p.panel,
+          onSurface: p.ink,
+          onSurfaceVariant: p.muted,
+          surfaceContainerLowest: p.bg,
+          surfaceContainerLow: p.field,
+          surfaceContainer: p.panel,
+          surfaceContainerHigh: p.field,
+          surfaceContainerHighest: p.lineSoft,
+          outline: p.line,
+          outlineVariant: p.lineSoft,
+          error: p.red,
+          onError: dark ? const Color(0xFF3D1018) : Colors.white,
+          errorContainer: p.redSoft,
+          onErrorContainer: p.red,
+        );
+    final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.md),
     );
-
-    return ThemeData(
+    final base = ThemeData(
       useMaterial3: true,
-      scaffoldBackgroundColor: AppColors.bg,
+      brightness: brightness,
       colorScheme: scheme,
-      fontFamily: _fontFamily,
+      fontFamily: 'Roboto',
+    );
+    return base.copyWith(
+      extensions: [p],
+      scaffoldBackgroundColor: p.bg,
+      canvasColor: p.panel,
+      textTheme: base.textTheme.apply(bodyColor: p.ink, displayColor: p.ink),
+      iconTheme: IconThemeData(color: p.ink),
+      disabledColor: p.muted.withValues(alpha: .65),
       splashFactory: InkSparkle.splashFactory,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -153,293 +285,222 @@ class AppTheme {
           TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
         },
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        backgroundColor: AppColors.bg,
-        foregroundColor: AppColors.ink,
+        backgroundColor: p.bg,
+        foregroundColor: p.ink,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          fontFamily: _fontFamily,
-          color: AppColors.ink,
+          fontFamily: 'Roboto',
+          color: p.ink,
           fontSize: 18,
           fontWeight: FontWeight.w800,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: 72,
-        backgroundColor: Colors.white,
+        backgroundColor: p.panel,
         elevation: 0,
-        indicatorColor: AppColors.greenSoft,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return TextStyle(
-            fontFamily: _fontFamily,
+        indicatorColor: p.greenSoft,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontFamily: 'Roboto',
             fontSize: 11,
-            height: 1.1,
-            color: selected ? AppColors.green : AppColors.muted,
-            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return IconThemeData(
-            color: selected ? AppColors.green : AppColors.muted,
-            size: 22,
-          );
-        }),
+            color: states.contains(WidgetState.selected) ? p.green : p.muted,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
-      drawerTheme: const DrawerThemeData(
-        backgroundColor: Colors.white,
+      drawerTheme: DrawerThemeData(
+        backgroundColor: p.panel,
         surfaceTintColor: Colors.transparent,
       ),
       cardTheme: CardThemeData(
-        color: AppColors.panel,
+        color: p.panel,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.lg),
-          side: const BorderSide(color: AppColors.lineSoft),
+          side: BorderSide(color: p.lineSoft),
         ),
       ),
-      dividerTheme: const DividerThemeData(color: AppColors.line, space: 1),
+      dividerTheme: DividerThemeData(color: p.lineSoft, space: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.field,
+        fillColor: p.field,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 17,
         ),
-        border: _border(AppColors.line),
-        enabledBorder: _border(AppColors.line),
-        focusedBorder: _border(AppColors.green, 1.8),
-        errorBorder: _border(AppColors.red),
-        focusedErrorBorder: _border(AppColors.red, 1.8),
-        labelStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          color: AppColors.muted,
-        ),
-        hintStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          color: AppColors.muted,
-        ),
+        border: _border(p.line),
+        enabledBorder: _border(p.line),
+        focusedBorder: _border(p.green, 1.8),
+        errorBorder: _border(p.red),
+        focusedErrorBorder: _border(p.red, 1.8),
+        labelStyle: TextStyle(color: p.muted, fontFamily: 'Roboto'),
+        hintStyle: TextStyle(color: p.muted, fontFamily: 'Roboto'),
+        errorStyle: TextStyle(color: p.red, fontFamily: 'Roboto'),
         prefixIconColor: WidgetStateColor.resolveWith(
-          (states) => states.contains(WidgetState.focused)
-              ? AppColors.green
-              : AppColors.muted,
+          (states) => states.contains(WidgetState.focused) ? p.green : p.muted,
         ),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: p.green,
+        selectionColor: p.green.withValues(alpha: .24),
+        selectionHandleColor: p.green,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size.fromHeight(54)),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 20),
-          ),
-          backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? AppColors.line
-                : AppColors.green,
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? AppColors.muted
-                : Colors.white,
-          ),
-          overlayColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.pressed)
-                ? Colors.white.withValues(alpha: 0.16)
-                : states.contains(WidgetState.hovered)
-                ? Colors.white.withValues(alpha: 0.08)
-                : null,
-          ),
-          elevation: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) return 0;
-            if (states.contains(WidgetState.pressed)) return 1;
-            if (states.contains(WidgetState.hovered)) return 7;
-            return 3;
-          }),
-          shadowColor: const WidgetStatePropertyAll(_buttonShadow),
-          animationDuration: AppMotion.fast,
-          textStyle: const WidgetStatePropertyAll(
-            TextStyle(
-              fontFamily: _fontFamily,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
-            ),
-          ),
-          shape: WidgetStatePropertyAll(buttonShape),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size.fromHeight(52)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 18),
+            EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? Colors.transparent
-                : Colors.white,
+            (states) =>
+                states.contains(WidgetState.disabled) ? p.lineSoft : p.green,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? AppColors.muted
-                : AppColors.ink,
-          ),
-          overlayColor: WidgetStateProperty.resolveWith(
             (states) =>
-                states.contains(WidgetState.pressed) ||
-                    states.contains(WidgetState.hovered)
-                ? AppColors.greenSoft.withValues(alpha: 0.7)
-                : null,
+                states.contains(WidgetState.disabled) ? p.muted : onAction,
           ),
-          side: WidgetStateProperty.resolveWith(
-            (states) => BorderSide(
-              color: states.contains(WidgetState.hovered)
-                  ? AppColors.green.withValues(alpha: 0.5)
-                  : AppColors.line,
-              width: 1.2,
-            ),
-          ),
-          elevation: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.hovered) ? 3 : 0,
-          ),
-          shadowColor: const WidgetStatePropertyAll(AppColors.ink),
+          shape: WidgetStatePropertyAll(shape),
+          elevation: const WidgetStatePropertyAll(0),
           animationDuration: AppMotion.fast,
           textStyle: const WidgetStatePropertyAll(
             TextStyle(
-              fontFamily: _fontFamily,
+              fontFamily: 'Roboto',
               fontSize: 15,
               fontWeight: FontWeight.w800,
             ),
           ),
-          shape: WidgetStatePropertyAll(buttonShape),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(50),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          backgroundColor: Colors.transparent,
+          foregroundColor: p.ink,
+          side: BorderSide(color: p.line),
+          shape: shape,
+          textStyle: const TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.green,
+          foregroundColor: p.green,
           textStyle: const TextStyle(
-            fontFamily: _fontFamily,
+            fontFamily: 'Roboto',
             fontSize: 14,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-          ),
+          shape: shape,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          foregroundColor: AppColors.ink,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.md),
-          ),
-        ),
+        style: IconButton.styleFrom(foregroundColor: p.ink, shape: shape),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.green,
-        elevation: 3,
-        hoverElevation: 6,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.md),
-        ),
+        backgroundColor: p.panel,
+        foregroundColor: p.green,
+        elevation: 2,
+        shape: shape,
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? AppColors.greenSoft
-                : Colors.white,
+            (s) => s.contains(WidgetState.selected) ? p.greenSoft : p.panel,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? AppColors.greenDeep
-                : AppColors.ink,
+            (s) => s.contains(WidgetState.selected) ? p.greenDeep : p.ink,
           ),
-          side: const WidgetStatePropertyAll(BorderSide(color: AppColors.line)),
-          textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontFamily: _fontFamily, fontWeight: FontWeight.w700),
-          ),
-          shape: WidgetStatePropertyAll(buttonShape),
+          side: WidgetStatePropertyAll(BorderSide(color: p.line)),
+          shape: WidgetStatePropertyAll(shape),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: Colors.white,
-        selectedColor: AppColors.greenSoft,
-        side: const BorderSide(color: AppColors.line),
-        labelStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          color: AppColors.ink,
-          fontWeight: FontWeight.w700,
+        backgroundColor: p.panel,
+        selectedColor: p.greenSoft,
+        side: BorderSide(color: p.lineSoft),
+        labelStyle: TextStyle(
+          fontFamily: 'Roboto',
+          color: p.ink,
+          fontWeight: FontWeight.w600,
         ),
-        checkmarkColor: AppColors.greenDeep,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.pill),
-        ),
+        checkmarkColor: p.greenDeep,
+        shape: const StadiumBorder(),
       ),
       listTileTheme: ListTileThemeData(
-        iconColor: AppColors.muted,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.md),
-        ),
+        textColor: p.ink,
+        iconColor: p.muted,
+        shape: shape,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: p.panel,
         surfaceTintColor: Colors.transparent,
+        elevation: 12,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.xl),
+          side: BorderSide(color: p.lineSoft),
         ),
-        titleTextStyle: const TextStyle(
-          fontFamily: _fontFamily,
-          color: AppColors.ink,
-          fontSize: 20,
+        titleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
+          color: p.ink,
+          fontSize: 21,
           fontWeight: FontWeight.w800,
         ),
+        contentTextStyle: TextStyle(
+          fontFamily: 'Roboto',
+          color: p.muted,
+          fontSize: 15,
+          height: 1.5,
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Colors.white,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.panel,
+        modalBackgroundColor: p.panel,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadii.xl),
           ),
         ),
       ),
-      // Fixed (not floating) so a snackbar never covers the action buttons
-      // at the bottom of a form.
-      snackBarTheme: const SnackBarThemeData(
-        backgroundColor: AppColors.ink,
-        actionTextColor: AppColors.green2,
-        contentTextStyle: TextStyle(
-          fontFamily: _fontFamily,
-          color: Colors.white,
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-        ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: p.panel,
+        surfaceTintColor: Colors.transparent,
+        textStyle: TextStyle(color: p.ink, fontFamily: 'Roboto'),
+        shape: shape,
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        textStyle: TextStyle(color: p.ink),
+        menuStyle: MenuStyle(backgroundColor: WidgetStatePropertyAll(p.panel)),
       ),
       tooltipTheme: TooltipThemeData(
+        textStyle: TextStyle(color: p.panel, fontFamily: 'Roboto'),
         decoration: BoxDecoration(
-          color: AppColors.ink.withValues(alpha: 0.92),
+          color: p.ink,
           borderRadius: BorderRadius.circular(AppRadii.sm),
         ),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.green,
-        linearTrackColor: AppColors.lineSoft,
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: p.green,
+        linearTrackColor: p.lineSoft,
       ),
     );
   }
 
-  static OutlineInputBorder _border(Color color, [double width = 1]) {
-    return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadii.md),
-      borderSide: BorderSide(color: color, width: width),
-    );
-  }
+  static OutlineInputBorder _border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        borderSide: BorderSide(color: color, width: width),
+      );
 }

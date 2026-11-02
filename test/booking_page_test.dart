@@ -1,3 +1,4 @@
+import 'support/notice_helpers.dart';
 import 'dart:typed_data';
 
 import 'package:ecocycle/src/models/account_data.dart';
@@ -203,6 +204,7 @@ class _MemoryTrackingStore implements PickupTrackingStore {
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isEmpty) {
+    await dismissNotice(tester);
     await tester.scrollUntilVisible(
       finder,
       200,
@@ -211,7 +213,7 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
-  await tester.tap(finder);
+  await tapAfterNotice(tester, finder);
   await tester.pumpAndSettle();
 }
 
@@ -279,7 +281,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byKey(const Key('primary-book-nav')));
+      await tapAfterNotice(tester, find.byKey(const Key('primary-book-nav')));
       expect(selected, [2]);
       expect(find.text('Market'), findsOneWidget);
       expect(find.text('Activity'), findsOneWidget);
@@ -310,7 +312,7 @@ void main() {
     expect(find.textContaining('Estimated buyback'), findsOneWidget);
     expect(find.text('18 Jalan Maju, Segamat, Johor'), findsOneWidget);
     await tapVisible(tester, find.byKey(const Key('booking-date')));
-    await tester.tap(find.text('OK'));
+    await tapAfterNotice(tester, find.text('OK'));
     await tester.pumpAndSettle();
     await tapVisible(tester, find.widgetWithText(ChoiceChip, '09:00 - 11:00'));
     await tapVisible(tester, find.byKey(const Key('wipe-removal')));
@@ -354,7 +356,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tapVisible(tester, find.byKey(const Key('booking-date')));
-    await tester.tap(find.text('OK'));
+    await tapAfterNotice(tester, find.text('OK'));
     await tester.pumpAndSettle();
     await tapVisible(tester, find.widgetWithText(ChoiceChip, '09:00 - 11:00'));
     await tapVisible(tester, find.byKey(const Key('booking-acknowledge')));
@@ -369,25 +371,146 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('wipe-reset')));
     await tapVisible(tester, find.byKey(const Key('wipe-certificate')));
     await tapVisible(tester, find.text('DuitNow'));
-    await tester.enterText(find.byKey(const Key('payout-account')), '12');
+    await enterAfterNotice(
+      tester,
+      find.byKey(const Key('payout-account')),
+      '12',
+    );
     await tapVisible(tester, find.byKey(const Key('confirm-booking')));
-    // Shown under the field and in the snackbar.
+    // Shown under the field and in the feedback dialog.
     expect(
-      find.text('Enter a mobile number, NRIC or business number.'),
+      find.text(
+        'Enter a DuitNow ID with 6-20 letters or digits; spaces and hyphens only.',
+      ),
       findsWidgets,
     );
     expect(bookingStore.itemId, isNull);
 
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('payout-account')),
       '012-345 6789',
     );
     await tapVisible(tester, find.byKey(const Key('confirm-booking')));
     expect(bookingStore.payout?.method, PayoutMethod.duitnow);
     expect(bookingStore.payout?.accountName, 'Alice');
-    expect(bookingStore.payout?.accountRef, '012-345 6789');
+    expect(bookingStore.payout?.accountRef, '0123456789');
     expect(bookingStore.certificate, isTrue);
   });
+
+  testWidgets(
+    'Payout validates exact account limits and rejects punctuation before booking',
+    (tester) async {
+      final bookingStore = _MemoryBookingStore();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: BookingPage(
+              active: true,
+              requestedQuote: quote,
+              accountStore: _MemoryAccountStore(),
+              appraisalStore: _MemoryAppraisalStore(),
+              bookingStore: bookingStore,
+              onBooked: (_) {},
+              onOpenProfile: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.byKey(const Key('booking-date')));
+      await tapAfterNotice(tester, find.text('OK'));
+      await tester.pumpAndSettle();
+      await tapVisible(
+        tester,
+        find.widgetWithText(ChoiceChip, '09:00 - 11:00'),
+      );
+      for (final key in ['booking-acknowledge', 'wipe-removal', 'wipe-reset']) {
+        await tapVisible(tester, find.byKey(Key(key)));
+      }
+      await tapVisible(tester, find.text('Bank'));
+      await tapVisible(tester, find.byKey(const Key('payout-bank')));
+      await tapAfterNotice(tester, find.text('Maybank').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('payout-account')));
+      final account = tester.widget<TextFormField>(
+        find.byKey(const Key('payout-account')),
+      );
+      final groupedAccount = List.filled(20, '1').join('-');
+      await enterAfterNotice(
+        tester,
+        find.byKey(const Key('payout-account')),
+        groupedAccount,
+      );
+      expect(account.controller!.text, groupedAccount);
+      expect(account.validator!(groupedAccount), isNull);
+      for (final valid in [
+        '123456',
+        '0012-34 56',
+        '12345678901234567890',
+        '123\t456',
+      ]) {
+        expect(account.validator!(valid), isNull, reason: valid);
+      }
+      for (final invalid in [
+        '',
+        '12345',
+        '123456789012345678901',
+        '12.3456',
+        '12/3456',
+        '12_3456',
+        '+123456',
+        '12a3456',
+        '１２３４５６',
+      ]) {
+        expect(account.validator!(invalid), isNotNull, reason: invalid);
+      }
+      final holder = tester.widget<TextFormField>(
+        find.byKey(const Key('payout-name')),
+      );
+      expect(holder.validator!(' Al '), isNotNull);
+      expect(holder.validator!(' Ali '), isNull);
+      expect(holder.validator!('A' * 100), isNull);
+      expect(holder.validator!('A' * 101), isNotNull);
+      await enterAfterNotice(
+        tester,
+        find.byKey(const Key('payout-account')),
+        '12.3456',
+      );
+      await tapVisible(tester, find.byKey(const Key('confirm-booking')));
+      expect(bookingStore.itemId, isNull);
+      expect(
+        find.textContaining('Enter a bank account number with 6-20 digits'),
+        findsWidgets,
+      );
+
+      await tapVisible(tester, find.text('DuitNow'));
+      await tester.ensureVisible(find.byKey(const Key('payout-account')));
+      final duitnow = tester.widget<TextFormField>(
+        find.byKey(const Key('payout-account')),
+      );
+      expect(duitnow.validator!('ab-12 34'), isNull);
+      expect(duitnow.validator!('A' * 20), isNull);
+      for (final invalid in [
+        'abc12',
+        'A' * 21,
+        'ab/1234',
+        'ab.1234',
+        '+60123456789',
+      ]) {
+        expect(duitnow.validator!(invalid), isNotNull, reason: invalid);
+      }
+      await enterAfterNotice(
+        tester,
+        find.byKey(const Key('payout-account')),
+        'ab-12 34',
+      );
+      await tapVisible(tester, find.byKey(const Key('confirm-booking')));
+      expect(bookingStore.payout?.accountRef, 'AB1234');
+      expect(bookingStore.payout?.accountName, 'Alice');
+    },
+  );
 
   testWidgets('An expired estimate cannot be booked', (tester) async {
     await tester.pumpWidget(
@@ -411,6 +534,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Expired'), findsOneWidget);
     expect(find.text('Get a new estimate'), findsOneWidget);
+    await dismissNotice(tester);
     await tester.scrollUntilVisible(
       find.byKey(const Key('confirm-booking')),
       300,
@@ -456,7 +580,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tapVisible(tester, find.byKey(const Key('booking-date')));
-    await tester.tap(find.text('OK'));
+    await tapAfterNotice(tester, find.text('OK'));
     await tester.pumpAndSettle();
     expect(find.text('Full'), findsOneWidget);
     expect(find.text('1 left'), findsOneWidget);
@@ -556,11 +680,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Reschedule'));
-    await tester.tap(find.text('Reschedule'));
+    await tapAfterNotice(tester, find.text('Reschedule'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tapAfterNotice(tester, find.text('OK'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(pickupSlots.first.replaceAll('-', ' - ')));
+    await tapAfterNotice(
+      tester,
+      find.text(pickupSlots.first.replaceAll('-', ' - ')),
+    );
     await tester.pumpAndSettle();
     expect(store.rescheduleCalls, 0);
     expect(

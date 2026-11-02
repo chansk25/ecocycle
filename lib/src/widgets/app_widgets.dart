@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+export '../theme/appearance.dart';
 
 import '../models/app_models.dart';
 import '../theme/app_icons.dart';
@@ -20,9 +21,9 @@ class AppPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [AppColors.bgTop, AppColors.bg],
+          colors: [context.colors.bgTop, context.colors.bg],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -74,12 +75,12 @@ class EcoBottomNav extends StatelessWidget {
       child: Container(
         height: 76,
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: context.colors.panel,
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadii.xl),
           ),
-          border: Border(top: BorderSide(color: AppColors.lineSoft)),
+          border: Border(top: BorderSide(color: context.colors.lineSoft)),
           boxShadow: AppShadows.nav,
         ),
         child: Row(
@@ -115,7 +116,9 @@ class _NavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = AppMotion.of(context, AppMotion.medium);
-    final color = active ? activeColor : AppColors.muted;
+    final color = active
+        ? context.colors.tone(activeColor)
+        : context.colors.muted;
     return Semantics(
       button: true,
       selected: active,
@@ -144,7 +147,7 @@ class _NavButton extends StatelessWidget {
                 curve: Curves.easeOutBack,
                 child: Icon(
                   active ? item.activeIcon : item.icon,
-                  color: color,
+                  color: context.colors.tone(color),
                   size: 23,
                 ),
               ),
@@ -199,12 +202,14 @@ class EcoPrimaryBottomNav extends StatelessWidget {
               right: 0,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: context.colors.panel,
                   borderRadius: BorderRadius.vertical(
                     top: Radius.circular(AppRadii.xl),
                   ),
-                  border: Border(top: BorderSide(color: AppColors.lineSoft)),
+                  border: Border(
+                    top: BorderSide(color: context.colors.lineSoft),
+                  ),
                   boxShadow: AppShadows.nav,
                 ),
                 child: Row(
@@ -239,7 +244,10 @@ class EcoPrimaryBottomNav extends StatelessWidget {
                         child: Container(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 4),
+                            border: Border.all(
+                              color: context.colors.panel,
+                              width: 4,
+                            ),
                           ),
                           child: Pressable(
                             key: const Key('primary-book-nav'),
@@ -278,8 +286,8 @@ class EcoPrimaryBottomNav extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         items[2].label,
-                        style: const TextStyle(
-                          color: AppColors.green,
+                        style: TextStyle(
+                          color: context.colors.green,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                         ),
@@ -302,13 +310,13 @@ class SurfaceCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.margin = EdgeInsets.zero,
-    this.color = AppColors.panel,
+    this.color,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -317,9 +325,9 @@ class SurfaceCard extends StatelessWidget {
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        color: color,
+        color: color ?? context.colors.panel,
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.lineSoft),
+        border: Border.all(color: context.colors.lineSoft),
         boxShadow: AppShadows.card,
       ),
       child: child,
@@ -345,22 +353,22 @@ class SearchPill extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 50),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.panel,
         borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
         boxShadow: AppShadows.card,
       ),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.muted, size: 19),
+          Icon(icon, color: context.colors.muted, size: 19),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.muted,
+              style: TextStyle(
+                color: context.colors.muted,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
                 height: 1.18,
@@ -382,6 +390,7 @@ class PartBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = context.colors.tone(this.color);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -392,7 +401,7 @@ class PartBadge extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          color: color,
+          color: context.colors.tone(color),
           fontSize: 11,
           fontWeight: FontWeight.w800,
         ),
@@ -409,6 +418,7 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = context.colors.tone(this.color);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
@@ -431,7 +441,7 @@ class StatusBadge extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: color,
+                color: context.colors.tone(color),
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
               ),
@@ -474,22 +484,22 @@ class AddressSuggestion extends StatelessWidget {
     margin: const EdgeInsets.only(top: 4, bottom: 8),
     padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
     decoration: BoxDecoration(
-      color: AppColors.greenSoft.withValues(alpha: 0.55),
+      color: context.colors.greenSoft.withValues(alpha: 0.55),
       borderRadius: BorderRadius.circular(AppRadii.md),
       border: Border.all(color: AppColors.green.withValues(alpha: 0.25)),
     ),
     child: Row(
       children: [
-        const Icon(AppIcons.mapPin, color: AppColors.green, size: 20),
+        Icon(AppIcons.mapPin, color: context.colors.green, size: 20),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Address found for this pin',
                 style: TextStyle(
-                  color: AppColors.greenDeep,
+                  color: context.colors.greenDeep,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -497,7 +507,7 @@ class AddressSuggestion extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 address,
-                style: const TextStyle(color: AppColors.ink, fontSize: 13),
+                style: TextStyle(color: context.colors.ink, fontSize: 13),
               ),
             ],
           ),
@@ -527,7 +537,7 @@ class OrderStatusBadge extends StatelessWidget {
       'completed' => ('Delivered', AppColors.green),
       'cancelled' => ('Cancelled', AppColors.red),
       'refunded' => ('Refunded', AppColors.red),
-      _ => (status, AppColors.muted),
+      _ => (status, context.colors.muted),
     };
     return StatusBadge(label, color: color);
   }
@@ -735,8 +745,8 @@ class ScreenTitle extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.ink,
+                  style: TextStyle(
+                    color: context.colors.ink,
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
                     height: 1.08,
@@ -747,8 +757,8 @@ class ScreenTitle extends StatelessWidget {
                   const SizedBox(height: 7),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      color: AppColors.muted,
+                    style: TextStyle(
+                      color: context.colors.muted,
                       fontSize: 14,
                       height: 1.34,
                       fontWeight: FontWeight.w500,
@@ -790,8 +800,8 @@ class AdminHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.ink,
+                  style: TextStyle(
+                    color: context.colors.ink,
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
                     height: 1.12,
@@ -801,8 +811,8 @@ class AdminHeader extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    color: AppColors.muted,
+                  style: TextStyle(
+                    color: context.colors.muted,
                     fontSize: 12,
                     height: 1.35,
                   ),
@@ -832,6 +842,7 @@ class SoftIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = context.colors.tone(this.color);
     return Container(
       width: size,
       height: size,
@@ -846,7 +857,7 @@ class SoftIcon extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(size * 0.32),
       ),
-      child: Icon(icon, color: color, size: size * 0.5),
+      child: Icon(icon, color: context.colors.tone(color), size: size * 0.5),
     );
   }
 }
@@ -864,8 +875,8 @@ class SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
-              color: AppColors.ink,
+            style: TextStyle(
+              color: context.colors.ink,
               fontSize: 18,
               fontWeight: FontWeight.w900,
               letterSpacing: -0.2,
@@ -924,8 +935,8 @@ class StatCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             data.value,
-            style: const TextStyle(
-              color: AppColors.ink,
+            style: TextStyle(
+              color: context.colors.ink,
               fontSize: 21,
               fontWeight: FontWeight.w900,
               letterSpacing: -0.3,
@@ -936,7 +947,7 @@ class StatCard extends StatelessWidget {
             data.label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ],
       ),
@@ -970,7 +981,7 @@ class _ShortcutTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: item.onTap,
-    border: Border.all(color: AppColors.lineSoft),
+    border: Border.all(color: context.colors.lineSoft),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(6, 14, 6, 12),
       child: Column(
@@ -982,8 +993,8 @@ class _ShortcutTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.ink,
+            style: TextStyle(
+              color: context.colors.ink,
               fontSize: 12.5,
               fontWeight: FontWeight.w800,
             ),
@@ -1009,7 +1020,7 @@ class InfoRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+              style: TextStyle(color: context.colors.muted, fontSize: 13),
             ),
           ),
           const SizedBox(width: 12),
@@ -1017,8 +1028,8 @@ class InfoRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.ink,
+              style: TextStyle(
+                color: context.colors.ink,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),
@@ -1054,17 +1065,17 @@ class TimelineStep extends StatelessWidget {
             width: 28,
             height: 28,
             decoration: BoxDecoration(
-              color: active ? AppColors.green : Colors.white,
+              color: active ? AppColors.green : context.colors.panel,
               shape: BoxShape.circle,
               border: Border.all(
-                color: active ? AppColors.green : AppColors.line,
+                color: active ? AppColors.green : context.colors.line,
                 width: 1.5,
               ),
               boxShadow: active ? AppShadows.glow(AppColors.green) : null,
             ),
             child: Icon(
               active ? AppIcons.check : AppIcons.circle,
-              color: active ? Colors.white : AppColors.muted,
+              color: active ? Colors.white : context.colors.muted,
               size: 15,
             ),
           ),
@@ -1075,8 +1086,8 @@ class TimelineStep extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.ink,
+                  style: TextStyle(
+                    color: context.colors.ink,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1084,8 +1095,8 @@ class TimelineStep extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    color: AppColors.muted,
+                  style: TextStyle(
+                    color: context.colors.muted,
                     fontSize: 12,
                     height: 1.3,
                   ),
@@ -1121,16 +1132,16 @@ class BinStatusCard extends StatelessWidget {
                   children: [
                     Text(
                       bin.name,
-                      style: const TextStyle(
-                        color: AppColors.ink,
+                      style: TextStyle(
+                        color: context.colors.ink,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       bin.location,
-                      style: const TextStyle(
-                        color: AppColors.muted,
+                      style: TextStyle(
+                        color: context.colors.muted,
                         fontSize: 12,
                       ),
                     ),
@@ -1145,7 +1156,7 @@ class BinStatusCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'Fill level ${(bin.fillLevel * 100).round()}%',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ],
       ),
@@ -1178,7 +1189,7 @@ class FillMeter extends StatelessWidget {
         child: LinearProgressIndicator(
           minHeight: height,
           value: progress,
-          backgroundColor: AppColors.lineSoft,
+          backgroundColor: context.colors.lineSoft,
           valueColor: AlwaysStoppedAnimation<Color>(color),
         ),
       ),
@@ -1210,15 +1221,15 @@ class VoucherCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.ink,
+                  style: TextStyle(
+                    color: context.colors.ink,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   points,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ],
             ),
@@ -1241,7 +1252,7 @@ class QrPreview extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
         boxShadow: AppShadows.card,
       ),
       child: CustomPaint(painter: QrPainter()),

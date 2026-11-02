@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { secretKey } from "../_shared/api_keys.ts";
+import { applyRefund, getRefund } from "../_shared/marketplace_refund.ts";
 import { verifyStripeSession } from "../_shared/marketplace_session.ts";
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -63,12 +64,39 @@ Deno.serve(async (request) => {
     return new Response("Invalid signature", { status: 400 });
   }
   const event = JSON.parse(body);
+  const db = createClient(url, key, { auth: { persistSession: false } });
+  if (
+    ["refund.created", "refund.updated", "refund.failed"].includes(event.type)
+  ) {
+    try {
+      const object = event.data?.object;
+      const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
+      if (!stripeKey) {
+        throw new Error("Stripe key is required for refund reconciliation.");
+      }
+      // Retrieve current state: events may be duplicated or arrive out of order.
+      const refund = await getRefund(stripeKey, object.id);
+      let returnId = refund.metadata?.return_id;
+      if (!returnId) {
+        const { data, error } = await db.from("return_request").select(
+          "return_id",
+        )
+          .eq("stripe_refund_id", refund.id).maybeSingle();
+        if (error) throw error;
+        returnId = data?.return_id;
+      }
+      if (returnId) await applyRefund(db, returnId, refund);
+      return new Response("OK", { status: 200 });
+    } catch (error) {
+      console.error("Refund webhook reconciliation failed", event.id, error);
+      return new Response("Retry", { status: 500 });
+    }
+  }
   const session = event.data?.object;
   const checkoutId = session?.metadata?.checkout_id;
   if (typeof checkoutId !== "string" || typeof session?.id !== "string") {
     return new Response("Ignored", { status: 200 });
   }
-  const db = createClient(url, key, { auth: { persistSession: false } });
   try {
     verifyStripeSession(checkoutId, session.id, session);
     if (

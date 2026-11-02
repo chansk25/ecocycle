@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -28,6 +29,9 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
   final _search = TextEditingController();
   Future<List<AdminUser>>? _users;
   String _filter = 'all';
+  bool _isOwner = false;
+  bool _loading = false;
+  final _busyIds = <String>{};
 
   static const _filters = <String, String>{
     'all': 'All',
@@ -50,12 +54,34 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
     super.dispose();
   }
 
-  void _reload() => setState(() {
-    _users = _store.loadUsers();
-  });
+  void _reload() {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _isOwner = false;
+      _users = _loadUsers();
+    });
+  }
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  Future<List<AdminUser>> _loadUsers() async {
+    try {
+      final result = await Future.wait<Object>([
+        _store.loadUsers(),
+        _store.isOwnerAdmin(),
+      ]);
+      if (mounted) setState(() => _isOwner = result[1] == true);
+      return result[0] as List<AdminUser>;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  bool _canManage(AdminUser user) =>
+      !_loading &&
+      !_busyIds.contains(user.id) &&
+      user.canBeManagedBy(actorId: _store.currentUserId, owner: _isOwner);
+
+  void _message(String text) => AppNotice.show(context, text);
 
   bool _visible(AdminUser user) {
     final matchesFilter = switch (_filter) {
@@ -74,11 +100,14 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
   }
 
   Future<void> _changeRole(AdminUser user) async {
-    final role = await showDialog<String>(
+    if (!_canManage(user)) return;
+    final role = await showEcoDialog<String>(
       context: context,
-      builder: (_) => _RoleDialog(user: user),
+      builder: (_) => _RoleDialog(user: user, isOwner: _isOwner),
     );
     if (role == null || role == user.role || !mounted) return;
+    if (!_canManage(user) || (role == 'admin' && !_isOwner)) return;
+    setState(() => _busyIds.add(user.id));
     try {
       await _store.setUserRole(user.id, role);
       if (!mounted) return;
@@ -88,10 +117,13 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
       _reload();
     } catch (error) {
       if (mounted) _message(adminErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(user.id));
     }
   }
 
   Future<void> _setActive(AdminUser user, bool active) async {
+    if (!_canManage(user)) return;
     final confirmed = await confirmAdminAction(
       context,
       title: active ? 'Reactivate account?' : 'Deactivate account?',
@@ -104,6 +136,8 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
       destructive: !active,
     );
     if (!confirmed || !mounted) return;
+    if (!_canManage(user)) return;
+    setState(() => _busyIds.add(user.id));
     try {
       await _store.setUserStatus(user.id, active);
       if (!mounted) return;
@@ -115,6 +149,8 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
       _reload();
     } catch (error) {
       if (mounted) _message(adminErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(user.id));
     }
   }
 
@@ -134,8 +170,8 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
           ),
           IconButton(
             tooltip: 'Refresh',
-            onPressed: _reload,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            onPressed: _loading ? null : _reload,
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
@@ -217,7 +253,7 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
                   ],
                 ),
               ),
-              const Divider(height: 1, color: AppColors.line),
+              Divider(height: 1, color: context.colors.line),
               FutureBuilder<List<AdminUser>>(
                 future: _users,
                 builder: (context, snapshot) {
@@ -235,10 +271,12 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
                     children: [
                       for (final (i, user) in users.indexed) ...[
                         if (i > 0)
-                          const Divider(height: 1, color: AppColors.lineSoft),
+                          Divider(height: 1, color: context.colors.lineSoft),
                         _UserTile(
                           user: user,
                           isSelf: user.id == _store.currentUserId,
+                          canEdit: _canManage(user),
+                          busy: _busyIds.contains(user.id),
                           onChangeRole: () => _changeRole(user),
                           onSetActive: (active) => _setActive(user, active),
                         ),
@@ -265,12 +303,16 @@ class _UserTile extends StatelessWidget {
   const _UserTile({
     required this.user,
     required this.isSelf,
+    required this.canEdit,
+    required this.busy,
     required this.onChangeRole,
     required this.onSetActive,
   });
 
   final AdminUser user;
   final bool isSelf;
+  final bool canEdit;
+  final bool busy;
   final VoidCallback onChangeRole;
   final ValueChanged<bool> onSetActive;
 
@@ -284,7 +326,6 @@ class _UserTile extends StatelessWidget {
         ? 'Never signed in'
         : 'Last sign-in ${formatDayTime(user.lastLoginAt!)}';
     final statusColor = user.isActive ? AppColors.green : AppColors.red;
-    final canEdit = !isSelf && !user.isDeleted;
     return Padding(
       key: ValueKey('user-${user.id}'),
       padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
@@ -298,7 +339,7 @@ class _UserTile extends StatelessWidget {
                   ? '?'
                   : user.displayName[0].toUpperCase(),
               style: TextStyle(
-                color: _roleColor(user.role),
+                color: context.colors.tone(_roleColor(user.role)),
                 fontWeight: FontWeight.w900,
               ),
             ),
@@ -315,11 +356,11 @@ class _UserTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   contact.isEmpty ? 'No contact details' : contact,
-                  style: const TextStyle(color: AppColors.muted),
+                  style: TextStyle(color: context.colors.muted),
                 ),
                 Text(
                   'Joined ${formatDay(user.createdAt)} · $seen',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -340,8 +381,17 @@ class _UserTile extends StatelessWidget {
                 ? 'Manage account'
                 : isSelf
                 ? 'You cannot change your own account'
-                : 'Deleted by its owner',
-            icon: const Icon(AppIcons.tune),
+                : user.isOwner
+                ? 'The owner account is protected'
+                : user.isDeleted
+                ? 'Deleted by its owner'
+                : 'Only the owner can manage admin accounts',
+            icon: busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(AppIcons.tune),
             onSelected: (value) => switch (value) {
               'role' => onChangeRole(),
               'deactivate' => onSetActive(false),
@@ -368,9 +418,10 @@ class _UserTile extends StatelessWidget {
 }
 
 class _RoleDialog extends StatefulWidget {
-  const _RoleDialog({required this.user});
+  const _RoleDialog({required this.user, required this.isOwner});
 
   final AdminUser user;
+  final bool isOwner;
 
   @override
   State<_RoleDialog> createState() => _RoleDialogState();
@@ -384,7 +435,8 @@ class _RoleDialogState extends State<_RoleDialog> {
     'collector':
         'Takes assigned pickups. Add a vehicle number and area in Collectors '
         'before assigning work.',
-    'admin': 'Full access to the admin console, including this page.',
+    'admin':
+        'Runs operations in the admin console. Only the owner manages admin accounts.',
   };
 
   @override
@@ -396,7 +448,9 @@ class _RoleDialogState extends State<_RoleDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final entry in accountRoles.entries)
+          for (final entry in accountRoles.entries.where(
+            (entry) => widget.isOwner || entry.key != 'admin',
+          ))
             RadioListTile<String>(
               key: ValueKey('role-${entry.key}'),
               value: entry.key,

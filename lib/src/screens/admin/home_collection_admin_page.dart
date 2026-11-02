@@ -1,10 +1,13 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/home_collection_data.dart';
+import '../../models/collector_schedule.dart';
 import '../../models/pickup_exception_data.dart';
 import '../../models/service_flow_data.dart';
 import '../../services/home_collection_store.dart';
+import '../../services/collection_jobs_controller.dart';
 import '../../services/pickup_exception_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -22,7 +25,7 @@ class HomeCollectionAdminPage extends StatefulWidget {
 }
 
 class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
-  HomeCollectionStore get store =>
+  late final HomeCollectionStore store =
       widget.store ??
       SupabaseHomeCollectionStore(
         Supabase.instance.client,
@@ -32,9 +35,12 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       widget.exceptionStore ??
       SupabasePickupExceptionStore(Supabase.instance.client);
 
-  Stream<List<CollectionJob>>? _jobs;
+  late final CollectionJobsController _feed;
   Future<List<CollectorAccount>>? _collectors;
-  String? _busyId;
+  final _busy = <String, String>{};
+  final _success = <String, String>{};
+  final _errors = <String, String>{};
+  final _needsRefresh = <String>{};
   String? _selectedId;
   String _query = '';
   int _filter = 0;
@@ -42,33 +48,72 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _feed = CollectionJobsController(store)..addListener(_updated);
+    _collectors = store.loadCollectors();
   }
 
-  void _refresh() {
+  void _updated() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _feed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_feed.loading) return;
+    setState(() => _collectors = store.loadCollectors());
+    await _feed.refresh();
+    if (mounted && _feed.error == null) setState(_needsRefresh.clear);
+  }
+
+  Future<void> _run(
+    String bookingId,
+    Future<void> Function() action, {
+    String progress = 'Saving…',
+    String success = 'Changes saved.',
+  }) async {
+    if (_busy.containsKey(bookingId) || _needsRefresh.contains(bookingId)) {
+      return;
+    }
     setState(() {
-      _jobs = store.watchJobs();
-      _collectors = store.loadCollectors();
+      _busy[bookingId] = progress;
+      _success.remove(bookingId);
+      _errors.remove(bookingId);
     });
-  }
-
-  Future<void> _run(String bookingId, Future<void> Function() action) async {
-    setState(() => _busyId = bookingId);
     try {
       await action();
-      if (mounted) _refresh();
+      if (!mounted) return;
+      setState(() {
+        _success[bookingId] = success;
+        _needsRefresh.add(bookingId);
+      });
+      _message('${bookingRef(bookingId)} · $success');
+      await _feed.refreshAfterChange();
+      if (!mounted) return;
+      if (_feed.error == null) {
+        setState(() => _needsRefresh.remove(bookingId));
+      } else {
+        setState(
+          () =>
+              _errors[bookingId] = 'Saved. Refresh to load the current status.',
+        );
+      }
     } catch (error) {
-      if (mounted) _message(collectionErrorMessage(error));
+      if (mounted) {
+        setState(() => _errors[bookingId] = collectionErrorMessage(error));
+      }
     } finally {
-      if (mounted) setState(() => _busyId = null);
+      if (mounted) setState(() => _busy.remove(bookingId));
     }
   }
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _markPayoutPaid(CollectionJob job) async {
-    final reference = await showDialog<String>(
+    final reference = await showEcoDialog<String>(
       context: context,
       builder: (_) => _PayoutReferenceDialog(job: job),
     );
@@ -76,19 +121,22 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       await _run(
         job.bookingId,
         () => store.markPayoutPaid(job.bookingId, reference),
+        progress: 'Recording payout…',
+        success: 'Payout recorded.',
       );
     }
   }
 
-  Future<void> _issueCertificate(CollectionJob job) async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _startDataWipe(CollectionJob job) async {
+    if (!job.canStartDataWipe || _busy.containsKey(job.bookingId)) return;
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Issue data wipe certificate?'),
+        title: const Text('Start data wipe at facility?'),
         content: Text(
-          'Confirm ${job.deviceName} (${job.reference}) has been factory '
-          'reset and all user data erased. The customer can then view the '
-          'certificate.',
+          'Confirm ${job.deviceName} (${job.reference}) is at the '
+          'facility and you are starting the actual data wipe now. '
+          'The customer will see that wiping is in progress.',
         ),
         actions: [
           TextButton(
@@ -97,7 +145,43 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Issue certificate'),
+            child: const Text('Confirm start'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _run(
+        job.bookingId,
+        () => store.startDataWipe(job.bookingId),
+        progress: 'Recording wipe start…',
+        success: 'Data wipe started at facility.',
+      );
+    }
+  }
+
+  Future<void> _issueCertificate(CollectionJob job) async {
+    if (!job.canIssueWipeCertificate || _busy.containsKey(job.bookingId)) {
+      return;
+    }
+    final confirmed = await showEcoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirm actual wipe completion'),
+        content: Text(
+          'Confirm you have completed and verified the actual data wipe of '
+          '${job.deviceName} (${job.reference}) at the facility. All user '
+          'data must already be erased. This records completion and issues '
+          'the customer certificate; this button does not erase the device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not yet'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Wipe completed — issue certificate'),
           ),
         ],
       ),
@@ -106,92 +190,37 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       await _run(
         job.bookingId,
         () => store.issueWipeCertificate(job.bookingId),
+        progress: 'Issuing certificate…',
+        success: 'Wipe completed and certificate issued.',
       );
     }
   }
 
   Future<void> _assign(CollectionJob job) async {
-    setState(() => _busyId = job.bookingId);
-    late final List<CollectorAccount> collectors;
-    late final List<CollectionJob> jobs;
+    if (_busy.containsKey(job.bookingId)) return;
+    setState(() {
+      _busy[job.bookingId] = 'Checking timetable…';
+      _success.remove(job.bookingId);
+      _errors.remove(job.bookingId);
+    });
+    late final List<CollectorAssignmentOption> options;
     try {
-      collectors = await store.loadCollectors();
-      jobs = await store.loadJobs();
+      options = await store.loadAssignmentOptions(job.bookingId);
       if (!mounted) return;
-      setState(() {
-        _collectors = Future.value(collectors);
-      });
     } catch (error) {
-      if (mounted) _message(collectionErrorMessage(error));
+      if (mounted) {
+        setState(() => _errors[job.bookingId] = collectionErrorMessage(error));
+      }
       return;
     } finally {
-      if (mounted) setState(() => _busyId = null);
+      if (mounted) setState(() => _busy.remove(job.bookingId));
     }
-    final ready = collectors
-        .where((collector) => collector.readyForAssignment)
-        .toList();
-    final conflicts = {
-      for (final other in jobs)
-        if (other.bookingId != job.bookingId &&
-            other.collectorId != null &&
-            other.pickupDate.year == job.pickupDate.year &&
-            other.pickupDate.month == job.pickupDate.month &&
-            other.pickupDate.day == job.pickupDate.day &&
-            other.pickupTime == job.pickupTime &&
-            other.isActive)
-          other.collectorId!,
-    };
-    if (ready.isEmpty) {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('No collector ready for assignment'),
-          content: SizedBox(
-            width: 380,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (collectors.isEmpty)
-                    const Text(
-                      'No active Collector record was found. Check the staff role setup in Supabase.',
-                    )
-                  else ...[
-                    for (final collector in collectors) ...[
-                      Text(
-                        collector.name,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      Text(collector.missingAssignmentDetails.join(', ')),
-                      const SizedBox(height: 12),
-                    ],
-                    const Text(
-                      'Sign in as Collector, open Me > Edit shift details, add a vehicle and assigned area, then turn on Available for assignment.',
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-    final free = ready
-        .where((c) => !conflicts.contains(c.collectorId))
-        .toList();
+    final free = options.where((o) => o.eligible).toList();
     String? selected =
-        free.any((collector) => collector.collectorId == job.collectorId)
+        free.any((o) => o.collector.collectorId == job.collectorId)
         ? job.collectorId
-        : free.firstOrNull?.collectorId;
-    final chosen = await showDialog<String>(
+        : free.firstOrNull?.collector.collectorId;
+    final chosen = await showEcoDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
@@ -199,38 +228,76 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
             job.collectorId == null ? 'Assign collector' : 'Reassign collector',
           ),
           content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${job.pickupDate.day}/${job.pickupDate.month}/${job.pickupDate.year} · ${job.pickupTime}',
-                ),
-                const SizedBox(height: 12),
-                if (free.isEmpty)
-                  const Text(
-                    'All available collectors already have a pickup in this slot.',
+            width: 430,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${job.pickupDate.day}/${job.pickupDate.month}/${job.pickupDate.year} · ${job.pickupTime}',
                   ),
-                if (free.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    initialValue: selected,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Available collector',
+                  const SizedBox(height: 12),
+                  if (free.isEmpty)
+                    Text(
+                      'No collector can take this slot. Check Collectors → Timetable.',
+                      style: TextStyle(color: context.colors.amber),
                     ),
-                    items: [
-                      for (final collector in free)
-                        DropdownMenuItem(
-                          value: collector.collectorId,
-                          child: Text(
-                            '${collector.name} · ${collector.assignedArea}',
-                            overflow: TextOverflow.ellipsis,
+                  if (options.isEmpty)
+                    const Text(
+                      'Create an active Collector account and complete Work details first.',
+                    ),
+                  for (final option in options)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Row(
+                        children: [
+                          Icon(
+                            option.eligible
+                                ? Icons.check_circle_outline
+                                : Icons.block,
+                            size: 19,
+                            color: option.eligible
+                                ? context.colors.green
+                                : context.colors.muted,
                           ),
-                        ),
-                    ],
-                    onChanged: (value) => update(() => selected = value),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${option.collector.name} · ${option.reason ?? "Scheduled and available"}',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (free.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selected,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Available collector',
+                      ),
+                      items: [
+                        for (final option in free)
+                          DropdownMenuItem(
+                            value: option.collector.collectorId,
+                            child: Text(
+                              '${option.collector.name} · ${option.collector.assignedArea}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) => update(() => selected = value),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Text(
+                    'Check the pickup address against the service area. Future assignments use the planned timetable; today also requires Available.',
+                    style: TextStyle(fontSize: 12, color: context.colors.muted),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
           actions: [
@@ -249,11 +316,16 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       ),
     );
     if (chosen == null || !mounted) return;
-    await _run(job.bookingId, () => store.assignPickup(job.bookingId, chosen));
+    await _run(
+      job.bookingId,
+      () => store.assignPickup(job.bookingId, chosen),
+      progress: 'Assigning…',
+      success: 'Collector assigned.',
+    );
   }
 
   Future<void> _reject(CollectionJob job) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Decline this pickup?'),
@@ -274,6 +346,8 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       await _run(
         job.bookingId,
         () => store.decideBooking(job.bookingId, 'reject'),
+        progress: 'Declining…',
+        success: 'Booking declined.',
       );
     }
   }
@@ -288,7 +362,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     final note = TextEditingController();
     String? priceError;
     try {
-      final result = await showDialog<(double, String)>(
+      final result = await showEcoDialog<(double, String)>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, update) => AlertDialog(
@@ -325,7 +399,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         priceError!,
-                        style: const TextStyle(color: AppColors.red),
+                        style: TextStyle(color: context.colors.red),
                       ),
                     ),
                 ],
@@ -355,6 +429,8 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
         await _run(
           job.bookingId,
           () => store.finalizePrice(job.bookingId, result.$1, result.$2),
+          progress: 'Saving price…',
+          success: 'Final price saved.',
         );
       }
     } finally {
@@ -371,7 +447,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     try {
       final url = await store.signedProofUrl(path);
       if (!mounted) return;
-      await showDialog<void>(
+      await showEcoDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Pickup proof'),
@@ -403,7 +479,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     var finding = 'admin_not_customer_fault';
     var note = '';
     final attempts = exceptionStore.contactAttempts(job.pickupTaskId!);
-    final decision = await showDialog<(String, String)>(
+    final decision = await showEcoDialog<(String, String)>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
@@ -506,9 +582,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       ),
                     ),
                   ] else if (job.bookingStatus == 'exception_review')
-                    const Text(
+                    Text(
                       'Await the customer response or the 24-hour review period.',
-                      style: TextStyle(color: AppColors.muted),
+                      style: TextStyle(color: context.colors.muted),
                     ),
                 ],
               ),
@@ -538,6 +614,8 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           decision.$1,
           decision.$2,
         ),
+        progress: 'Closing case…',
+        success: 'Exception case closed.',
       );
     }
   }
@@ -559,25 +637,19 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           ),
           IconButton(
             tooltip: 'Refresh',
-            onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            onPressed: _feed.loading ? null : _refresh,
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
       const SizedBox(height: 22),
-      StreamBuilder<List<CollectionJob>>(
-        stream: _jobs,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _StatePanel(
-              collectionErrorMessage(snapshot.error!),
-              onRetry: _refresh,
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final jobs = snapshot.data!;
+      if (_feed.loading) const LinearProgressIndicator(),
+      if (_feed.error != null)
+        _StatePanel(collectionErrorMessage(_feed.error!), onRetry: _refresh),
+      Builder(
+        builder: (context) {
+          final jobs = _feed.jobs;
+          if (jobs == null) return const SizedBox.shrink();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -610,7 +682,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                   _CountChip(
                     'Completed',
                     jobs.where((j) => j.bookingStatus == 'completed').length,
-                    AppColors.muted,
+                    context.colors.muted,
                   ),
                 ],
               ),
@@ -691,10 +763,17 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                   }
                   Widget detail(CollectionJob job) => _AdminJobCard(
                     job: job,
-                    busy: _busyId == job.bookingId,
+                    busy:
+                        _busy.containsKey(job.bookingId) ||
+                        _needsRefresh.contains(job.bookingId),
+                    progress: _busy[job.bookingId],
+                    success: _success[job.bookingId],
+                    error: _errors[job.bookingId],
                     onConfirm: () => _run(
                       job.bookingId,
                       () => store.decideBooking(job.bookingId, 'confirm'),
+                      progress: 'Confirming…',
+                      success: 'Booking confirmed.',
                     ),
                     onReject: () => _reject(job),
                     onAssign: () => _assign(job),
@@ -711,10 +790,10 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                             job.payout?.method != PayoutMethod.cash
                         ? () => _markPayoutPaid(job)
                         : null,
-                    onIssueCertificate:
-                        job.bookingStatus == 'completed' &&
-                            job.wipeCertificateRequested &&
-                            job.wipeCertifiedAt == null
+                    onStartDataWipe: job.canStartDataWipe
+                        ? () => _startDataWipe(job)
+                        : null,
+                    onIssueCertificate: job.canIssueWipeCertificate
                         ? () => _issueCertificate(job)
                         : null,
                   );
@@ -764,9 +843,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                                           ),
                                         ),
                                       ),
-                                      const Divider(
+                                      Divider(
                                         height: 1,
-                                        color: AppColors.line,
+                                        color: context.colors.line,
                                       ),
                                       for (final job in visible)
                                         _QueueRow(
@@ -813,7 +892,7 @@ class _CountChip extends StatelessWidget {
     constraints: const BoxConstraints(minWidth: 148),
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.colors.panel,
       borderRadius: BorderRadius.circular(AppRadii.lg),
       border: Border(left: BorderSide(color: color, width: 4)),
     ),
@@ -826,7 +905,7 @@ class _CountChip extends StatelessWidget {
         ),
         Text(
           label,
-          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
       ],
     ),
@@ -846,13 +925,13 @@ class _QueueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: selected
-        ? AppColors.greenSoft.withValues(alpha: 0.55)
-        : Colors.white,
+        ? context.colors.greenSoft.withValues(alpha: 0.55)
+        : context.colors.panel,
     child: InkWell(
       onTap: onTap,
       child: Container(
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.line)),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.colors.line)),
         ),
         padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
         child: Row(
@@ -861,12 +940,12 @@ class _QueueRow extends StatelessWidget {
               width: 37,
               height: 37,
               decoration: BoxDecoration(
-                color: selected ? Colors.white : AppColors.bg,
+                color: selected ? context.colors.panel : context.colors.bg,
                 borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
-              child: const Icon(
+              child: Icon(
                 AppIcons.devices,
-                color: AppColors.green,
+                color: context.colors.green,
                 size: 19,
               ),
             ),
@@ -886,10 +965,7 @@ class _QueueRow extends StatelessWidget {
                     job.deviceName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: context.colors.muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -908,12 +984,12 @@ class _QueueRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   collectionStatusLabel(job.bookingStatus),
-                  style: const TextStyle(color: AppColors.green, fontSize: 11),
+                  style: TextStyle(color: context.colors.green, fontSize: 11),
                 ),
               ],
             ),
             const SizedBox(width: 5),
-            const Icon(AppIcons.chevronRight, size: 18, color: AppColors.muted),
+            Icon(AppIcons.chevronRight, size: 18, color: context.colors.muted),
           ],
         ),
       ),
@@ -938,9 +1014,9 @@ class _CollectorRoster extends StatelessWidget {
         if (collectors == null)
           const LinearProgressIndicator()
         else if (collectors!.isEmpty)
-          const Text(
+          Text(
             'No collector accounts yet.',
-            style: TextStyle(color: AppColors.muted),
+            style: TextStyle(color: context.colors.muted),
           )
         else
           Wrap(
@@ -955,8 +1031,8 @@ class _CollectorRoster extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.bgTop,
-                    border: Border.all(color: AppColors.line),
+                    color: context.colors.bgTop,
+                    border: Border.all(color: context.colors.line),
                     borderRadius: BorderRadius.circular(AppRadii.sm),
                   ),
                   child: Column(
@@ -969,8 +1045,8 @@ class _CollectorRoster extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         collector.assignedArea ?? 'Area not set',
-                        style: const TextStyle(
-                          color: AppColors.muted,
+                        style: TextStyle(
+                          color: context.colors.muted,
                           fontSize: 11,
                         ),
                       ),
@@ -981,8 +1057,8 @@ class _CollectorRoster extends StatelessWidget {
                             : 'Unavailable',
                         style: TextStyle(
                           color: collector.readyForAssignment
-                              ? AppColors.green
-                              : AppColors.amber,
+                              ? context.colors.green
+                              : context.colors.amber,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                         ),
@@ -1008,7 +1084,11 @@ class _AdminJobCard extends StatelessWidget {
     this.onViewProof,
     this.onViewException,
     this.onMarkPayoutPaid,
+    this.onStartDataWipe,
     this.onIssueCertificate,
+    this.progress,
+    this.success,
+    this.error,
   });
 
   final CollectionJob job;
@@ -1020,7 +1100,18 @@ class _AdminJobCard extends StatelessWidget {
   final VoidCallback? onViewProof;
   final VoidCallback? onViewException;
   final VoidCallback? onMarkPayoutPaid;
+  final VoidCallback? onStartDataWipe;
   final VoidCallback? onIssueCertificate;
+  final String? progress;
+  final String? success;
+  final String? error;
+
+  Widget _icon(IconData icon, String label) => progress == label
+      ? const SizedBox.square(
+          dimension: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        )
+      : Icon(icon);
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
@@ -1053,9 +1144,9 @@ class _AdminJobCard extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           job.reference,
-          style: const TextStyle(color: AppColors.muted, fontSize: 11),
+          style: TextStyle(color: context.colors.muted, fontSize: 11),
         ),
-        const Divider(height: 24, color: AppColors.line),
+        Divider(height: 24, color: context.colors.line),
         InfoRow(label: 'Customer', value: job.customerName),
         if (job.customerPhone?.isNotEmpty == true)
           InfoRow(label: 'Phone', value: job.customerPhone!),
@@ -1129,14 +1220,46 @@ class _AdminJobCard extends StatelessWidget {
                   : payoutStatusLabel(payout.status),
             ].join(' · '),
           ),
-        if (job.wipeConsentedAt != null)
+        if (job.wipeConsent case final wipe?)
           InfoRow(
             label: 'Data wipe',
-            value: job.wipeCertifiedAt != null
-                ? 'Certificate issued ${formatDay(job.wipeCertifiedAt!)}'
-                : job.wipeCertificateRequested
-                ? 'Consent given · certificate requested'
-                : 'Consent given',
+            value: wipe.statusLabel(
+              deviceCollected: job.bookingStatus == 'completed',
+            ),
+          ),
+        if (job.wipeStartedAt case final started?)
+          InfoRow(label: 'Wipe started', value: formatDayTime(started)),
+        if (job.wipeCompletedAt case final completed?)
+          InfoRow(label: 'Wipe completed', value: formatDayTime(completed)),
+        if (job.wipeCertifiedAt case final issued?)
+          InfoRow(label: 'Certificate issued', value: formatDayTime(issued)),
+        if (job.wipeNote case final note? when note.isNotEmpty)
+          InfoRow(label: 'Wipe note', value: note),
+        if (progress case final text?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(text)),
+              ],
+            ),
+          ),
+        if (success case final text?)
+          Text(
+            text,
+            key: ValueKey('job-success-${job.bookingId}'),
+            style: TextStyle(color: context.colors.green),
+          ),
+        if (error case final text?)
+          Text(
+            text,
+            key: ValueKey('job-error-${job.bookingId}'),
+            style: TextStyle(color: context.colors.red),
           ),
         const SizedBox(height: 12),
         Wrap(
@@ -1145,9 +1268,12 @@ class _AdminJobCard extends StatelessWidget {
           children: [
             if (job.bookingStatus == 'pending') ...[
               FilledButton.icon(
+                key: ValueKey('confirm-${job.bookingId}'),
                 onPressed: busy ? null : onConfirm,
-                icon: const Icon(AppIcons.check),
-                label: const Text('Confirm'),
+                icon: _icon(AppIcons.check, 'Confirming…'),
+                label: Text(
+                  progress == 'Confirming…' ? 'Confirming…' : 'Confirm',
+                ),
               ),
               OutlinedButton(
                 onPressed: busy ? null : onReject,
@@ -1176,7 +1302,7 @@ class _AdminJobCard extends StatelessWidget {
               ),
             if (onViewException != null)
               OutlinedButton.icon(
-                onPressed: onViewException,
+                onPressed: busy ? null : onViewException,
                 icon: const Icon(AppIcons.report),
                 label: const Text('Review exception'),
               ),
@@ -1186,11 +1312,17 @@ class _AdminJobCard extends StatelessWidget {
                 icon: const Icon(AppIcons.wallet),
                 label: const Text('Mark payout paid'),
               ),
+            if (onStartDataWipe != null)
+              OutlinedButton.icon(
+                onPressed: busy ? null : onStartDataWipe,
+                icon: _icon(AppIcons.shieldCheck, 'Recording wipe start…'),
+                label: const Text('Start data wipe'),
+              ),
             if (onIssueCertificate != null)
               OutlinedButton.icon(
                 onPressed: busy ? null : onIssueCertificate,
-                icon: const Icon(AppIcons.shieldCheck),
-                label: const Text('Issue wipe certificate'),
+                icon: _icon(AppIcons.shieldCheck, 'Issuing certificate…'),
+                label: const Text('Complete wipe & issue certificate'),
               ),
             if (job.bookingStatus == 'completed' &&
                 job.inspectionStatus == null)
@@ -1219,7 +1351,7 @@ class _StatePanel extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Column(
       children: [
-        Text(message, style: const TextStyle(color: AppColors.muted)),
+        Text(message, style: TextStyle(color: context.colors.muted)),
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,
@@ -1299,7 +1431,7 @@ class _PayoutReferenceDialogState extends State<_PayoutReferenceDialog> {
             ),
             // Shown inline: a snackbar would sit behind the dialog.
             if (_error != null)
-              Text(_error!, style: const TextStyle(color: AppColors.red)),
+              Text(_error!, style: TextStyle(color: context.colors.red)),
           ],
         ),
       ),

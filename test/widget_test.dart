@@ -51,8 +51,21 @@ void main() {
     expect(AuthValidators.phone('abc1234'), isNotNull);
     expect(AuthValidators.phone(''), isNull);
     expect(AuthValidators.code('123456'), isNull);
-    expect(AuthValidators.code('12345678'), isNull);
-    expect(AuthValidators.code('123'), isNotNull);
+    expect(AuthValidators.code('000123'), isNull);
+    for (final value in [
+      null,
+      '',
+      '123',
+      '1234567',
+      '12345678',
+      '12a456',
+      ' 123456',
+      '123456 ',
+      '１２３４５６',
+      '12345\n',
+    ]) {
+      expect(AuthValidators.code(value), isNotNull, reason: '$value');
+    }
   });
 
   testWidgets('Login validates before sending any credentials', (tester) async {
@@ -64,6 +77,44 @@ void main() {
     expect(find.text('Enter your password.'), findsOneWidget);
     expect(auth.loginCount, 0);
   });
+
+  for (final purpose in VerificationPurpose.values) {
+    testWidgets(
+      '$purpose OTP accepts only six numeric digits in the editor and validator',
+      (tester) async {
+        final auth = FakeAuthService()
+          ..verifyError = const AuthException('expired', code: 'otp_expired');
+        await tester.pumpWidget(
+          AuthScope(
+            service: auth,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: OtpVerificationScreen(
+                email: 'customer@example.com',
+                purpose: purpose,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final code = field('Verification code');
+        await tester.enterText(code, 'ab01234567');
+        expect(tester.widget<TextFormField>(code).controller!.text, '012345');
+        // Programmatic/autofill values must also fail validation, not only typing.
+        for (final invalid in ['12345', '1234567', '12345678', '12345a']) {
+          tester.widget<TextFormField>(code).controller!.text = invalid;
+          await tapVisible(tester, find.text('Verify code'));
+          expect(auth.verificationCount, 0);
+        }
+        await tester.enterText(code, '012345');
+        await tapVisible(tester, find.text('Verify code'));
+        expect(auth.verificationCount, 1);
+        expect(auth.lastCode, '012345');
+        expect(auth.lastPurpose, purpose);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets('Customer login normalizes email and opens subsystem selection', (
     tester,
@@ -203,8 +254,16 @@ void main() {
       await tapVisible(tester, find.text('Send verification code'));
       expect(auth.recoverySendCount, 1);
       expect(find.text('Check your inbox'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('Resend code in'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       final resend = tester.widget<TextButton>(
-        find.widgetWithText(TextButton, 'Resend code in 60s'),
+        find.ancestor(
+          of: find.textContaining('Resend code in'),
+          matching: find.byType(TextButton),
+        ),
       );
       expect(resend.onPressed, isNull);
       await tester.enterText(field('Verification code'), '12');

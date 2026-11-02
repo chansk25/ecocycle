@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -76,8 +77,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     _audit = _store.loadAudit();
   });
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   void _choosePreset(String key) => setState(() {
     _presetKey = key;
@@ -170,7 +170,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
           IconButton(
             tooltip: 'Refresh',
             onPressed: _reload,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
@@ -197,7 +197,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
       const SizedBox(height: 6),
       Text(
         '$_periodLabel · Malaysia time',
-        style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        style: TextStyle(color: context.colors.muted, fontSize: 12),
       ),
       const SizedBox(height: 14),
       FutureBuilder<ReportSummary>(
@@ -230,7 +230,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                 'For the selected period. Bank and DuitNow account numbers '
                 'are never exported.',
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.colors.line),
           for (final entry in reportKinds.entries)
             ListTile(
               key: ValueKey('export-${entry.key}'),
@@ -270,9 +270,9 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                           onPressed: _busyExport == null
                               ? () => _download(entry.key)
                               : null,
-                          icon: const Icon(
+                          icon: Icon(
                             AppIcons.download,
-                            color: AppColors.green,
+                            color: context.colors.green,
                           ),
                         ),
                       ],
@@ -313,7 +313,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
               ),
             ),
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.colors.line),
           FutureBuilder<List<AuditEntry>>(
             future: _audit,
             builder: (context, snapshot) {
@@ -482,7 +482,7 @@ class _Figure extends StatelessWidget {
         value,
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
       ),
-      Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+      Text(label, style: TextStyle(color: context.colors.muted, fontSize: 12)),
     ],
   );
 }

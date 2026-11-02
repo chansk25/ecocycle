@@ -16,6 +16,7 @@ class FakeAuthService implements AuthService {
   int signOutCount = 0;
   String? lastEmail;
   String? lastPassword;
+  String? lastCode;
   VerificationPurpose? lastPurpose;
   bool recoveryVerified = false;
   int privacyAcceptCount = 0;
@@ -98,6 +99,7 @@ class FakeAuthService implements AuthService {
     required VerificationPurpose purpose,
   }) async {
     verificationCount++;
+    lastCode = code;
     lastEmail = email;
     lastPurpose = purpose;
     if (verifyError != null) throw verifyError!;

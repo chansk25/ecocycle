@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -133,7 +134,7 @@ class _EditPersonalDetailsScreenState extends State<EditPersonalDetailsScreen> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 14),
-          Text(_error!, style: const TextStyle(color: AppColors.red)),
+          Text(_error!, style: TextStyle(color: context.colors.red)),
         ],
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -209,9 +210,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
       });
       final warning = selection.lookupWarning;
       if (warning != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(warning)));
+        AppNotice.show(context, warning);
       }
     }
   }
@@ -334,12 +333,12 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
             'Pickup pin: ${_point!.latitude.toStringAsFixed(5)}, '
             '${_point!.longitude.toStringAsFixed(5)}. Confirm the address matches this point.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ],
         if (_error != null) ...[
           const SizedBox(height: 14),
-          Text(_error!, style: const TextStyle(color: AppColors.red)),
+          Text(_error!, style: TextStyle(color: context.colors.red)),
         ],
         const SizedBox(height: 24),
         FilledButton.icon(

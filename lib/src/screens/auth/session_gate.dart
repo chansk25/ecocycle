@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
@@ -98,9 +99,11 @@ class _SessionGateState extends State<SessionGate> {
       if (context.mounted) returnToLogin(context);
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+          authErrorMessage(error),
+          kind: NoticeKind.error,
+        );
       }
     }
   }

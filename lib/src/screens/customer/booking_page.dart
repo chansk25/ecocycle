@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:latlong2/latlong.dart';
@@ -11,6 +12,7 @@ import '../../services/booking_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/motion.dart';
 import 'appraisal_page.dart';
 import 'booking_confirmation_page.dart';
 import 'pickup_map_picker.dart';
@@ -70,29 +72,32 @@ class _BookingPageState extends State<BookingPage> {
   }
 
   @override
-  Widget build(BuildContext context) => IndexedStack(
+  Widget build(BuildContext context) => TabSwitchTransition(
     index: _quote == null ? 0 : 1,
-    children: [
-      AppraisalPage(
-        key: ValueKey(_flowVersion),
-        active: widget.active && _quote == null,
-        store: widget.appraisalStore,
-        onContinue: (record) => setState(() => _quote = record),
-      ),
-      if (_quote == null)
-        const SizedBox.shrink()
-      else
-        _AppointmentForm(
-          key: ValueKey(_quote!.appraisalId),
-          quote: _quote!,
-          active: widget.active,
-          store: widget.bookingStore,
-          accountStore: widget.accountStore,
-          onBack: () => setState(() => _quote = null),
-          onBooked: _booked,
-          onOpenProfile: widget.onOpenProfile,
+    child: IndexedStack(
+      index: _quote == null ? 0 : 1,
+      children: [
+        AppraisalPage(
+          key: ValueKey(_flowVersion),
+          active: widget.active && _quote == null,
+          store: widget.appraisalStore,
+          onContinue: (record) => setState(() => _quote = record),
         ),
-    ],
+        if (_quote == null)
+          const SizedBox.shrink()
+        else
+          _AppointmentForm(
+            key: ValueKey(_quote!.appraisalId),
+            quote: _quote!,
+            active: widget.active,
+            store: widget.bookingStore,
+            accountStore: widget.accountStore,
+            onBack: () => setState(() => _quote = null),
+            onBooked: _booked,
+            onOpenProfile: widget.onOpenProfile,
+          ),
+      ],
+    ),
   );
 }
 
@@ -239,11 +244,11 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     PayoutMethod.cash => const PayoutDetails.cash(),
     PayoutMethod.duitnow => PayoutDetails.duitnow(
       accountName: _accountName.text.trim(),
-      accountRef: _accountRef.text.trim(),
+      accountRef: _normalizedAccountRef(_accountRef.text).toUpperCase(),
     ),
     PayoutMethod.bankTransfer => PayoutDetails.bank(
       accountName: _accountName.text.trim(),
-      accountRef: _accountRef.text.trim(),
+      accountRef: _normalizedAccountRef(_accountRef.text),
       bankName: _bank!,
     ),
   };
@@ -273,19 +278,33 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       ? 'Enter a complete pickup address.'
       : null;
 
-  String? _accountNameError(String? value) =>
-      (value?.trim().length ?? 0) < 3 ? 'Enter the account holder name.' : null;
+  String? _accountNameError(String? value) {
+    final length = value?.trim().length ?? 0;
+    return length < 3 || length > 100
+        ? 'Enter the account holder name (3-100 characters).'
+        : null;
+  }
+
+  String? _bankError(String? value) {
+    final length = value?.trim().length ?? 0;
+    return length < 2 || length > 60 ? 'Choose your bank.' : null;
+  }
+
+  String _normalizedAccountRef(String value) =>
+      value.replaceAll(RegExp(r'[\s-]'), '');
 
   String? _accountRefError(String? value) {
-    final cleaned = (value ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    // Match the server's whitespace/hyphen normalization. Arbitrary
+    // punctuation must not silently become a different account ID.
+    final cleaned = _normalizedAccountRef(value ?? '');
     if (_payoutMethod == PayoutMethod.bankTransfer) {
       return RegExp(r'^[0-9]{6,20}$').hasMatch(cleaned)
           ? null
-          : 'Enter 6 to 20 digits.';
+          : 'Enter a bank account number with 6-20 digits; spaces and hyphens only.';
     }
     return RegExp(r'^[A-Za-z0-9]{6,20}$').hasMatch(cleaned)
         ? null
-        : 'Enter a mobile number, NRIC or business number.';
+        : 'Enter a DuitNow ID with 6-20 letters or digits; spaces and hyphens only.';
   }
 
   String? _payoutError() => switch (_payoutMethod) {
@@ -294,7 +313,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       _accountNameError(_accountName.text) ??
           _accountRefError(_accountRef.text),
     PayoutMethod.bankTransfer =>
-      (_bank == null ? 'Choose your bank.' : null) ??
+      _bankError(_bank) ??
           _accountNameError(_accountName.text) ??
           _accountRefError(_accountRef.text),
   };
@@ -376,9 +395,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     }
   }
 
-  void _showMessage(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _showMessage(String message) => AppNotice.show(context, message);
 
   @override
   Widget build(BuildContext context) => AppPage(
@@ -416,16 +433,16 @@ class _AppointmentFormState extends State<_AppointmentForm> {
               widget.quote.estimatedPrice == null
                   ? 'Estimate unavailable'
                   : 'Estimated buyback  RM ${widget.quote.estimatedPrice!.toStringAsFixed(0)}',
-              style: const TextStyle(
-                color: AppColors.green,
+              style: TextStyle(
+                color: context.colors.green,
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 7),
-            const Text(
+            Text(
               'Indicative amount only. The final offer follows an in-person inspection.',
-              style: TextStyle(color: AppColors.muted, height: 1.35),
+              style: TextStyle(color: context.colors.muted, height: 1.35),
             ),
             const SizedBox(height: 8),
             Row(
@@ -433,7 +450,9 @@ class _AppointmentFormState extends State<_AppointmentForm> {
                 Icon(
                   AppIcons.time,
                   size: 16,
-                  color: _quoteExpired ? AppColors.red : AppColors.muted,
+                  color: _quoteExpired
+                      ? context.colors.red
+                      : context.colors.muted,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
@@ -442,7 +461,9 @@ class _AppointmentFormState extends State<_AppointmentForm> {
                         ? 'Expired ${formatDayTime(quoteValidUntil(widget.quote.appraisedAt))}'
                         : 'Valid until ${formatDayTime(quoteValidUntil(widget.quote.appraisedAt))}',
                     style: TextStyle(
-                      color: _quoteExpired ? AppColors.red : AppColors.muted,
+                      color: _quoteExpired
+                          ? context.colors.red
+                          : context.colors.muted,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -456,14 +477,14 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       if (_quoteExpired) ...[
         const SizedBox(height: 12),
         SurfaceCard(
-          color: AppColors.amberSoft,
+          color: context.colors.amberSoft,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Estimates are valid for 7 days because trade-in prices '
                 'change. Get a new estimate for this device to book a pickup.',
-                style: TextStyle(color: AppColors.ink, height: 1.35),
+                style: TextStyle(color: context.colors.ink, height: 1.35),
               ),
               const SizedBox(height: 8),
               FilledButton.icon(
@@ -478,10 +499,10 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       if (widget.quote.cautions.isNotEmpty) ...[
         const SizedBox(height: 12),
         SurfaceCard(
-          color: AppColors.amberSoft,
+          color: context.colors.amberSoft,
           child: Text(
             widget.quote.cautions.join('\n\n'),
-            style: const TextStyle(color: AppColors.ink, height: 1.35),
+            style: TextStyle(color: context.colors.ink, height: 1.35),
           ),
         ),
       ],
@@ -521,7 +542,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         ),
       if (_loadingAccount) const LinearProgressIndicator(),
       if (_accountError != null) ...[
-        Text(_accountError!, style: const TextStyle(color: AppColors.red)),
+        Text(_accountError!, style: TextStyle(color: context.colors.red)),
         TextButton.icon(
           onPressed: _loadAddress,
           icon: const Icon(AppIcons.refresh),
@@ -544,11 +565,11 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         ),
       ),
       if (_pickupPoint == null)
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 7),
           child: Text(
             'A map point is required for collector navigation and live tracking.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ),
       const SizedBox(height: 14),
@@ -578,14 +599,16 @@ class _AppointmentFormState extends State<_AppointmentForm> {
                   if (_slots[slot] case final availability?) ...[
                     const SizedBox(width: 6),
                     Text(
-                      availability.full
+                      availability.capacity == 0
+                          ? 'No service'
+                          : availability.full
                           ? 'Full'
                           : '${availability.available} left',
                       style: TextStyle(
                         fontSize: 11,
                         color: availability.full
-                            ? AppColors.red
-                            : AppColors.muted,
+                            ? context.colors.red
+                            : context.colors.muted,
                       ),
                     ),
                   ],
@@ -603,7 +626,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         _date == null
             ? 'Choose a date to see which slots are still open.'
             : 'The selected slot is a request until EcoCycle confirms it.',
-        style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        style: TextStyle(color: context.colors.muted, fontSize: 12),
       ),
       const SizedBox(height: 22),
       _WipeConsentCard(
@@ -632,12 +655,12 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         key: const Key('confirm-booking'),
         onPressed: _saving || _quoteExpired ? null : _submit,
         icon: _saving
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: context.colors.muted,
                 ),
               )
             : const Icon(AppIcons.checkCircle),
@@ -656,9 +679,9 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'How should we pay you after you accept the final offer?',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         ),
         const SizedBox(height: 12),
         SegmentedButton<PayoutMethod>(
@@ -688,7 +711,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         const SizedBox(height: 8),
         Text(
           _payoutMethod.description,
-          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         if (_payoutMethod == PayoutMethod.bankTransfer) ...[
           const SizedBox(height: 12),
@@ -705,7 +728,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
                 DropdownMenuItem(value: bank, child: Text(bank)),
             ],
             onChanged: (value) => setState(() => _bank = value),
-            validator: (value) => value == null ? 'Choose your bank.' : null,
+            validator: _bankError,
           ),
         ],
         if (_payoutMethod != PayoutMethod.cash) ...[
@@ -724,22 +747,26 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           TextFormField(
             key: const Key('payout-account'),
             controller: _accountRef,
-            maxLength: 30,
             keyboardType: _payoutMethod == PayoutMethod.bankTransfer
                 ? TextInputType.number
                 : TextInputType.text,
             decoration: InputDecoration(
               labelText: _payoutMethod == PayoutMethod.bankTransfer
-                  ? 'Account number'
-                  : 'DuitNow ID (mobile number or NRIC)',
+                  ? 'Bank account number'
+                  : 'DuitNow ID (mobile, NRIC or business number)',
+              helperText: _payoutMethod == PayoutMethod.bankTransfer
+                  ? '6-20 digits. Use your bank account number, not a card number.'
+                  : '6-20 letters or digits. Use the ID registered with DuitNow.',
+              helperMaxLines: 3,
+              errorMaxLines: 3,
               prefixIcon: const Icon(AppIcons.idCard),
             ),
             validator: _accountRefError,
           ),
-          const Text(
+          Text(
             'Only EcoCycle administrators can see these details. Collectors '
             'never see them.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ],
       ],
@@ -786,9 +813,9 @@ class _WipeConsentCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Your personal data must not reach the next owner.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const SizedBox(height: 6),
           _ConsentTile(
@@ -847,7 +874,7 @@ class _ConsentTile extends StatelessWidget {
     onChanged: (checked) => onChanged(checked ?? false),
     contentPadding: EdgeInsets.zero,
     controlAffinity: ListTileControlAffinity.leading,
-    secondary: Icon(icon, color: AppColors.muted, size: 20),
+    secondary: Icon(icon, color: context.colors.muted, size: 20),
     title: Text(
       title,
       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
@@ -862,21 +889,21 @@ class _StepBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
+      Icon(AppIcons.checkCircleSolid, color: context.colors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Device',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
+      Icon(AppIcons.checkCircleSolid, color: context.colors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Condition',
         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
       ),
       const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      const Icon(AppIcons.checkCircleSolid, color: AppColors.green, size: 20),
+      Icon(AppIcons.checkCircleSolid, color: context.colors.green, size: 20),
       const SizedBox(width: 6),
       const Text(
         'Quote',

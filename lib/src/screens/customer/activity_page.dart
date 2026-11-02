@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -73,7 +74,7 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 
   Future<void> _cancel(BookingAppointment booking) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Cancel pickup?'),
@@ -106,7 +107,7 @@ class _ActivityPageState extends State<ActivityPage> {
 
   Future<void> _cancelAfterAssignment(BookingAppointment booking) async {
     var reason = '';
-    final note = await showDialog<String>(
+    final note = await showEcoDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
@@ -203,7 +204,7 @@ class _ActivityPageState extends State<ActivityPage> {
                 title: Text(value.replaceAll('-', ' - ')),
                 subtitle: full ? const Text('Fully booked') : null,
                 trailing: value == booking.pickupTime
-                    ? const Icon(AppIcons.check, color: AppColors.green)
+                    ? Icon(AppIcons.check, color: context.colors.green)
                     : null,
                 onTap: () => Navigator.pop(sheetContext, value),
               );
@@ -238,9 +239,7 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  void _showMessage(String value) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(value)));
+  void _showMessage(String value) => AppNotice.show(context, value);
 
   Future<void> _newHandoverCode(BookingAppointment booking) async {
     setState(() => _busyId = booking.bookingId);
@@ -256,10 +255,11 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  void _showCertificate(BookingAppointment booking) => showDialog<void>(
+  void _showCertificate(BookingAppointment booking) => showEcoDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      icon: const Icon(AppIcons.shieldCheck, color: AppColors.green, size: 34),
+      scrollable: true,
+      icon: Icon(AppIcons.shieldCheck, color: context.colors.green, size: 34),
       title: const Text('Data wipe certificate'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -281,10 +281,17 @@ class _ActivityPageState extends State<ActivityPage> {
             label: 'Consent given',
             value: formatDayTime(booking.wipeConsent!.consentedAt),
           ),
+          if (booking.wipeConsent!.wipeStartedAt case final started?)
+            InfoRow(label: 'Wipe started', value: formatDayTime(started)),
+          if (booking.wipeConsent!.wipeCompletedAt case final completed?)
+            InfoRow(label: 'Wipe completed', value: formatDayTime(completed)),
           InfoRow(
-            label: 'Erased on',
+            label: 'Certificate issued',
             value: formatDayTime(booking.wipeConsent!.certifiedAt!),
           ),
+          if (booking.wipeConsent!.wipeNote case final note?
+              when note.isNotEmpty)
+            InfoRow(label: 'Wipe note', value: note),
         ],
       ),
       actions: [
@@ -338,7 +345,7 @@ class _ActivityPageState extends State<ActivityPage> {
           trailing: IconButton(
             tooltip: 'Refresh activity',
             onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ),
         const SizedBox(height: 20),
@@ -430,7 +437,7 @@ class _ActivityPageState extends State<ActivityPage> {
             onNewCode: row.showsHandoverCode
                 ? () => _newHandoverCode(row)
                 : null,
-            onCertificate: row.wipeConsent?.certifiedAt == null
+            onCertificate: row.wipeConsent?.certificateIssued != true
                 ? null
                 : () => _showCertificate(row),
           ),
@@ -482,8 +489,8 @@ class _ActivityPageState extends State<ActivityPage> {
                     quote.estimatedPrice == null
                         ? 'No saved estimate'
                         : 'RM ${quote.estimatedPrice!.toStringAsFixed(0)} estimated',
-                    style: const TextStyle(
-                      color: AppColors.green,
+                    style: TextStyle(
+                      color: context.colors.green,
                       fontWeight: FontWeight.w900,
                       fontSize: 18,
                     ),
@@ -491,10 +498,7 @@ class _ActivityPageState extends State<ActivityPage> {
                   const SizedBox(height: 5),
                   Text(
                     '${formatDay(quote.appraisedAt)} · Final price after inspection',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: context.colors.muted, fontSize: 12),
                   ),
                   if (quote.hasEstimate &&
                       !bookedItems.contains(quote.itemId)) ...[
@@ -505,8 +509,8 @@ class _ActivityPageState extends State<ActivityPage> {
                           : 'Valid until ${formatDayTime(quoteValidUntil(quote.appraisedAt))}',
                       style: TextStyle(
                         color: quoteExpired(quote.appraisedAt)
-                            ? AppColors.red
-                            : AppColors.muted,
+                            ? context.colors.red
+                            : context.colors.muted,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
@@ -524,9 +528,12 @@ class _ActivityPageState extends State<ActivityPage> {
                     ),
                   ],
                   if (bookedItems.contains(quote.itemId))
-                    const Text(
+                    Text(
                       'Pickup already requested',
-                      style: TextStyle(color: AppColors.muted, fontSize: 12),
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
+                      ),
                     ),
                 ],
               ),
@@ -583,8 +590,8 @@ class _BookingCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     booking.reference,
-                    style: const TextStyle(
-                      color: AppColors.muted,
+                    style: TextStyle(
+                      color: context.colors.muted,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -632,11 +639,9 @@ class _BookingCard extends StatelessWidget {
           const SizedBox(height: 6),
           _DetailLine(
             AppIcons.shieldCheck,
-            wipe.certifiedAt != null
-                ? 'Data wipe certificate issued'
-                : wipe.certificateRequested
-                ? 'Data wipe consent given · certificate requested'
-                : 'Data wipe consent given',
+            wipe.statusLabel(
+              deviceCollected: booking.bookingStatus == 'completed',
+            ),
           ),
         ],
         if (booking.handover?.verified ?? false) ...[
@@ -749,7 +754,7 @@ class _HandoverCodeBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
       decoration: BoxDecoration(
-        color: AppColors.greenSoft.withValues(alpha: 0.5),
+        color: context.colors.greenSoft.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(color: AppColors.green.withValues(alpha: 0.3)),
       ),
@@ -759,10 +764,10 @@ class _HandoverCodeBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Handover code',
                   style: TextStyle(
-                    color: AppColors.greenDeep,
+                    color: context.colors.greenDeep,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
@@ -771,11 +776,11 @@ class _HandoverCodeBox extends StatelessWidget {
                 Text(
                   '${code.substring(0, 3)} ${code.substring(3)}',
                   key: const Key('handover-code'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 3,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
                 Text(
@@ -784,7 +789,9 @@ class _HandoverCodeBox extends StatelessWidget {
                       : 'Show this to your collector at the door. '
                             'Never share it by phone or message.',
                   style: TextStyle(
-                    color: handover.locked ? AppColors.red : AppColors.muted,
+                    color: handover.locked
+                        ? context.colors.red
+                        : context.colors.muted,
                     fontSize: 11.5,
                   ),
                 ),
@@ -798,7 +805,7 @@ class _HandoverCodeBox extends StatelessWidget {
                 key: const Key('show-handover-qr'),
                 onPressed: handover.locked
                     ? null
-                    : () => showDialog<void>(
+                    : () => showEcoDialog<void>(
                         context: context,
                         builder: (_) =>
                             _HandoverQrDialog(bookingId: bookingId, code: code),
@@ -845,7 +852,7 @@ class _HandoverQrDialog extends StatelessWidget {
           'Let your collector scan this at the door, or read out the code. '
           '${bookingRef(bookingId)}',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
       ],
     ),
@@ -867,12 +874,12 @@ class _DetailLine extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Icon(icon, size: 17, color: AppColors.muted),
+      Icon(icon, size: 17, color: context.colors.muted),
       const SizedBox(width: 8),
       Expanded(
         child: Text(
           text,
-          style: const TextStyle(color: AppColors.muted, height: 1.3),
+          style: TextStyle(color: context.colors.muted, height: 1.3),
         ),
       ),
     ],
@@ -908,7 +915,7 @@ class _EmptyActivity extends StatelessWidget {
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         ),
         const SizedBox(height: 18),
         FilledButton.icon(
@@ -930,7 +937,7 @@ class _ErrorPanel extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Column(
       children: [
-        Text(message, style: const TextStyle(color: AppColors.red)),
+        Text(message, style: TextStyle(color: context.colors.red)),
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,

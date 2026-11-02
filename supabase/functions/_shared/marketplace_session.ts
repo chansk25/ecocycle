@@ -75,3 +75,36 @@ export async function reconcileStripeSession(
   }
   return session.status === "open" ? "open" : "processing";
 }
+
+// A failed creation/attachment is not proof that Stripe cannot accept payment.
+// Keep the inventory reservation unless creation was never attempted or Stripe
+// positively confirms the session expired.
+export async function releaseFailedCheckout(
+  db: SupabaseClient,
+  stripeKey: string,
+  checkoutId: string | undefined,
+  sessionId: string | undefined,
+  requestStarted: boolean,
+  request: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!checkoutId) return false;
+  if (sessionId) {
+    try {
+      const response = await request(
+        `https://api.stripe.com/v1/checkout/sessions/${
+          encodeURIComponent(sessionId)
+        }/expire`,
+        { method: "POST", headers: { Authorization: `Bearer ${stripeKey}` } },
+      );
+      if (!response.ok || (await response.json()).status !== "expired") {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  } else if (requestStarted) return false;
+  const { error } = await db.rpc("marketplace_release_checkout", {
+    p_checkout_id: checkoutId,
+  });
+  return !error;
+}

@@ -10,7 +10,7 @@ class Pressable extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.borderRadius = const BorderRadius.all(Radius.circular(AppRadii.lg)),
-    this.color = AppColors.panel,
+    this.color,
     this.border,
     this.gradient,
     this.shadow = AppShadows.card,
@@ -23,7 +23,7 @@ class Pressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
   final BorderRadius borderRadius;
-  final Color color;
+  final Color? color;
   final BoxBorder? border;
   final Gradient? gradient;
   final List<BoxShadow> shadow;
@@ -68,7 +68,9 @@ class _PressableState extends State<Pressable> {
           curve: AppMotion.curve,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: widget.gradient == null ? widget.color : null,
+            color: widget.gradient == null
+                ? (widget.color ?? context.colors.panel)
+                : null,
             gradient: widget.gradient,
             borderRadius: widget.borderRadius,
             border: widget.border,
@@ -116,10 +118,9 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_controller.status != AnimationStatus.dismissed) return;
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       _controller.value = 1;
-    } else {
+    } else if (_controller.status == AnimationStatus.dismissed) {
       _controller.forward();
     }
   }
@@ -208,7 +209,10 @@ class _TabSwitchTransitionState extends State<TabSwitchTransition>
   void didUpdateWidget(TabSwitchTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.index == widget.index) return;
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.value = 1;
+      return;
+    }
     _controller.forward(from: 0);
   }
 

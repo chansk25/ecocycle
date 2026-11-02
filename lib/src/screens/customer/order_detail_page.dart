@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -41,11 +42,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   MarketplaceStore get _store =>
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _request(String type) async {
-    final result = await showDialog<(String, String)>(
+    final result = await showEcoDialog<(String, String)>(
       context: context,
       builder: (_) => _ReturnRequestDialog(type: type),
     );
@@ -130,13 +130,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                 ? 'No warranty'
                                 : '${item.warrantyMonths}-month warranty',
                           ].join(' · '),
-                          style: const TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           formatRm(item.subtotal),
-                          style: const TextStyle(
-                            color: AppColors.green,
+                          style: TextStyle(
+                            color: context.colors.green,
                             fontSize: 17,
                             fontWeight: FontWeight.w900,
                           ),
@@ -146,8 +146,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
                               'Warranty until ${formatDay(_addMonths(delivered, item.warrantyMonths))}',
-                              style: const TextStyle(
-                                color: AppColors.muted,
+                              style: TextStyle(
+                                color: context.colors.muted,
                                 fontSize: 12,
                               ),
                             ),
@@ -184,7 +184,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     ),
                   ],
                 ),
-                const Divider(height: 20, color: AppColors.line),
+                Divider(height: 20, color: context.colors.line),
                 InfoRow(label: 'Placed', value: formatDayTime(order.createdAt)),
                 InfoRow(label: 'Total', value: formatRm(order.totalAmount)),
                 if (payment != null)
@@ -273,7 +273,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     ? 'Possible until EcoCycle ships the order.'
                     : 'Possible until ${formatDayTime(order.completedAt!.add(returnWindow))}.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
             ),
           ],
@@ -322,12 +322,9 @@ class _TrackingCard extends StatelessWidget {
               ClipboardData(text: order.trackingNo ?? ''),
             );
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Tracking number copied. Paste it on the courier website.',
-                  ),
-                ),
+              AppNotice.show(
+                context,
+                'Tracking number copied. Paste it on the courier website.',
               );
             }
           },
@@ -373,7 +370,7 @@ class _RequestStatusCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(AppIcons.undo, color: color),
+              Icon(AppIcons.undo, color: context.colors.tone(color)),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -388,7 +385,7 @@ class _RequestStatusCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           StatusBadge(request.statusLabel, color: color),
-          const Divider(height: 20, color: AppColors.line),
+          Divider(height: 20, color: context.colors.line),
           InfoRow(label: 'Reason', value: request.reasonLabel),
           InfoRow(label: 'Sent', value: formatDayTime(request.requestedAt)),
           if (request.refundRef != null)
@@ -450,7 +447,7 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
                   : 'Returns are accepted within 7 days of delivery. Keep the '
                         'device and accessories together; EcoCycle arranges '
                         'collection after approval.',
-              style: const TextStyle(color: AppColors.muted, height: 1.35),
+              style: TextStyle(color: context.colors.muted, height: 1.35),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -524,9 +521,11 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
           );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(documentErrorMessage(error))));
+          documentErrorMessage(error),
+          kind: NoticeKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -592,8 +591,8 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                     Expanded(
                       child: Text(
                         'Receipt ${receiptRef(payment.paymentId)}',
-                        style: const TextStyle(
-                          color: AppColors.muted,
+                        style: TextStyle(
+                          color: context.colors.muted,
                           fontSize: 15,
                         ),
                       ),
@@ -604,7 +603,7 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                     ),
                   ],
                 ),
-                const Divider(height: 22, color: AppColors.line),
+                Divider(height: 22, color: context.colors.line),
                 for (final item in order.items)
                   InfoRow(
                     label: '${item.productName} × ${item.quantity}',
@@ -615,16 +614,16 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Amount paid',
-                          style: TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                       ),
                       Text(
                         formatRm(payment.amount),
-                        style: const TextStyle(
-                          color: AppColors.green,
+                        style: TextStyle(
+                          color: context.colors.green,
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
                         ),
@@ -644,7 +643,7 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                       ? 'Not included'
                       : 'Linked · $warranty months',
                 ),
-                const Divider(height: 22, color: AppColors.line),
+                Divider(height: 22, color: context.colors.line),
                 Row(
                   children: [
                     const Expanded(
@@ -667,12 +666,12 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
             key: const Key('download-receipt'),
             onPressed: _saving ? null : () => _downloadPdf(payment),
             icon: _saving
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.2,
-                      color: Colors.white,
+                      color: context.colors.muted,
                     ),
                   )
                 : const Icon(AppIcons.download),
@@ -686,9 +685,7 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                 ClipboardData(text: _receiptText(payment)),
               );
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Receipt copied.')),
-                );
+                AppNotice.show(context, 'Receipt copied.');
               }
             },
             icon: const Icon(AppIcons.clipboard),

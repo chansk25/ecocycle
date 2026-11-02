@@ -60,6 +60,9 @@ class _Fixture {
             'pickup_task_id': taskId,
             'collector_id': collectorId,
             'task_status': 'assigned',
+            'wipe_started_at': '2026-10-24T02:00:00Z',
+            'wipe_completed_at': '2026-10-24T03:00:00Z',
+            'wipe_note': 'Verified at facility',
           },
         ];
       } else if (path.endsWith('/pickup_exception') &&
@@ -69,6 +72,8 @@ class _Fixture {
           path.endsWith('/admin_assign_pickup') ||
           path.endsWith('/collector_advance_pickup') ||
           path.endsWith('/collector_mark_arrival') ||
+          path.endsWith('/admin_start_data_wipe') ||
+          path.endsWith('/admin_issue_wipe_certificate') ||
           path.endsWith('/admin_finalize_pickup_price')) {
         body = null;
       } else {
@@ -89,6 +94,45 @@ class _Fixture {
 }
 
 void main() {
+  test('wipe actions send only the booking ID to the guarded RPCs', () async {
+    final fixture = _Fixture();
+    addTearDown(fixture.client.dispose);
+    await fixture.signIn();
+    final store = SupabaseHomeCollectionStore(
+      fixture.client,
+      CollectionRole.admin,
+    );
+    await store.startDataWipe(_Fixture.bookingId);
+    expect(fixture.requests.last.url.path, endsWith('/admin_start_data_wipe'));
+    expect(jsonDecode(fixture.requests.last.body), {
+      'p_booking_id': _Fixture.bookingId,
+    });
+    await store.issueWipeCertificate(_Fixture.bookingId);
+    expect(
+      fixture.requests.last.url.path,
+      endsWith('/admin_issue_wipe_certificate'),
+    );
+    expect(jsonDecode(fixture.requests.last.body), {
+      'p_booking_id': _Fixture.bookingId,
+    });
+    final first = store.loadJobs();
+    final second = store.loadJobs();
+    expect(identical(first, second), isTrue);
+    final job = (await first).single;
+    expect(job.wipeStartedAt, DateTime.parse('2026-10-24T02:00:00Z').toLocal());
+    expect(
+      job.wipeCompletedAt,
+      DateTime.parse('2026-10-24T03:00:00Z').toLocal(),
+    );
+    expect(job.wipeNote, 'Verified at facility');
+    expect(
+      fixture.requests.where(
+        (r) => r.url.path.endsWith('/home_collection_jobs'),
+      ),
+      hasLength(1),
+    );
+  });
+
   test('unsigned client cannot call staff RPCs', () async {
     final fixture = _Fixture();
     addTearDown(fixture.client.dispose);

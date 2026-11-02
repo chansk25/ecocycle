@@ -39,6 +39,40 @@ http.Response jsonResponse(
 );
 
 void main() {
+  for (final body in [
+    {},
+    {'state': 'unknown'},
+    {'state': 'failed'},
+  ]) {
+    test('unexpected refund response never implies success: $body', () async {
+      final client = await clientAnswering((_) => jsonResponse(body, 200));
+      addTearDown(client.dispose);
+      await expectLater(
+        SupabaseMarketplaceStore(client).refundReturn('return-1'),
+        throwsA(isA<MarketplaceCheckoutException>()),
+      );
+    });
+  }
+  test(
+    'Dashboard refund is verified by Edge Function rather than trusted client RPC',
+    () async {
+      late http.Request sent;
+      final client = await clientAnswering((r) {
+        sent = r;
+        return jsonResponse({'state': 'refunded'}, 200);
+      });
+      addTearDown(client.dispose);
+      await SupabaseMarketplaceStore(
+        client,
+      ).recordManualRefund('return-1', 're_verified');
+      expect(sent.url.path, endsWith('/functions/v1/marketplace-refund'));
+      expect(jsonDecode(sent.body), {
+        'return_id': 'return-1',
+        'verify_refund_id': 're_verified',
+      });
+    },
+  );
+
   test(
     'a refund function missing from Supabase says it is not deployed',
     () async {

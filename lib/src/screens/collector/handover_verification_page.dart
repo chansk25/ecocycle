@@ -143,7 +143,7 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
     decoration: BoxDecoration(
-      color: AppColors.greenSoft.withValues(alpha: 0.35),
+      color: context.colors.greenSoft.withValues(alpha: 0.35),
       borderRadius: BorderRadius.circular(AppRadii.lg),
       border: Border.all(
         color: AppColors.green.withValues(alpha: 0.45),
@@ -153,20 +153,20 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Enter OTP from customer',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: AppColors.greenDeep,
+            color: context.colors.greenDeep,
             fontSize: 19,
             fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'The customer opens Activity and shows a 6-digit code or QR code.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         const SizedBox(height: 14),
         TextField(
@@ -200,13 +200,13 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
           label: Text(_scanning ? 'Reading QR code...' : 'Scan QR code'),
         ),
         if (_scanned)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
               'Code filled from the QR code. Record the serial, then verify.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.greenDeep,
+                color: context.colors.greenDeep,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -230,8 +230,8 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
           const SizedBox(height: 8),
           Text(
             _error!,
-            style: const TextStyle(
-              color: AppColors.red,
+            style: TextStyle(
+              color: context.colors.red,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -288,7 +288,7 @@ class HandoverChecklist extends StatelessWidget {
               ),
             ],
           ),
-          const Divider(height: 22, color: AppColors.line),
+          Divider(height: 22, color: context.colors.line),
           InfoRow(
             label: 'Customer OTP matched',
             value: matched ? 'Yes' : 'Pending',

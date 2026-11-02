@@ -1,5 +1,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { publishableKey, secretKey } from "../_shared/api_keys.ts";
+import {
+  applyRefund,
+  findOrCreateRefund,
+  getRefund,
+  paymentIntentFor,
+  verifyRefund,
+} from "../_shared/marketplace_refund.ts";
 
 // Refunds an approved return or cancellation in full through Stripe, then
 // records it with marketplace_complete_refund(). Admin only.
@@ -14,20 +21,6 @@ function json(value: unknown, status = 200) {
     status,
     headers: { ...cors, "Content-Type": "application/json" },
   });
-}
-
-async function paymentIntentFor(stripeKey: string, ref: string) {
-  if (ref.startsWith("pi_")) return ref;
-  if (!ref.startsWith("cs_")) return null;
-  const response = await fetch(
-    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(ref)}`,
-    { headers: { Authorization: `Bearer ${stripeKey}` } },
-  );
-  if (!response.ok) return null;
-  const session = await response.json();
-  return typeof session.payment_intent === "string"
-    ? session.payment_intent
-    : null;
 }
 
 Deno.serve(async (request) => {
@@ -77,86 +70,50 @@ Deno.serve(async (request) => {
     return json({ error: "No paid payment found for this order." }, 409);
   }
   try {
-    const intent = await paymentIntentFor(
+    const paymentIntent = await paymentIntentFor(
       stripeKey,
       payment.transaction_ref as string,
     );
-    if (!intent) {
-      return json({
-        error:
-          "This payment cannot be refunded automatically. Refund it in the Stripe Dashboard and record the reference.",
-      }, 409);
-    }
-    // A refund already made for this request (an earlier attempt, perhaps
-    // still pending) is reused rather than sent again.
-    const listed = await fetch(
-      `https://api.stripe.com/v1/refunds?payment_intent=${
-        encodeURIComponent(intent)
-      }&limit=20`,
-      { headers: { Authorization: `Bearer ${stripeKey}` } },
+    const { data: intent, error: prepareError } = await db.rpc(
+      "marketplace_prepare_refund",
+      {
+        p_return_id: returnRequest.return_id,
+        p_admin_user_id: userData.user.id,
+        p_payment_intent: paymentIntent,
+      },
     );
-    const existing = listed.ok
-      ? ((await listed.json()).data as Array<Record<string, unknown>>).find(
-        (item) =>
-          (item.metadata as Record<string, string> | undefined)?.return_id ===
-            returnRequest.return_id &&
-          ["succeeded", "pending", "requires_action"].includes(
-            item.status as string,
-          ),
-      )
-      : undefined;
-    let refund = existing;
-    if (!refund) {
-      const form = new URLSearchParams({
-        payment_intent: intent,
-        reason: "requested_by_customer",
-        "metadata[return_id]": returnRequest.return_id,
-        "metadata[order_id]": returnRequest.order_id,
-      });
-      const response = await fetch("https://api.stripe.com/v1/refunds", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${stripeKey}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-          // A retried request never refunds twice.
-          "Idempotency-Key": `refund-${returnRequest.return_id}`,
-        },
-        body: form,
-      });
-      refund = await response.json();
-      if (!response.ok) {
-        console.error("Stripe refund failed", returnRequest.return_id, refund);
-        const message = (refund?.error as Record<string, string> | undefined)
-          ?.message;
-        return json({
-          error: message ?? "Stripe could not refund this payment.",
-        }, 502);
-      }
+    if (prepareError) return json({ error: prepareError.message }, 409);
+    const refund = typeof body.verify_refund_id === "string"
+      ? await getRefund(stripeKey, body.verify_refund_id)
+      : await findOrCreateRefund(stripeKey, intent);
+    verifyRefund(intent, refund);
+    await applyRefund(db, returnRequest.return_id, refund);
+    if (refund.status === "succeeded") {
+      return json({ state: "refunded", refund_id: refund.id });
     }
-    if (refund!.status === "pending" || refund!.status === "requires_action") {
-      // Recorded only once Stripe confirms; the admin taps Refund again later.
-      return json({ state: "pending", refund_id: refund!.id }, 202);
+    if (["pending", "requires_action"].includes(refund.status)) {
+      return json({ state: refund.status, refund_id: refund.id }, 202);
     }
-    if (refund!.status !== "succeeded") {
-      return json({
-        error: `Stripe refund is ${refund!.status}. Check the Stripe Dashboard.`,
-      }, 502);
-    }
-    const { error } = await db.rpc("marketplace_complete_refund", {
-      p_return_id: returnRequest.return_id,
-      p_refund_ref: refund!.id,
-      p_amount_cents: refund!.amount,
-    });
-    if (error) {
-      console.error("Refund not recorded", returnRequest.return_id, error);
-      return json({
-        error:
-          `Stripe refunded ${refund!.id} but EcoCycle could not record it. Record it manually with this reference.`,
-      }, 500);
-    }
-    return json({ state: "refunded", refund_id: refund!.id });
+    return json({
+      error:
+        `Stripe refund is ${refund.status}. Check the Stripe Dashboard; inventory remains held.`,
+      state: refund.status,
+    }, 409);
   } catch (error) {
-    console.error("Refund error", returnRequest.return_id, error);
-    return json({ error: "Could not reach Stripe. Retry shortly." }, 502);
+    const message = error instanceof Error
+      ? error.message
+      : "Refund reconciliation failed. Retry to check Stripe.";
+    const { error: recordError } = await db.rpc("marketplace_refund_error", {
+      p_return_id: returnRequest.return_id,
+      p_error: message,
+    });
+    if (recordError) {
+      console.error(
+        "Refund error state could not be saved",
+        returnRequest.return_id,
+      );
+    }
+    console.error("Refund reconciliation failed", returnRequest.return_id);
+    return json({ error: message }, 502);
   }
 });

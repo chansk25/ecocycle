@@ -143,6 +143,13 @@ class ReturnRequest {
     this.refundAmount,
     this.refundRef,
     this.refundedAt,
+    this.receivedAt,
+    this.inspectedAt,
+    this.inspectionPassed,
+    this.inspectionNote,
+    this.refundState = 'none',
+    this.refundError,
+    this.stripeRefundId,
   });
 
   factory ReturnRequest.fromMap(Map<String, dynamic> row) => ReturnRequest(
@@ -159,6 +166,17 @@ class ReturnRequest {
         : DateTime.parse(row['decided_at'] as String).toLocal(),
     refundAmount: (row['refund_amount'] as num?)?.toDouble(),
     refundRef: row['refund_ref'] as String?,
+    receivedAt: DateTime.tryParse(
+      row['received_at'] as String? ?? '',
+    )?.toLocal(),
+    inspectedAt: DateTime.tryParse(
+      row['inspected_at'] as String? ?? '',
+    )?.toLocal(),
+    inspectionPassed: row['inspection_passed'] as bool?,
+    inspectionNote: row['inspection_note'] as String?,
+    refundState: row['refund_state'] as String? ?? 'none',
+    refundError: row['refund_error'] as String?,
+    stripeRefundId: row['stripe_refund_id'] as String?,
     refundedAt: row['refunded_at'] == null
         ? null
         : DateTime.parse(row['refunded_at'] as String).toLocal(),
@@ -176,6 +194,13 @@ class ReturnRequest {
   final double? refundAmount;
   final String? refundRef;
   final DateTime? refundedAt;
+  final DateTime? receivedAt;
+  final DateTime? inspectedAt;
+  final bool? inspectionPassed;
+  final String? inspectionNote;
+  final String refundState;
+  final String? refundError;
+  final String? stripeRefundId;
 
   bool get isCancel => requestType == 'cancel';
   bool get isOpen => status == 'requested' || status == 'approved';
@@ -216,7 +241,10 @@ class MarketplaceOrderItem {
   final int warrantyMonths;
 
   factory MarketplaceOrderItem.fromMap(Map<String, dynamic> row) {
-    final product = row['marketplace_product'] as Map<String, dynamic>? ?? {};
+    final product =
+        row['product_snapshot'] as Map<String, dynamic>? ??
+        row['marketplace_product'] as Map<String, dynamic>? ??
+        {};
     return MarketplaceOrderItem(
       productId: row['product_id'] as String,
       orderItemId: row['order_item_id'] as String? ?? '',

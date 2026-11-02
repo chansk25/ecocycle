@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   reconcileStripeSession,
+  releaseFailedCheckout,
   type StripeCheckoutSession,
   verifyStripeSession,
 } from "./marketplace_session.ts";
@@ -93,4 +94,71 @@ Deno.test("a session for a different checkout is rejected", () => {
     rejected = true;
   }
   if (!rejected) throw new Error("Mismatched Stripe metadata was accepted.");
+});
+
+Deno.test("failed checkout cleanup retains stock after unknown Stripe outcomes", async () => {
+  const db = {
+    rpc: () => {
+      throw new Error("Stock must remain held.");
+    },
+  } as unknown as SupabaseClient;
+  const badFetch = (() =>
+    Promise.resolve(
+      new Response("unavailable", { status: 500 }),
+    )) as typeof fetch;
+  if (
+    await releaseFailedCheckout(
+      db,
+      "key",
+      checkoutId,
+      undefined,
+      true,
+      badFetch,
+    )
+  ) throw new Error("Unknown creation was released.");
+  if (
+    await releaseFailedCheckout(
+      db,
+      "key",
+      checkoutId,
+      sessionId,
+      true,
+      badFetch,
+    )
+  ) throw new Error("Failed expiration was released.");
+});
+Deno.test("failed checkout cleanup releases only positively expired or never attempted payment", async () => {
+  let calls = 0;
+  const db = {
+    rpc: (name: string) => {
+      if (name !== "marketplace_release_checkout") throw new Error(name);
+      calls++;
+      return Promise.resolve({ error: null });
+    },
+  } as unknown as SupabaseClient;
+  const expired = (() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ status: "expired" }), { status: 200 }),
+    )) as typeof fetch;
+  if (
+    !await releaseFailedCheckout(
+      db,
+      "key",
+      checkoutId,
+      sessionId,
+      true,
+      expired,
+    )
+  ) throw new Error("Confirmed expiration not released.");
+  if (
+    !await releaseFailedCheckout(
+      db,
+      "key",
+      checkoutId,
+      undefined,
+      false,
+      expired,
+    )
+  ) throw new Error("Unattempted checkout not released.");
+  if (calls !== 2) throw new Error("Wrong number of releases.");
 });

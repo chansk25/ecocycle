@@ -40,7 +40,7 @@ class SupabaseNotificationStore implements NotificationStore {
       .from('notification')
       .stream(primaryKey: ['notification_id'])
       .eq('recipient_id', _userId)
-      .order('created_at')
+      .order('created_at', ascending: false)
       .limit(100)
       .map((rows) => rows.map(AppNotification.fromMap).toList());
 

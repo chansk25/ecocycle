@@ -212,26 +212,26 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     child: AuthLayout(
       title: _recovery ? 'Check your inbox' : 'Verify your email',
       subtitle: _recovery
-          ? 'If an account exists, a verification code will arrive at the email address below.'
-          : 'Enter the verification code sent to your email address.',
+          ? 'If an account exists, a 6-digit verification code will arrive at the email address below.'
+          : 'Enter the 6-digit verification code sent to your email address.',
       step: _recovery ? 2 : null,
       onBack: _loading ? null : () => Navigator.of(context).pop(),
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
-            color: AppColors.greenSoft,
+            color: context.colors.greenSoft,
             borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: Row(
             children: [
-              const Icon(AppIcons.envelope, color: AppColors.green, size: 22),
+              Icon(AppIcons.envelope, color: context.colors.green, size: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   widget.email,
-                  style: const TextStyle(
-                    color: AppColors.ink,
+                  style: TextStyle(
+                    color: context.colors.ink,
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
                   ),
@@ -247,6 +247,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           key: _form,
           child: AuthField(
             label: 'Verification code',
+            hint: '6 digits',
             controller: _code,
             icon: AppIcons.key,
             validator: AuthValidators.code,
@@ -256,7 +257,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             textAlign: TextAlign.center,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(8),
+              LengthLimitingTextInputFormatter(6),
             ],
             action: TextInputAction.done,
             onSubmitted: _verify,
@@ -419,12 +420,16 @@ class PasswordResetSuccessScreen extends StatelessWidget {
     subtitle: 'Your password has been changed successfully.',
     children: [
       const SizedBox(height: 10),
-      const Align(
+      Align(
         alignment: Alignment.centerLeft,
         child: CircleAvatar(
           radius: 36,
-          backgroundColor: AppColors.greenSoft,
-          child: Icon(AppIcons.checkCircle, color: AppColors.green, size: 40),
+          backgroundColor: context.colors.greenSoft,
+          child: Icon(
+            AppIcons.checkCircle,
+            color: context.colors.green,
+            size: 40,
+          ),
         ),
       ),
       const SizedBox(height: 32),

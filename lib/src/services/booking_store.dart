@@ -202,7 +202,8 @@ class SupabaseBookingStore implements BookingStore {
             () => _client
                 .from('data_wipe_consent')
                 .select(
-                  'booking_id,certificate_requested,consented_at,certified_at',
+                  'booking_id,certificate_requested,consented_at,certified_at,'
+                  'certified_by,wipe_started_at,wipe_started_by,wipe_completed_at,wipe_note',
                 )
                 .inFilter('booking_id', bookingIds),
           );

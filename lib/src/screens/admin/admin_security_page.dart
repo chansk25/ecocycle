@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -38,8 +39,7 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
     _demoOverride = null;
   });
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _setDemo(bool enabled) async {
     if (enabled) {
@@ -92,10 +92,12 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
           IconButton(
             tooltip: 'Refresh',
             onPressed: _reload,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
+      const SizedBox(height: 22),
+      const AppearanceSettings(),
       const SizedBox(height: 22),
       FutureBuilder<SecurityOverview>(
         future: _overview,
@@ -138,7 +140,7 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
               ),
               const SizedBox(height: 18),
               SurfaceCard(
-                color: demo ? AppColors.amberSoft : AppColors.panel,
+                color: demo ? context.colors.amberSoft : context.colors.panel,
                 child: Material(
                   type: MaterialType.transparency,
                   child: Column(
@@ -149,7 +151,7 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                         contentPadding: EdgeInsets.zero,
                         secondary: SoftIcon(
                           icon: AppIcons.science,
-                          color: demo ? AppColors.amber : AppColors.muted,
+                          color: demo ? AppColors.amber : context.colors.muted,
                           size: 42,
                         ),
                         title: const Text(
@@ -226,7 +228,7 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                         'Recent sign-in activity',
                         subtitle: 'Last 40 events across all accounts.',
                       ),
-                      const Divider(height: 1, color: AppColors.line),
+                      Divider(height: 1, color: context.colors.line),
                       if (overview.recentActivity.isEmpty)
                         const AdminPanelMessage('No sign-in activity yet.')
                       else
@@ -237,7 +239,7 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                               event.event == 'logout'
                                   ? AppIcons.logOut
                                   : AppIcons.logIn,
-                              color: AppColors.muted,
+                              color: context.colors.muted,
                             ),
                             title: Text(
                               '${event.name} · ${event.eventLabel}',
@@ -251,8 +253,8 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                             ),
                             trailing: Text(
                               formatDayTime(event.createdAt),
-                              style: const TextStyle(
-                                color: AppColors.muted,
+                              style: TextStyle(
+                                color: context.colors.muted,
                                 fontSize: 12,
                               ),
                             ),
@@ -281,7 +283,7 @@ class _PolicyLine extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.green),
+        Icon(icon, size: 18, color: context.colors.green),
         const SizedBox(width: 10),
         Expanded(child: Text(text, style: const TextStyle(height: 1.35))),
       ],

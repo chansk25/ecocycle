@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -255,7 +256,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
 
   Future<void> _confirmDemoArrival() async {
     if (widget.onMarkArrival == null || _arriving || _taskClosed) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Demo arrival'),
@@ -394,9 +395,9 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                     point: _destination,
                     width: 48,
                     height: 48,
-                    child: const Icon(
+                    child: Icon(
                       AppIcons.mapPinSolid,
-                      color: AppColors.green,
+                      color: context.colors.green,
                       size: 44,
                     ),
                   ),
@@ -409,7 +410,10 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                         decoration: BoxDecoration(
                           color: AppColors.blue,
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 4),
+                          border: Border.all(
+                            color: context.colors.panel,
+                            width: 4,
+                          ),
                           boxShadow: const [
                             BoxShadow(color: Colors.black26, blurRadius: 8),
                           ],
@@ -527,7 +531,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
               top: false,
               child: Material(
                 elevation: 6,
-                color: Colors.white,
+                color: context.colors.panel,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(17, 13, 17, 13),
                   child: Column(
@@ -546,7 +550,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                         widget.job.pickupAddress,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: AppColors.muted),
+                        style: TextStyle(color: context.colors.muted),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -555,8 +559,8 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                             AppIcons.route,
                             size: 18,
                             color: routeMetricsReady
-                                ? AppColors.green
-                                : AppColors.muted,
+                                ? context.colors.green
+                                : context.colors.muted,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -580,8 +584,8 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                         Text(
                           'GPS accuracy about +/-${position.accuracyMeters.round()} m · '
                           'Route estimate excludes traffic',
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                          style: TextStyle(
+                            color: context.colors.muted,
                             fontSize: 11,
                           ),
                         ),
@@ -599,8 +603,8 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                         const SizedBox(height: 10),
                         Text(
                           _arrivalHint,
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                          style: TextStyle(
+                            color: context.colors.muted,
                             fontSize: 12,
                           ),
                         ),

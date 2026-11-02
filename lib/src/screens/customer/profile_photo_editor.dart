@@ -83,7 +83,7 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
                           withCircleUi: true,
                           interactive: true,
                           fixCropRect: true,
-                          baseColor: AppColors.ink,
+                          baseColor: context.colors.ink,
                           maskColor: Colors.black54,
                           progressIndicator: const Center(
                             child: CircularProgressIndicator(),
@@ -95,7 +95,7 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(color: AppColors.red)),
+                  Text(_error!, style: TextStyle(color: context.colors.red)),
                 ],
                 const SizedBox(height: 18),
                 FilledButton.icon(

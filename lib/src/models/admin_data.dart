@@ -29,6 +29,10 @@ class AdminUser {
     this.lastLoginAt,
     this.deletedAt,
     this.privacyAcceptedAt,
+    this.adminId,
+    this.adminRole,
+    this.permissionLevel,
+    this.adminStatus,
   });
 
   factory AdminUser.fromMap(Map<String, dynamic> row) => AdminUser(
@@ -42,6 +46,10 @@ class AdminUser {
     lastLoginAt: _date(row['last_login_at']),
     deletedAt: _date(row['deleted_at']),
     privacyAcceptedAt: _date(row['privacy_accepted_at']),
+    adminId: (row['admin'] as Map?)?['admin_id'] as String?,
+    adminRole: (row['admin'] as Map?)?['admin_role'] as String?,
+    permissionLevel: (row['admin'] as Map?)?['permission_level'] as String?,
+    adminStatus: (row['admin'] as Map?)?['status'] as String?,
   );
 
   final String id;
@@ -54,10 +62,24 @@ class AdminUser {
   final DateTime? lastLoginAt;
   final DateTime? deletedAt;
   final DateTime? privacyAcceptedAt;
+  final String? adminId;
+  final String? adminRole;
+  final String? permissionLevel;
+  final String? adminStatus;
+
+  bool get isOwner =>
+      role == 'admin' && adminRole == 'owner' && permissionLevel == 'owner';
+
+  bool canBeManagedBy({required String? actorId, required bool owner}) =>
+      actorId != null &&
+      id != actorId &&
+      !isDeleted &&
+      !isOwner &&
+      (role != 'admin' || owner);
 
   bool get isActive => status == 'active';
   bool get isDeleted => deletedAt != null;
-  String get roleLabel => accountRoles[role] ?? role;
+  String get roleLabel => isOwner ? 'Owner admin' : accountRoles[role] ?? role;
   String get statusLabel => isDeleted
       ? 'Deleted'
       : isActive

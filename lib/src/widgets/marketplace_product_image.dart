@@ -18,11 +18,11 @@ class MarketplaceProductImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final placeholder = Container(
       height: height,
-      color: AppColors.greenSoft,
+      color: context.colors.greenSoft,
       alignment: Alignment.center,
       child: Icon(
         product.category == 'Tablet' ? AppIcons.tablet : AppIcons.mobileSolid,
-        color: AppColors.green,
+        color: context.colors.green,
         size: 48,
       ),
     );

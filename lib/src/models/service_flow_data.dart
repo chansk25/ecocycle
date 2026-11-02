@@ -192,11 +192,42 @@ class DataWipeConsent {
     required this.consentedAt,
     required this.certificateRequested,
     this.certifiedAt,
+    this.certifiedBy,
+    this.wipeStartedAt,
+    this.wipeStartedBy,
+    this.wipeCompletedAt,
+    this.wipeNote,
   });
 
   final DateTime consentedAt;
   final bool certificateRequested;
   final DateTime? certifiedAt;
+  final String? certifiedBy;
+  final DateTime? wipeStartedAt;
+  final String? wipeStartedBy;
+  final DateTime? wipeCompletedAt;
+  final String? wipeNote;
+
+  bool get certificateIssued => certificateRequested && certifiedAt != null;
+
+  /// No elapsed-time or collection-status inference: only a facility start
+  /// recorded by an administrator moves a request into progress.
+  String get status => certificateIssued
+      ? 'issued'
+      : wipeStartedAt != null
+      ? 'in_progress'
+      : 'waiting';
+
+  String statusLabel({required bool deviceCollected}) => switch (status) {
+    'issued' => 'Data wipe certificate issued',
+    'in_progress' => 'Data wipe in progress at facility',
+    _ =>
+      certificateRequested
+          ? deviceCollected
+                ? 'Certificate requested · waiting for facility to start data wipe'
+                : 'Certificate requested · waiting for device'
+          : 'Data wipe consent given',
+  };
 
   static DataWipeConsent? fromMap(Map<String, dynamic>? row) {
     final consented = _date(row?['consented_at']);
@@ -205,6 +236,11 @@ class DataWipeConsent {
       consentedAt: consented,
       certificateRequested: row['certificate_requested'] == true,
       certifiedAt: _date(row['certified_at']),
+      certifiedBy: row['certified_by'] as String?,
+      wipeStartedAt: _date(row['wipe_started_at']),
+      wipeStartedBy: row['wipe_started_by'] as String?,
+      wipeCompletedAt: _date(row['wipe_completed_at']),
+      wipeNote: row['wipe_note'] as String?,
     );
   }
 }

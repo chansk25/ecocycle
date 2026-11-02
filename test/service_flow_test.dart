@@ -1,3 +1,4 @@
+import 'support/notice_helpers.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -238,6 +239,7 @@ MarketplaceOrder _order({String status = 'completed'}) => MarketplaceOrder(
 /// Builds lazily listed widgets by scrolling to them first.
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isEmpty) {
+    await dismissNotice(tester);
     await tester.scrollUntilVisible(
       finder,
       200,
@@ -250,7 +252,7 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await _reveal(tester, finder);
-  await tester.tap(finder);
+  await tapAfterNotice(tester, finder);
   await tester.pumpAndSettle();
 }
 
@@ -340,23 +342,23 @@ void main() {
     expect(store.syncCalls, 1);
     expect(find.text('2'), findsOneWidget);
 
-    await tester.tap(find.byType(NotificationBell));
+    await tapAfterNotice(tester, find.byType(NotificationBell));
     await tester.pumpAndSettle();
     expect(find.text('Notification Center'), findsOneWidget);
     expect(find.text('2 new'), findsOneWidget);
     expect(find.text('collector_assigned title'), findsOneWidget);
 
-    await tester.tap(find.text('Market'));
+    await tapAfterNotice(tester, find.text('Market'));
     await tester.pumpAndSettle();
     expect(find.text('collector_assigned title'), findsNothing);
     expect(find.text('order_paid title'), findsOneWidget);
 
-    await tester.tap(find.text('order_paid title'));
+    await tapAfterNotice(tester, find.text('order_paid title'));
     await tester.pumpAndSettle();
     expect(store.read, ['n2']);
     expect(find.text('1 new'), findsOneWidget);
 
-    await tester.tap(find.text('Mark all read'));
+    await tapAfterNotice(tester, find.text('Mark all read'));
     await tester.pumpAndSettle();
     expect(store.markAllCalls, 1);
     expect(find.text('All read'), findsOneWidget);
@@ -386,38 +388,43 @@ void main() {
     expect(find.text('12'), findsOneWidget);
     expect(find.text('Flood delays'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('notice-title')), 'Hi');
-    await tester.tap(find.byKey(const Key('send-notice')));
+    await enterAfterNotice(tester, find.byKey(const Key('notice-title')), 'Hi');
+    await tapAfterNotice(tester, find.byKey(const Key('send-notice')));
     await tester.pumpAndSettle();
     expect(find.text('Enter a title of 3 to 80 characters.'), findsOneWidget);
     expect(store.sent, isEmpty);
 
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('notice-title')),
       'Holiday pickups',
     );
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('notice-body')),
       'No pickups on 31 Oct.',
     );
     expect(find.text('Holiday pickups'), findsWidgets);
-    await tester.tap(find.byKey(const Key('send-notice')));
+    await tapAfterNotice(tester, find.byKey(const Key('send-notice')));
     await tester.pumpAndSettle();
     expect(find.textContaining('12 people'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Send notice').last);
+    await tapAfterNotice(
+      tester,
+      find.widgetWithText(FilledButton, 'Send notice').last,
+    );
     await tester.pumpAndSettle();
     expect(store.sent, [
       'home_collection|customers|Holiday pickups|No pickups on 31 Oct.',
     ]);
 
-    await tester.tap(find.byTooltip('Delete notice'));
+    await tapAfterNotice(tester, find.byTooltip('Delete notice'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tapAfterNotice(tester, find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(store.deleted, ['a1']);
 
     await tester.ensureVisible(find.text('Pickup confirmed'));
-    await tester.tap(find.text('Pickup confirmed'));
+    await tapAfterNotice(tester, find.text('Pickup confirmed'));
     await tester.pumpAndSettle();
     expect(store.toggled, ['booking_confirmed:false']);
   });
@@ -482,7 +489,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('Data wipe consent given · certificate requested'),
+      find.text('Certificate requested · waiting for device'),
       findsOneWidget,
     );
     await _tap(tester, find.text('New code'));
@@ -512,6 +519,9 @@ void main() {
           'consented_at': '2026-10-18T02:00:00Z',
           'certificate_requested': true,
           'certified_at': '2026-10-24T02:00:00Z',
+          'wipe_started_at': '2026-10-24T01:00:00Z',
+          'wipe_completed_at': '2026-10-24T01:59:00Z',
+          'wipe_note': 'Device reset verified at facility',
         },
       ),
     ]);
@@ -535,7 +545,50 @@ void main() {
     await _tap(tester, find.text('View wipe certificate'));
     expect(find.text('Data wipe certificate'), findsOneWidget);
     expect(find.text('SN12345'), findsOneWidget);
+    expect(find.text('Wipe started'), findsOneWidget);
+    expect(find.text('Wipe completed'), findsOneWidget);
+    expect(find.text('Certificate issued'), findsOneWidget);
+    expect(find.text('Device reset verified at facility'), findsOneWidget);
   });
+
+  for (final started in [false, true]) {
+    testWidgets(
+      'Activity only shows a certificate after issue (started=$started)',
+      (tester) async {
+        final store = _BookingStore([
+          _booking(
+            'completed',
+            wipe: {
+              'consented_at': '2026-10-18T02:00:00Z',
+              'certificate_requested': true,
+              if (started) 'wipe_started_at': '2026-10-24T01:00:00Z',
+            },
+          ),
+        ]);
+        await tester.pumpWidget(
+          _app(
+            ActivityPage(
+              active: true,
+              onBook: (_) {},
+              bookingStore: store,
+              appraisalStore: _QuoteStore(const []),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            started
+                ? 'Data wipe in progress at facility'
+                : 'Certificate requested · waiting for facility to start data wipe',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('View wipe certificate'), findsNothing);
+        expect(find.text('Data wipe certificate issued'), findsNothing);
+      },
+    );
+  }
 
   testWidgets('expired quotes cannot be booked from Activity', (tester) async {
     await tester.pumpWidget(
@@ -552,7 +605,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Quotes'));
+    await tapAfterNotice(tester, find.text('Quotes'));
     await tester.pumpAndSettle();
     expect(find.textContaining('get a new estimate to book'), findsOneWidget);
     expect(find.textContaining('Valid until'), findsOneWidget);

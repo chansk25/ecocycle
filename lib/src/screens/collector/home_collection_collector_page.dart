@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,8 @@ import 'collector_navigation_page.dart';
 import 'handover_verification_page.dart';
 import 'onsite_inspection_page.dart';
 import 'pickup_exception_report_page.dart';
+import '../shared/collector_timetable_page.dart';
+import '../../services/collector_schedule_store.dart';
 
 class HomeCollectionCollectorPage extends StatefulWidget {
   const HomeCollectionCollectorPage({
@@ -42,6 +45,8 @@ class HomeCollectionCollectorPage extends StatefulWidget {
     this.exceptionStore,
     this.routingService,
     this.notificationStore,
+    this.scheduleStore,
+    this.onOpenTasks,
   });
 
   final int view;
@@ -52,6 +57,8 @@ class HomeCollectionCollectorPage extends StatefulWidget {
   final PickupExceptionStore? exceptionStore;
   final RoadRoutingService? routingService;
   final NotificationStore? notificationStore;
+  final CollectorScheduleStore? scheduleStore;
+  final VoidCallback? onOpenTasks;
 
   @override
   State<HomeCollectionCollectorPage> createState() =>
@@ -120,8 +127,7 @@ class _HomeCollectionCollectorPageState
     });
   }
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   @override
   void dispose() {
@@ -416,7 +422,7 @@ class _HomeCollectionCollectorPageState
     final payout = job.payout;
     final taskId = job.pickupTaskId;
     if (payout == null || taskId == null) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Record cash payment?'),
@@ -564,11 +570,11 @@ class _HomeCollectionCollectorPageState
     var available = profile.availabilityStatus == 'available';
     String? formError;
     try {
-      final result = await showDialog<(String, String, bool)>(
+      final result = await showEcoDialog<(String, String, bool)>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, update) => AlertDialog(
-            title: const Text('Shift details'),
+            title: const Text('Work details'),
             content: SizedBox(
               width: 360,
               child: Column(
@@ -600,7 +606,7 @@ class _HomeCollectionCollectorPageState
                       alignment: Alignment.centerLeft,
                       child: Text(
                         formError!,
-                        style: const TextStyle(color: AppColors.red),
+                        style: TextStyle(color: context.colors.red),
                       ),
                     ),
                 ],
@@ -655,7 +661,7 @@ class _HomeCollectionCollectorPageState
     try {
       final url = await store.signedProofUrl(path);
       if (!mounted) return;
-      await showDialog<void>(
+      await showEcoDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Pickup proof'),
@@ -715,10 +721,11 @@ class _HomeCollectionCollectorPageState
           mainAxisSize: MainAxisSize.min,
           children: [
             NotificationBell(store: widget.notificationStore),
+            const ThemeToggleButton(),
             IconButton(
               tooltip: 'Refresh',
               onPressed: _refresh,
-              icon: const Icon(AppIcons.refresh, color: AppColors.green),
+              icon: Icon(AppIcons.refresh, color: context.colors.green),
             ),
           ],
         ),
@@ -871,9 +878,9 @@ class _HomeCollectionCollectorPageState
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 5),
-          const Text(
+          Text(
             'Stops are ordered by appointment time.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const SizedBox(height: 14),
           if (pickupPoint != null) ...[
@@ -895,19 +902,19 @@ class _HomeCollectionCollectorPageState
               ),
             ),
             if (!sharingThisTask && collectorPosition != null)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 5),
                 child: Text(
                   'One-time GPS preview. Start the journey to share live location.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ),
             const SizedBox(height: 10),
             Text(
               '${mapJob!.customerName} · ${mapJob.pickupTime}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w800,
-                color: AppColors.ink,
+                color: context.colors.ink,
               ),
             ),
             if (const {'assigned', 'en_route'}.contains(mapJob.taskStatus)) ...[
@@ -1005,7 +1012,7 @@ class _HomeCollectionCollectorPageState
                 child: Text(
                   'GPS accuracy is about +/-${collectorPosition!.accuracyMeters.round()} m. '
                   'An approximate road route appears when accuracy improves.',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ),
             const SizedBox(height: 14),
@@ -1020,7 +1027,7 @@ class _HomeCollectionCollectorPageState
               child: Column(
                 children: [
                   for (var i = 0; i < jobs.length; i++) ...[
-                    if (i > 0) const Divider(height: 22, color: AppColors.line),
+                    if (i > 0) Divider(height: 22, color: context.colors.line),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1028,13 +1035,15 @@ class _HomeCollectionCollectorPageState
                           radius: 15,
                           backgroundColor: i == 0
                               ? AppColors.green
-                              : AppColors.greenSoft,
+                              : context.colors.greenSoft,
                           child: Text(
                             '${i + 1}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w900,
-                              color: i == 0 ? Colors.white : AppColors.green,
+                              color: i == 0
+                                  ? Colors.white
+                                  : context.colors.green,
                             ),
                           ),
                         ),
@@ -1052,8 +1061,8 @@ class _HomeCollectionCollectorPageState
                               const SizedBox(height: 3),
                               Text(
                                 jobs[i].deviceName,
-                                style: const TextStyle(
-                                  color: AppColors.muted,
+                                style: TextStyle(
+                                  color: context.colors.muted,
                                   fontSize: 12,
                                 ),
                               ),
@@ -1061,10 +1070,10 @@ class _HomeCollectionCollectorPageState
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     AppIcons.mapPin,
                                     size: 16,
-                                    color: AppColors.green,
+                                    color: context.colors.green,
                                   ),
                                   const SizedBox(width: 5),
                                   Expanded(
@@ -1081,10 +1090,10 @@ class _HomeCollectionCollectorPageState
                         const SizedBox(width: 8),
                         Text(
                           jobs[i].pickupTime,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.green,
+                            color: context.colors.green,
                           ),
                         ),
                         if (jobs[i].pickupPoint != null)
@@ -1094,9 +1103,9 @@ class _HomeCollectionCollectorPageState
                             onPressed: () => setState(
                               () => _selectedRouteBookingId = jobs[i].bookingId,
                             ),
-                            icon: const Icon(
+                            icon: Icon(
                               AppIcons.map,
-                              color: AppColors.green,
+                              color: context.colors.green,
                             ),
                           ),
                       ],
@@ -1145,7 +1154,7 @@ class _HomeCollectionCollectorPageState
               children: [
                 Row(
                   children: [
-                    const Icon(AppIcons.shieldCheck, color: AppColors.green),
+                    Icon(AppIcons.shieldCheck, color: context.colors.green),
                     const SizedBox(width: 9),
                     const Expanded(
                       child: Text(
@@ -1164,7 +1173,7 @@ class _HomeCollectionCollectorPageState
                     ),
                   ],
                 ),
-                const Divider(height: 24, color: AppColors.line),
+                Divider(height: 24, color: context.colors.line),
                 Text(
                   job.deviceName,
                   style: const TextStyle(
@@ -1193,11 +1202,11 @@ class _HomeCollectionCollectorPageState
             ),
             const SizedBox(height: 14),
           ] else if (job.taskStatus == 'en_route') ...[
-            const SurfaceCard(
+            SurfaceCard(
               child: Text(
                 'Mark arrival first. Then ask the customer for the 6-digit '
                 'handover code shown in their app.',
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(color: context.colors.muted),
               ),
             ),
             const SizedBox(height: 14),
@@ -1315,7 +1324,7 @@ class _HomeCollectionCollectorPageState
                       Text(
                         profile.assignedArea ?? 'Area not set',
                         style: const TextStyle(
-                          color: Colors.white70,
+                          color: Colors.white,
                           fontSize: 12,
                         ),
                       ),
@@ -1332,7 +1341,7 @@ class _HomeCollectionCollectorPageState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Shift details',
+                  'Work details',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 12),
@@ -1352,12 +1361,36 @@ class _HomeCollectionCollectorPageState
                 FilledButton.icon(
                   onPressed: () => _editProfile(profile),
                   icon: const Icon(AppIcons.edit),
-                  label: const Text('Edit shift details'),
+                  label: const Text('Edit work details'),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (routeContext) => Scaffold(
+                  appBar: AppBar(title: const Text('My schedule')),
+                  body: CollectorTimetablePage(
+                    admin: false,
+                    store: widget.scheduleStore,
+                    onOpenTasks: widget.onOpenTasks == null
+                        ? null
+                        : () {
+                            Navigator.of(routeContext).pop();
+                            widget.onOpenTasks!();
+                          },
+                  ),
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.calendar_month),
+            label: const Text('My schedule'),
+          ),
+          const SizedBox(height: 12),
+          const AppearanceSettings(),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _logout,
             icon: const Icon(AppIcons.logOut),
@@ -1423,8 +1456,8 @@ class _CollectorJobCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       job.reference,
-                      style: const TextStyle(
-                        color: AppColors.muted,
+                      style: TextStyle(
+                        color: context.colors.muted,
                         fontSize: 11,
                       ),
                     ),
@@ -1441,7 +1474,7 @@ class _CollectorJobCard extends StatelessWidget {
             ],
           ),
         ),
-        const Divider(height: 1, color: AppColors.line),
+        Divider(height: 1, color: context.colors.line),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
@@ -1453,7 +1486,7 @@ class _CollectorJobCard extends StatelessWidget {
               ],
               Row(
                 children: [
-                  const Icon(AppIcons.user, color: AppColors.muted, size: 17),
+                  Icon(AppIcons.user, color: context.colors.muted, size: 17),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1463,8 +1496,8 @@ class _CollectorJobCard extends StatelessWidget {
                   ),
                   Text(
                     job.pickupTime,
-                    style: const TextStyle(
-                      color: AppColors.green,
+                    style: TextStyle(
+                      color: context.colors.green,
                       fontWeight: FontWeight.w800,
                       fontSize: 12,
                     ),
@@ -1475,7 +1508,7 @@ class _CollectorJobCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(AppIcons.mapPin, color: AppColors.muted, size: 17),
+                  Icon(AppIcons.mapPin, color: context.colors.muted, size: 17),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1488,9 +1521,9 @@ class _CollectorJobCard extends StatelessWidget {
               const SizedBox(height: 10),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     AppIcons.calendarEvent,
-                    color: AppColors.muted,
+                    color: context.colors.muted,
                     size: 17,
                   ),
                   const SizedBox(width: 8),
@@ -1506,8 +1539,8 @@ class _CollectorJobCard extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 25),
                   child: Text(
                     'RM ${job.estimatedPrice!.toStringAsFixed(0)} estimated',
-                    style: const TextStyle(
-                      color: AppColors.green,
+                    style: TextStyle(
+                      color: context.colors.green,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -1553,9 +1586,9 @@ class _CollectorJobCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'You can start the journey on the pickup date.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
                 if (onDemoStart != null)
                   TextButton(
@@ -1595,14 +1628,14 @@ class _CollectorJobCard extends StatelessWidget {
                   ),
                 ),
               if (job.taskStatus == 'awaiting_customer')
-                const Text(
+                Text(
                   'Inspection sent. Do not take the device until the customer accepts.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               if (job.taskStatus == 'exception_review')
-                const Text(
+                Text(
                   'Visit exception reported. Awaiting customer response or admin review.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               if (onReportException != null) ...[
                 const SizedBox(height: 8),
@@ -1689,7 +1722,7 @@ class _ShiftBanner extends StatelessWidget {
               ),
               Text(
                 '$activeCount active ${activeCount == 1 ? 'pickup' : 'pickups'}',
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                style: const TextStyle(color: Colors.white, fontSize: 12),
               ),
             ],
           ),
@@ -1708,7 +1741,7 @@ class _HistorySummary extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Row(
       children: [
-        const Icon(AppIcons.taskDone, color: AppColors.green, size: 26),
+        Icon(AppIcons.taskDone, color: context.colors.green, size: 26),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1721,14 +1754,14 @@ class _HistorySummary extends StatelessWidget {
                   fontWeight: FontWeight.w900,
                 ),
               ),
-              const Text(
+              Text(
                 'Past visits',
-                style: TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
             ],
           ),
         ),
-        const Icon(AppIcons.history, color: AppColors.muted),
+        Icon(AppIcons.history, color: context.colors.muted),
       ],
     ),
   );
@@ -1752,7 +1785,7 @@ class _TaskProgress extends StatelessWidget {
             child: Container(
               height: 5,
               decoration: BoxDecoration(
-                color: i <= stage ? AppColors.green : AppColors.line,
+                color: i <= stage ? AppColors.green : context.colors.line,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -1772,7 +1805,7 @@ class _CollectorStatePanel extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Column(
       children: [
-        Text(message, style: const TextStyle(color: AppColors.muted)),
+        Text(message, style: TextStyle(color: context.colors.muted)),
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: onRetry,

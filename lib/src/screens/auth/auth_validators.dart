@@ -43,7 +43,9 @@ class AuthValidators {
   }
 
   static String? code(String? value) =>
-      RegExp(r'^\d{6,8}$').hasMatch(value?.trim() ?? '')
+      value != null &&
+          value.length == 6 &&
+          RegExp(r'^[0-9]{6}$').hasMatch(value)
       ? null
-      : 'Enter the complete verification code from the email.';
+      : 'Enter the 6-digit verification code from the email.';
 }

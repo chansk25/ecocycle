@@ -6,6 +6,7 @@ import 'package:ecocycle/src/screens/collector/collector_navigation_page.dart';
 import 'package:ecocycle/src/services/collector_position_source.dart';
 import 'package:ecocycle/src/services/road_routing_service.dart';
 import 'package:ecocycle/src/widgets/eco_map.dart';
+import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,6 +87,37 @@ RoadRoute _route() => RoadRoute(
 );
 
 void main() {
+  testWidgets('dark navigation preserves road guidance and readable controls', (
+    tester,
+  ) async {
+    final gps = _Gps();
+    addTearDown(gps.changes.close);
+    await tester.binding.setSurfaceSize(const Size(390, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: CollectorNavigationPage(
+          job: _job(),
+          positionSource: gps,
+          routingService: _Routes(_route()),
+          onMarkArrival: (_, {demo = false}) async => false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(PolylineLayer), findsOneWidget);
+    expect(find.text('Turn left onto Jalan Maju'), findsOneWidget);
+    expect(find.textContaining('2.4 km remaining'), findsOneWidget);
+    expect(find.text('Mark arrival available within 200 m'), findsOneWidget);
+    final context = tester.element(find.byType(CollectorNavigationPage));
+    expect(Theme.of(context).brightness, Brightness.dark);
+    final label = tester.widget<Text>(find.text('Turn left onto Jalan Maju'));
+    expect(label.style?.color, Colors.white);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('navigation shows OSRM turns, follows GPS and gates arrival', (
     tester,
   ) async {

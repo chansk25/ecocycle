@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,10 +14,10 @@ import '../../widgets/motion.dart';
 
 /// Bell with an unread count. Opens the notification center.
 class NotificationBell extends StatefulWidget {
-  const NotificationBell({super.key, this.store, this.color = AppColors.ink});
+  const NotificationBell({super.key, this.store, this.color});
 
   final NotificationStore? store;
-  final Color color;
+  final Color? color;
 
   @override
   State<NotificationBell> createState() => _NotificationBellState();
@@ -83,9 +84,10 @@ class _NotificationBellState extends State<NotificationBell> {
     onPressed: _open,
     icon: Badge(
       isLabelVisible: _unread > 0,
-      backgroundColor: AppColors.red,
+      backgroundColor: context.colors.red,
+      textColor: Theme.of(context).colorScheme.onError,
       label: Text(_unread > 99 ? '99+' : '$_unread'),
-      child: Icon(AppIcons.bell, color: widget.color),
+      child: Icon(AppIcons.bell, color: widget.color ?? context.colors.ink),
     ),
   );
 }
@@ -100,7 +102,11 @@ class NotificationCenterPage extends StatefulWidget {
 }
 
 class _NotificationCenterPageState extends State<NotificationCenterPage> {
-  late Stream<List<AppNotification>> _stream;
+  StreamSubscription<List<AppNotification>>? _subscription;
+  List<AppNotification>? _rows;
+  Object? _error;
+  bool _loading = false;
+  Completer<void>? _refreshed;
   String _filter = 'all';
   final _readHere = <String>{};
 
@@ -115,10 +121,56 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
   @override
   void initState() {
     super.initState();
-    _stream = widget.store.watch();
+    unawaited(_refresh());
   }
 
-  void _retry() => setState(() => _stream = widget.store.watch());
+  Future<void> _refresh() async {
+    if (_loading) return;
+    final refreshed = Completer<void>();
+    _refreshed = refreshed;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      // Cancelling stops delivery immediately. Network channel cleanup can
+      // finish later; it must not hold up the replacement subscription.
+      unawaited(_subscription?.cancel());
+      // A new watch performs a fresh query and continues receiving realtime.
+      // Keep the last rows, chosen filter and optimistic read state visible.
+      _subscription = widget.store.watch().listen(
+        (rows) {
+          if (!mounted) return;
+          setState(() {
+            _rows = rows;
+            _error = null;
+          });
+          if (!refreshed.isCompleted) refreshed.complete();
+        },
+        onError: (Object error) {
+          if (!mounted) return;
+          setState(() => _error = error);
+          if (!refreshed.isCompleted) refreshed.complete();
+        },
+        onDone: () {
+          if (!refreshed.isCompleted) refreshed.complete();
+        },
+      );
+      await refreshed.future.timeout(const Duration(seconds: 30));
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    final refreshed = _refreshed;
+    if (refreshed != null && !refreshed.isCompleted) refreshed.complete();
+    super.dispose();
+  }
 
   bool _isUnread(AppNotification row) =>
       row.unread && !_readHere.contains(row.id);
@@ -148,105 +200,122 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
     }
   }
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<AppNotification>>(
-    stream: _stream,
-    builder: (context, snapshot) {
-      final rows = snapshot.data ?? const <AppNotification>[];
-      final unread = rows.where(_isUnread).length;
-      final visible = _filter == 'all'
-          ? rows
-          : rows.where((row) => row.category == _filter).toList();
-      return Scaffold(
-        appBar: AppBar(
-          actions: [
-            if (unread > 0)
-              TextButton.icon(
-                onPressed: () => _markAll(rows),
-                icon: const Icon(AppIcons.checkCircle, size: 18),
-                label: const Text('Mark all read'),
-              ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: AppPage(
-          maxWidth: 560,
-          children: [
-            ScreenTitle(
-              title: 'Notification Center',
-              subtitle: 'Collection, marketplace and reward alerts',
-              trailing: StatusBadge(
-                unread == 0 ? 'All read' : '$unread new',
-                color: unread == 0 ? AppColors.muted : AppColors.green,
-              ),
+  Widget build(BuildContext context) {
+    final rows = _rows ?? const <AppNotification>[];
+    final unread = rows.where(_isUnread).length;
+    final visible = _filter == 'all'
+        ? rows
+        : rows.where((row) => row.category == _filter).toList();
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Refresh notifications',
+            onPressed: _loading ? null : _refresh,
+            icon: const Icon(AppIcons.refresh),
+          ),
+          if (unread > 0)
+            TextButton.icon(
+              onPressed: () => _markAll(rows),
+              icon: const Icon(AppIcons.checkCircle, size: 18),
+              label: const Text('Mark all read'),
             ),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final filter in _filters) ...[
-                    ChoiceChip(
-                      label: Text(filter.$2),
-                      selected: _filter == filter.$1,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => _filter = filter.$1),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                ],
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(
+            context,
+          ).copyWith(physics: const AlwaysScrollableScrollPhysics()),
+          child: AppPage(
+            maxWidth: 560,
+            children: [
+              SizedBox(
+                height: 4,
+                child: _loading
+                    ? const LinearProgressIndicator(
+                        key: Key('notifications-loading'),
+                      )
+                    : null,
               ),
-            ),
-            const SizedBox(height: 16),
-            if (snapshot.hasError)
-              _NoticeState(
-                icon: AppIcons.error,
-                title: 'Notifications unavailable',
-                detail: notificationErrorMessage(snapshot.error!),
-                onRetry: _retry,
-              )
-            else if (!snapshot.hasData)
-              const Padding(
-                padding: EdgeInsets.only(top: 40),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (visible.isEmpty)
-              _NoticeState(
-                icon: AppIcons.bell,
-                title: _filter == 'all'
-                    ? 'No notifications yet'
-                    : 'Nothing here yet',
-                detail:
-                    'Updates about pickups, payouts and orders appear here.',
-              )
-            else
-              StaggeredEntrance(
-                builder: (context, entrance) => Column(
+              ScreenTitle(
+                title: 'Notification Center',
+                subtitle: 'Collection, marketplace and reward alerts',
+                trailing: StatusBadge(
+                  unread == 0 ? 'All read' : '$unread new',
+                  color: unread == 0 ? context.colors.muted : AppColors.green,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
                   children: [
-                    for (var i = 0; i < visible.length; i++)
-                      EntranceItem(
-                        entrance: entrance,
-                        index: i,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _NotificationCard(
-                            notification: visible[i],
-                            unread: _isUnread(visible[i]),
-                            onTap: () => _markRead(visible[i]),
-                          ),
-                        ),
+                    for (final filter in _filters) ...[
+                      ChoiceChip(
+                        label: Text(filter.$2),
+                        selected: _filter == filter.$1,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _filter = filter.$1),
                       ),
+                      const SizedBox(width: 8),
+                    ],
                   ],
                 ),
               ),
-          ],
+              const SizedBox(height: 16),
+              if (_error != null)
+                _NoticeState(
+                  icon: AppIcons.error,
+                  title: 'Notifications unavailable',
+                  detail: notificationErrorMessage(_error!),
+                  onRetry: _loading ? null : _refresh,
+                )
+              else if (_rows == null && _loading)
+                const Padding(
+                  padding: EdgeInsets.only(top: 40),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (visible.isEmpty)
+                _NoticeState(
+                  icon: AppIcons.bell,
+                  title: _filter == 'all'
+                      ? 'No notifications yet'
+                      : 'Nothing here yet',
+                  detail:
+                      'Updates about pickups, payouts and orders appear here.',
+                )
+              else
+                StaggeredEntrance(
+                  builder: (context, entrance) => Column(
+                    children: [
+                      for (var i = 0; i < visible.length; i++)
+                        EntranceItem(
+                          entrance: entrance,
+                          index: i,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _NotificationCard(
+                              notification: visible[i],
+                              unread: _isUnread(visible[i]),
+                              onTap: () => _markRead(visible[i]),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class _NotificationCard extends StatelessWidget {
@@ -268,9 +337,9 @@ class _NotificationCard extends StatelessWidget {
         : null;
     return Pressable(
       onTap: onTap,
-      color: unread ? Colors.white : AppColors.field,
+      color: unread ? context.colors.panel : context.colors.field,
       border: Border.all(
-        color: unread ? color.withValues(alpha: 0.35) : AppColors.lineSoft,
+        color: unread ? color.withValues(alpha: 0.35) : context.colors.lineSoft,
       ),
       semanticLabel: notification.title,
       child: Padding(
@@ -290,7 +359,7 @@ class _NotificationCard extends StatelessWidget {
                         child: Text(
                           notification.title,
                           style: TextStyle(
-                            color: AppColors.ink,
+                            color: context.colors.ink,
                             fontSize: 15,
                             fontWeight: unread
                                 ? FontWeight.w900
@@ -312,8 +381,8 @@ class _NotificationCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     notification.body,
-                    style: const TextStyle(
-                      color: AppColors.muted,
+                    style: TextStyle(
+                      color: context.colors.muted,
                       fontSize: 13,
                       height: 1.35,
                     ),
@@ -324,8 +393,8 @@ class _NotificationCard extends StatelessWidget {
                       ?subsystem,
                       notificationTime(notification.createdAt),
                     ].join(' · '),
-                    style: const TextStyle(
-                      color: AppColors.muted,
+                    style: TextStyle(
+                      color: context.colors.muted,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -368,7 +437,7 @@ class _NoticeState extends StatelessWidget {
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         ),
         if (onRetry != null) ...[
           const SizedBox(height: 10),

@@ -489,7 +489,8 @@ Added `orders` attributes and status value:
 
 `payment.payment_status` already allowed `refunded`; it is now set by the
 refund flow. `marketplace_product.product_status` `archived` is used for a
-refunded device, which is not relisted.
+refunded device until an administrator explicitly relists the eligible inventory.
+Returns require recorded receipt and a passed inspection before relisting.
 
 Add `Return_Request` (Project 1 Figure 4.27; per Order at most one
 cancellation and one return, so a declined cancellation still allows a return):
@@ -527,3 +528,137 @@ stored on the device only and adds no database attribute.
 
 The FYP2 ERD should link Orders 1-to-0..2 Return_Request, Customer 1-to-many
 Return_Request, and User 1-to-many Audit_Log (as actor).
+
+## Teammate feedback implementation — 2 November 2026
+
+All original section 4.2.2 attributes remain. In particular,
+`marketplace_product.stock_quantity` remains in the database and admin inventory;
+only the customer product-detail Stock row is hidden. There is no shop/drop-off
+entity. The subsequently approved collector timetable is documented separately
+below under Collector timetable.
+
+`admin.admin_role` and `admin.permission_level` add the value `owner`. The verified
+account `ecocycle081@gmail.com` is appointed through the trusted SQL migration.
+`profiles.role` remains `admin`; owner is not a fourth login role. Only the owner
+can promote/demote or activate/deactivate other administrators. Owner and
+self-management protection remain server-enforced.
+
+Add these nullable attributes to `Data_Wipe_Consent`:
+
+| Attribute | Type / relation | Purpose |
+| --- | --- | --- |
+| wipe_started_at | timestamptz | Actual facility erasure start time. |
+| wipe_started_by | UUID FK profiles.id | Administrator starting erasure. |
+| wipe_completed_at | timestamptz | Confirmed completion before certification. |
+| wipe_note | text | Erasure progress/completion note. |
+
+The existing `certificate_requested`, `certified_at` and `certified_by` remain.
+Waiting/in-progress/issued are derived from timestamps; booking confirmation
+does not imply a device was erased. Certificate email attachments are generated
+from certified records, without a new public file URL or certificate table.
+
+Add `Notification_Email_Delivery`:
+
+| Attribute | Type / constraint | Purpose |
+| --- | --- | --- |
+| delivery_id | UUID PK | Email delivery identifier. |
+| notification_id | UUID UNIQUE FK notification.notification_id | One delivery record per app notification. |
+| recipient_id | UUID FK profiles.id | Recipient account. |
+| recipient_email | text NOT NULL | Verified address used for delivery. |
+| delivery_status | text NOT NULL | pending, sending, sent, failed, delivery_unknown, skipped. |
+| attempt_count | integer NOT NULL, 0–5 | Attempts since creation/manual retry. |
+| next_attempt_at | timestamptz NOT NULL | Earliest automatic retry time. |
+| claimed_at | timestamptz nullable | Worker claim time. |
+| claim_token | UUID nullable | Exclusive attempt identifier. |
+| sent_at | timestamptz nullable | SMTP acceptance confirmation time. |
+| provider_message_id | text nullable | Mail message identifier. |
+| last_error | text nullable | Sanitized failure/uncertainty information. |
+| created_at | timestamptz NOT NULL | Queue creation time. |
+| updated_at | timestamptz NOT NULL | Last state change. |
+
+ERD: Notification 1-to-0..1 Notification_Email_Delivery; User 1-to-many
+Notification_Email_Delivery. SMTP credentials belong in Edge Function Secrets,
+not this table. The scheduled-worker credential belongs in Secrets and Vault.
+`sent` confirms SMTP acceptance; mailbox arrival/read status is not inferred.
+
+Marketplace additions:
+
+| Entity | New attribute | Type / purpose |
+| --- | --- | --- |
+| Order_Item | inventory_released_at | nullable timestamptz; release a refunded sale's inventory claim while retaining order history. |
+| Order_Item | product_snapshot | nullable JSONB; product name/grade/capacity/warranty at purchase, so later relisting does not rewrite old receipts. |
+| Marketplace_Product | return_state | text NOT NULL default none; none, awaiting_receipt, awaiting_inspection, passed, failed. |
+| Return_Request | initiated_by | nullable UUID FK profiles.id; administrator starting a cancellation. |
+| Return_Request | received_at | nullable timestamptz; physical return receipt. |
+| Return_Request | received_by | nullable UUID FK profiles.id; receiving administrator. |
+| Return_Request | inspected_at | nullable timestamptz; returned-device inspection time. |
+| Return_Request | inspected_by | nullable UUID FK profiles.id; inspecting administrator. |
+| Return_Request | inspection_note | nullable text; inspection findings. |
+| Return_Request | inspection_passed | nullable boolean; resale eligibility. |
+| Return_Request | refund_state | text NOT NULL default none; none, processing, pending, requires_action, succeeded, failed, canceled, error. |
+| Return_Request | stripe_refund_id | nullable unique text; verified Stripe refund identifier. |
+| Return_Request | stripe_payment_intent | nullable text; original Stripe payment being refunded. |
+| Return_Request | refund_started_at | nullable timestamptz; refund request start time. |
+| Return_Request | refund_error | nullable text; refund processing/reconciliation error. |
+
+Order_Item retains its PK, order_id, product_id, quantity, price and subtotal.
+The old lifetime UNIQUE(product_id) is replaced by a partial unique index for
+unreleased inventory only. One device can therefore have several historical
+order lines, but only one active sale. Refunds never delete previous order or
+payment records. Return_Request.status keeps the existing four values;
+asynchronous Stripe progress belongs in the new refund_state attribute.
+
+Cart selection, refresh indicators, password visibility, six-digit OTP and RM
+padding add no Data Dictionary attributes. Bank payout details remain the
+existing account-number fields; card PAN/CVC are collected only by Stripe.
+
+## Collector timetable — 2 November 2026
+
+Add `Collector_Schedule` (implementation: `public.collector_schedule`). All
+original section 4.2.2 fields remain; no original Collector field is replaced.
+
+| Attribute | Type / constraint | Purpose |
+| --- | --- | --- |
+| schedule_id | UUID PK | Working-slot identifier. |
+| collector_id | UUID NOT NULL FK collector.collector_id | Scheduled collector. |
+| work_date | DATE NOT NULL | Service date in Asia/Kuala_Lumpur. |
+| time_slot | VARCHAR(20) NOT NULL | 09:00-11:00, 11:00-13:00, 14:00-16:00, or 16:00-18:00. |
+| schedule_status | VARCHAR(20) NOT NULL | working or off. Absence means not scheduled. |
+| note | TEXT nullable, max 500 characters | Scheduling note. |
+| created_by | UUID nullable FK profiles.id | Creating administrator; null for migration backfill. |
+| updated_by | UUID nullable FK profiles.id | Most recent editing administrator. |
+| created_at | TIMESTAMPTZ NOT NULL | Server creation time. |
+| updated_at | TIMESTAMPTZ NOT NULL | Server update time. |
+
+UNIQUE(collector_id, work_date, time_slot). Collector 1-to-many Collector_Schedule.
+Add `Pickup_Task.schedule_id`: nullable UUID FK Collector_Schedule.schedule_id.
+Null permits cancelled legacy tasks; every new assignment must link to a working
+schedule. One slot can have historical cancelled tasks, but at most one valid
+pickup at a time, enforced by the assignment transaction. Reassignment changes
+the collector/schedule link and retains the booking/task history and audit log.
+
+`Collector.availability_status` remains immediate readiness. Future assignments
+use the working schedule; today's assignments and journey start also require
+Available. `assigned_area` remains the collector's service-area description; this
+update does not introduce geographic service polygons or an automatic area-match
+algorithm. Each two-hour slot includes travel and inspection time.
+
+Admin edits dates today through +30 days; Collector reads only own schedule.
+Customers receive aggregate slot capacity only. The existing Notification and
+Audit_Log tables record schedule changes; `collector_schedule` is an additional
+notification event, not an added notification column. Slot edits do not move or
+cancel customer bookings automatically. Reducing promised capacity is refused.
+
+Migration: `collector_timetable_20261102.sql` after the teammate-feedback patches.
+Existing assigned tasks are linked on migration; future working hours are not
+invented. Admin must explicitly publish future working slots before new bookings.
+
+## Device appearance preference — 2 November 2026
+
+Light / Dark / System is a device-local UI preference stored with
+SharedPreferences under `ecocycle.appearance.v1` (string: `light`, `dark`, or
+`system`; default `system`). The setting applies to all roles on that device
+and survives application restarts. No Supabase table, profile attribute, SQL
+migration or report section 4.2.2 entity change is required. All existing
+business attributes remain unchanged. Preference synchronisation across
+different devices is not part of this change.

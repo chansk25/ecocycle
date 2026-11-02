@@ -21,7 +21,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  var _form = GlobalKey<FormState>();
+  final _form = GlobalKey<FormState>();
   late final _email = TextEditingController(text: widget.email);
   final _password = TextEditingController();
   bool _staff = false;
@@ -42,12 +42,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _fillRememberedEmail(AuthService auth) async {
     final email = await auth.rememberedEmail();
     if (!mounted || email == null || _email.text.isNotEmpty) return;
-    setState(() {
-      _email.text = email;
-      // A fresh form, so the filled email does not count as typing and the
-      // empty password is not flagged before the person touches it.
-      _form = GlobalKey<FormState>();
-    });
+    // The controller updates the email without replacing the password editor,
+    // its FocusNode, selection or the browser's text-input connection.
+    _email.text = email;
   }
 
   @override
@@ -158,9 +155,9 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 16),
       ],
       AutofillGroup(
+        key: const ValueKey('login-autofill'),
         child: Form(
           key: _form,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -170,6 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 controller: _email,
                 icon: AppIcons.envelope,
                 validator: AuthValidators.email,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [
                   AutofillHints.username,
@@ -184,6 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 icon: AppIcons.lock,
                 password: true,
                 validator: AuthValidators.loginPassword,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 autofillHints: const [AutofillHints.password],
                 action: TextInputAction.done,
                 onSubmitted: _login,
@@ -231,9 +230,9 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
+              Text(
                 'New to EcoCycle?',
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(color: context.colors.muted),
               ),
               TextButton(
                 onPressed: _loading
@@ -281,8 +280,8 @@ class _LoginModeToggle extends StatelessWidget {
       height: 52,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFECF3F0),
-        border: Border.all(color: AppColors.line),
+        color: context.colors.field,
+        border: Border.all(color: context.colors.line),
         borderRadius: BorderRadius.circular(AppRadii.md),
       ),
       child: LayoutBuilder(
@@ -305,12 +304,14 @@ class _LoginModeToggle extends StatelessWidget {
             Row(
               children: [
                 _modeButton(
+                  context,
                   'Customer',
                   AppIcons.user,
                   false,
                   compact: constraints.maxWidth < 320,
                 ),
                 _modeButton(
+                  context,
                   'Staff',
                   AppIcons.idCard,
                   true,
@@ -325,6 +326,7 @@ class _LoginModeToggle extends StatelessWidget {
   }
 
   Widget _modeButton(
+    BuildContext context,
     String label,
     IconData icon,
     bool value, {
@@ -335,9 +337,14 @@ class _LoginModeToggle extends StatelessWidget {
       style: TextButton.styleFrom(
         minimumSize: const Size.fromHeight(44),
         padding: EdgeInsets.zero,
-        foregroundColor: staff == value ? Colors.white : AppColors.ink,
-        disabledForegroundColor: AppColors.muted,
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        foregroundColor: staff == value
+            ? Colors.white
+            : context.colors.ink,
+        disabledForegroundColor: context.colors.muted,
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.sm),
         ),

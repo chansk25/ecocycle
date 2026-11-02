@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -48,7 +49,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
   Future<void> _respond({required bool accept}) async {
     String? reason;
     if (accept) {
-      final confirm = await showDialog<bool>(
+      final confirm = await showEcoDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Accept final buyback offer?'),
@@ -78,14 +79,11 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
       await store.respond(widget.bookingId, accept: accept, reason: reason);
       _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              accept
-                  ? 'Offer accepted. The final price has been recorded.'
-                  : 'Offer declined. No device handover was recorded.',
-            ),
-          ),
+        AppNotice.show(
+          context,
+          accept
+              ? 'Offer accepted. The final price has been recorded.'
+              : 'Offer declined. No device handover was recorded.',
         );
       }
     } catch (error) {
@@ -96,7 +94,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
   }
 
   Future<String?> _declineReason() async {
-    return showDialog<String>(
+    return showEcoDialog<String>(
       context: context,
       builder: (_) => const _DeclineReasonDialog(),
     );
@@ -104,10 +102,9 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
 
   Future<void> _rate() async {
     if (_processRating == 0 || _collectorRating == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Rate both the collection process and collector.'),
-        ),
+      AppNotice.show(
+        context,
+        'Rate both the collection process and collector.',
       );
       return;
     }
@@ -121,9 +118,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
       );
       _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Thanks for your feedback.')),
-        );
+        AppNotice.show(context, 'Thanks for your feedback.');
       }
     } catch (error) {
       _showError(error);
@@ -134,9 +129,11 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
 
   void _showError(Object error) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
+    AppNotice.show(
       context,
-    ).showSnackBar(SnackBar(content: Text(collectionErrorMessage(error))));
+      collectionErrorMessage(error),
+      kind: NoticeKind.error,
+    );
   }
 
   @override
@@ -198,10 +195,10 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             children: [
               Text(
                 'RM ${review.proposedPrice.toStringAsFixed(2)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 29,
                   fontWeight: FontWeight.w900,
-                  color: AppColors.green,
+                  color: context.colors.green,
                 ),
               ),
               const SizedBox(height: 4),
@@ -296,10 +293,10 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
         _photo(review.proofImageUrl),
         const SizedBox(height: 16),
         if (pending) ...[
-          const Text(
+          Text(
             'The estimate was indicative. Only accept after agreeing to the '
             'inspected price and physical handover. Declining does not record a sale.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -373,9 +370,9 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
 
   Widget _photo(String path) {
     if (path.startsWith('demo://')) {
-      return const Text(
+      return Text(
         'Demo collection record: no real pickup photo exists.',
-        style: TextStyle(color: AppColors.muted),
+        style: TextStyle(color: context.colors.muted),
       );
     }
     _photoUrl ??= store.signedProofUrl(path);
@@ -413,7 +410,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                     onPressed: () => onSelected(value),
                     icon: Icon(
                       value <= selected ? AppIcons.starSolid : AppIcons.star,
-                      color: AppColors.amber,
+                      color: context.colors.amber,
                     ),
                   ),
               ],
@@ -489,8 +486,10 @@ class _DeclineReasonDialogState extends State<_DeclineReasonDialog> {
       FilledButton(
         onPressed: () {
           if (_controller.text.trim().length < 10) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Write at least 10 characters.')),
+            AppNotice.show(
+              context,
+              'Write at least 10 characters.',
+              kind: NoticeKind.error,
             );
             return;
           }

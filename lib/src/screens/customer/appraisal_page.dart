@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -116,9 +117,11 @@ class _AppraisalPageState extends State<AppraisalPage> {
       });
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(appraisalErrorMessage(error))));
+          appraisalErrorMessage(error),
+          kind: NoticeKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _refreshingHistory = false);
@@ -193,14 +196,14 @@ class _AppraisalPageState extends State<AppraisalPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
                     child: Text(
                       'Select brand',
                       style: TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w900,
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                       ),
                     ),
                   ),
@@ -222,7 +225,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                       itemBuilder: (context, index) => ListTile(
                         title: Text(matches[index]),
                         trailing: matches[index] == _brand
-                            ? const Icon(AppIcons.check, color: AppColors.green)
+                            ? Icon(AppIcons.check, color: context.colors.green)
                             : null,
                         onTap: () =>
                             Navigator.pop(sheetContext, matches[index]),
@@ -603,7 +606,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   shrinkWrap: true,
                   itemCount: _models.length,
                   separatorBuilder: (_, _) =>
-                      const Divider(height: 1, color: AppColors.line),
+                      Divider(height: 1, color: context.colors.line),
                   itemBuilder: (context, index) => ListTile(
                     title: Text(_models[index]),
                     trailing: const Icon(AppIcons.chevronRight),
@@ -614,9 +617,9 @@ class _AppraisalPageState extends State<AppraisalPage> {
             ),
           )
         else if (!_loadingModels && _message == null)
-          const Text(
+          Text(
             'No matching models. Try another search or brand.',
-            style: TextStyle(color: AppColors.muted),
+            style: TextStyle(color: context.colors.muted),
           ),
       ] else
         OutlinedButton.icon(
@@ -658,7 +661,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ],
     if (_message != null) ...[
       const SizedBox(height: 12),
-      Text(_message!, style: const TextStyle(color: AppColors.red)),
+      Text(_message!, style: TextStyle(color: context.colors.red)),
     ],
     const SizedBox(height: 24),
     FilledButton.icon(
@@ -691,7 +694,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     const SizedBox(height: 10),
     if (_history.isEmpty)
-      const Text('No estimates yet.', style: TextStyle(color: AppColors.muted))
+      Text('No estimates yet.', style: TextStyle(color: context.colors.muted))
     else
       ..._history.map(
         (record) => Padding(
@@ -702,12 +705,12 @@ class _AppraisalPageState extends State<AppraisalPage> {
               _pendingSubmission = null;
               _step = 2;
             }),
-            border: Border.all(color: AppColors.lineSoft),
+            border: Border.all(color: context.colors.lineSoft),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Icon(AppIcons.mobileSolid, color: AppColors.green),
+                  Icon(AppIcons.mobileSolid, color: context.colors.green),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -720,8 +723,8 @@ class _AppraisalPageState extends State<AppraisalPage> {
                         const SizedBox(height: 3),
                         Text(
                           '${record.appraisedAt.day}/${record.appraisedAt.month}/${record.appraisedAt.year}',
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                          style: TextStyle(
+                            color: context.colors.muted,
                             fontSize: 12,
                           ),
                         ),
@@ -734,8 +737,8 @@ class _AppraisalPageState extends State<AppraisalPage> {
                         : record.estimatedPrice == null
                         ? 'Reappraise'
                         : 'RM ${record.estimatedPrice!.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      color: AppColors.green,
+                    style: TextStyle(
+                      color: context.colors.green,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -763,16 +766,16 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     const SizedBox(height: 10),
     SurfaceCard(
-      color: AppColors.greenSoft,
+      color: context.colors.greenSoft,
       child: Row(
         children: [
-          const Icon(AppIcons.devices, color: AppColors.green),
+          Icon(AppIcons.devices, color: context.colors.green),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               _device!.displayName,
-              style: const TextStyle(
-                color: AppColors.ink,
+              style: TextStyle(
+                color: context.colors.ink,
                 fontWeight: FontWeight.w900,
               ),
             ),
@@ -783,8 +786,8 @@ class _AppraisalPageState extends State<AppraisalPage> {
     const SizedBox(height: 12),
     Text(
       '${_answers.length + (_issuesAnswered ? 1 : 0)} of 8 answered',
-      style: const TextStyle(
-        color: AppColors.muted,
+      style: TextStyle(
+        color: context.colors.muted,
         fontSize: 12,
         fontWeight: FontWeight.w700,
       ),
@@ -794,7 +797,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       value: (_answers.length + (_issuesAnswered ? 1 : 0)) / 8,
       minHeight: 5,
       borderRadius: BorderRadius.circular(AppRadii.md),
-      backgroundColor: AppColors.line,
+      backgroundColor: context.colors.line,
       color: AppColors.green,
     ),
     const SizedBox(height: 12),
@@ -856,7 +859,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
         ('Weak', 'weak'),
       ],
     ),
-    const Divider(height: 30, color: AppColors.line),
+    Divider(height: 30, color: context.colors.line),
     const _FieldLabel('08', 'Does the device have any of these issues?'),
     const SizedBox(height: 10),
     Wrap(
@@ -904,13 +907,13 @@ class _AppraisalPageState extends State<AppraisalPage> {
           width: 68,
           height: 68,
           decoration: BoxDecoration(
-            color: AppColors.greenSoft,
+            color: context.colors.greenSoft,
             borderRadius: BorderRadius.circular(AppRadii.md),
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: context.colors.line),
           ),
           clipBehavior: Clip.antiAlias,
           child: _photo == null
-              ? const Icon(AppIcons.mobileSolid, color: AppColors.green)
+              ? Icon(AppIcons.mobileSolid, color: context.colors.green)
               : Image.memory(_photo!, fit: BoxFit.cover),
         ),
         const SizedBox(width: 12),
@@ -931,19 +934,19 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     if (_message != null) ...[
       const SizedBox(height: 14),
-      Text(_message!, style: const TextStyle(color: AppColors.red)),
+      Text(_message!, style: TextStyle(color: context.colors.red)),
     ],
     const SizedBox(height: 20),
     FilledButton.icon(
       key: const Key('get-buyback-estimate'),
       onPressed: _submitting ? null : _submit,
       icon: _submitting
-          ? const SizedBox(
+          ? SizedBox(
               width: 18,
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Colors.white,
+                color: context.colors.muted,
               ),
             )
           : const Icon(AppIcons.calculator),
@@ -960,7 +963,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     key: Key('question-$keyName'),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Divider(height: 30, color: AppColors.line),
+      Divider(height: 30, color: context.colors.line),
       _FieldLabel(number, title),
       const SizedBox(height: 10),
       Wrap(
@@ -1063,7 +1066,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       const SizedBox(height: 10),
     ],
     if (_message != null) ...[
-      Text(_message!, style: const TextStyle(color: AppColors.red)),
+      Text(_message!, style: TextStyle(color: context.colors.red)),
       const SizedBox(height: 10),
     ],
     OutlinedButton.icon(
@@ -1087,7 +1090,7 @@ class _ProgressHeader extends StatelessWidget {
             child: Container(
               height: 2,
               margin: const EdgeInsets.only(bottom: 17),
-              color: step >= index ? AppColors.green : AppColors.line,
+              color: step >= index ? AppColors.green : context.colors.line,
             ),
           ),
         Column(
@@ -1097,10 +1100,10 @@ class _ProgressHeader extends StatelessWidget {
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: step >= index ? AppColors.green : Colors.white,
+                color: step >= index ? AppColors.green : context.colors.panel,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: step >= index ? AppColors.green : AppColors.line,
+                  color: step >= index ? AppColors.green : context.colors.line,
                 ),
               ),
               child: step > index
@@ -1108,7 +1111,9 @@ class _ProgressHeader extends StatelessWidget {
                   : Text(
                       '${index + 1}',
                       style: TextStyle(
-                        color: step == index ? Colors.white : AppColors.muted,
+                        color: step == index
+                            ? Colors.white
+                            : context.colors.muted,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1117,7 +1122,9 @@ class _ProgressHeader extends StatelessWidget {
             Text(
               const ['Device', 'Condition', 'Quote'][index],
               style: TextStyle(
-                color: step >= index ? AppColors.ink : AppColors.muted,
+                color: step >= index
+                    ? context.colors.ink
+                    : context.colors.muted,
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
               ),
@@ -1140,8 +1147,8 @@ class _SectionHeader extends StatelessWidget {
     children: [
       Text(
         title,
-        style: const TextStyle(
-          color: AppColors.ink,
+        style: TextStyle(
+          color: context.colors.ink,
           fontSize: 21,
           fontWeight: FontWeight.w900,
         ),
@@ -1150,7 +1157,7 @@ class _SectionHeader extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           subtitle!,
-          style: const TextStyle(color: AppColors.muted, height: 1.35),
+          style: TextStyle(color: context.colors.muted, height: 1.35),
         ),
       ],
     ],
@@ -1170,8 +1177,8 @@ class _FieldLabel extends StatelessWidget {
         width: 28,
         child: Text(
           number,
-          style: const TextStyle(
-            color: AppColors.green,
+          style: TextStyle(
+            color: context.colors.green,
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -1179,8 +1186,8 @@ class _FieldLabel extends StatelessWidget {
       Expanded(
         child: Text(
           title,
-          style: const TextStyle(
-            color: AppColors.ink,
+          style: TextStyle(
+            color: context.colors.ink,
             fontSize: 15,
             fontWeight: FontWeight.w800,
           ),
@@ -1199,12 +1206,12 @@ class _InlineNotice extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: AppColors.amberSoft,
+      color: context.colors.amberSoft,
       borderRadius: BorderRadius.circular(AppRadii.md),
     ),
     child: Row(
       children: [
-        const Icon(AppIcons.info, color: AppColors.amber),
+        Icon(AppIcons.info, color: context.colors.amber),
         const SizedBox(width: 8),
         Expanded(child: Text(message, style: const TextStyle(fontSize: 12))),
         IconButton(
@@ -1229,18 +1236,18 @@ class _EstimateResult extends StatelessWidget {
       children: [
         Text(
           record.deviceName,
-          style: const TextStyle(
-            color: AppColors.ink,
+          style: TextStyle(
+            color: context.colors.ink,
             fontSize: 17,
             fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 12),
         if (!record.hasEstimate && record.finalPrice == null)
-          const Text(
+          Text(
             'Estimate unavailable',
             style: TextStyle(
-              color: AppColors.amber,
+              color: context.colors.amber,
               fontSize: 23,
               fontWeight: FontWeight.w900,
             ),
@@ -1248,8 +1255,8 @@ class _EstimateResult extends StatelessWidget {
         else
           Text(
             'RM ${(record.finalPrice ?? record.estimatedPrice)!.toStringAsFixed(0)}',
-            style: const TextStyle(
-              color: AppColors.green,
+            style: TextStyle(
+              color: context.colors.green,
               fontSize: 34,
               fontWeight: FontWeight.w900,
             ),
@@ -1261,10 +1268,10 @@ class _EstimateResult extends StatelessWidget {
               : record.hasEstimate
               ? 'Estimated buyback value - Grade ${record.grade}'
               : 'This older record has no saved amount. Appraise the device again for a new quote.',
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         ),
         if (record.hasEstimate) ...[
-          const Divider(height: 28, color: AppColors.line),
+          Divider(height: 28, color: context.colors.line),
           if (record.finalPrice != null)
             InfoRow(
               label: 'Original estimate',
@@ -1286,13 +1293,13 @@ class _EstimateResult extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(AppIcons.warning, size: 18, color: AppColors.amber),
+                Icon(AppIcons.warning, size: 18, color: context.colors.amber),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     caution,
-                    style: const TextStyle(
-                      color: AppColors.ink,
+                    style: TextStyle(
+                      color: context.colors.ink,
                       fontSize: 12,
                       height: 1.35,
                     ),
@@ -1304,9 +1311,13 @@ class _EstimateResult extends StatelessWidget {
           ],
         ],
         const SizedBox(height: 14),
-        const Text(
+        Text(
           'FYP estimate in RM, not a guaranteed offer. The final buyback price is confirmed after physical inspection. Marketplace resale pricing is separate.',
-          style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35),
+          style: TextStyle(
+            color: context.colors.muted,
+            fontSize: 12,
+            height: 1.35,
+          ),
         ),
       ],
     ),
@@ -1327,9 +1338,9 @@ class _PriceBreakdown extends StatelessWidget {
       'Price adjustments',
       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
     ),
-    subtitle: const Text(
+    subtitle: Text(
       'Based on your selected condition',
-      style: TextStyle(fontSize: 12, color: AppColors.muted),
+      style: TextStyle(fontSize: 12, color: context.colors.muted),
     ),
     children: [
       for (final adjustment in record.adjustments)
@@ -1347,9 +1358,13 @@ class _PriceBreakdown extends StatelessWidget {
           ),
         ),
       const SizedBox(height: 4),
-      const Text(
+      Text(
         'Factors are multiplied, not added. The model reference is a published trade-in credit, not a cash offer.',
-        style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35),
+        style: TextStyle(
+          color: context.colors.muted,
+          fontSize: 12,
+          height: 1.35,
+        ),
       ),
     ],
   );

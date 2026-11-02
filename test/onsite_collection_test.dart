@@ -1,3 +1,4 @@
+import 'support/notice_helpers.dart';
 import 'dart:typed_data';
 
 import 'package:ecocycle/src/models/appraisal_data.dart';
@@ -135,22 +136,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('RM 620.00'), findsOneWidget);
+    await dismissNotice(tester);
     await tester.scrollUntilVisible(
       find.text('Confirm collection at this price'),
       250,
     );
-    await tester.tap(find.text('Confirm collection at this price'));
+    await tapAfterNotice(tester, find.text('Confirm collection at this price'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Accept offer'));
+    await tapAfterNotice(tester, find.text('Accept offer'));
     await tester.pumpAndSettle();
     expect(fake.review.offerStatus, 'accepted');
 
     await tester.ensureVisible(find.byTooltip('Collection process: 5 stars'));
-    await tester.tap(find.byTooltip('Collection process: 5 stars'));
+    await tapAfterNotice(tester, find.byTooltip('Collection process: 5 stars'));
     await tester.ensureVisible(find.byTooltip('Collector: 4 stars'));
-    await tester.tap(find.byTooltip('Collector: 4 stars'));
+    await tapAfterNotice(tester, find.byTooltip('Collector: 4 stars'));
     await tester.ensureVisible(find.text('Submit ratings'));
-    await tester.tap(find.text('Submit ratings').first);
+    await tapAfterNotice(tester, find.text('Submit ratings').first);
     await tester.pumpAndSettle();
     expect(fake.submitCount, 1);
     expect(fake.review.processRating, 5);
@@ -171,13 +173,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Decline offer'));
-    await tester.tap(find.text('Decline offer'));
+    await tapAfterNotice(tester, find.text('Decline offer'));
     await tester.pumpAndSettle();
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byType(TextField).last,
       'The inspected amount is lower than expected.',
     );
-    await tester.tap(find.text('Decline offer').last);
+    await tapAfterNotice(tester, find.text('Decline offer').last);
     await tester.pumpAndSettle();
     expect(fake.review.bookingStatus, 'cancelled');
     expect(fake.review.offerStatus, 'declined');

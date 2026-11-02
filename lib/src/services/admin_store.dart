@@ -8,6 +8,7 @@ import 'error_messages.dart';
 abstract class AdminStore {
   /// The signed-in admin, who cannot change their own role or status.
   String? get currentUserId;
+  Future<bool> isOwnerAdmin();
   Future<List<AdminUser>> loadUsers();
   Future<void> setUserRole(String userId, String role);
   Future<void> setUserStatus(String userId, bool active);
@@ -42,6 +43,12 @@ class SupabaseAdminStore implements AdminStore {
   @override
   String? get currentUserId => _client.auth.currentUser?.id;
 
+  @override
+  Future<bool> isOwnerAdmin() async {
+    _signedIn();
+    return await _client.rpc('is_owner_admin') == true;
+  }
+
   void _signedIn() {
     if (_client.auth.currentUser == null) {
       throw const AdminException('Please log in again.');
@@ -55,7 +62,8 @@ class SupabaseAdminStore implements AdminStore {
         .from('profiles')
         .select(
           'id,display_name,email,phone,role,status,created_at,last_login_at,'
-          'deleted_at,privacy_accepted_at',
+          'deleted_at,privacy_accepted_at,'
+          'admin:admin!admin_user_id_fkey(admin_id,user_id,admin_role,permission_level,status)',
         )
         .order('created_at', ascending: false)
         .limit(500);

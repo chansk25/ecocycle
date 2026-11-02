@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/home_collection_store.dart';
 import '../../services/notification_store.dart';
+import '../../services/collector_schedule_store.dart';
 import '../../theme/app_icons.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
@@ -13,10 +14,12 @@ class CollectorShell extends StatefulWidget {
     super.key,
     this.collectionStore,
     this.notificationStore,
+    this.scheduleStore,
   });
 
   final HomeCollectionStore? collectionStore;
   final NotificationStore? notificationStore;
+  final CollectorScheduleStore? scheduleStore;
 
   @override
   State<CollectorShell> createState() => _CollectorShellState();
@@ -63,6 +66,8 @@ class _CollectorShellState extends State<CollectorShell> {
           view: index,
           store: widget.collectionStore,
           notificationStore: widget.notificationStore,
+          scheduleStore: widget.scheduleStore,
+          onOpenTasks: () => setState(() => index = 0),
         ),
       ),
     ),

@@ -65,6 +65,9 @@ abstract class MarketplaceStore {
   Future<void> advanceOrder(String orderId, String status);
   Future<void> shipOrder(String orderId, String courier, String trackingNo);
   Future<void> requestReturn(String orderId, String reasonCode, String details);
+  Future<String> cancelPaidOrder(String orderId, String reason);
+  Future<void> receiveReturn(String returnId);
+  Future<void> inspectReturn(String returnId, bool passed, String note);
   Future<void> decideReturn(String returnId, bool approve, String? note);
 
   /// Refunds an approved request in full through Stripe. Returns false while
@@ -344,7 +347,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
   static const _orderColumns =
       'order_id,customer_id,total_amount,order_status,created_at,delivery_address,'
       'checkout_id,shipped_at,completed_at,'
-      'order_item(order_item_id,order_id,product_id,quantity,price,subtotal,'
+      'order_item(order_item_id,order_id,product_id,quantity,price,subtotal,product_snapshot,'
       'marketplace_product(product_name,grade,capacity,warranty_months)),'
       'payment(payment_id,order_id,payment_method,amount,payment_status,paid_at,transaction_ref)';
 
@@ -358,7 +361,8 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
             '$_orderColumns,courier_name,tracking_no,'
             'return_request(return_id,order_id,request_type,reason_code,details,'
             'status,admin_note,decided_at,refund_amount,refund_ref,refunded_at,'
-            'requested_at)',
+            'requested_at,received_at,inspected_at,inspection_passed,inspection_note,'
+            'refund_state,refund_error,stripe_refund_id)',
           )
           // Newest request first: the order shows its latest one.
           .order(
@@ -369,16 +373,14 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
           .order('created_at', ascending: false);
       return rows.map(MarketplaceOrder.fromMap).toList();
     } on PostgrestException catch (error) {
-      // Before admin_operations_setup.sql: no tracking or return columns.
+      // Refund and inspection controls require the marketplace feedback migration.
       final missing =
           const {'42703', 'PGRST200', 'PGRST100'}.contains(error.code) ||
           error.message.contains('42703');
       if (!missing) rethrow;
-      final rows = await client
-          .from('orders')
-          .select(_orderColumns)
-          .order('created_at', ascending: false);
-      return rows.map(MarketplaceOrder.fromMap).toList();
+      throw const MarketplaceCheckoutException(
+        'Marketplace update is required before orders can be loaded. Contact support.',
+      );
     }
   }
 
@@ -439,13 +441,15 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
   }
 
   @override
-  Future<bool> refundReturn(String returnId) async {
+  Future<bool> refundReturn(String returnId) => _refund(returnId);
+
+  Future<bool> _refund(String returnId, {String? verifyRefundId}) async {
     _userId;
     late final FunctionResponse response;
     try {
       response = await client.functions.invoke(
         'marketplace-refund',
-        body: {'return_id': returnId},
+        body: {'return_id': returnId, 'verify_refund_id': ?verifyRefundId},
       );
     } on FunctionException catch (error) {
       final details = error.details;
@@ -471,15 +475,49 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
       );
     }
     final data = response.data;
-    return !(data is Map && data['state'] == 'pending');
+    if (data is Map && data['state'] == 'refunded') return true;
+    if (data is Map && ['pending', 'requires_action'].contains(data['state'])) {
+      return false;
+    }
+    throw const MarketplaceCheckoutException(
+      'Stripe refund was not confirmed. Refresh and check again.',
+    );
   }
 
   @override
   Future<void> recordManualRefund(String returnId, String reference) async {
-    _userId;
+    if (!await _refund(returnId, verifyRefundId: reference.trim())) {
+      throw const MarketplaceCheckoutException(
+        'Stripe refund is still pending. It has not been recorded as successful.',
+      );
+    }
+  }
+
+  @override
+  Future<String> cancelPaidOrder(String orderId, String reason) async =>
+      await client.rpc(
+            'admin_cancel_marketplace_order',
+            params: {'p_order_id': orderId, 'p_reason': reason.trim()},
+          )
+          as String;
+
+  @override
+  Future<void> receiveReturn(String returnId) async {
     await client.rpc(
-      'admin_record_manual_refund',
-      params: {'p_return_id': returnId, 'p_reference': reference.trim()},
+      'admin_receive_marketplace_return',
+      params: {'p_return_id': returnId},
+    );
+  }
+
+  @override
+  Future<void> inspectReturn(String returnId, bool passed, String note) async {
+    await client.rpc(
+      'admin_inspect_marketplace_return',
+      params: {
+        'p_return_id': returnId,
+        'p_passed': passed,
+        'p_note': note.trim(),
+      },
     );
   }
 }

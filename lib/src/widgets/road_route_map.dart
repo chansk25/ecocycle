@@ -107,7 +107,9 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
             Icon(
               route == null ? AppIcons.route : AppIcons.routeSolid,
               size: 17,
-              color: route == null ? AppColors.muted : AppColors.green,
+              color: route == null
+                  ? context.colors.muted
+                  : context.colors.green,
             ),
             const SizedBox(width: 6),
             Expanded(
@@ -117,7 +119,7 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
                     : _loading
                     ? 'Calculating road route...'
                     : 'Road route unavailable; showing locations only.',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
             ),
           ],
@@ -127,7 +129,7 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
             approximate
                 ? 'GPS accuracy about +/-${widget.originAccuracyMeters!.round()} m. Route starts from an approximate position; ETA excludes traffic.'
                 : 'Route: OSRM / OpenStreetMap · ETA excludes live traffic.',
-            style: const TextStyle(color: AppColors.muted, fontSize: 11),
+            style: TextStyle(color: context.colors.muted, fontSize: 11),
           ),
       ],
     );

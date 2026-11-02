@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -200,7 +201,7 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
       _error(const PickupExceptionError('Write at least 10 characters.'));
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Report visit exception?'),
@@ -253,7 +254,7 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
       _error(const PickupExceptionError('Write at least 10 characters.'));
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Demo report'),
@@ -300,9 +301,11 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
 
   void _error(Object error) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
+    AppNotice.show(
       context,
-    ).showSnackBar(SnackBar(content: Text(pickupExceptionErrorMessage(error))));
+      pickupExceptionErrorMessage(error),
+      kind: NoticeKind.error,
+    );
   }
 
   Widget _gpsCard() {
@@ -338,7 +341,7 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(text, style: const TextStyle(color: AppColors.muted)),
+            child: Text(text, style: TextStyle(color: context.colors.muted)),
           ),
           IconButton(
             tooltip: 'Refresh GPS',
@@ -402,8 +405,8 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
                               null => null,
                               final blocker => Text(
                                 blocker,
-                                style: const TextStyle(
-                                  color: AppColors.amber,
+                                style: TextStyle(
+                                  color: context.colors.amber,
                                   fontSize: 12,
                                 ),
                               ),
@@ -439,7 +442,7 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
                     ? 'Arrival time unavailable. Mark arrival first.'
                     : 'Arrival recorded at ${_clock(_arrivedAt!)}. '
                           'Wait 10 minutes and log two contact attempts at least 3 minutes apart.',
-                style: const TextStyle(color: AppColors.muted),
+                style: TextStyle(color: context.colors.muted),
               ),
             ),
             const SizedBox(height: 12),
@@ -490,13 +493,13 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
                   const SizedBox(height: 8),
                   Text(
                     'Customer phone: ${widget.job.customerPhone}',
-                    style: const TextStyle(color: AppColors.muted),
+                    style: TextStyle(color: context.colors.muted),
                   ),
                 ],
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Log an attempt only after making it. These entries are manually recorded.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ],
             ),
@@ -525,16 +528,16 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
           ],
           if (reason == null) ...[
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Choose what happened to continue.',
-              style: TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
           ],
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'GPS and contact records support review but do not prove absence. '
             'The customer keeps the device until a separate inspected offer is accepted.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ],
       ),

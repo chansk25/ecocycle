@@ -121,14 +121,14 @@ class _RealtimeError extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.amberSoft,
+        color: context.colors.amberSoft,
         borderRadius: BorderRadius.circular(AppRadii.lg),
         border: Border.all(color: AppColors.amber.withValues(alpha: 0.35)),
       ),
-      child: const Text(
+      child: Text(
         'Live bin data is unavailable right now. Showing sample bins.',
         style: TextStyle(
-          color: Color(0xFF7A5208),
+          color: context.colors.amber,
           fontSize: 12,
           height: 1.35,
           fontWeight: FontWeight.w700,

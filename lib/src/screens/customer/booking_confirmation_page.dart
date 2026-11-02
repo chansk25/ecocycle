@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -62,10 +63,10 @@ class BookingConfirmationPage extends StatelessWidget {
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'We will confirm your slot and assign a collector.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.muted),
+            style: TextStyle(color: context.colors.muted),
           ),
           const SizedBox(height: 18),
           SurfaceCard(
@@ -73,10 +74,10 @@ class BookingConfirmationPage extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Booking reference',
-                        style: TextStyle(color: AppColors.muted),
+                        style: TextStyle(color: context.colors.muted),
                       ),
                     ),
                     Text(
@@ -92,16 +93,14 @@ class BookingConfirmationPage extends StatelessWidget {
                       onPressed: () async {
                         await Clipboard.setData(ClipboardData(text: reference));
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('$reference copied.')),
-                          );
+                          AppNotice.show(context, '$reference copied.');
                         }
                       },
                       icon: const Icon(AppIcons.clipboard, size: 18),
                     ),
                   ],
                 ),
-                const Divider(height: 18, color: AppColors.line),
+                Divider(height: 18, color: context.colors.line),
                 InfoRow(label: 'Device', value: deviceName),
                 if (estimatedPrice != null)
                   InfoRow(

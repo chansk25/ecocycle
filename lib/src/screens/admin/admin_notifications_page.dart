@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -7,6 +8,7 @@ import '../../services/notification_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/notification_email_admin_panel.dart';
 
 /// Notification composer (Project 1 Figure 4.45), sent notices and the
 /// switches for automatic notifications.
@@ -57,8 +59,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
     _settingOverrides.clear();
   });
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _send() async {
     final title = _title.text.trim();
@@ -74,7 +75,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
     setState(() => _formError = null);
     final count = await _recipients?.catchError((Object _) => -1);
     if (!mounted) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Send this notice?'),
@@ -118,7 +119,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
   }
 
   Future<void> _delete(Announcement notice) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete this notice?'),
@@ -132,7 +133,10 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
             child: const Text('Keep'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.colors.red,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
           ),
@@ -181,7 +185,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
           IconButton(
             tooltip: 'Refresh',
             onPressed: _reload,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
@@ -209,6 +213,10 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
       _sentCard(),
       const SizedBox(height: 18),
       _settingsCard(),
+      if (widget.store == null) ...[
+        const SizedBox(height: 18),
+        const NotificationEmailAdminPanel(),
+      ],
     ],
   );
 
@@ -276,7 +284,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               _formError!,
-              style: const TextStyle(color: AppColors.red),
+              style: TextStyle(color: context.colors.red),
             ),
           ),
         const SizedBox(height: 4),
@@ -309,9 +317,9 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.field,
+              color: context.colors.field,
               borderRadius: BorderRadius.circular(AppRadii.md),
-              border: Border.all(color: AppColors.lineSoft),
+              border: Border.all(color: context.colors.lineSoft),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,8 +332,8 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
                         style: TextStyle(
                           fontWeight: FontWeight.w900,
                           color: title.isEmpty
-                              ? AppColors.muted
-                              : AppColors.ink,
+                              ? context.colors.muted
+                              : context.colors.ink,
                         ),
                       ),
                     ),
@@ -338,13 +346,13 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
                 const SizedBox(height: 6),
                 Text(
                   body.isEmpty ? 'Your message appears here.' : body,
-                  style: const TextStyle(color: AppColors.muted, height: 1.35),
+                  style: TextStyle(color: context.colors.muted, height: 1.35),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   announcementSubsystems[_subsystem]!,
-                  style: const TextStyle(
-                    color: AppColors.muted,
+                  style: TextStyle(
+                    color: context.colors.muted,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -375,10 +383,10 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
             ],
           ),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'Recipients see the notice in their notification center. '
             'Deleting a notice removes it for everyone.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ],
       ),
@@ -399,7 +407,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
             ),
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.colors.line),
           FutureBuilder<List<Announcement>>(
             future: _sent,
             builder: (context, snapshot) {
@@ -439,7 +447,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
                       trailing: IconButton(
                         tooltip: 'Delete notice',
                         onPressed: () => _delete(notice),
-                        icon: const Icon(AppIcons.trash, color: AppColors.red),
+                        icon: Icon(AppIcons.trash, color: context.colors.red),
                       ),
                     ),
                 ],
@@ -465,14 +473,14 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
             child: Text(
               'Sent by the system when a booking, payout or order changes.',
-              style: TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.colors.line),
           FutureBuilder<List<NotificationSetting>>(
             future: _settings,
             builder: (context, snapshot) {
@@ -502,8 +510,8 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
                         padding: const EdgeInsets.fromLTRB(18, 14, 18, 2),
                         child: Text(
                           audience.$2.toUpperCase(),
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                          style: TextStyle(
+                            color: context.colors.muted,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
@@ -540,9 +548,9 @@ class _PreviewStat extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.colors.panel,
       borderRadius: BorderRadius.circular(AppRadii.md),
-      border: Border.all(color: AppColors.lineSoft),
+      border: Border.all(color: context.colors.lineSoft),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -554,7 +562,7 @@ class _PreviewStat extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           label,
-          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
       ],
     ),
@@ -569,6 +577,6 @@ class _PanelMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(22),
-    child: Text(text, style: const TextStyle(color: AppColors.muted)),
+    child: Text(text, style: TextStyle(color: context.colors.muted)),
   );
 }

@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
@@ -30,7 +31,7 @@ class AdminCardTitle extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   subtitle!,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ],
             ],
@@ -50,7 +51,7 @@ class AdminPanelMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(22),
-    child: Text(text, style: const TextStyle(color: AppColors.muted)),
+    child: Text(text, style: TextStyle(color: context.colors.muted)),
   );
 }
 
@@ -72,7 +73,7 @@ Future<bool> confirmAdminAction(
   required String confirmLabel,
   bool destructive = false,
 }) async =>
-    await showDialog<bool>(
+    await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
@@ -84,7 +85,10 @@ Future<bool> confirmAdminAction(
           ),
           FilledButton(
             style: destructive
-                ? FilledButton.styleFrom(backgroundColor: AppColors.red)
+                ? FilledButton.styleFrom(
+                    backgroundColor: context.colors.red,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  )
                 : null,
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(confirmLabel),

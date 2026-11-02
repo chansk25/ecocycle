@@ -55,7 +55,7 @@ class BookingAppointment {
   bool get canChange =>
       bookingStatus == 'pending' || bookingStatus == 'confirmed';
   bool get canCancelBeforeInspection =>
-      const {'assigned', 'en_route', 'arrived'}.contains(bookingStatus) &&
+      bookingStatus == 'assigned' &&
       inspectionStatus == null &&
       exceptionStatus == null;
 

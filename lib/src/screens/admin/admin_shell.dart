@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -5,9 +6,11 @@ import '../../app_routes.dart';
 import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
 import '../../services/admin_store.dart';
+import '../../services/collection_jobs_controller.dart';
 import '../../services/auth_service.dart';
 import '../../services/document_store.dart';
 import '../../services/home_collection_store.dart';
+import '../../services/collector_schedule_store.dart';
 import '../../services/marketplace_store.dart';
 import '../../services/notification_store.dart';
 import '../../theme/app_icons.dart';
@@ -15,6 +18,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
 import '../shared/notification_center.dart';
+import '../shared/collector_timetable_page.dart';
 import 'admin_notifications_page.dart';
 import 'admin_pricing_page.dart';
 import 'admin_reports_page.dart';
@@ -31,6 +35,7 @@ class AdminShell extends StatefulWidget {
     this.notificationStore,
     this.adminStore,
     this.documentStore,
+    this.scheduleStore,
   });
 
   final HomeCollectionStore? collectionStore;
@@ -38,6 +43,7 @@ class AdminShell extends StatefulWidget {
   final NotificationStore? notificationStore;
   final AdminStore? adminStore;
   final DocumentStore? documentStore;
+  final CollectorScheduleStore? scheduleStore;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -78,9 +84,11 @@ class _AdminShellState extends State<AdminShell> {
       ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+          authErrorMessage(error),
+          kind: NoticeKind.error,
+        );
       }
     }
   }
@@ -91,7 +99,11 @@ class _AdminShellState extends State<AdminShell> {
       onOpenCollection: () => setState(() => index = 1),
     ),
     1 => HomeCollectionAdminPage(store: _store),
-    2 => _AdminCollectorsPage(store: _store),
+    2 => _AdminCollectorsPage(
+      store: _store,
+      scheduleStore: widget.scheduleStore,
+      onOpenCollection: () => setState(() => index = 1),
+    ),
     3 => AdminPricingPage(store: widget.adminStore),
     4 => AdminMarketplacePage(store: widget.marketplaceStore),
     5 => AdminMarketplaceOrdersPage(store: widget.marketplaceStore),
@@ -149,6 +161,7 @@ class _AdminShellState extends State<AdminShell> {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
           actions: [
+            const ThemeToggleButton(),
             NotificationBell(store: widget.notificationStore),
             IconButton(
               tooltip: 'Log out',
@@ -215,7 +228,7 @@ class AdminSideNav extends StatelessWidget {
                 child: const Icon(AppIcons.recycle, color: Colors.white),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -230,7 +243,7 @@ class AdminSideNav extends StatelessWidget {
                     Text(
                       'OPERATIONS PORTAL',
                       style: TextStyle(
-                        color: Color(0xFF9EB2B4),
+                        color: context.colors.tone(Color(0xFF9EB2B4)),
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
                       ),
@@ -281,9 +294,11 @@ class AdminSideNav extends StatelessWidget {
                           Icon(
                             items[i].icon,
                             size: 19,
-                            color: i == selectedIndex
-                                ? Colors.white
-                                : const Color(0xFFAFBEC0),
+                            color: context.colors.tone(
+                              i == selectedIndex
+                                  ? Colors.white
+                                  : const Color(0xFFAFBEC0),
+                            ),
                           ),
                           const SizedBox(width: 11),
                           Expanded(
@@ -292,9 +307,11 @@ class AdminSideNav extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: i == selectedIndex
-                                    ? Colors.white
-                                    : const Color(0xFFCFDADB),
+                                color: context.colors.tone(
+                                  i == selectedIndex
+                                      ? Colors.white
+                                      : const Color(0xFFCFDADB),
+                                ),
                                 fontSize: 13,
                                 fontWeight: i == selectedIndex
                                     ? FontWeight.w800
@@ -326,16 +343,19 @@ class AdminSideNav extends StatelessWidget {
             'Administrator',
             style: TextStyle(color: Colors.white, fontSize: 12),
           ),
-          subtitle: const Text(
+          subtitle: Text(
             'Signed in',
-            style: TextStyle(color: Color(0xFF9EB2B4), fontSize: 10),
+            style: TextStyle(
+              color: context.colors.tone(Color(0xFF9EB2B4)),
+              fontSize: 10,
+            ),
           ),
           trailing: IconButton(
             tooltip: 'Log out',
             onPressed: onLogout,
-            icon: const Icon(
+            icon: Icon(
               AppIcons.logOut,
-              color: Color(0xFFCFDADB),
+              color: context.colors.tone(Color(0xFFCFDADB)),
               size: 19,
             ),
           ),
@@ -355,10 +375,10 @@ class _SoonTag extends StatelessWidget {
       color: Colors.white.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(AppRadii.pill),
     ),
-    child: const Text(
+    child: Text(
       'Soon',
       style: TextStyle(
-        color: Color(0xFF91A9AA),
+        color: context.colors.tone(Color(0xFF91A9AA)),
         fontSize: 9.5,
         fontWeight: FontWeight.w800,
       ),
@@ -375,8 +395,8 @@ class _NavSection extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(14, 13, 0, 7),
     child: Text(
       title,
-      style: const TextStyle(
-        color: Color(0xFF91A9AA),
+      style: TextStyle(
+        color: context.colors.tone(Color(0xFF91A9AA)),
         fontSize: 10,
         fontWeight: FontWeight.w800,
       ),
@@ -400,21 +420,21 @@ class _AdminTopBar extends StatelessWidget {
     return Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 28),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: AppColors.line)),
+      decoration: BoxDecoration(
+        color: context.colors.panel,
+        border: Border(bottom: BorderSide(color: context.colors.line)),
       ),
       child: Row(
         children: [
-          const Icon(AppIcons.home, size: 18, color: AppColors.muted),
+          Icon(AppIcons.home, size: 18, color: context.colors.muted),
           const SizedBox(width: 8),
-          const Icon(AppIcons.chevronRight, size: 16, color: AppColors.muted),
+          Icon(AppIcons.chevronRight, size: 16, color: context.colors.muted),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               section,
-              style: const TextStyle(
-                color: AppColors.ink,
+              style: TextStyle(
+                color: context.colors.ink,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -422,14 +442,18 @@ class _AdminTopBar extends StatelessWidget {
           ),
           Text(
             '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const SizedBox(width: 12),
-          NotificationBell(store: notificationStore, color: AppColors.muted),
+          NotificationBell(
+            store: notificationStore,
+            color: context.colors.muted,
+          ),
+          const ThemeToggleButton(),
           const SizedBox(width: 8),
-          Container(width: 1, height: 22, color: AppColors.line),
+          Container(width: 1, height: 22, color: context.colors.line),
           const SizedBox(width: 14),
-          const Icon(AppIcons.shield, color: AppColors.green, size: 19),
+          Icon(AppIcons.shield, color: context.colors.green, size: 19),
           const SizedBox(width: 6),
           const Text('Admin', style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(width: 8),
@@ -458,9 +482,20 @@ class AdminDashboardPage extends StatefulWidget {
 }
 
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
-  late Stream<List<CollectionJob>> _jobs = widget.store.watchJobs();
+  late final _feed = CollectionJobsController(widget.store)
+    ..addListener(_updated);
 
-  void _refresh() => setState(() => _jobs = widget.store.watchJobs());
+  void _updated() {
+    if (mounted) setState(() {});
+  }
+
+  void _refresh() => _feed.refresh();
+
+  @override
+  void dispose() {
+    _feed.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AppPage(
@@ -478,43 +513,52 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           ),
           IconButton(
             tooltip: 'Refresh dashboard',
-            onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            onPressed: _feed.loading ? null : _refresh,
+            icon: _feed.loading
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
       const SizedBox(height: 22),
-      StreamBuilder<List<CollectionJob>>(
-        stream: _jobs,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return SurfaceCard(
-              child: Row(
-                children: [
-                  const Icon(AppIcons.offline, color: AppColors.amber),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      collectionErrorMessage(snapshot.error!),
-                      style: const TextStyle(color: AppColors.muted),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Retry',
-                    onPressed: _refresh,
-                    icon: const Icon(AppIcons.refresh),
-                  ),
-                ],
+      if (_feed.loading)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: Column(
+            children: [
+              LinearProgressIndicator(),
+              SizedBox(height: 6),
+              Text('Loading fresh dashboard data…'),
+            ],
+          ),
+        ),
+      if (_feed.error != null)
+        SurfaceCard(
+          child: Row(
+            children: [
+              Icon(AppIcons.offline, color: context.colors.amber),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  collectionErrorMessage(_feed.error!),
+                  style: TextStyle(color: context.colors.muted),
+                ),
               ),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Padding(
-              padding: EdgeInsets.all(30),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          final jobs = snapshot.data!;
+              IconButton(
+                tooltip: 'Retry',
+                onPressed: _refresh,
+                icon: const Icon(AppIcons.refresh),
+              ),
+            ],
+          ),
+        ),
+      Builder(
+        builder: (context) {
+          final jobs = _feed.jobs;
+          if (jobs == null) return const SizedBox.shrink();
           // Soonest pickups first; the feed itself is newest-date first.
           final upcoming =
               jobs
@@ -618,18 +662,18 @@ class _DashboardSchedule extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         if (jobs.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 32),
             child: Center(
               child: Text(
                 'No active collection requests',
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(color: context.colors.muted),
               ),
             ),
           )
         else
           for (final job in jobs) ...[
-            const Divider(height: 1, color: AppColors.line),
+            Divider(height: 1, color: context.colors.line),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 13),
               child: Row(
@@ -638,12 +682,12 @@ class _DashboardSchedule extends StatelessWidget {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: AppColors.greenSoft,
+                      color: context.colors.greenSoft,
                       borderRadius: BorderRadius.circular(AppRadii.sm),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       AppIcons.devices,
-                      color: AppColors.green,
+                      color: context.colors.green,
                       size: 19,
                     ),
                   ),
@@ -662,8 +706,8 @@ class _DashboardSchedule extends StatelessWidget {
                           job.deviceName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                          style: TextStyle(
+                            color: context.colors.muted,
                             fontSize: 12,
                           ),
                         ),
@@ -683,8 +727,8 @@ class _DashboardSchedule extends StatelessWidget {
                       ),
                       Text(
                         collectionStatusLabel(job.bookingStatus),
-                        style: const TextStyle(
-                          color: AppColors.green,
+                        style: TextStyle(
+                          color: context.colors.green,
                           fontSize: 11,
                         ),
                       ),
@@ -713,19 +757,24 @@ class _DashboardWorkspace extends StatelessWidget {
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 13),
-        _line(AppIcons.truck, 'Home collection', 'Live'),
-        _line(AppIcons.store, 'Marketplace', 'Live'),
-        _line(AppIcons.trash, 'Smart bins', 'Coming soon'),
-        _line(AppIcons.chart, 'Reports', 'Coming soon'),
+        _line(context, AppIcons.truck, 'Home collection', 'Live'),
+        _line(context, AppIcons.store, 'Marketplace', 'Live'),
+        _line(context, AppIcons.trash, 'Smart bins', 'Coming soon'),
+        _line(context, AppIcons.chart, 'Reports', 'Live'),
       ],
     ),
   );
 
-  Widget _line(IconData icon, String name, String state) => Padding(
+  Widget _line(
+    BuildContext context,
+    IconData icon,
+    String name,
+    String state,
+  ) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 11),
     child: Row(
       children: [
-        Icon(icon, size: 19, color: AppColors.muted),
+        Icon(icon, size: 19, color: context.colors.muted),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -738,7 +787,9 @@ class _DashboardWorkspace extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w800,
-            color: state == 'Live' ? AppColors.green : AppColors.muted,
+            color: state == 'Live'
+                ? context.colors.green
+                : context.colors.muted,
           ),
         ),
       ],
@@ -747,14 +798,22 @@ class _DashboardWorkspace extends StatelessWidget {
 }
 
 class _AdminCollectorsPage extends StatefulWidget {
-  const _AdminCollectorsPage({required this.store});
+  const _AdminCollectorsPage({
+    required this.store,
+    this.scheduleStore,
+    this.onOpenCollection,
+  });
   final HomeCollectionStore store;
+  final CollectorScheduleStore? scheduleStore;
+  final VoidCallback? onOpenCollection;
 
   @override
   State<_AdminCollectorsPage> createState() => _AdminCollectorsPageState();
 }
 
 class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
+  bool _timetable = false;
+  String? _selectedCollector;
   late Future<List<CollectorAccount>> _collectors = widget.store
       .loadCollectors();
   String _query = '';
@@ -764,7 +823,39 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
   });
 
   @override
-  Widget build(BuildContext context) => AppPage(
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Team')),
+              ButtonSegment(value: true, label: Text('Timetable')),
+            ],
+            selected: {_timetable},
+            onSelectionChanged: (value) => setState(() {
+              _timetable = value.single;
+              _selectedCollector = null;
+            }),
+          ),
+        ),
+      ),
+      Expanded(
+        child: _timetable
+            ? CollectorTimetablePage(
+                admin: true,
+                store: widget.scheduleStore,
+                initialCollectorId: _selectedCollector,
+                onOpenTasks: widget.onOpenCollection,
+              )
+            : _team(context),
+      ),
+    ],
+  );
+
+  Widget _team(BuildContext context) => AppPage(
     maxWidth: 1240,
     padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
     children: [
@@ -780,7 +871,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
           IconButton(
             tooltip: 'Refresh collectors',
             onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
@@ -792,7 +883,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
             return SurfaceCard(
               child: Row(
                 children: [
-                  const Icon(AppIcons.offline, color: AppColors.amber),
+                  Icon(AppIcons.offline, color: context.colors.amber),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(collectionErrorMessage(snapshot.error!)),
@@ -875,18 +966,24 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
                         ),
                       ),
                     ),
-                    const Divider(height: 1, color: AppColors.line),
+                    Divider(height: 1, color: context.colors.line),
                     if (visible.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 52),
                         child: Text(
                           'No collectors found',
-                          style: TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                       )
                     else
                       for (final collector in visible)
-                        _CollectorDirectoryRow(collector: collector),
+                        _CollectorDirectoryRow(
+                          collector: collector,
+                          onTimetable: () => setState(() {
+                            _selectedCollector = collector.collectorId;
+                            _timetable = true;
+                          }),
+                        ),
                   ],
                 ),
               ),
@@ -899,14 +996,18 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
 }
 
 class _CollectorDirectoryRow extends StatelessWidget {
-  const _CollectorDirectoryRow({required this.collector});
+  const _CollectorDirectoryRow({
+    required this.collector,
+    required this.onTimetable,
+  });
   final CollectorAccount collector;
+  final VoidCallback onTimetable;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: AppColors.line)),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: context.colors.line)),
     ),
     child: LayoutBuilder(
       builder: (context, constraints) {
@@ -914,11 +1015,11 @@ class _CollectorDirectoryRow extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 18,
-              backgroundColor: AppColors.greenSoft,
+              backgroundColor: context.colors.greenSoft,
               child: Text(
                 collector.name.isEmpty ? 'C' : collector.name[0].toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.green,
+                style: TextStyle(
+                  color: context.colors.green,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -948,15 +1049,20 @@ class _CollectorDirectoryRow extends StatelessWidget {
               const SizedBox(height: 11),
               Text(
                 'Vehicle  ${collector.vehicleNo ?? 'Not set'}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
               const SizedBox(height: 3),
               Text(
                 'Area  ${collector.assignedArea ?? 'Not set'}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
               const SizedBox(height: 10),
               status,
+              TextButton.icon(
+                onPressed: onTimetable,
+                icon: const Icon(Icons.calendar_month),
+                label: const Text('View timetable'),
+              ),
             ],
           );
         }
@@ -978,6 +1084,11 @@ class _CollectorDirectoryRow extends StatelessWidget {
               ),
             ),
             status,
+            IconButton(
+              tooltip: 'View timetable',
+              onPressed: onTimetable,
+              icon: const Icon(Icons.calendar_month),
+            ),
           ],
         );
       },
@@ -1037,7 +1148,7 @@ class _AdminDesignPage extends StatelessWidget {
               padding: const EdgeInsets.all(18),
               child: Row(
                 children: [
-                  Icon(spec.icon, color: AppColors.green, size: 21),
+                  Icon(spec.icon, color: context.colors.green, size: 21),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -1048,11 +1159,11 @@ class _AdminDesignPage extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Icon(AppIcons.tune, size: 19, color: AppColors.muted),
+                  Icon(AppIcons.tune, size: 19, color: context.colors.muted),
                 ],
               ),
             ),
-            const Divider(height: 1, color: AppColors.line),
+            Divider(height: 1, color: context.colors.line),
             LayoutBuilder(
               builder: (context, constraints) {
                 if (constraints.maxWidth < 630) {
@@ -1067,8 +1178,8 @@ class _AdminDesignPage extends StatelessWidget {
                             for (final column in spec.columns)
                               Text(
                                 column,
-                                style: const TextStyle(
-                                  color: AppColors.muted,
+                                style: TextStyle(
+                                  color: context.colors.muted,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -1084,7 +1195,7 @@ class _AdminDesignPage extends StatelessWidget {
                 return Column(
                   children: [
                     Container(
-                      color: const Color(0xFFF6F9F8),
+                      color: context.colors.field,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 14,
@@ -1095,8 +1206,8 @@ class _AdminDesignPage extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 column,
-                                style: const TextStyle(
-                                  color: AppColors.muted,
+                                style: TextStyle(
+                                  color: context.colors.muted,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -1127,16 +1238,16 @@ class _ModuleEmpty extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Column(
       children: [
-        Icon(icon, size: 34, color: AppColors.muted),
+        Icon(icon, size: 34, color: context.colors.muted),
         const SizedBox(height: 12),
         const Text(
           'No records yet',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'This workspace is not connected yet.',
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
       ],
     ),

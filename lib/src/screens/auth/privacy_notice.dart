@@ -85,16 +85,16 @@ class PrivacyNoticePage extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   section.$2,
-                  style: const TextStyle(color: AppColors.muted, height: 1.4),
+                  style: TextStyle(color: context.colors.muted, height: 1.4),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
         ],
-        const Text(
+        Text(
           'Version $currentPrivacyNoticeVersion',
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
       ],
     ),
@@ -237,7 +237,7 @@ class _Point extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 19, color: AppColors.green),
+        Icon(icon, size: 19, color: context.colors.green),
         const SizedBox(width: 10),
         Expanded(child: Text(text, style: const TextStyle(height: 1.35))),
       ],

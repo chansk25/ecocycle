@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -108,14 +109,11 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
       _mapController.move(point, 17);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is _LocationPickerException
-                  ? error.message
-                  : 'Could not get GPS location. Try again or tap the map.',
-            ),
-          ),
+        AppNotice.show(
+          context,
+          error is _LocationPickerException
+              ? error.message
+              : 'Could not get GPS location. Try again or tap the map.',
         );
       }
     } finally {
@@ -182,7 +180,10 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: AppColors.blue,
-                        border: Border.all(color: Colors.white, width: 3),
+                        border: Border.all(
+                          color: context.colors.panel,
+                          width: 3,
+                        ),
                       ),
                     ),
                   ),
@@ -195,9 +196,9 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                     point: _point!,
                     width: 48,
                     height: 48,
-                    child: const Icon(
+                    child: Icon(
                       AppIcons.mapPinSolid,
-                      color: AppColors.green,
+                      color: context.colors.green,
                       size: 44,
                     ),
                   ),
@@ -215,12 +216,12 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
           child: Material(
             elevation: 3,
             borderRadius: BorderRadius.circular(AppRadii.md),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Text(
                 'Tap the building entrance or pickup point on the map.',
                 style: TextStyle(
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -258,7 +259,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                 child: Text(
                   '${_point!.latitude.toStringAsFixed(5)}, '
                   '${_point!.longitude.toStringAsFixed(5)}',
-                  style: const TextStyle(color: AppColors.muted),
+                  style: TextStyle(color: context.colors.muted),
                 ),
               ),
             if (_accuracyMeters != null)
@@ -268,7 +269,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                   'Device GPS accuracy: about +/-${_accuracyMeters!.round()} m. '
                   'Tap the entrance on the map if needed.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ),
             Padding(
@@ -284,9 +285,9 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                       child: const Text('Powered by Geoapify'),
                     ),
                   ),
-                  const Text(
+                  Text(
                     'Address data \u00a9 OpenStreetMap contributors',
-                    style: TextStyle(color: AppColors.muted, fontSize: 11),
+                    style: TextStyle(color: context.colors.muted, fontSize: 11),
                   ),
                 ],
               ),

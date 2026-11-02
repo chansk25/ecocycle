@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../app_routes.dart';
 import '../../models/account_data.dart';
 import '../../models/app_models.dart';
 import '../../models/appraisal_data.dart';
@@ -46,6 +47,8 @@ class _CustomerShellState extends State<CustomerShell> {
   int _marketRequestVersion = 0;
   int _homeVisits = 0;
   late Future<AccountDetails> _account;
+  final _marketNavigator = GlobalKey<NavigatorState>();
+  bool _marketHandlesBack = false;
 
   @override
   void initState() {
@@ -140,11 +143,28 @@ class _CustomerShellState extends State<CustomerShell> {
           notificationStore: widget.notificationStore,
           refreshKey: _homeVisits,
         ),
-        MarketplacePage(
-          active: index == 1,
-          requestedProductId: _marketProductId,
-          requestVersion: _marketRequestVersion,
-          store: widget.marketplaceStore,
+        NotificationListener<NavigationNotification>(
+          onNotification: (notification) {
+            // This value is read only when Back is pressed. Rebuilding the
+            // Navigator here can dispatch more navigation notifications and
+            // keep frames scheduled while an inner PopScope blocks popping.
+            _marketHandlesBack = notification.canHandlePop;
+            return true;
+          },
+          child: Navigator(
+            key: _marketNavigator,
+            pages: [
+              MaterialPage<void>(
+                child: MarketplacePage(
+                  active: index == 1,
+                  requestedProductId: _marketProductId,
+                  requestVersion: _marketRequestVersion,
+                  store: widget.marketplaceStore,
+                ),
+              ),
+            ],
+            onDidRemovePage: (_) {},
+          ),
         ),
         BookingPage(
           active: index == 2,
@@ -204,30 +224,63 @@ class _CustomerShellState extends State<CustomerShell> {
     });
   }
 
+  void _chooseService() {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.maybePop();
+    } else {
+      // Also support a shell opened directly, without a selector underneath.
+      navigator.pushNamedAndRemoveUntil(AppRoutes.subsystem, (_) => false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = isHomeCollection ? AppColors.green : AppColors.blue;
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: TabSwitchTransition(
-          index: index,
-          child: IndexedStack(index: index, children: pages),
+    return PopScope<void>(
+      canPop: index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (index == 1 && _marketHandlesBack) {
+          // Give details/cart/orders their own back action before leaving Market.
+          _marketNavigator.currentState?.maybePop();
+        } else if (index != 0) {
+          _setIndex(0);
+        }
+      },
+      child: Scaffold(
+        appBar: index == 0
+            ? AppBar(
+                leading: IconButton(
+                  tooltip: 'Choose service',
+                  onPressed: _chooseService,
+                  icon: const Icon(AppIcons.arrowLeft),
+                ),
+                title: const Text('Choose service'),
+                actions: const [ThemeToggleButton()],
+              )
+            : null,
+        body: SafeArea(
+          bottom: false,
+          child: TabSwitchTransition(
+            index: index,
+            child: IndexedStack(index: index, children: pages),
+          ),
         ),
+        bottomNavigationBar: isHomeCollection
+            ? EcoPrimaryBottomNav(
+                selectedIndex: index,
+                onSelected: _setIndex,
+                items: destinations,
+              )
+            : EcoBottomNav(
+                selectedIndex: index,
+                onSelected: _setIndex,
+                items: destinations,
+                activeColor: color,
+              ),
       ),
-      bottomNavigationBar: isHomeCollection
-          ? EcoPrimaryBottomNav(
-              selectedIndex: index,
-              onSelected: _setIndex,
-              items: destinations,
-            )
-          : EcoBottomNav(
-              selectedIndex: index,
-              onSelected: _setIndex,
-              items: destinations,
-              activeColor: color,
-            ),
     );
   }
 }
@@ -394,7 +447,7 @@ class SmartBinHomePage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 18),
-        const SurfaceCard(
+        SurfaceCard(
           padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
           child: Column(
             children: [
@@ -404,7 +457,7 @@ class SmartBinHomePage extends StatelessWidget {
                     child: Text(
                       'Nearest Smart Bin',
                       style: TextStyle(
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
                       ),
@@ -413,7 +466,7 @@ class SmartBinHomePage extends StatelessWidget {
                   StatusBadge('Available', color: AppColors.green),
                 ],
               ),
-              Divider(height: 24, color: AppColors.line),
+              Divider(height: 24, color: context.colors.line),
               InfoRow(label: 'Segamat Community Hall', value: '0.8 km'),
               InfoRow(label: 'Fill level', value: '56%'),
               SizedBox(height: 6),
@@ -422,7 +475,7 @@ class SmartBinHomePage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 18),
-        const SurfaceCard(
+        SurfaceCard(
           padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -433,7 +486,7 @@ class SmartBinHomePage extends StatelessWidget {
                     child: Text(
                       'Supported Items',
                       style: TextStyle(
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
                       ),
@@ -442,7 +495,7 @@ class SmartBinHomePage extends StatelessWidget {
                   Text(
                     '6 categories',
                     style: TextStyle(
-                      color: AppColors.ink,
+                      color: context.colors.ink,
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
                     ),
@@ -457,7 +510,7 @@ class SmartBinHomePage extends StatelessWidget {
                   StatusBadge('USB Cable', color: AppColors.green),
                   StatusBadge('Charger', color: AppColors.green),
                   StatusBadge('Mouse', color: AppColors.green),
-                  StatusBadge('Earphone', color: AppColors.muted),
+                  StatusBadge('Earphone', color: context.colors.muted),
                 ],
               ),
             ],
@@ -474,7 +527,7 @@ class SmartBinsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      children: const [
+      children: [
         ScreenTitle(
           title: 'Smart Bin Map',
           subtitle: 'Find nearby disposal points before travelling',
@@ -499,7 +552,7 @@ class SmartBinsPage extends StatelessWidget {
                 ],
               ),
               SizedBox(height: 14),
-              Divider(height: 1, color: AppColors.line),
+              Divider(height: 1, color: context.colors.line),
               SizedBox(height: 12),
               InfoRow(label: 'Available', value: '0-70%'),
               InfoRow(label: 'Near Full', value: '70-90%'),
@@ -520,7 +573,7 @@ class DisposePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      children: const [
+      children: [
         ScreenTitle(
           title: 'Disposal QR',
           subtitle: 'Show this QR code to the Smart Bin scanner',
@@ -539,7 +592,7 @@ class DisposePage extends StatelessWidget {
                     child: Text(
                       'Disposal Session',
                       style: TextStyle(
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
                       ),
@@ -548,7 +601,7 @@ class DisposePage extends StatelessWidget {
                   StatusBadge('Waiting', color: AppColors.amber),
                 ],
               ),
-              Divider(height: 24, color: AppColors.line),
+              Divider(height: 24, color: context.colors.line),
               InfoRow(label: 'User ID', value: 'USR-10215'),
               InfoRow(label: 'Selected bin', value: 'SB-018'),
               InfoRow(label: 'Session type', value: 'QR Verification'),
@@ -566,7 +619,7 @@ class DisposePage extends StatelessWidget {
                     child: Text(
                       'AI Recognition Result',
                       style: TextStyle(
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
                       ),
@@ -575,7 +628,7 @@ class DisposePage extends StatelessWidget {
                   StatusBadge('Recognised', color: AppColors.green),
                 ],
               ),
-              Divider(height: 24, color: AppColors.line),
+              Divider(height: 24, color: context.colors.line),
               InfoRow(label: 'Detected Item', value: 'USB Cable'),
               InfoRow(label: 'Confidence', value: '94%'),
               InfoRow(label: 'Reward points', value: '+20 pts'),
@@ -594,11 +647,11 @@ class RewardsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      children: const [
+      children: [
         ScreenTitle(
           title: 'Reward Wallet',
           subtitle: 'Earn points from successful Smart Bin disposal',
-          trailing: StatusBadge('1,860 pts', color: AppColors.muted),
+          trailing: StatusBadge('1,860 pts', color: context.colors.muted),
         ),
         SizedBox(height: 18),
         _ProfileBanner(
@@ -629,7 +682,7 @@ class RewardsPage extends StatelessWidget {
                     child: Text(
                       'Reward History',
                       style: TextStyle(
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
                       ),
@@ -638,7 +691,7 @@ class RewardsPage extends StatelessWidget {
                   Text(
                     'View All',
                     style: TextStyle(
-                      color: AppColors.ink,
+                      color: context.colors.ink,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -676,11 +729,11 @@ class _HowItWorks extends StatelessWidget {
         children: [
           for (var i = 0; i < _steps.length; i++) ...[
             if (i > 0)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 14),
                 child: Icon(
                   AppIcons.chevronRight,
-                  color: AppColors.line,
+                  color: context.colors.line,
                   size: 18,
                 ),
               ),
@@ -696,8 +749,8 @@ class _HowItWorks extends StatelessWidget {
                   Text(
                     '${i + 1}. ${_steps[i].$2}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.ink,
+                    style: TextStyle(
+                      color: context.colors.ink,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -706,8 +759,8 @@ class _HowItWorks extends StatelessWidget {
                   Text(
                     _steps[i].$3,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.muted,
+                    style: TextStyle(
+                      color: context.colors.muted,
                       fontSize: 11,
                       height: 1.25,
                     ),
@@ -737,8 +790,8 @@ class _MiniStat extends StatelessWidget {
         children: [
           Text(
             value,
-            style: const TextStyle(
-              color: AppColors.ink,
+            style: TextStyle(
+              color: context.colors.ink,
               fontSize: 22,
               fontWeight: FontWeight.w900,
             ),
@@ -746,7 +799,7 @@ class _MiniStat extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             label,
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         ],
       ),

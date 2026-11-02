@@ -163,9 +163,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         }),
                   title: const Text('I agree to the EcoCycle privacy notice.'),
                   subtitle: _privacyMissing
-                      ? const Text(
+                      ? Text(
                           'Agree to the privacy notice to create an account.',
-                          style: TextStyle(color: AppColors.red),
+                          style: TextStyle(color: context.colors.red),
                         )
                       : null,
                 ),

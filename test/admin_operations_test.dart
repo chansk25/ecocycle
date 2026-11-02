@@ -1,3 +1,4 @@
+import 'support/notice_helpers.dart';
 import 'dart:convert';
 
 import 'package:ecocycle/src/models/admin_data.dart';
@@ -34,6 +35,8 @@ AdminUser account(
 );
 
 class FakeAdminStore implements AdminStore {
+  bool owner = false;
+  Object? ownerError;
   final calls = <String>[];
   Object? nextError;
   bool demo = false;
@@ -70,6 +73,12 @@ class FakeAdminStore implements AdminStore {
 
   @override
   String? get currentUserId => 'admin-1';
+
+  @override
+  Future<bool> isOwnerAdmin() async {
+    if (ownerError case final error?) throw error;
+    return owner;
+  }
 
   @override
   Future<List<AdminUser>> loadUsers() async => users;
@@ -249,16 +258,20 @@ void main() {
       await pumpPage(tester, AdminUsersPage(store: store));
       expect(find.text('Aina Admin (you)'), findsOneWidget);
       expect(find.text('Siti Customer'), findsOneWidget);
-      await tester.tap(find.text('Collectors'));
+      await tapAfterNotice(tester, find.text('Collectors'));
       await tester.pumpAndSettle();
       expect(find.text('Chong Collector'), findsOneWidget);
       expect(find.text('Siti Customer'), findsNothing);
-      await tester.tap(find.text('Inactive'));
+      await tapAfterNotice(tester, find.text('Inactive'));
       await tester.pumpAndSettle();
       expect(find.text('Lee Former'), findsOneWidget);
       expect(find.text('Deleted'), findsOneWidget);
-      await tester.tap(find.text('All'));
-      await tester.enterText(find.byKey(const Key('user-search')), 'siti');
+      await tapAfterNotice(tester, find.text('All'));
+      await enterAfterNotice(
+        tester,
+        find.byKey(const Key('user-search')),
+        'siti',
+      );
       await tester.pumpAndSettle();
       expect(find.text('Siti Customer'), findsOneWidget);
       expect(find.text('Chong Collector'), findsNothing);
@@ -281,9 +294,12 @@ void main() {
     ) async {
       final store = FakeAdminStore();
       await pumpPage(tester, AdminUsersPage(store: store));
-      await tester.tap(find.byKey(const ValueKey('user-menu-coll-1')));
+      await tapAfterNotice(
+        tester,
+        find.byKey(const ValueKey('user-menu-coll-1')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Change role'));
+      await tapAfterNotice(tester, find.text('Change role'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -291,14 +307,14 @@ void main() {
             .onPressed,
         isNull,
       );
-      await tester.tap(find.byKey(const ValueKey('role-customer')));
+      await tapAfterNotice(tester, find.byKey(const ValueKey('role-customer')));
       await tester.pumpAndSettle();
       store.nextError = const PostgrestException(
         message:
             'This collector still has active pickups. Reassign them first.',
         code: 'P0001',
       );
-      await tester.tap(find.byKey(const Key('save-role')));
+      await tapAfterNotice(tester, find.byKey(const Key('save-role')));
       await tester.pumpAndSettle();
       expect(store.calls, ['role:coll-1:customer']);
       expect(
@@ -312,12 +328,18 @@ void main() {
     testWidgets('deactivating asks for confirmation first', (tester) async {
       final store = FakeAdminStore();
       await pumpPage(tester, AdminUsersPage(store: store));
-      await tester.tap(find.byKey(const ValueKey('user-menu-cust-1')));
+      await tapAfterNotice(
+        tester,
+        find.byKey(const ValueKey('user-menu-cust-1')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Deactivate account'));
+      await tapAfterNotice(tester, find.text('Deactivate account'));
       await tester.pumpAndSettle();
       expect(find.text('Deactivate account?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Deactivate'));
+      await tapAfterNotice(
+        tester,
+        find.widgetWithText(FilledButton, 'Deactivate'),
+      );
       await tester.pumpAndSettle();
       expect(store.calls, ['status:cust-1:false']);
       expect(find.text('Siti Customer was deactivated.'), findsOneWidget);
@@ -330,18 +352,29 @@ void main() {
       await pumpPage(tester, AdminPricingPage(store: store));
       expect(find.text('BATTERY'), findsOneWidget);
       expect(find.text('−25%'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('rule-battery=weak')));
+      await tapAfterNotice(
+        tester,
+        find.byKey(const ValueKey('rule-battery=weak')),
+      );
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('factor-field')), '1.5');
-      await tester.tap(find.byKey(const Key('save-factor')));
+      await enterAfterNotice(
+        tester,
+        find.byKey(const Key('factor-field')),
+        '1.5',
+      );
+      await tapAfterNotice(tester, find.byKey(const Key('save-factor')));
       await tester.pumpAndSettle();
       expect(
         find.text('Enter a factor between 0.01 and 1.00.'),
         findsOneWidget,
       );
       expect(store.calls, isEmpty);
-      await tester.enterText(find.byKey(const Key('factor-field')), '0.8');
-      await tester.tap(find.byKey(const Key('save-factor')));
+      await enterAfterNotice(
+        tester,
+        find.byKey(const Key('factor-field')),
+        '0.8',
+      );
+      await tapAfterNotice(tester, find.byKey(const Key('save-factor')));
       await tester.pumpAndSettle();
       expect(store.calls, ['factor:battery=weak:0.8']);
       // A second snack bar would only appear after the first one closes.
@@ -353,22 +386,27 @@ void main() {
     testWidgets('catalog search and model edits use the store', (tester) async {
       final store = FakeAdminStore();
       await pumpPage(tester, AdminPricingPage(store: store));
-      await tester.enterText(
+      await enterAfterNotice(
+        tester,
         find.byKey(const Key('catalog-search')),
         'iphone 13',
       );
-      await tester.tap(find.byKey(const Key('catalog-search-button')));
+      await tapAfterNotice(
+        tester,
+        find.byKey(const Key('catalog-search-button')),
+      );
       await tester.pumpAndSettle();
       expect(store.lastSearch, 'iphone 13');
       expect(find.text('Apple iPhone 13 128GB'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('reference-7')));
+      await tapAfterNotice(tester, find.byKey(const ValueKey('reference-7')));
       await tester.pumpAndSettle();
-      await tester.enterText(
+      await enterAfterNotice(
+        tester,
         find.byKey(const Key('reference-price-field')),
         '1,050.50',
       );
-      await tester.tap(find.byKey(const Key('reference-active')));
-      await tester.tap(find.byKey(const Key('save-reference')));
+      await tapAfterNotice(tester, find.byKey(const Key('reference-active')));
+      await tapAfterNotice(tester, find.byKey(const Key('save-reference')));
       await tester.pumpAndSettle();
       expect(store.calls, ['reference:7:1050.5:false']);
     });
@@ -393,7 +431,7 @@ void main() {
       ));
       expect(find.text('RM 5,196.00'), findsOneWidget);
       expect(find.text('Bookings completed'), findsOneWidget);
-      await tester.tap(find.text('This month'));
+      await tapAfterNotice(tester, find.text('This month'));
       await tester.pumpAndSettle();
       expect(store.summaries.last, (
         DateTime(2026, 10),
@@ -413,7 +451,10 @@ void main() {
           today: DateTime(2026, 10, 22),
         ),
       );
-      await tester.tap(find.byKey(const ValueKey('download-payouts')));
+      await tapAfterNotice(
+        tester,
+        find.byKey(const ValueKey('download-payouts')),
+      );
       await tester.pumpAndSettle();
       expect(
         documents.fileName,
@@ -460,7 +501,7 @@ void main() {
           today: DateTime(2026, 10, 22),
         ),
       );
-      await tester.tap(find.byKey(const ValueKey('copy-bookings')));
+      await tapAfterNotice(tester, find.byKey(const ValueKey('copy-bookings')));
       await tester.pumpAndSettle();
       expect(copied, startsWith('reference,created_at,customer,device,'));
     });
@@ -479,9 +520,9 @@ void main() {
         find.text('Chong Collector: customer to collector'),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const Key('audit-filter')));
+      await tapAfterNotice(tester, find.byKey(const Key('audit-filter')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Accounts').last);
+      await tapAfterNotice(tester, find.text('Accounts').last);
       await tester.pumpAndSettle();
       expect(find.text('battery / weak: 0.700 to 0.750'), findsNothing);
       expect(
@@ -497,14 +538,17 @@ void main() {
       await pumpPage(tester, AdminSecurityPage(store: store));
       expect(find.text('Siti Customer · Signed in'), findsOneWidget);
       expect(find.textContaining('2 active accounts have'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('demo-switch')));
+      await tapAfterNotice(tester, find.byKey(const Key('demo-switch')));
       await tester.pumpAndSettle();
       expect(find.text('Turn on demo shortcuts?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Turn on'));
+      await tapAfterNotice(
+        tester,
+        find.widgetWithText(FilledButton, 'Turn on'),
+      );
       await tester.pumpAndSettle();
       expect(store.calls, ['demo:true']);
       expect(find.textContaining('ON — collectors'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('demo-switch')));
+      await tapAfterNotice(tester, find.byKey(const Key('demo-switch')));
       await tester.pumpAndSettle();
       expect(store.calls, ['demo:true', 'demo:false']);
     });
@@ -533,7 +577,7 @@ void main() {
       ('Reports & Audit', 'Export CSV'),
       ('Security', 'Demo shortcuts'),
     ]) {
-      await tester.tap(find.text(nav).first);
+      await tapAfterNotice(tester, find.text(nav).first);
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget, reason: nav);
       expect(find.text('Coming soon'), findsNothing, reason: nav);

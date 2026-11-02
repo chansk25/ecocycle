@@ -1,3 +1,4 @@
+import 'support/notice_helpers.dart';
 import 'package:ecocycle/src/models/marketplace_data.dart';
 import 'package:ecocycle/src/models/marketplace_order.dart';
 import 'package:ecocycle/src/screens/admin/marketplace_admin_page.dart';
@@ -30,11 +31,11 @@ class FakeAdminMarketStore implements MarketplaceStore {
   String paymentStatus = 'paid';
   ReturnRequest? request;
   final calls = <String>[];
+  List<MarketplaceProduct> listings = [listing];
 
   @override
-  Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async => [
-    listing,
-  ];
+  Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async =>
+      listings;
 
   @override
   Future<List<RefurbishmentCandidate>> loadCandidates() async => const [
@@ -115,6 +116,24 @@ class FakeAdminMarketStore implements MarketplaceStore {
     request = _withStatus(approve ? 'approved' : 'rejected', note: note);
   }
 
+  @override
+  Future<String> cancelPaidOrder(String orderId, String reason) async {
+    calls.add('cancel:$reason');
+    request = returnRequest('cancel');
+    request = _withStatus('approved', note: reason);
+    return request!.returnId;
+  }
+
+  @override
+  Future<void> receiveReturn(String returnId) async {
+    calls.add('receive:$returnId');
+  }
+
+  @override
+  Future<void> inspectReturn(String returnId, bool passed, String note) async {
+    calls.add('inspect:$passed:$note');
+  }
+
   bool refundPending = false;
 
   @override
@@ -165,6 +184,113 @@ Future<void> pumpOrders(WidgetTester tester, FakeAdminMarketStore store) async {
 }
 
 void main() {
+  testWidgets(
+    'Admin initiated cancellation requires reason and starts existing refund flow',
+    (tester) async {
+      final store = FakeAdminMarketStore()..refundPending = true;
+      await pumpOrders(tester, store);
+      await tapAfterNotice(tester, find.text('Cancel and refund'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('confirm-marketplace-action')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await enterAfterNotice(
+        tester,
+        find.byKey(const Key('marketplace-action-note')),
+        'Device damaged before shipping',
+      );
+      await tester.pumpAndSettle();
+      await tapAfterNotice(
+        tester,
+        find.byKey(const Key('confirm-marketplace-action')),
+      );
+      await tester.pumpAndSettle();
+      expect(store.calls, ['cancel:Device damaged before shipping', 'refund']);
+      expect(store.orderStatus, 'processing');
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(
+                const ValueKey('advance-12345678-0000-0000-0000-000000000000'),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+  testWidgets('Shipped orders do not offer cancellation', (tester) async {
+    await pumpOrders(tester, FakeAdminMarketStore()..orderStatus = 'shipped');
+    expect(find.text('Cancel and refund'), findsNothing);
+  });
+  testWidgets(
+    'Returned inventory exposes explicit receipt and inspection states',
+    (tester) async {
+      final store = FakeAdminMarketStore()..orderStatus = 'refunded';
+      store.request = ReturnRequest(
+        returnId: 'return-1',
+        orderId: 'order-1',
+        requestType: 'return',
+        reasonCode: 'defective',
+        details: 'Device needs return inspection',
+        status: 'refunded',
+        requestedAt: DateTime(2026),
+      );
+      await pumpOrders(tester, store);
+      expect(find.text('Return: awaiting physical receipt'), findsOneWidget);
+      await tapAfterNotice(
+        tester,
+        find.byKey(const ValueKey('receive-return-1')),
+      );
+      await tester.pumpAndSettle();
+      await tapAfterNotice(
+        tester,
+        find.byKey(const Key('confirm-return-received')),
+      );
+      await tester.pumpAndSettle();
+      expect(store.calls, ['receive:return-1']);
+    },
+  );
+  testWidgets('Inventory status filters are obvious and filter rows', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: AdminMarketplacePage(store: FakeAdminMarketStore()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final status in [
+      'available',
+      'reserved',
+      'sold',
+      'archived',
+      'returns',
+    ]) {
+      expect(find.byKey(ValueKey('inventory-filter-$status')), findsOneWidget);
+    }
+    await tapAfterNotice(
+      tester,
+      find.byKey(const ValueKey('inventory-filter-archived')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('iPhone 13 128GB'), findsNothing);
+    await tapAfterNotice(
+      tester,
+      find.byKey(const ValueKey('inventory-filter-available')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('iPhone 13 128GB'), findsOneWidget);
+  });
+
   testWidgets('Admin sees inventory and eligible refurbishment candidates', (
     tester,
   ) async {
@@ -177,13 +303,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('iPhone 13 128GB'), findsOneWidget);
-    await tester.tap(find.text('Ready to refurbish'));
+    await tapAfterNotice(tester, find.text('Ready to refurbish'));
     await tester.pumpAndSettle();
     expect(find.text('Samsung Galaxy S22 128GB'), findsOneWidget);
-    await tester.tap(find.text('List'));
+    await tapAfterNotice(tester, find.text('List'));
     await tester.pumpAndSettle();
     expect(find.text('Refurbish and list'), findsOneWidget);
-    await tester.tap(find.text('Publish'));
+    await tapAfterNotice(tester, find.text('Publish'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Complete all required fields'), findsOneWidget);
   });
@@ -194,29 +320,33 @@ void main() {
     final store = FakeAdminMarketStore();
     await pumpOrders(tester, store);
     expect(find.text('pi_test_1', findRichText: true), findsNothing);
-    await tester.tap(find.text('Ship order'));
+    await tapAfterNotice(tester, find.text('Ship order'));
     await tester.pumpAndSettle();
     expect(find.text('Ship ORD-12345678'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('confirm-ship')));
+    await tapAfterNotice(tester, find.byKey(const Key('confirm-ship')));
     await tester.pumpAndSettle();
     expect(
       find.text('Enter the tracking number (4-60 characters).'),
       findsOneWidget,
     );
     expect(store.calls, isEmpty);
-    await tester.tap(find.text('Pos Laju'));
-    await tester.enterText(
+    await tapAfterNotice(tester, find.text('Pos Laju'));
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('tracking-field')),
       'en123456789my',
     );
-    await tester.tap(find.byKey(const Key('confirm-ship')));
+    await tapAfterNotice(tester, find.byKey(const Key('confirm-ship')));
     await tester.pumpAndSettle();
     expect(store.calls, ['ship:Pos Laju:en123456789my']);
     expect(find.text('Pos Laju · EN123456789MY'), findsOneWidget);
-    await tester.tap(find.text('Mark delivered'));
+    await tapAfterNotice(tester, find.text('Mark delivered'));
     await tester.pumpAndSettle();
     expect(find.text('Mark order as delivered?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Mark delivered').last);
+    await tapAfterNotice(
+      tester,
+      find.widgetWithText(FilledButton, 'Mark delivered').last,
+    );
     await tester.pumpAndSettle();
     expect(store.orderStatus, 'completed');
     expect(find.text('Ship order'), findsNothing);
@@ -238,19 +368,20 @@ void main() {
       find.text('Decide the cancellation request before shipping.'),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('reject-return-1')));
+    await tapAfterNotice(tester, find.byKey(const ValueKey('reject-return-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-decision')));
+    await tapAfterNotice(tester, find.byKey(const Key('confirm-decision')));
     await tester.pumpAndSettle();
     expect(
       find.text('Give the customer a reason (5-500 characters).'),
       findsOneWidget,
     );
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('decision-note')),
       'Already packed for the courier.',
     );
-    await tester.tap(find.byKey(const Key('confirm-decision')));
+    await tapAfterNotice(tester, find.byKey(const Key('confirm-decision')));
     await tester.pumpAndSettle();
     expect(store.calls, ['decide:false:Already packed for the courier.']);
     expect(find.text('Declined'), findsOneWidget);
@@ -267,18 +398,27 @@ void main() {
       ..orderStatus = 'completed'
       ..request = returnRequest('return');
     await pumpOrders(tester, store);
-    await tester.tap(find.byKey(const ValueKey('order-filter-requests')));
+    await tapAfterNotice(
+      tester,
+      find.byKey(const ValueKey('order-filter-requests')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Return request · Faulty or not working'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('approve-return-1')));
+    await tapAfterNotice(
+      tester,
+      find.byKey(const ValueKey('approve-return-1')),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-decision')));
+    await tapAfterNotice(tester, find.byKey(const Key('confirm-decision')));
     await tester.pumpAndSettle();
     expect(find.text('Approved · refund in progress'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('refund-return-1')));
+    await tapAfterNotice(tester, find.byKey(const ValueKey('refund-return-1')));
     await tester.pumpAndSettle();
     expect(find.text('Refund through Stripe?'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('confirm-stripe-refund')));
+    await tapAfterNotice(
+      tester,
+      find.byKey(const Key('confirm-stripe-refund')),
+    );
     await tester.pumpAndSettle();
     expect(store.calls, ['decide:true:', 'refund']);
     expect(find.text('Refunded'), findsWidgets);
@@ -301,9 +441,12 @@ void main() {
       requestedAt: DateTime(2026, 10, 20, 9),
     );
     await pumpOrders(tester, store);
-    await tester.tap(find.byKey(const ValueKey('refund-return-1')));
+    await tapAfterNotice(tester, find.byKey(const ValueKey('refund-return-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-stripe-refund')));
+    await tapAfterNotice(
+      tester,
+      find.byKey(const Key('confirm-stripe-refund')),
+    );
     await tester.pumpAndSettle();
     expect(store.calls, ['refund']);
     expect(
@@ -327,19 +470,29 @@ void main() {
       requestedAt: store.request!.requestedAt,
     );
     await pumpOrders(tester, store);
-    await tester.tap(find.byKey(const ValueKey('manual-refund-return-1')));
+    await tapAfterNotice(
+      tester,
+      find.byKey(const ValueKey('manual-refund-return-1')),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-manual-refund')));
+    await tapAfterNotice(
+      tester,
+      find.byKey(const Key('confirm-manual-refund')),
+    );
     await tester.pumpAndSettle();
     expect(
       find.text('Enter the refund reference (4-100 characters).'),
       findsOneWidget,
     );
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('manual-refund-ref')),
       're_dashboard_42',
     );
-    await tester.tap(find.byKey(const Key('confirm-manual-refund')));
+    await tapAfterNotice(
+      tester,
+      find.byKey(const Key('confirm-manual-refund')),
+    );
     await tester.pumpAndSettle();
     expect(store.calls, ['manual:re_dashboard_42']);
   });

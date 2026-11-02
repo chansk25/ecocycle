@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { publishableKey, secretKey } from "../_shared/api_keys.ts";
 
+import { releaseFailedCheckout } from "../_shared/marketplace_session.ts";
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -43,6 +45,7 @@ Deno.serve(async (request) => {
 
   let checkoutId: string | undefined;
   let stripeSessionId: string | undefined;
+  let stripeRequestStarted = false;
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
   try {
     const body = await request.json();
@@ -133,6 +136,7 @@ Deno.serve(async (request) => {
       );
       form.set(`line_items[${index}][quantity]`, String(line.quantity));
     }
+    stripeRequestStarted = true;
     const stripeResponse = await fetch(
       "https://api.stripe.com/v1/checkout/sessions",
       {
@@ -146,6 +150,10 @@ Deno.serve(async (request) => {
       },
     );
     if (!stripeResponse.ok) {
+      // Definite validation/auth failures create no payable session.
+      if ([400, 401, 403, 404, 422].includes(stripeResponse.status)) {
+        stripeRequestStarted = false;
+      }
       throw new Error(`Stripe rejected checkout (${stripeResponse.status}).`);
     }
     const session = await stripeResponse.json();
@@ -165,21 +173,18 @@ Deno.serve(async (request) => {
     if (attachError) throw attachError;
     return json({ checkout_id: checkoutId, url: session.url });
   } catch (error) {
-    if (stripeSessionId) {
-      await fetch(
-        `https://api.stripe.com/v1/checkout/sessions/${stripeSessionId}/expire`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${stripeKey}` },
-        },
-      );
-    }
-    if (checkoutId) {
-      await db.rpc("marketplace_release_checkout", {
-        p_checkout_id: checkoutId,
-      });
-    }
+    await releaseFailedCheckout(
+      db,
+      stripeKey,
+      checkoutId,
+      stripeSessionId,
+      stripeRequestStarted,
+    );
     console.error("Marketplace checkout failed", error);
-    return json({ error: "Could not start payment. Please retry." }, 500);
+    return json({
+      error: stripeRequestStarted
+        ? "Payment setup needs reconciliation. Do not pay again; check payment status or contact support."
+        : "Could not start payment. Please retry.",
+    }, 500);
   }
 });

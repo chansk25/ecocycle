@@ -1,4 +1,6 @@
+import 'support/notice_helpers.dart';
 import 'dart:async';
+import 'package:ecocycle/src/models/collector_schedule.dart';
 import 'dart:typed_data';
 
 import 'package:ecocycle/src/models/home_collection_data.dart';
@@ -83,6 +85,34 @@ class FakeCollectionStore implements HomeCollectionStore {
   @override
   Future<CollectorAccount?> loadMyCollectorProfile() async =>
       (await loadCollectors()).first;
+
+  @override
+  Future<List<CollectorAssignmentOption>> loadAssignmentOptions(
+    String bookingId,
+  ) async {
+    final people = await loadCollectors();
+    return people.map((person) {
+      final conflict = otherJobs.any(
+        (other) =>
+            other.collectorId == person.collectorId &&
+            other.bookingId != bookingId &&
+            other.pickupDate == job.pickupDate &&
+            other.pickupTime == job.pickupTime &&
+            other.isActive,
+      );
+      final ready = person.readyForAssignment && !conflict;
+      return CollectorAssignmentOption(
+        collector: person,
+        eligible: ready,
+        reason: conflict
+            ? 'Already assigned in this slot'
+            : ready
+            ? null
+            : person.missingAssignmentDetails.join(', '),
+      );
+    }).toList();
+  }
+
   @override
   Future<void> updateCollectorProfile({
     required String vehicleNo,
@@ -146,8 +176,32 @@ class FakeCollectionStore implements HomeCollectionStore {
       calls.add('payout:$reference');
 
   @override
-  Future<void> issueWipeCertificate(String bookingId) async =>
-      calls.add('certificate:$bookingId');
+  Future<void> startDataWipe(String bookingId) async {
+    calls.add('wipe-start:$bookingId');
+    job = serviceJob(
+      'completed',
+      extra: {
+        'wipe_consented_at': '2026-10-18T02:00:00Z',
+        'wipe_certificate_requested': true,
+        'wipe_started_at': '2026-10-24T02:00:00Z',
+      },
+    );
+  }
+
+  @override
+  Future<void> issueWipeCertificate(String bookingId) async {
+    calls.add('certificate:$bookingId');
+    job = serviceJob(
+      'completed',
+      extra: {
+        'wipe_consented_at': '2026-10-18T02:00:00Z',
+        'wipe_certificate_requested': true,
+        'wipe_started_at': '2026-10-24T02:00:00Z',
+        'wipe_completed_at': '2026-10-24T03:00:00Z',
+        'wipe_certified_at': '2026-10-24T03:00:00Z',
+      },
+    );
+  }
 
   @override
   Future<void> markArrival(
@@ -326,11 +380,11 @@ void main() {
       assignedArea: 'Segamat',
     );
     await tester.ensureVisible(find.text('Assign collector'));
-    await tester.tap(find.text('Assign collector'));
+    await tapAfterNotice(tester, find.text('Assign collector'));
     await tester.pumpAndSettle();
     expect(store.collectorLoads, 2);
     expect(find.text('Available collector'), findsOneWidget);
-    await tester.tap(find.text('Assign').last);
+    await tapAfterNotice(tester, find.text('Assign').last);
     await tester.pumpAndSettle();
     expect(store.calls, contains('assign:$collectorId'));
   });
@@ -364,10 +418,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Assign collector'));
-    await tester.tap(find.text('Assign collector'));
+    await tapAfterNotice(tester, find.text('Assign collector'));
     await tester.pumpAndSettle();
     expect(
-      find.text('All available collectors already have a pickup in this slot.'),
+      find.textContaining('Already assigned in this slot'),
       findsOneWidget,
     );
     expect(
@@ -396,9 +450,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Assign collector'));
-    await tester.tap(find.text('Assign collector'));
+    await tapAfterNotice(tester, find.text('Assign collector'));
     await tester.pumpAndSettle();
-    expect(find.text('No collector ready for assignment'), findsOneWidget);
+    expect(
+      find.textContaining('No collector can take this slot.'),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('availability is not Available'),
       findsOneWidget,
@@ -421,7 +478,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Customer A'), findsOneWidget);
     await tester.ensureVisible(find.text('Confirm'));
-    await tester.tap(find.text('Confirm'));
+    await tapAfterNotice(tester, find.text('Confirm'));
     await tester.pumpAndSettle();
     expect(store.calls, contains('decide:confirm'));
     expect(find.text('Assign collector'), findsOneWidget);
@@ -447,7 +504,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('18 Jalan Maju, Segamat'), findsOneWidget);
     await tester.ensureVisible(find.text('Start journey'));
-    await tester.tap(find.text('Start journey'));
+    await tapAfterNotice(tester, find.text('Start journey'));
     await tester.pumpAndSettle();
     await tester.pump();
     await tester.pump();
@@ -468,7 +525,7 @@ void main() {
           .onPressed,
       isNotNull,
     );
-    await tester.tap(find.text('Pause live location'));
+    await tapAfterNotice(tester, find.text('Pause live location'));
     await tester.pumpAndSettle();
     expect(tracking.paused, [taskId]);
     expect(find.text('Share live location'), findsOneWidget);
@@ -493,7 +550,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start journey'));
-    await tester.tap(find.text('Start journey'));
+    await tapAfterNotice(tester, find.text('Start journey'));
     await tester.pumpAndSettle();
     expect(tracking.samples, hasLength(1));
 
@@ -512,7 +569,7 @@ void main() {
     expect(tracking.samples, hasLength(1));
 
     await tester.ensureVisible(find.text('Pause live location'));
-    await tester.tap(find.text('Pause live location'));
+    await tapAfterNotice(tester, find.text('Pause live location'));
     await tester.pumpAndSettle();
     expect(tracking.samples, hasLength(6));
     expect(tracking.samples.skip(1).map((s) => s.sampledAt).toList(), [
@@ -542,7 +599,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Mark arrival'));
-    await tester.tap(find.text('Mark arrival'));
+    await tapAfterNotice(tester, find.text('Mark arrival'));
     await tester.pumpAndSettle();
     expect(store.calls, ['arrive:gps']);
     expect(store.arrivalPositions.single?.accuracyMeters, 8);
@@ -570,7 +627,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start journey'));
-    await tester.tap(find.text('Start journey'));
+    await tapAfterNotice(tester, find.text('Start journey'));
     await tester.pump();
     expect(store.calls, isEmpty);
     expect(tracking.published, isEmpty);
@@ -603,7 +660,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start journey & navigate'));
-    await tester.tap(find.text('Start journey & navigate'));
+    await tapAfterNotice(tester, find.text('Start journey & navigate'));
     await tester.pumpAndSettle();
     expect(store.calls, contains('advance:en_route'));
     expect(tracking.published, [taskId]);
@@ -633,7 +690,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Measure route from my GPS'));
+    await tapAfterNotice(tester, find.text('Measure route from my GPS'));
     await tester.pumpAndSettle();
     expect(source.currentCalls, 1);
     expect(tracking.published, isEmpty);
@@ -688,18 +745,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Assigned pickups'), findsOneWidget);
-    await tester.tap(find.text('Route').first);
+    await tapAfterNotice(tester, find.text('Route').first);
     await tester.pumpAndSettle();
     expect(find.text('Scheduled stops'), findsOneWidget);
-    await tester.tap(find.text('Verify').first);
+    await tapAfterNotice(tester, find.text('Verify').first);
     await tester.pumpAndSettle();
     expect(find.text('Checklist'), findsOneWidget);
-    await tester.tap(find.text('History').first);
+    await tapAfterNotice(tester, find.text('History').first);
     await tester.pumpAndSettle();
     expect(find.text('Pickup history'), findsOneWidget);
-    await tester.tap(find.text('Me').first);
+    await tapAfterNotice(tester, find.text('Me').first);
     await tester.pumpAndSettle();
-    expect(find.text('Shift details'), findsOneWidget);
+    expect(find.text('Work details'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -718,12 +775,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Operations Dashboard'), findsOneWidget);
-    await tester.tap(find.text('Home Collection').first);
+    await tapAfterNotice(tester, find.text('Home Collection').first);
     await tester.pumpAndSettle();
     expect(find.text('Collection Dispatch'), findsOneWidget);
     expect(find.text('Pickup assignment queue'), findsOneWidget);
     expect(find.text('Confirm'), findsOneWidget);
-    await tester.tap(find.text('Collectors').first);
+    await tapAfterNotice(tester, find.text('Collectors').first);
     await tester.pumpAndSettle();
     expect(find.text('Collector Team'), findsOneWidget);
     expect(find.text('Collector B'), findsOneWidget);
@@ -758,7 +815,7 @@ void main() {
     expect(find.text('Start journey & navigate'), findsNothing);
     // Debug builds keep a demo start; the server checks its demo switch.
     await tester.ensureVisible(find.text('Demo: start today'));
-    await tester.tap(find.text('Demo: start today'));
+    await tapAfterNotice(tester, find.text('Demo: start today'));
     await tester.pumpAndSettle();
     expect(store.calls, contains('advance:en_route:demo'));
   });
@@ -790,28 +847,31 @@ void main() {
     expect(tester.widget<FilledButton>(check).onPressed, isNull);
     expect(find.text('Pending'), findsWidgets);
 
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('handover-code-field')),
       '111111',
     );
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('handover-serial-field')),
       'sn 12345',
     );
     await tester.ensureVisible(find.byKey(const Key('verify-handover')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('verify-handover')));
+    await tapAfterNotice(tester, find.byKey(const Key('verify-handover')));
     await tester.pumpAndSettle();
     expect(find.text('Wrong code. 4 tries left.'), findsOneWidget);
     expect(store.calls, contains('verify:111111:sn12345'));
 
-    await tester.enterText(
+    await enterAfterNotice(
+      tester,
       find.byKey(const Key('handover-code-field')),
       '482913',
     );
     await tester.ensureVisible(find.byKey(const Key('verify-handover')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('verify-handover')));
+    await tapAfterNotice(tester, find.byKey(const Key('verify-handover')));
     await tester.pumpAndSettle();
     expect(store.calls, contains('verify:482913:sn12345'));
     expect(find.byKey(const Key('verify-handover')), findsNothing);
@@ -850,9 +910,9 @@ void main() {
     await tester.pumpAndSettle();
     final button = find.text('Mark cash paid · RM 788.00');
     await tester.ensureVisible(button);
-    await tester.tap(button);
+    await tapAfterNotice(tester, button);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cash paid'));
+    await tapAfterNotice(tester, find.text('Cash paid'));
     await tester.pumpAndSettle();
     expect(store.calls, contains('cash:$taskId'));
   });
@@ -876,7 +936,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('History'));
+    await tapAfterNotice(tester, find.text('History'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Cash on collection'), findsOneWidget);
     expect(find.text('Mark payout paid'), findsNothing);
@@ -910,7 +970,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('History'));
+    await tapAfterNotice(tester, find.text('History'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('DuitNow transfer · Customer A'),
@@ -919,22 +979,41 @@ void main() {
     expect(find.text('Code matched · SN12345'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Mark payout paid'));
-    await tester.tap(find.text('Mark payout paid'));
+    await tapAfterNotice(tester, find.text('Mark payout paid'));
     await tester.pumpAndSettle();
     expect(find.text('0123456789'), findsWidgets);
-    await tester.tap(find.text('Mark as paid'));
+    await tapAfterNotice(tester, find.text('Mark as paid'));
     await tester.pumpAndSettle();
     expect(find.text('Enter the transfer reference.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, 'DN-77881');
-    await tester.tap(find.text('Mark as paid'));
+    await enterAfterNotice(tester, find.byType(TextField).last, 'DN-77881');
+    await tapAfterNotice(tester, find.text('Mark as paid'));
     await tester.pumpAndSettle();
     expect(store.calls, contains('payout:DN-77881'));
 
-    await tester.ensureVisible(find.text('Issue wipe certificate'));
-    await tester.tap(find.text('Issue wipe certificate'));
+    expect(find.text('Complete wipe & issue certificate'), findsNothing);
+    await tester.ensureVisible(find.text('Start data wipe'));
+    await tapAfterNotice(tester, find.text('Start data wipe'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Issue certificate'));
+    await tapAfterNotice(tester, find.text('Confirm start'));
+    await tester.pumpAndSettle();
+    expect(store.calls, contains('wipe-start:$bookingId'));
+    expect(find.text('Data wipe in progress at facility'), findsOneWidget);
+    expect(find.text('Start data wipe'), findsNothing);
+    await tester.ensureVisible(find.text('Complete wipe & issue certificate'));
+    await tapAfterNotice(
+      tester,
+      find.text('Complete wipe & issue certificate'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm actual wipe completion'), findsOneWidget);
+    expect(store.calls, isNot(contains('certificate:$bookingId')));
+    await tapAfterNotice(
+      tester,
+      find.text('Wipe completed — issue certificate'),
+    );
     await tester.pumpAndSettle();
     expect(store.calls, contains('certificate:$bookingId'));
+    expect(find.text('Data wipe certificate issued'), findsOneWidget);
+    expect(find.text('Complete wipe & issue certificate'), findsNothing);
   });
 }

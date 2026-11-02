@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -28,6 +29,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
   late Future<List<MarketplaceProduct>> _products;
   late Future<List<RefurbishmentCandidate>> _candidates;
   int _tab = 0;
+  String _inventoryFilter = 'all';
 
   @override
   void initState() {
@@ -40,14 +42,13 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
     _candidates = store.loadCandidates();
   });
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _edit({
     MarketplaceProduct? product,
     RefurbishmentCandidate? candidate,
   }) async {
-    final saved = await showDialog<bool>(
+    final saved = await showEcoDialog<bool>(
       context: context,
       builder: (_) =>
           _ListingEditor(store: store, product: product, candidate: candidate),
@@ -75,7 +76,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
           IconButton(
             tooltip: 'Refresh marketplace',
             onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
@@ -138,7 +139,40 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                for (final product in products) ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final status in const [
+                      'all',
+                      'available',
+                      'reserved',
+                      'sold',
+                      'archived',
+                      'returns',
+                    ])
+                      ChoiceChip(
+                        key: ValueKey('inventory-filter-$status'),
+                        label: Text(switch (status) {
+                          'all' => 'All',
+                          'returns' => 'Return inspection',
+                          _ =>
+                            '${status[0].toUpperCase()}${status.substring(1)}',
+                        }),
+                        selected: _inventoryFilter == status,
+                        onSelected: (_) =>
+                            setState(() => _inventoryFilter = status),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                for (final product in products.where(
+                  (p) =>
+                      _inventoryFilter == 'all' ||
+                      (_inventoryFilter == 'returns'
+                          ? p.returnState != 'none'
+                          : p.productStatus == _inventoryFilter),
+                )) ...[
                   SurfaceCard(
                     child: Row(
                       children: [
@@ -161,15 +195,38 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                               Text(
                                 'Grade ${product.grade} · ${product.productStatus} · 1 physical unit'
                                 '${product.listedAt == null ? '' : ' · listed ${product.listedAt!.day}/${product.listedAt!.month}/${product.listedAt!.year}'}',
-                                style: const TextStyle(
-                                  color: AppColors.muted,
+                                style: TextStyle(
+                                  color: context.colors.muted,
                                   fontSize: 12,
                                 ),
                               ),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  StatusBadge(
+                                    product.statusLabel,
+                                    color: switch (product.productStatus) {
+                                      'available' => AppColors.green,
+                                      'reserved' => AppColors.amber,
+                                      'sold' => AppColors.blue,
+                                      _ => context.colors.muted,
+                                    },
+                                  ),
+                                  if (product.returnStateLabel
+                                      case final label?)
+                                    StatusBadge(
+                                      label,
+                                      color: product.returnState == 'passed'
+                                          ? AppColors.green
+                                          : AppColors.amber,
+                                    ),
+                                ],
+                              ),
                               Text(
                                 product.priceLabel,
-                                style: const TextStyle(
-                                  color: AppColors.green,
+                                style: TextStyle(
+                                  color: context.colors.green,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -177,7 +234,8 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                           ),
                         ),
                         if (product.productStatus == 'available' ||
-                            product.productStatus == 'archived')
+                            (product.productStatus == 'archived' &&
+                                product.stockQuantity == 1))
                           IconButton(
                             tooltip: 'Edit listing',
                             onPressed: () => _edit(product: product),
@@ -214,7 +272,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                   SurfaceCard(
                     child: Row(
                       children: [
-                        const Icon(AppIcons.devices, color: AppColors.green),
+                        Icon(AppIcons.devices, color: context.colors.green),
                         const SizedBox(width: 13),
                         Expanded(
                           child: Column(
@@ -230,8 +288,8 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                                 candidate.conditionBefore,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.muted,
+                                style: TextStyle(
+                                  color: context.colors.muted,
                                   fontSize: 12,
                                 ),
                               ),
@@ -416,7 +474,7 @@ class _ListingEditorState extends State<_ListingEditor> {
             if (widget.candidate != null) ...[
               Text(
                 'Before: ${widget.candidate!.conditionBefore}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
               const SizedBox(height: 12),
               _field(
@@ -494,7 +552,7 @@ class _ListingEditorState extends State<_ListingEditor> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   _error!,
-                  style: const TextStyle(color: AppColors.red),
+                  style: TextStyle(color: context.colors.red),
                 ),
               ),
           ],
@@ -572,8 +630,7 @@ class _AdminMarketplaceOrdersPageState
     _orders = store.loadOrders(admin: true);
   });
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   bool _visible(MarketplaceOrder order) => switch (_filter) {
     'ship' => order.status == 'processing',
@@ -597,7 +654,10 @@ class _AdminMarketplaceOrdersPageState
       _refresh();
       return true;
     } catch (error) {
-      if (mounted) _message(marketplaceErrorMessage(error));
+      if (mounted) {
+        _message(marketplaceErrorMessage(error));
+        _refresh();
+      }
       return false;
     } finally {
       if (mounted) setState(() => _busyId = null);
@@ -605,7 +665,7 @@ class _AdminMarketplaceOrdersPageState
   }
 
   Future<void> _ship(MarketplaceOrder order) async {
-    final result = await showDialog<(String, String)>(
+    final result = await showEcoDialog<(String, String)>(
       context: context,
       builder: (_) => _ShipDialog(order: order),
     );
@@ -619,7 +679,7 @@ class _AdminMarketplaceOrdersPageState
 
   Future<void> _deliver(MarketplaceOrder order) async {
     // Order status only moves forward, so confirm before changing it.
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Mark order as delivered?'),
@@ -649,7 +709,7 @@ class _AdminMarketplaceOrdersPageState
 
   Future<void> _decide(MarketplaceOrder order, bool approve) async {
     final request = order.returnRequest!;
-    final note = await showDialog<String>(
+    final note = await showEcoDialog<String>(
       context: context,
       builder: (_) => _DecisionDialog(request: request, approve: approve),
     );
@@ -667,9 +727,94 @@ class _AdminMarketplaceOrdersPageState
     );
   }
 
+  Future<void> _cancelPaid(MarketplaceOrder order) async {
+    final result = await showEcoDialog<(String, bool)>(
+      context: context,
+      builder: (_) => _MarketplaceNoteDialog(
+        title: 'Cancel and refund ${orderRef(order.orderId)}',
+        prompt:
+            'Refund ${formatRm(order.totalAmount)} to the original payment method. '
+            'Shipping is blocked while Stripe processes the refund. Enter the reason.',
+        confirmLabel: 'Cancel and refund',
+      ),
+    );
+    if (result == null || !mounted) return;
+    var done = false;
+    final ok = await _run(order, () async {
+      final id = await store.cancelPaidOrder(order.orderId, result.$1);
+      done = await store.refundReturn(id);
+    }, '');
+    if (ok && mounted) {
+      _message(
+        done
+            ? 'Cancellation refunded. Inventory can be relisted.'
+            : 'Cancellation saved. Stripe refund is pending; shipping and inventory remain held.',
+      );
+    }
+    // A provider failure still leaves an approved, retryable cancellation.
+    if (mounted) _refresh();
+  }
+
+  Future<void> _receive(MarketplaceOrder order) async {
+    final confirmed = await showEcoDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Record all devices received?'),
+        content: Text(
+          'Confirm every device in ${orderRef(order.orderId)} is physically back. '
+          'Inspection is required before any device can be relisted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm-return-received'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('All devices received'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _run(
+        order,
+        () => store.receiveReturn(order.returnRequest!.returnId),
+        'Receipt recorded. Inspect the devices next.',
+      );
+    }
+  }
+
+  Future<void> _inspect(MarketplaceOrder order) async {
+    final result = await showEcoDialog<(String, bool)>(
+      context: context,
+      builder: (_) => const _MarketplaceNoteDialog(
+        title: 'Check returned devices',
+        prompt:
+            'Record the condition and checks for every returned device. '
+            'Pass only when all devices are safe to relist.',
+        confirmLabel: 'Save inspection',
+        inspection: true,
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _run(
+      order,
+      () => store.inspectReturn(
+        order.returnRequest!.returnId,
+        result.$2,
+        result.$1,
+      ),
+      result.$2
+          ? 'Inspection passed. Relisting is unlocked after the refund succeeds.'
+          : 'Inspection failed. Inventory remains held.',
+    );
+  }
+
   Future<void> _refundStripe(MarketplaceOrder order) async {
     final request = order.returnRequest!;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Refund through Stripe?'),
@@ -709,7 +854,7 @@ class _AdminMarketplaceOrdersPageState
 
   Future<void> _refundManual(MarketplaceOrder order) async {
     final request = order.returnRequest!;
-    final reference = await showDialog<String>(
+    final reference = await showEcoDialog<String>(
       context: context,
       builder: (_) => const _ManualRefundDialog(),
     );
@@ -738,7 +883,7 @@ class _AdminMarketplaceOrdersPageState
           IconButton(
             tooltip: 'Refresh orders',
             onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
@@ -793,6 +938,9 @@ class _AdminMarketplaceOrdersPageState
                   order: order,
                   busy: _busyId == order.orderId,
                   onShip: () => _ship(order),
+                  onCancelPaid: () => _cancelPaid(order),
+                  onReceive: () => _receive(order),
+                  onInspect: () => _inspect(order),
                   onDeliver: () => _deliver(order),
                   onDecide: (approve) => _decide(order, approve),
                   onRefundStripe: () => _refundStripe(order),
@@ -813,6 +961,9 @@ class _AdminOrderCard extends StatelessWidget {
     required this.order,
     required this.busy,
     required this.onShip,
+    required this.onCancelPaid,
+    required this.onReceive,
+    required this.onInspect,
     required this.onDeliver,
     required this.onDecide,
     required this.onRefundStripe,
@@ -822,6 +973,9 @@ class _AdminOrderCard extends StatelessWidget {
   final MarketplaceOrder order;
   final bool busy;
   final VoidCallback onShip;
+  final VoidCallback onCancelPaid;
+  final VoidCallback onReceive;
+  final VoidCallback onInspect;
   final VoidCallback onDeliver;
   final ValueChanged<bool> onDecide;
   final VoidCallback onRefundStripe;
@@ -854,7 +1008,7 @@ class _AdminOrderCard extends StatelessWidget {
                 : order.paymentStatus == 'paid'
                 ? 'Paid'
                 : 'Refunded'}',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const Divider(height: 22),
           for (final item in order.items)
@@ -864,15 +1018,15 @@ class _AdminOrderCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             formatRm(order.totalAmount),
-            style: const TextStyle(
-              color: AppColors.green,
+            style: TextStyle(
+              color: context.colors.green,
               fontWeight: FontWeight.w900,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Deliver to: ${order.deliveryAddress}',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           if (order.courierName != null)
             Padding(
@@ -886,7 +1040,7 @@ class _AdminOrderCard extends StatelessWidget {
           if (order.transactionRef != null)
             Text(
               'Stripe: ${order.transactionRef}',
-              style: const TextStyle(color: AppColors.muted, fontSize: 11),
+              style: TextStyle(color: context.colors.muted, fontSize: 11),
             ),
           if (request != null) ...[
             const SizedBox(height: 12),
@@ -895,8 +1049,22 @@ class _AdminOrderCard extends StatelessWidget {
               request: request,
               busy: busy,
               onDecide: onDecide,
+              onReceive: onReceive,
+              onInspect: onInspect,
               onRefundStripe: onRefundStripe,
               onRefundManual: onRefundManual,
+            ),
+          ],
+          if (order.status == 'processing' &&
+              order.shippedAt == null &&
+              order.isPaid &&
+              (request == null || request.status == 'rejected')) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: ValueKey('cancel-paid-${order.orderId}'),
+              onPressed: busy ? null : onCancelPaid,
+              icon: const Icon(AppIcons.undo),
+              label: const Text('Cancel and refund'),
             ),
           ],
           if (order.status == 'processing' || order.status == 'shipped') ...[
@@ -918,11 +1086,11 @@ class _AdminOrderCard extends StatelessWidget {
               ),
             ),
             if (cancelPending)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text(
                   'Decide the cancellation request before shipping.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ),
           ],
@@ -941,6 +1109,8 @@ class _RequestPanel extends StatelessWidget {
     required this.request,
     required this.busy,
     required this.onDecide,
+    required this.onReceive,
+    required this.onInspect,
     required this.onRefundStripe,
     required this.onRefundManual,
   });
@@ -949,6 +1119,8 @@ class _RequestPanel extends StatelessWidget {
   final ReturnRequest request;
   final bool busy;
   final ValueChanged<bool> onDecide;
+  final VoidCallback onReceive;
+  final VoidCallback onInspect;
   final VoidCallback onRefundStripe;
   final VoidCallback onRefundManual;
 
@@ -957,7 +1129,7 @@ class _RequestPanel extends StatelessWidget {
     final color = switch (request.status) {
       'requested' => AppColors.amber,
       'approved' => AppColors.blue,
-      'rejected' => AppColors.muted,
+      'rejected' => context.colors.muted,
       _ => AppColors.red,
     };
     return Container(
@@ -974,7 +1146,7 @@ class _RequestPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(AppIcons.undo, color: color, size: 18),
+              Icon(AppIcons.undo, color: context.colors.tone(color), size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -991,7 +1163,7 @@ class _RequestPanel extends StatelessWidget {
           Text(
             'Requested ${formatDayTime(request.requestedAt)}'
             '${request.adminNote == null ? '' : ' · Note: ${request.adminNote}'}',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           if (request.status == 'refunded')
             Text(
@@ -1000,6 +1172,42 @@ class _RequestPanel extends StatelessWidget {
               '${request.refundedAt == null ? '' : ' · ${formatDayTime(request.refundedAt!)}'}',
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
+          if (request.refundState != 'none')
+            Text(
+              'Stripe refund: ${request.refundState}${request.stripeRefundId == null ? '' : ' · ${request.stripeRefundId}'}',
+            ),
+          if (request.refundError != null)
+            Text(
+              request.refundError!,
+              style: TextStyle(color: context.colors.red),
+            ),
+          if (!request.isCancel &&
+              ['approved', 'refunded'].contains(request.status)) ...[
+            const SizedBox(height: 10),
+            Text(
+              request.receivedAt == null
+                  ? 'Return: awaiting physical receipt'
+                  : request.inspectedAt == null
+                  ? 'Return: inspection required'
+                  : request.inspectionPassed == true
+                  ? 'Return: inspection passed'
+                  : 'Return: inspection failed',
+            ),
+            if (request.inspectionNote != null) Text(request.inspectionNote!),
+            if (request.receivedAt == null)
+              OutlinedButton(
+                key: ValueKey('receive-${request.returnId}'),
+                onPressed: busy ? null : onReceive,
+                child: const Text('Record all devices received'),
+              )
+            else if (request.status != 'refunded' ||
+                request.inspectionPassed != true)
+              OutlinedButton(
+                key: ValueKey('inspect-${request.returnId}'),
+                onPressed: busy ? null : onInspect,
+                child: const Text('Check returned devices'),
+              ),
+          ],
           if (request.status == 'requested') ...[
             const SizedBox(height: 10),
             Wrap(
@@ -1131,9 +1339,9 @@ class _ShipDialogState extends State<_ShipDialog> {
           onSubmitted: (_) => _save(),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'The customer is notified with the courier and tracking number.',
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
       ],
     ),
@@ -1221,7 +1429,10 @@ class _DecisionDialogState extends State<_DecisionDialog> {
         key: const Key('confirm-decision'),
         style: widget.approve
             ? null
-            : FilledButton.styleFrom(backgroundColor: AppColors.red),
+            : FilledButton.styleFrom(
+                backgroundColor: context.colors.red,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
         onPressed: _save,
         child: Text(widget.approve ? 'Approve' : 'Decline'),
       ),
@@ -1301,7 +1512,7 @@ class _AdminError extends StatelessWidget {
   Widget build(BuildContext context) => SurfaceCard(
     child: Row(
       children: [
-        const Icon(AppIcons.offline, color: AppColors.amber),
+        Icon(AppIcons.offline, color: context.colors.amber),
         const SizedBox(width: 12),
         Expanded(child: Text(marketplaceErrorMessage(error))),
         IconButton(
@@ -1325,8 +1536,81 @@ class _AdminEmpty extends StatelessWidget {
       child: Text(
         message,
         textAlign: TextAlign.center,
-        style: const TextStyle(color: AppColors.muted),
+        style: TextStyle(color: context.colors.muted),
       ),
     ),
+  );
+}
+
+class _MarketplaceNoteDialog extends StatefulWidget {
+  const _MarketplaceNoteDialog({
+    required this.title,
+    required this.prompt,
+    required this.confirmLabel,
+    this.inspection = false,
+  });
+  final String title;
+  final String prompt;
+  final String confirmLabel;
+  final bool inspection;
+  @override
+  State<_MarketplaceNoteDialog> createState() => _MarketplaceNoteDialogState();
+}
+
+class _MarketplaceNoteDialogState extends State<_MarketplaceNoteDialog> {
+  final _note = TextEditingController();
+  bool _passed = false;
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: SizedBox(
+      width: 440,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.prompt),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('marketplace-action-note'),
+              controller: _note,
+              minLines: 3,
+              maxLines: 5,
+              maxLength: widget.inspection ? 1000 : 500,
+              decoration: const InputDecoration(
+                labelText: 'Reason / findings (at least 10 characters)',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            if (widget.inspection)
+              SwitchListTile(
+                key: const Key('marketplace-inspection-pass'),
+                title: const Text('All devices passed inspection'),
+                value: _passed,
+                onChanged: (v) => setState(() => _passed = v),
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        key: const Key('confirm-marketplace-action'),
+        onPressed: _note.text.trim().length < 10
+            ? null
+            : () => Navigator.pop(context, (_note.text.trim(), _passed)),
+        child: Text(widget.confirmLabel),
+      ),
+    ],
   );
 }

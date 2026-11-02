@@ -125,42 +125,63 @@ void main() {
     expect(visit.distanceToPickupMeters, 24);
   });
 
-  test('only a booking before inspection may use pre-inspection cancel', () {
-    BookingAppointment booking(
-      String status, {
-      String? inspection,
-      String? exception,
-    }) => BookingAppointment(
-      bookingId: _bookingId,
-      customerId: 'customer',
-      itemId: 'item',
-      pickupAddress: '18 Jalan Maju, Segamat',
-      pickupDate: DateTime(2026, 10, 20),
-      pickupTime: '09:00-11:00',
-      bookingStatus: status,
-      createdAt: DateTime(2026, 10, 18),
-      inspectionStatus: inspection,
-      exceptionStatus: exception,
-    );
-    for (final status in ['assigned', 'en_route', 'arrived']) {
-      expect(booking(status).canCancelBeforeInspection, isTrue);
-    }
-    expect(booking('pending').canCancelBeforeInspection, isFalse);
-    expect(
-      booking(
+  test(
+    'only an assigned booking before the journey may use pre-inspection cancel',
+    () {
+      BookingAppointment booking(
+        String status, {
+        String? inspection,
+        String? exception,
+      }) => BookingAppointment(
+        bookingId: _bookingId,
+        customerId: 'customer',
+        itemId: 'item',
+        pickupAddress: '18 Jalan Maju, Segamat',
+        pickupDate: DateTime(2026, 10, 20),
+        pickupTime: '09:00-11:00',
+        bookingStatus: status,
+        createdAt: DateTime(2026, 10, 18),
+        inspectionStatus: inspection,
+        exceptionStatus: exception,
+      );
+      expect(booking('assigned').canCancelBeforeInspection, isTrue);
+      for (final status in [
+        'en_route',
         'arrived',
-        inspection: 'pending_customer',
-      ).canCancelBeforeInspection,
-      isFalse,
-    );
-    expect(
-      booking(
-        'exception_review',
-        exception: 'disputed',
-      ).canCancelBeforeInspection,
-      isFalse,
-    );
-  });
+        'awaiting_customer',
+        'completed',
+        'cancelled',
+      ]) {
+        expect(booking(status).canCancelBeforeInspection, isFalse);
+      }
+      expect(
+        booking(
+          'assigned',
+          inspection: 'pending_customer',
+        ).canCancelBeforeInspection,
+        isFalse,
+      );
+      expect(
+        booking('assigned', exception: 'disputed').canCancelBeforeInspection,
+        isFalse,
+      );
+      expect(booking('pending').canCancelBeforeInspection, isFalse);
+      expect(
+        booking(
+          'arrived',
+          inspection: 'pending_customer',
+        ).canCancelBeforeInspection,
+        isFalse,
+      );
+      expect(
+        booking(
+          'exception_review',
+          exception: 'disputed',
+        ).canCancelBeforeInspection,
+        isFalse,
+      );
+    },
+  );
 
   testWidgets(
     'customer can dispute an uninspected visit with a written account',

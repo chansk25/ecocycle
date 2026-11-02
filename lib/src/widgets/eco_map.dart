@@ -85,7 +85,7 @@ class EcoMap extends StatelessWidget {
         onTap: () => _showPinSheet(context, pin),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.colors.panel,
             shape: BoxShape.circle,
             border: Border.all(color: pin.color, width: 2),
             boxShadow: [
@@ -96,7 +96,11 @@ class EcoMap extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(pin.icon, color: pin.color, size: 22),
+          child: Icon(
+            pin.icon,
+            color: context.colors.tone(pin.color),
+            size: 22,
+          ),
         ),
       ),
     );
@@ -122,8 +126,8 @@ class EcoMap extends StatelessWidget {
                       children: [
                         Text(
                           pin.title,
-                          style: const TextStyle(
-                            color: AppColors.ink,
+                          style: TextStyle(
+                            color: context.colors.ink,
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
                           ),
@@ -131,7 +135,7 @@ class EcoMap extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           pin.subtitle,
-                          style: const TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: context.colors.muted),
                         ),
                       ],
                     ),

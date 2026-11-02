@@ -47,6 +47,10 @@ class CollectionJob {
     this.wipeConsentedAt,
     this.wipeCertificateRequested = false,
     this.wipeCertifiedAt,
+    this.wipeStartedAt,
+    this.wipeStartedBy,
+    this.wipeCompletedAt,
+    this.wipeNote,
     this.payout,
   });
 
@@ -99,6 +103,35 @@ class CollectionJob {
   final DateTime? wipeConsentedAt;
   final bool wipeCertificateRequested;
   final DateTime? wipeCertifiedAt;
+  final DateTime? wipeStartedAt;
+  final String? wipeStartedBy;
+  final DateTime? wipeCompletedAt;
+  final String? wipeNote;
+
+  DataWipeConsent? get wipeConsent => wipeConsentedAt == null
+      ? null
+      : DataWipeConsent(
+          consentedAt: wipeConsentedAt!,
+          certificateRequested: wipeCertificateRequested,
+          certifiedAt: wipeCertifiedAt,
+          wipeStartedAt: wipeStartedAt,
+          wipeStartedBy: wipeStartedBy,
+          wipeCompletedAt: wipeCompletedAt,
+          wipeNote: wipeNote,
+        );
+
+  bool get canStartDataWipe =>
+      bookingStatus == 'completed' &&
+      wipeConsentedAt != null &&
+      wipeCertificateRequested &&
+      wipeStartedAt == null &&
+      wipeCertifiedAt == null;
+  bool get canIssueWipeCertificate =>
+      bookingStatus == 'completed' &&
+      wipeConsentedAt != null &&
+      wipeCertificateRequested &&
+      wipeStartedAt != null &&
+      wipeCertifiedAt == null;
 
   /// Collectors never receive the customer's account details.
   final BuybackPayout? payout;
@@ -166,6 +199,10 @@ class CollectionJob {
     wipeConsentedAt: _optionalDate(row['wipe_consented_at']),
     wipeCertificateRequested: row['wipe_certificate_requested'] == true,
     wipeCertifiedAt: _optionalDate(row['wipe_certified_at']),
+    wipeStartedAt: _optionalDate(row['wipe_started_at']),
+    wipeStartedBy: row['wipe_started_by'] as String?,
+    wipeCompletedAt: _optionalDate(row['wipe_completed_at']),
+    wipeNote: row['wipe_note'] as String?,
     payout: BuybackPayout.fromMap({
       'payout_method': row['payout_method'],
       'payout_status': row['payout_status'],
@@ -193,6 +230,7 @@ class CollectorAccount {
     required this.availabilityStatus,
     this.vehicleNo,
     this.assignedArea,
+    this.accountStatus = 'active',
   });
 
   final String collectorId;
@@ -201,6 +239,9 @@ class CollectorAccount {
   final String? vehicleNo;
   final String availabilityStatus;
   final String? assignedArea;
+
+  /// Existing profiles.status, returned with timetable data.
+  final String accountStatus;
 
   List<String> get missingAssignmentDetails => [
     if (availabilityStatus != 'available') 'availability is not Available',
@@ -218,6 +259,7 @@ class CollectorAccount {
         vehicleNo: row['vehicle_no'] as String?,
         availabilityStatus: row['availability_status'] as String,
         assignedArea: row['assigned_area'] as String?,
+        accountStatus: row['account_status'] as String? ?? 'active',
       );
 }
 

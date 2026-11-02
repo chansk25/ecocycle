@@ -1,0 +1,26 @@
+{
+  "screenshot_count": 58,
+  "persistence": "Device-local SharedPreferences: ecocycle.appearance.v1 = system | light | dark",
+  "checks": {
+    "android_build": true,
+    "screenshot_suite": true,
+    "static_analysis": true,
+    "web_build": true,
+    "final_contrast_regression": true,
+    "full_suite": true
+  },
+  "date": "2026-11-02",
+  "screenshot_states_per_theme": 29,
+  "supabase_changes": "None in this design task",
+  "report_dictionary_changes": "No new database attributes; documented device-local preference separately",
+  "limitations": [
+    "Not a new live Supabase/Stripe end-to-end run",
+    "No physical Android touch/animation validation this turn",
+    "Map tiles, product photos and QR imagery retain original appearance"
+  ],
+  "final_targeted_tests": 46,
+  "contrast": "Theme semantic body/status text on base surfaces and selected containers checked at 4.5:1; white labels on brand green and blue checked at 4.5:1",
+  "screenshot_source": "Production Flutter widgets rendered with isolated test fixtures; no live cloud transaction writes",
+  "full_suite_tests": 299,
+  "scope": "Customer, Collector and Admin appearance, notices and transitions"
+}

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/appearance.dart';
 
 class AuthLayout extends StatelessWidget {
   const AuthLayout({
@@ -49,14 +50,14 @@ class AuthLayout extends StatelessWidget {
             child: const Icon(AppIcons.recycle, color: Colors.white, size: 27),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'EcoCycle',
                   style: TextStyle(
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                   ),
@@ -64,7 +65,7 @@ class AuthLayout extends StatelessWidget {
                 Text(
                   'SMART E-WASTE',
                   style: TextStyle(
-                    color: AppColors.muted,
+                    color: context.colors.muted,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                   ),
@@ -72,13 +73,14 @@ class AuthLayout extends StatelessWidget {
               ],
             ),
           ),
+          const ThemeToggleButton(),
         ],
       ),
       SizedBox(height: focused ? 28 : 32),
       Text(
         title,
-        style: const TextStyle(
-          color: AppColors.ink,
+        style: TextStyle(
+          color: context.colors.ink,
           fontSize: 28,
           height: 1.2,
           fontWeight: FontWeight.w800,
@@ -97,8 +99,8 @@ class AuthLayout extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               subtitle,
-              style: const TextStyle(
-                color: AppColors.muted,
+              style: TextStyle(
+                color: context.colors.muted,
                 fontSize: 14,
                 height: 1.5,
               ),
@@ -108,8 +110,8 @@ class AuthLayout extends StatelessWidget {
       else
         Text(
           subtitle,
-          style: const TextStyle(
-            color: AppColors.muted,
+          style: TextStyle(
+            color: context.colors.muted,
             fontSize: 14,
             height: 1.5,
           ),
@@ -123,7 +125,7 @@ class AuthLayout extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7FAF8),
+      backgroundColor: context.colors.bg,
       body: SafeArea(
         child: focused
             ? LayoutBuilder(
@@ -198,6 +200,7 @@ class AuthField extends StatefulWidget {
     this.inputFormatters,
     this.textAlign = TextAlign.start,
     this.fontSize = 15,
+    this.autovalidateMode = AutovalidateMode.disabled,
   });
   final String label;
   final TextEditingController controller;
@@ -214,6 +217,7 @@ class AuthField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextAlign textAlign;
   final double fontSize;
+  final AutovalidateMode autovalidateMode;
 
   @override
   State<AuthField> createState() => _AuthFieldState();
@@ -221,11 +225,30 @@ class AuthField extends StatefulWidget {
 
 class _AuthFieldState extends State<AuthField> {
   bool visible = false;
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _togglePassword() {
+    final selection = widget.controller.selection;
+    setState(() => visible = !visible);
+    // The suffix button can take keyboard focus on the web. Keep the editor's
+    // node and selection so toggling obscureText leaves typing usable.
+    _focus.requestFocus();
+    widget.controller.selection = selection;
+  }
+
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: widget.controller,
+      focusNode: _focus,
       enabled: widget.enabled,
+      autovalidateMode: widget.autovalidateMode,
       validator: widget.validator,
       obscureText: widget.password && !visible,
       keyboardType: widget.keyboardType,
@@ -235,19 +258,19 @@ class _AuthFieldState extends State<AuthField> {
       enableSuggestions: !widget.password,
       inputFormatters: widget.inputFormatters,
       textAlign: widget.textAlign,
-      style: TextStyle(color: AppColors.ink, fontSize: widget.fontSize),
+      style: TextStyle(color: context.colors.ink, fontSize: widget.fontSize),
       onFieldSubmitted: (_) => widget.onSubmitted?.call(),
       onChanged: widget.onChanged,
       decoration: InputDecoration(
         labelText: widget.label,
         hintText: widget.hint,
-        fillColor: Colors.white,
+        fillColor: context.colors.panel,
         errorMaxLines: 3,
         prefixIcon: Icon(widget.icon, size: 21),
         suffixIcon: widget.password
             ? IconButton(
                 tooltip: visible ? 'Hide password' : 'Show password',
-                onPressed: () => setState(() => visible = !visible),
+                onPressed: widget.enabled ? _togglePassword : null,
                 icon: Icon(visible ? AppIcons.hide : AppIcons.show, size: 21),
               )
             : null,
@@ -275,7 +298,10 @@ class AuthSubmitButton extends StatelessWidget {
     onPressed: loading ? null : onPressed,
     style: backgroundColor == null
         ? null
-        : FilledButton.styleFrom(backgroundColor: backgroundColor),
+        : FilledButton.styleFrom(
+            backgroundColor: backgroundColor,
+            foregroundColor: Colors.white,
+          ),
     icon: loading
         ? const SizedBox(
             width: 19,
@@ -298,10 +324,12 @@ class AuthNotice extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: error ? const Color(0xFFFFF0F0) : AppColors.blueSoft,
+        color: error ? context.colors.redSoft : context.colors.blueSoft,
         borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(
-          color: error ? const Color(0xFFF3D2D2) : const Color(0xFFCADCF5),
+          color: error
+              ? context.colors.red.withValues(alpha: .3)
+              : context.colors.blue.withValues(alpha: .3),
         ),
       ),
       child: Row(
@@ -310,16 +338,16 @@ class AuthNotice extends StatelessWidget {
           Icon(
             error ? AppIcons.error : AppIcons.info,
             size: 19,
-            color: error ? const Color(0xFFAA3535) : AppColors.blue,
+            color: error ? context.colors.red : context.colors.blue,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.45,
-                color: AppColors.ink,
+                color: context.colors.ink,
               ),
             ),
           ),
@@ -341,28 +369,32 @@ class PasswordRequirements extends StatelessWidget {
         spacing: 16,
         runSpacing: 6,
         children: [
-          _rule('8+ characters', password.length >= 8 && password.length <= 72),
-          _rule('A letter', RegExp(r'[A-Za-z]').hasMatch(password)),
-          _rule('A number', RegExp(r'\d').hasMatch(password)),
+          _rule(
+            context,
+            '8+ characters',
+            password.length >= 8 && password.length <= 72,
+          ),
+          _rule(context, 'A letter', RegExp(r'[A-Za-z]').hasMatch(password)),
+          _rule(context, 'A number', RegExp(r'\d').hasMatch(password)),
         ],
       );
     },
   );
 
-  Widget _rule(String label, bool met) => Row(
+  Widget _rule(BuildContext context, String label, bool met) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       Icon(
         met ? AppIcons.checkCircleSolid : AppIcons.circle,
         size: 14,
-        color: met ? AppColors.green : AppColors.muted,
+        color: met ? context.colors.green : context.colors.muted,
       ),
       const SizedBox(width: 5),
       Text(
         label,
         style: TextStyle(
           fontSize: 12,
-          color: met ? AppColors.green : AppColors.muted,
+          color: met ? context.colors.green : context.colors.muted,
         ),
       ),
     ],
@@ -381,14 +413,18 @@ class RecoverySteps extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 14,
-              backgroundColor: i <= current ? AppColors.green : AppColors.line,
+              backgroundColor: i <= current
+                  ? AppColors.green
+                  : context.colors.line,
               child: i < current
                   ? const Icon(AppIcons.check, size: 16, color: Colors.white)
                   : Text(
                       '$i',
                       style: TextStyle(
                         fontSize: 12,
-                        color: i <= current ? Colors.white : AppColors.muted,
+                        color: i <= current
+                            ? Colors.white
+                            : context.colors.muted,
                       ),
                     ),
             ),
@@ -397,7 +433,7 @@ class RecoverySteps extends StatelessWidget {
               ['Email', 'Verify', 'Reset'][i - 1],
               style: TextStyle(
                 fontSize: 12,
-                color: i <= current ? AppColors.ink : AppColors.muted,
+                color: i <= current ? context.colors.ink : context.colors.muted,
               ),
             ),
           ],

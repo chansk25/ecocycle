@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -55,15 +56,14 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         _answers.length != 8 ||
         !_issuesAnswered ||
         _proof == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Answer every check and add an on-site device photo.'),
-        ),
+      AppNotice.show(
+        context,
+        'Answer every check and add an on-site device photo.',
       );
       return;
     }
     final price = double.parse(_price.text.trim());
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Send inspected offer?'),
@@ -112,9 +112,11 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(collectionErrorMessage(error))));
+          collectionErrorMessage(error),
+          kind: NoticeKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -134,7 +136,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         const SizedBox(height: 4),
         Text(
           'Customer estimate: RM ${widget.job.estimatedPrice?.toStringAsFixed(2) ?? '—'}',
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.colors.muted),
         ),
         const SizedBox(height: 18),
         Form(
@@ -147,9 +149,9 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Record the condition observed at the doorstep.',
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(color: context.colors.muted),
               ),
               const SizedBox(height: 14),
               _select('Account and activation locks', 'unlocked', const [
@@ -278,7 +280,14 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 ),
                 decoration: const InputDecoration(
                   labelText: 'Final buyback offer (RM)',
-                  prefixText: 'RM ',
+                  prefixIcon: Padding(
+                    padding: EdgeInsets.only(left: 16, right: 10),
+                    child: Text('RM'),
+                  ),
+                  prefixIconConstraints: BoxConstraints(
+                    minWidth: 0,
+                    minHeight: 0,
+                  ),
                 ),
                 validator: (value) {
                   final price = double.tryParse(value?.trim() ?? '');
@@ -312,9 +321,9 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'The customer must accept the inspected price before collection is completed.',
-                style: TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
             ],
           ),

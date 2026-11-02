@@ -105,7 +105,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
       SurfaceCard(
         child: Column(
           children: [
-            const Icon(AppIcons.locationOff, color: AppColors.muted),
+            Icon(AppIcons.locationOff, color: context.colors.muted),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             TextButton.icon(
@@ -304,7 +304,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
               Icon(
                 live ? AppIcons.broadcast : AppIcons.noSignal,
                 size: 20,
-                color: live ? AppColors.green : AppColors.amber,
+                color: live ? context.colors.green : context.colors.amber,
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -319,13 +319,13 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
             const SizedBox(height: 6),
             Text(
               'Last updated ${_elapsed(now.difference(location.updatedAt))}',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
           ],
           if (location?.accuracyMeters != null)
             Text(
               'GPS accuracy: about +/-${location!.accuracyMeters!.round()} m',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
         ],
       ),
@@ -339,7 +339,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
         Icon(
           done ? AppIcons.checkCircleSolid : AppIcons.circle,
           size: 20,
-          color: done ? AppColors.green : AppColors.muted,
+          color: done ? context.colors.green : context.colors.muted,
         ),
         const SizedBox(width: 10),
         Text(label),

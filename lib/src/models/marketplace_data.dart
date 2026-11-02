@@ -18,6 +18,7 @@ class MarketplaceProduct {
     this.imageAsset = '',
     this.imageUrl,
     this.imagePath,
+    this.returnState = 'none',
   });
 
   // Project 1 section 4.2.2 marketplace_product attributes.
@@ -44,6 +45,21 @@ class MarketplaceProduct {
   final String? imageUrl;
   final String? imagePath;
 
+  final String returnState;
+  String get statusLabel => switch (productStatus) {
+    'available' => 'Available',
+    'reserved' => 'Reserved',
+    'sold' => 'Sold',
+    'archived' => 'Archived',
+    _ => productStatus,
+  };
+  String? get returnStateLabel => switch (returnState) {
+    'awaiting_receipt' => 'Return: awaiting receipt',
+    'awaiting_inspection' => 'Return: inspection required',
+    'passed' => 'Return: inspection passed',
+    'failed' => 'Return: inspection failed',
+    _ => null,
+  };
   bool get available => productStatus == 'available' && stockQuantity > 0;
   String get priceLabel => 'RM ${price.toStringAsFixed(2)}';
 
@@ -72,5 +88,6 @@ class MarketplaceProduct {
     imageUrl: imageUrl,
     imageAsset: imageAsset,
     imagePath: row['image_path'] as String?,
+    returnState: row['return_state'] as String? ?? 'none',
   );
 }

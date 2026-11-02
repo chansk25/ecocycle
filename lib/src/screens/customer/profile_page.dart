@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -115,7 +116,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             if (details.user.avatarPath != null)
               ListTile(
-                leading: const Icon(AppIcons.trash, color: AppColors.red),
+                leading: Icon(AppIcons.trash, color: context.colors.red),
                 title: const Text('Remove photo'),
                 onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
               ),
@@ -156,14 +157,12 @@ class _ProfilePageState extends State<ProfilePage> {
       if (mounted) _showUpdated(updated);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is PlatformException
-                  ? 'Photo access is unavailable. Check camera and photo permissions.'
-                  : accountErrorMessage(error),
-            ),
-          ),
+        AppNotice.show(
+          context,
+          error is PlatformException
+              ? 'Photo access is unavailable. Check camera and photo permissions.'
+              : accountErrorMessage(error),
+          kind: NoticeKind.error,
         );
       }
     } finally {
@@ -182,9 +181,11 @@ class _ProfilePageState extends State<ProfilePage> {
       ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+          authErrorMessage(error),
+          kind: NoticeKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _signingOut = false);
@@ -193,7 +194,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _deleteAccount() async {
     if (_deleting) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showEcoDialog<bool>(
       context: context,
       builder: (_) => const _DeleteAccountDialog(),
     );
@@ -221,9 +222,11 @@ class _ProfilePageState extends State<ProfilePage> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(accountErrorMessage(error))));
+          accountErrorMessage(error),
+          kind: NoticeKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _deleting = false);
@@ -241,7 +244,7 @@ class _ProfilePageState extends State<ProfilePage> {
           trailing: IconButton(
             tooltip: 'Refresh profile',
             onPressed: _refresh,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ),
         const SizedBox(height: 18),
@@ -259,13 +262,13 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(AppIcons.offline, color: AppColors.muted),
+                    Icon(AppIcons.offline, color: context.colors.muted),
                     const SizedBox(height: 10),
                     Text(
                       snapshot.hasError
                           ? accountErrorMessage(snapshot.error!)
                           : 'Account data is unavailable.',
-                      style: const TextStyle(color: AppColors.ink),
+                      style: TextStyle(color: context.colors.ink),
                     ),
                     const SizedBox(height: 12),
                     TextButton.icon(
@@ -291,10 +294,12 @@ class _ProfilePageState extends State<ProfilePage> {
           },
         ),
         const SizedBox(height: 20),
-        const Divider(color: AppColors.line),
+        const AppearanceSettings(),
+        const SizedBox(height: 20),
+        Divider(color: context.colors.line),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(AppIcons.swap, color: AppColors.blue),
+          leading: Icon(AppIcons.swap, color: context.colors.blue),
           title: const Text('Switch subsystem'),
           trailing: const Icon(AppIcons.chevronRight),
           onTap: () => Navigator.of(
@@ -303,17 +308,17 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(AppIcons.logOut, color: AppColors.muted),
+          leading: Icon(AppIcons.logOut, color: context.colors.muted),
           title: Text(_signingOut ? 'Signing out...' : 'Log out'),
           onTap: _signingOut ? null : _signOut,
         ),
         ListTile(
           key: const Key('delete-account'),
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(AppIcons.userX, color: AppColors.red),
+          leading: Icon(AppIcons.userX, color: context.colors.red),
           title: Text(
             _deleting ? 'Deleting account...' : 'Delete my account',
-            style: const TextStyle(color: AppColors.red),
+            style: TextStyle(color: context.colors.red),
           ),
           subtitle: const Text('Erase your personal details from EcoCycle'),
           onTap: _deleting || _signingOut ? null : _deleteAccount,
@@ -382,7 +387,10 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
       ),
       FilledButton(
         key: const Key('confirm-delete-account'),
-        style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+        style: FilledButton.styleFrom(
+          backgroundColor: context.colors.red,
+          foregroundColor: Theme.of(context).colorScheme.onError,
+        ),
         onPressed: _confirm.text.trim().toUpperCase() == 'DELETE'
             ? () => Navigator.pop(context, true)
             : null,
@@ -446,17 +454,17 @@ class _ProfileContent extends StatelessWidget {
                         width: 22,
                         height: 22,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: context.colors.panel,
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: AppColors.green,
                             width: 1.5,
                           ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           AppIcons.camera,
                           size: 12,
-                          color: AppColors.green,
+                          color: context.colors.green,
                         ),
                       ),
                     ),
@@ -489,7 +497,7 @@ class _ProfileContent extends StatelessWidget {
                     Text(
                       'Member since ${_date(user.createdAt)}',
                       style: const TextStyle(
-                        color: Colors.white70,
+                        color: Colors.white,
                         fontSize: 11,
                       ),
                     ),
@@ -512,9 +520,9 @@ class _ProfileContent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _ProfileField(label: 'FULL NAME', value: user.fullName),
-              const Divider(height: 24, color: AppColors.line),
+              Divider(height: 24, color: context.colors.line),
               _ProfileField(label: 'EMAIL ADDRESS', value: user.email),
-              const Divider(height: 24, color: AppColors.line),
+              Divider(height: 24, color: context.colors.line),
               _ProfileField(
                 label: 'PHONE NUMBER',
                 value: user.phoneNo?.isNotEmpty == true
@@ -543,7 +551,7 @@ class _ProfileContent extends StatelessWidget {
                     : address,
               ),
               if (customer.pickupPoint != null) ...[
-                const Divider(height: 24, color: AppColors.line),
+                Divider(height: 24, color: context.colors.line),
                 _ProfileField(
                   label: 'MAP PIN',
                   value:
@@ -552,7 +560,7 @@ class _ProfileContent extends StatelessWidget {
                 ),
               ],
               if (customer.preferredContact != null) ...[
-                const Divider(height: 24, color: AppColors.line),
+                Divider(height: 24, color: context.colors.line),
                 _ProfileField(
                   label: 'PREFERRED CONTACT',
                   value: customer.preferredContact == 'phone'
@@ -586,8 +594,8 @@ class _ProfileField extends StatelessWidget {
     children: [
       Text(
         label,
-        style: const TextStyle(
-          color: AppColors.muted,
+        style: TextStyle(
+          color: context.colors.muted,
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
@@ -596,8 +604,8 @@ class _ProfileField extends StatelessWidget {
       Text(
         value,
         softWrap: true,
-        style: const TextStyle(
-          color: AppColors.ink,
+        style: TextStyle(
+          color: context.colors.ink,
           fontSize: 15,
           fontWeight: FontWeight.w700,
           height: 1.3,
@@ -626,8 +634,8 @@ class _SectionHeading extends StatelessWidget {
       Expanded(
         child: Text(
           title,
-          style: const TextStyle(
-            color: AppColors.ink,
+          style: TextStyle(
+            color: context.colors.ink,
             fontSize: 17,
             fontWeight: FontWeight.w900,
           ),

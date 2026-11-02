@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -48,11 +49,10 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
     _catalog = _store.searchCatalog(_search.text);
   });
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _editFactor(PricingRule rule) async {
-    final factor = await showDialog<double>(
+    final factor = await showEcoDialog<double>(
       context: context,
       builder: (_) => _FactorDialog(rule: rule),
     );
@@ -74,7 +74,7 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
   }
 
   Future<void> _editReference(PriceReference reference) async {
-    final result = await showDialog<(double, bool)>(
+    final result = await showEcoDialog<(double, bool)>(
       context: context,
       builder: (_) => _ReferenceDialog(reference: reference),
     );
@@ -106,24 +106,24 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
           IconButton(
             tooltip: 'Refresh',
             onPressed: _reload,
-            icon: const Icon(AppIcons.refresh, color: AppColors.green),
+            icon: Icon(AppIcons.refresh, color: context.colors.green),
           ),
         ],
       ),
       const SizedBox(height: 18),
       SurfaceCard(
-        color: AppColors.blueSoft,
+        color: context.colors.blueSoft,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Icon(AppIcons.calculator, color: AppColors.blueDeep),
+          children: [
+            Icon(AppIcons.calculator, color: context.colors.blueDeep),
             SizedBox(width: 12),
             Expanded(
               child: Text(
                 'Estimate = reference price × every condition factor. A factor '
                 'of 0.85 takes 15% off. Changes apply to new estimates at once; '
                 'saved estimates keep the factors they were made with.',
-                style: TextStyle(color: AppColors.blueDeep, height: 1.35),
+                style: TextStyle(color: context.colors.blueDeep, height: 1.35),
               ),
             ),
           ],
@@ -163,7 +163,7 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
             'Condition factors',
             subtitle: 'Tap an answer to change how much it reduces the price.',
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.colors.line),
           FutureBuilder<List<PricingRule>>(
             future: _rules,
             builder: (context, snapshot) {
@@ -186,8 +186,8 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 2),
                       child: Text(
                         group.first.question.toUpperCase(),
-                        style: const TextStyle(
-                          color: AppColors.muted,
+                        style: TextStyle(
+                          color: context.colors.muted,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                         ),
@@ -215,18 +215,18 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
                                 textAlign: TextAlign.right,
                                 style: TextStyle(
                                   color: rule.factor >= 0.999
-                                      ? AppColors.muted
-                                      : AppColors.red,
+                                      ? context.colors.muted
+                                      : context.colors.red,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
                             const SizedBox(width: 4),
-                            const Icon(
+                            Icon(
                               AppIcons.edit,
                               size: 17,
-                              color: AppColors.muted,
+                              color: context.colors.muted,
                             ),
                           ],
                         ),
@@ -285,7 +285,7 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
               ],
             ),
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.colors.line),
           FutureBuilder<List<PriceReference>>(
             future: _catalog,
             builder: (context, snapshot) {
@@ -306,7 +306,9 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
                         icon: item.category == 'Tablet'
                             ? AppIcons.tablet
                             : AppIcons.mobile,
-                        color: item.active ? AppColors.green : AppColors.muted,
+                        color: item.active
+                            ? AppColors.green
+                            : context.colors.muted,
                         size: 38,
                       ),
                       title: Text(
@@ -331,8 +333,8 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
                             style: TextStyle(
                               fontSize: 12,
                               color: item.active
-                                  ? AppColors.green
-                                  : AppColors.red,
+                                  ? context.colors.green
+                                  : context.colors.red,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -410,9 +412,9 @@ class _FactorDialogState extends State<_FactorDialog> {
           onSubmitted: (_) => _save(),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           '1.00 keeps the full price. 0.80 takes 20% off.',
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
       ],
     ),

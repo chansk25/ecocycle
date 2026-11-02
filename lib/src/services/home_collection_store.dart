@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/home_collection_data.dart';
+import '../models/collector_schedule.dart';
 import '../models/pickup_tracking_data.dart';
 import '../models/service_flow_data.dart';
 import 'error_messages.dart';
@@ -14,6 +15,9 @@ abstract class HomeCollectionStore {
   Stream<List<CollectionJob>> watchJobs();
   Future<List<CollectionJob>> loadJobs();
   Future<List<CollectorAccount>> loadCollectors();
+  Future<List<CollectorAssignmentOption>> loadAssignmentOptions(
+    String bookingId,
+  );
   Future<CollectorAccount?> loadMyCollectorProfile();
   Future<void> updateCollectorProfile({
     required String vehicleNo,
@@ -57,15 +61,20 @@ abstract class HomeCollectionStore {
   /// Admin: a DuitNow or bank transfer was sent with [reference].
   Future<void> markPayoutPaid(String bookingId, String reference);
 
-  /// Admin: the device was erased and the customer asked for a certificate.
+  /// Admin: the received device is now being wiped at the facility.
+  Future<void> startDataWipe(String bookingId);
+
+  /// Admin: confirms actual completion after starting the facility wipe.
   Future<void> issueWipeCertificate(String bookingId);
 }
 
 class SupabaseHomeCollectionStore implements HomeCollectionStore {
-  const SupabaseHomeCollectionStore(this._client, this.role);
+  SupabaseHomeCollectionStore(this._client, this.role);
 
   final SupabaseClient _client;
   final CollectionRole role;
+  Future<List<CollectionJob>>? _loadingJobs;
+  int _jobsVersion = 0;
 
   String get _userId =>
       _client.auth.currentUser?.id ??
@@ -87,7 +96,28 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
   }
 
   @override
-  Future<List<CollectionJob>> loadJobs() async {
+  Future<List<CollectionJob>> loadJobs() {
+    if (_loadingJobs case final pending?) return pending;
+    final version = _jobsVersion;
+    late final Future<List<CollectionJob>> request;
+    request = _loadJobs()
+        .then(
+          (jobs) => version == _jobsVersion ? Future.value(jobs) : loadJobs(),
+        )
+        .whenComplete(() {
+          if (identical(_loadingJobs, request)) _loadingJobs = null;
+        });
+    return _loadingJobs = request;
+  }
+
+  Future<void> _adminMutation(String name, Map<String, dynamic> params) async {
+    _userId;
+    await _client.rpc(name, params: params);
+    _jobsVersion++;
+    _loadingJobs = null;
+  }
+
+  Future<List<CollectionJob>> _loadJobs() async {
     _userId;
     final result = await _client.rpc('home_collection_jobs') as List<dynamic>;
     if (result.isEmpty) return const [];
@@ -149,6 +179,26 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
   }
 
   @override
+  Future<List<CollectorAssignmentOption>> loadAssignmentOptions(
+    String bookingId,
+  ) async {
+    _userId;
+    final rows =
+        await _client.rpc(
+              'pickup_assignment_options',
+              params: {'p_booking_id': bookingId},
+            )
+            as List;
+    return rows
+        .map(
+          (row) => CollectorAssignmentOption.fromMap(
+            Map<String, dynamic>.from(row as Map),
+          ),
+        )
+        .toList();
+  }
+
+  @override
   Future<void> updateCollectorProfile({
     required String vehicleNo,
     required String assignedArea,
@@ -168,19 +218,19 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
   @override
   Future<void> decideBooking(String bookingId, String action) async {
     _userId;
-    await _client.rpc(
-      'admin_decide_booking',
-      params: {'p_booking_id': bookingId, 'p_action': action},
-    );
+    await _adminMutation('admin_decide_booking', {
+      'p_booking_id': bookingId,
+      'p_action': action,
+    });
   }
 
   @override
   Future<void> assignPickup(String bookingId, String collectorId) async {
     _userId;
-    await _client.rpc(
-      'admin_assign_pickup',
-      params: {'p_booking_id': bookingId, 'p_collector_id': collectorId},
-    );
+    await _adminMutation('admin_assign_pickup', {
+      'p_booking_id': bookingId,
+      'p_collector_id': collectorId,
+    });
   }
 
   @override
@@ -256,14 +306,11 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
     String note,
   ) async {
     _userId;
-    await _client.rpc(
-      'admin_finalize_pickup_price',
-      params: {
-        'p_booking_id': bookingId,
-        'p_final_price': price,
-        'p_admin_note': note.trim(),
-      },
-    );
+    await _adminMutation('admin_finalize_pickup_price', {
+      'p_booking_id': bookingId,
+      'p_final_price': price,
+      'p_admin_note': note.trim(),
+    });
   }
 
   @override
@@ -306,19 +353,24 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
   @override
   Future<void> markPayoutPaid(String bookingId, String reference) async {
     _userId;
-    await _client.rpc(
-      'admin_mark_payout_paid',
-      params: {'p_booking_id': bookingId, 'p_reference': reference.trim()},
-    );
+    await _adminMutation('admin_mark_payout_paid', {
+      'p_booking_id': bookingId,
+      'p_reference': reference.trim(),
+    });
+  }
+
+  @override
+  Future<void> startDataWipe(String bookingId) async {
+    _userId;
+    await _adminMutation('admin_start_data_wipe', {'p_booking_id': bookingId});
   }
 
   @override
   Future<void> issueWipeCertificate(String bookingId) async {
     _userId;
-    await _client.rpc(
-      'admin_issue_wipe_certificate',
-      params: {'p_booking_id': bookingId},
-    );
+    await _adminMutation('admin_issue_wipe_certificate', {
+      'p_booking_id': bookingId,
+    });
   }
 }
 

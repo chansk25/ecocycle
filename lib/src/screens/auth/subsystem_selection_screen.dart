@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
@@ -15,7 +16,7 @@ class SubsystemSelectionScreen extends StatelessWidget {
 
   void _open(BuildContext context, Subsystem subsystem) {
     final reducedMotion = MediaQuery.of(context).disableAnimations;
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).push(
       PageRouteBuilder<void>(
         pageBuilder: (_, _, _) => CustomerShell(subsystem: subsystem),
         transitionDuration: reducedMotion
@@ -56,7 +57,7 @@ class SubsystemSelectionScreen extends StatelessWidget {
         details: 'Estimate & book pickup  ·  Marketplace',
         icon: AppIcons.truck,
         color: AppColors.green,
-        softColor: AppColors.greenSoft,
+        softColor: context.colors.greenSoft,
         onTap: () => _open(context, Subsystem.homeCollection),
       ),
       const SizedBox(height: 14),
@@ -66,7 +67,7 @@ class SubsystemSelectionScreen extends StatelessWidget {
         details: 'Find bins  ·  Scan QR  ·  Earn rewards',
         icon: AppIcons.recycle,
         color: AppColors.blue,
-        softColor: AppColors.blueSoft,
+        softColor: context.colors.blueSoft,
         onTap: () => _open(context, Subsystem.smartBin),
       ),
       const SizedBox(height: 20),
@@ -77,9 +78,11 @@ class SubsystemSelectionScreen extends StatelessWidget {
             if (context.mounted) returnToLogin(context);
           } catch (error) {
             if (context.mounted) {
-              ScaffoldMessenger.of(
+              AppNotice.show(
                 context,
-              ).showSnackBar(SnackBar(content: Text(authErrorMessage(error))));
+                authErrorMessage(error),
+                kind: NoticeKind.error,
+              );
             }
           }
         },
@@ -112,7 +115,7 @@ class _ServiceChoice extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
     pressedScale: 0.985,
-    border: Border.all(color: AppColors.lineSoft),
+    border: Border.all(color: context.colors.lineSoft),
     child: IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,7 +140,7 @@ class _ServiceChoice extends StatelessWidget {
                         ),
                         child: Icon(
                           AppIcons.arrowRight,
-                          color: color,
+                          color: context.colors.tone(color),
                           size: 20,
                         ),
                       ),
@@ -146,19 +149,16 @@ class _ServiceChoice extends StatelessWidget {
                   const SizedBox(height: 14),
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 19,
-                      color: AppColors.ink,
+                      color: context.colors.ink,
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.muted,
-                    ),
+                    style: TextStyle(fontSize: 13, color: context.colors.muted),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -166,7 +166,7 @@ class _ServiceChoice extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: color,
+                      color: context.colors.tone(color),
                     ),
                   ),
                 ],

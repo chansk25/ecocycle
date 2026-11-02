@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -60,7 +61,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
       );
       if (note == null || !mounted) return;
     } else {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showEcoDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Confirm no collection?'),
@@ -91,7 +92,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
     required String action,
   }) async {
     var note = '';
-    return showDialog<String>(
+    return showEcoDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
@@ -159,9 +160,11 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
 
   void _error(Object error) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
+    AppNotice.show(
       context,
-    ).showSnackBar(SnackBar(content: Text(pickupExceptionErrorMessage(error))));
+      pickupExceptionErrorMessage(error),
+      kind: NoticeKind.error,
+    );
   }
 
   Future<void> _rebook(PickupExceptionCase visit) async {
@@ -285,10 +288,10 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
           ),
         ),
       const SizedBox(height: 12),
-      const Text(
+      Text(
         'A location reading and manually logged contact attempts support review; '
         'neither proves that a customer was absent.',
-        style: TextStyle(color: AppColors.muted, fontSize: 12),
+        style: TextStyle(color: context.colors.muted, fontSize: 12),
       ),
       if (visit.awaitingCustomer) ...[
         const SizedBox(height: 18),
@@ -395,7 +398,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
                     onPressed: () => onChange(score),
                     icon: Icon(
                       score <= value ? AppIcons.starSolid : AppIcons.star,
-                      color: AppColors.amber,
+                      color: context.colors.amber,
                     ),
                   ),
               ],
@@ -449,9 +452,7 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
       });
       final warning = selection.lookupWarning;
       if (warning != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(warning)));
+        AppNotice.show(context, warning);
       }
     }
   }
@@ -476,10 +477,9 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
         _point == null ||
         _date == null ||
         _slot == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Confirm the address, map point, date and time slot.'),
-        ),
+      AppNotice.show(
+        context,
+        'Confirm the address, map point, date and time slot.',
       );
       return;
     }
@@ -495,8 +495,10 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(pickupExceptionErrorMessage(error))),
+        AppNotice.show(
+          context,
+          pickupExceptionErrorMessage(error),
+          kind: NoticeKind.error,
         );
       }
     } finally {
