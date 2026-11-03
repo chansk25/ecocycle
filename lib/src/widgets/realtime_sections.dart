@@ -1,6 +1,6 @@
+
 import 'package:flutter/material.dart';
 
-import '../data/mock_data.dart';
 import '../models/app_models.dart';
 import '../services/eco_repository.dart';
 import '../theme/app_theme.dart';
@@ -13,15 +13,14 @@ class SmartBinRealtimeMap extends StatefulWidget {
   final double height;
 
   @override
-  State<SmartBinRealtimeMap> createState() => _SmartBinRealtimeMapState();
+  State<SmartBinRealtimeMap> createState() =>
+      _SmartBinRealtimeMapState();
 }
 
-class _SmartBinRealtimeMapState extends State<SmartBinRealtimeMap> {
-  // Held in state so a rebuild does not open another realtime channel.
-  late final Stream<List<SmartBinRecord>> _bins = EcoRepository.instance
-      .smartBinsStream();
-
-  double get height => widget.height;
+class _SmartBinRealtimeMapState
+    extends State<SmartBinRealtimeMap> {
+  late final Stream<List<SmartBinRecord>> _bins =
+  EcoRepository.instance.smartBinsStream();
 
   @override
   Widget build(BuildContext context) {
@@ -29,32 +28,38 @@ class _SmartBinRealtimeMapState extends State<SmartBinRealtimeMap> {
       stream: _bins,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Column(
-            children: [
-              const _RealtimeError(),
-              const SizedBox(height: 12),
-              EcoMap(
-                center: MockData.segamatCenter,
-                pins: MockData.smartBinPins,
-                height: height,
-              ),
-            ],
+          return const _RealtimeError();
+        }
+
+        if (!snapshot.hasData) {
+          return SizedBox(
+            height: widget.height,
+            child: const Center(
+              child: CircularProgressIndicator(),
+            ),
           );
         }
 
-        final bins = snapshot.data;
-        if (bins == null || bins.isEmpty) {
-          return EcoMap(
-            center: MockData.segamatCenter,
-            pins: MockData.smartBinPins,
-            height: height,
+        final bins = snapshot.data!;
+
+        if (bins.isEmpty) {
+          return SizedBox(
+            height: widget.height,
+            child: const Center(
+              child: Text('No Smart Bins registered yet.'),
+            ),
           );
         }
 
         return EcoMap(
+          key: ValueKey(
+            '${bins.first.id}-'
+                '${bins.first.latitude}-'
+                '${bins.first.longitude}',
+          ),
           center: bins.first.point,
           pins: bins.map((bin) => bin.mapPin).toList(),
-          height: height,
+          height: widget.height,
         );
       },
     );
@@ -65,12 +70,14 @@ class SmartBinRealtimeList extends StatefulWidget {
   const SmartBinRealtimeList({super.key});
 
   @override
-  State<SmartBinRealtimeList> createState() => _SmartBinRealtimeListState();
+  State<SmartBinRealtimeList> createState() =>
+      _SmartBinRealtimeListState();
 }
 
-class _SmartBinRealtimeListState extends State<SmartBinRealtimeList> {
-  late final Stream<List<SmartBinRecord>> _bins = EcoRepository.instance
-      .smartBinsStream();
+class _SmartBinRealtimeListState
+    extends State<SmartBinRealtimeList> {
+  late final Stream<List<SmartBinRecord>> _bins =
+  EcoRepository.instance.smartBinsStream();
 
   @override
   Widget build(BuildContext context) {
@@ -78,34 +85,30 @@ class _SmartBinRealtimeListState extends State<SmartBinRealtimeList> {
       stream: _bins,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Column(
-            children: [
-              const _RealtimeError(),
-              const SizedBox(height: 12),
-              ...MockData.bins.map(
-                (bin) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: BinStatusCard(bin: bin),
-                ),
-              ),
-            ],
+          return const _RealtimeError();
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(),
           );
         }
 
-        final rows = snapshot.data;
-        final bins = rows == null || rows.isEmpty
-            ? MockData.bins
-            : rows.map((bin) => bin.binData).toList();
+        final bins = snapshot.data!;
+
+        if (bins.isEmpty) {
+          return const Center(
+            child: Text('No Smart Bins registered yet.'),
+          );
+        }
 
         return Column(
-          children: bins
-              .map(
-                (bin) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: BinStatusCard(bin: bin),
-                ),
-              )
-              .toList(),
+          children: bins.map((bin) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: BinStatusCard(bin: bin.binData),
+            );
+          }).toList(),
         );
       },
     );
@@ -123,10 +126,12 @@ class _RealtimeError extends StatelessWidget {
       decoration: BoxDecoration(
         color: context.colors.amberSoft,
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.amber.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.amber.withValues(alpha: 0.35),
+        ),
       ),
       child: Text(
-        'Live bin data is unavailable right now. Showing sample bins.',
+        'Unable to load Smart Bin data from Supabase.',
         style: TextStyle(
           color: context.colors.amber,
           fontSize: 12,
