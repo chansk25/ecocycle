@@ -1,0 +1,20 @@
+{
+  "snapshot_date": "2026-11-02",
+  "timezone": "Asia/Kuala_Lumpur",
+  "project_ref": "knhzluuoldxpvipzdmdr",
+  "cloud_application_tables": 38,
+  "cloud_application_columns": 355,
+  "auth_users_columns": 35,
+  "original_entities": 20,
+  "original_attributes": 133,
+  "planned_original_entities": 7,
+  "legacy_local_only": [
+    "public.bookings",
+    "public.smart_bins"
+  ],
+  "missing_implemented_original_attributes": [],
+  "column_differences": [],
+  "constraint_differences": [],
+  "sql_files_inspected": 31,
+  "local_migrations_composed": 26
+}

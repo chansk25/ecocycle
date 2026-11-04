@@ -1,0 +1,112 @@
+[
+  {
+    "paragraph": 1002,
+    "text": "Data Dictionary ",
+    "images": []
+  },
+  {
+    "paragraph": 1003,
+    "text": "This section provides the data dictionary for the Smart E-Waste Management System. The dictionary defines the main attributes of each entity included in the simplified Entity Relationship Diagram. The shared entities store user accounts and reward information used by both subsystems. The Valuable E-Waste Home Collection and Marketplace System entities manage item appraisal, pickup booking, collector tasks, marketplace products, orders, and payments. The Smart Bin-Based E-Waste Collection and Reward System entities manage smart bin locations, QR disposal sessions, disposal records, and AI-based e-waste recognition results. This structured dictionary ensures that the database fields, constraints, and descriptions remain consistent throughout system design and implementation.",
+    "images": []
+  },
+  {
+    "paragraph": 1004,
+    "text": "Table 4.1: Data Dictionary for user table ",
+    "images": []
+  },
+  {
+    "paragraph": 1010,
+    "text": "Table 4.2: Data Dictionary for reward_account table ",
+    "images": []
+  },
+  {
+    "paragraph": 1016,
+    "text": "Table 4.3: Data Dictionary for reward_transaction table",
+    "images": []
+  },
+  {
+    "paragraph": 1018,
+    "text": "Table 4.4: Data Dictionary for e_waste_item table ",
+    "images": []
+  },
+  {
+    "paragraph": 1020,
+    "text": "Table 4.5: Data Dictionary for price_appraisal table ",
+    "images": []
+  },
+  {
+    "paragraph": 1022,
+    "text": "Table 4.6: Data Dictionary for booking_appointment table",
+    "images": []
+  },
+  {
+    "paragraph": 1029,
+    "text": "Table 4.7: Data Dictionary for collector table ",
+    "images": []
+  },
+  {
+    "paragraph": 1031,
+    "text": "Table 4.8: Data Dictionary for pickup_task table ",
+    "images": []
+  },
+  {
+    "paragraph": 1036,
+    "text": "Table 4.9: Data Dictionary for marketplace_product table ",
+    "images": []
+  },
+  {
+    "paragraph": 1038,
+    "text": "Table 4.10: Data Dictionary for orders table ",
+    "images": []
+  },
+  {
+    "paragraph": 1040,
+    "text": "Table 4.11: Data Dictionary for order_item table ",
+    "images": []
+  },
+  {
+    "paragraph": 1042,
+    "text": "Table 4.12: Data Dictionary for payment table",
+    "images": []
+  },
+  {
+    "paragraph": 1043,
+    "text": "Table 4.13: Data Dictionary for bin_location table",
+    "images": []
+  },
+  {
+    "paragraph": 1049,
+    "text": "Table 4.14: Data Dictionary for smart_bin table ",
+    "images": []
+  },
+  {
+    "paragraph": 1052,
+    "text": "Table 4.15: Data Dictionary for qr_code_session table ",
+    "images": []
+  },
+  {
+    "paragraph": 1054,
+    "text": "Table 4.16: Data Dictionary for disposal_record table ",
+    "images": []
+  },
+  {
+    "paragraph": 1056,
+    "text": "Table 4.17: Data Dictionary for ai_recognition table ",
+    "images": []
+  },
+  {
+    "paragraph": 1058,
+    "text": "Table 4.18: Data Dictionary for admin table",
+    "images": []
+  },
+  {
+    "paragraph": 1060,
+    "text": "Table 4.19: Data Dictionary for refurbishment_record table",
+    "images": []
+  },
+  {
+    "paragraph": 1062,
+    "text": "Table 4.20: Data Dictionary for customer table",
+    "images": []
+  }
+]

@@ -1,0 +1,332 @@
+{
+  "cloud_fields_covered": 390,
+  "original_attributes_covered": 133,
+  "document_entities": 48,
+  "document_field_rows": 463,
+  "pdf_pages": 53,
+  "pronouns": {},
+  "missing_cloud_fields": [],
+  "mismatched_cloud_fields": [],
+  "layout": [
+    {
+      "page": 1,
+      "words": 315,
+      "body_words": 304,
+      "outside": []
+    },
+    {
+      "page": 2,
+      "words": 152,
+      "body_words": 141,
+      "outside": []
+    },
+    {
+      "page": 3,
+      "words": 276,
+      "body_words": 265,
+      "outside": []
+    },
+    {
+      "page": 4,
+      "words": 269,
+      "body_words": 258,
+      "outside": []
+    },
+    {
+      "page": 5,
+      "words": 312,
+      "body_words": 301,
+      "outside": []
+    },
+    {
+      "page": 6,
+      "words": 193,
+      "body_words": 182,
+      "outside": []
+    },
+    {
+      "page": 7,
+      "words": 261,
+      "body_words": 250,
+      "outside": []
+    },
+    {
+      "page": 8,
+      "words": 243,
+      "body_words": 232,
+      "outside": []
+    },
+    {
+      "page": 9,
+      "words": 252,
+      "body_words": 241,
+      "outside": []
+    },
+    {
+      "page": 10,
+      "words": 217,
+      "body_words": 206,
+      "outside": []
+    },
+    {
+      "page": 11,
+      "words": 241,
+      "body_words": 230,
+      "outside": []
+    },
+    {
+      "page": 12,
+      "words": 215,
+      "body_words": 204,
+      "outside": []
+    },
+    {
+      "page": 13,
+      "words": 177,
+      "body_words": 166,
+      "outside": []
+    },
+    {
+      "page": 14,
+      "words": 212,
+      "body_words": 201,
+      "outside": []
+    },
+    {
+      "page": 15,
+      "words": 256,
+      "body_words": 245,
+      "outside": []
+    },
+    {
+      "page": 16,
+      "words": 209,
+      "body_words": 198,
+      "outside": []
+    },
+    {
+      "page": 17,
+      "words": 355,
+      "body_words": 344,
+      "outside": []
+    },
+    {
+      "page": 18,
+      "words": 302,
+      "body_words": 291,
+      "outside": []
+    },
+    {
+      "page": 19,
+      "words": 244,
+      "body_words": 233,
+      "outside": []
+    },
+    {
+      "page": 20,
+      "words": 301,
+      "body_words": 290,
+      "outside": []
+    },
+    {
+      "page": 21,
+      "words": 199,
+      "body_words": 188,
+      "outside": []
+    },
+    {
+      "page": 22,
+      "words": 200,
+      "body_words": 189,
+      "outside": []
+    },
+    {
+      "page": 23,
+      "words": 228,
+      "body_words": 217,
+      "outside": []
+    },
+    {
+      "page": 24,
+      "words": 230,
+      "body_words": 219,
+      "outside": []
+    },
+    {
+      "page": 25,
+      "words": 190,
+      "body_words": 179,
+      "outside": []
+    },
+    {
+      "page": 26,
+      "words": 161,
+      "body_words": 150,
+      "outside": []
+    },
+    {
+      "page": 27,
+      "words": 233,
+      "body_words": 222,
+      "outside": []
+    },
+    {
+      "page": 28,
+      "words": 307,
+      "body_words": 296,
+      "outside": []
+    },
+    {
+      "page": 29,
+      "words": 175,
+      "body_words": 164,
+      "outside": []
+    },
+    {
+      "page": 30,
+      "words": 244,
+      "body_words": 233,
+      "outside": []
+    },
+    {
+      "page": 31,
+      "words": 246,
+      "body_words": 235,
+      "outside": []
+    },
+    {
+      "page": 32,
+      "words": 208,
+      "body_words": 197,
+      "outside": []
+    },
+    {
+      "page": 33,
+      "words": 196,
+      "body_words": 185,
+      "outside": []
+    },
+    {
+      "page": 34,
+      "words": 226,
+      "body_words": 215,
+      "outside": []
+    },
+    {
+      "page": 35,
+      "words": 242,
+      "body_words": 231,
+      "outside": []
+    },
+    {
+      "page": 36,
+      "words": 220,
+      "body_words": 209,
+      "outside": []
+    },
+    {
+      "page": 37,
+      "words": 206,
+      "body_words": 195,
+      "outside": []
+    },
+    {
+      "page": 38,
+      "words": 237,
+      "body_words": 226,
+      "outside": []
+    },
+    {
+      "page": 39,
+      "words": 189,
+      "body_words": 178,
+      "outside": []
+    },
+    {
+      "page": 40,
+      "words": 227,
+      "body_words": 216,
+      "outside": []
+    },
+    {
+      "page": 41,
+      "words": 270,
+      "body_words": 259,
+      "outside": []
+    },
+    {
+      "page": 42,
+      "words": 232,
+      "body_words": 221,
+      "outside": []
+    },
+    {
+      "page": 43,
+      "words": 246,
+      "body_words": 235,
+      "outside": []
+    },
+    {
+      "page": 44,
+      "words": 253,
+      "body_words": 242,
+      "outside": []
+    },
+    {
+      "page": 45,
+      "words": 241,
+      "body_words": 230,
+      "outside": []
+    },
+    {
+      "page": 46,
+      "words": 278,
+      "body_words": 267,
+      "outside": []
+    },
+    {
+      "page": 47,
+      "words": 158,
+      "body_words": 147,
+      "outside": []
+    },
+    {
+      "page": 48,
+      "words": 220,
+      "body_words": 209,
+      "outside": []
+    },
+    {
+      "page": 49,
+      "words": 228,
+      "body_words": 217,
+      "outside": []
+    },
+    {
+      "page": 50,
+      "words": 236,
+      "body_words": 225,
+      "outside": []
+    },
+    {
+      "page": 51,
+      "words": 235,
+      "body_words": 224,
+      "outside": []
+    },
+    {
+      "page": 52,
+      "words": 212,
+      "body_words": 201,
+      "outside": []
+    },
+    {
+      "page": 53,
+      "words": 291,
+      "body_words": 280,
+      "outside": []
+    }
+  ],
+  "visual_review": "All 53 pages inspected in contact sheets; full-resolution spot checks of User, Collector Schedule and Auth Users tables completed. No clipping or overlapping text observed.",
+  "docx_sha256": "50A0F1AC33E3088CB21137FF2D0CFD8F9CA507901BF44D959458685A0F024795"
+}

@@ -1,0 +1,1302 @@
+Smart E-Waste Management System: Valuable E-Waste Home Collection and Marketplace System
+
+
+
+By
+
+
+
+
+Chan Soon Kit
+
+
+
+
+
+
+							     
+
+	
+
+FACULTY OF COMPUTING AND 
+INFORMATION TECHNOLOGY
+
+TUNKU ABDUL RAHMAN UNIVERSITY OF MANAGEMENT AND TECHNOLOGY
+JOHOR BRANCH
+
+
+ACADEMIC YEAR
+2025/26
+
+
+
+
+Smart E-Waste Management System: Valuable E-Waste Home Collection and Marketplace System
+
+By
+
+Chan Soon Kit
+
+
+Supervisor: Mr. Liow Thong Hwee
+
+
+
+A project report submitted to the 
+Faculty of Computing and Information Technology  
+in partial fulfillment of the requirement for the
+
+RSD - Bachelor in Information Technology (Honours)
+
+
+
+Software Systems Development
+Faculty of Computing and Information Technology  
+Tunku Abdul Rahman University of Management and Technology
+Johor Branch
+
+
+
+
+
+
+Copyright by Tunku Abdul Rahman University of Management and Technology.
+All rights reserved.  No part of this project documentation may be reproduced, stored in retrieval system, or transmitted in any form or by any means without prior permission of Tunku Abdul Rahman University of Management and Technology.
+
+Declaration
+The project submitted herewith is a result of my own efforts in totality and in every aspect of the project works.  All information that has been obtained from other sources had been fully acknowledged.  I understand that any plagiarism, cheating or collusion or any sorts constitutes a breach of TAR University of Management and Technology rules and regulations and would be subjected to disciplinary actions.
+
+
+
+
+
+
+
+
+
+
+
+
+	CHAN
+__________________________
+Chan Soon Kit
+RSD - Bachelor in Information Technology (Honours) (Software Systems Development)
+	ID: 25JMR10211
+	
+Abstract
+The rapid growth of electronic device consumption has led to a significant increase in electronic waste (e-waste), creating serious environmental and resource management challenges. Although various recycling channels are available, many valuable electronic devices such as smartphones, laptops, tablets, and smartwatches remain improperly stored, discarded, or sold through informal channels due to inconvenient recycling processes, lack of transparent price evaluation, and limited trust in existing collection services.
+This project proposes the development of EcoCycle, a Smart E-Waste Management System: Valuable E-Waste Home Collection and Marketplace System, designed to improve the efficiency, transparency, and accessibility of valuable e-waste management. The system enables users to schedule home collection appointments, obtain instant device valuations through a Rule-Based AI Decision Engine, track collection personnel in real time, and purchase certified refurbished electronic devices through an integrated marketplace. By combining these features into a single digital platform, the system promotes responsible e-waste disposal while supporting the principles of the circular economy.
+The proposed system is developed as a cross-platform mobile application using Flutter and the Dart programming language. Supabase serves as the backend platform, providing user authentication, PostgreSQL database management, and real-time data synchronization. OpenStreetMap is integrated to support real-time location tracking for collection personnel, while role-based access control (RBAC) ensures secure management of marketplace operations and administrative functions.
+The expected outcome of this project is to provide a convenient, transparent, and trustworthy platform that encourages responsible disposal of valuable electronic waste, extends the lifecycle of reusable electronic devices through refurbishment, and contributes to sustainable environmental practices in Malaysia.
+
+
+Acknowledgement
+First and foremost, I would like to express my sincere gratitude to my project supervisor, Mr. Liow Thong Hwee, for his continuous guidance, patience, and valuable advice throughout the development of this Final Year Project. His encouragement and constructive feedback have greatly assisted me in completing this project successfully.
+I would also like to thank the lecturers and tutors of Tunku Abdul Rahman University of Management and Technology (TAR UMT) for providing me with the knowledge, resources, and learning opportunities throughout my academic journey. Their dedication and support have contributed significantly to the completion of this project.
+In addition, I would like to extend my appreciation to my friends and coursemates who shared ideas, opinions, and technical assistance during the project development process. Their support and encouragement have motivated me to overcome challenges encountered throughout this project.
+Finally, I would like to express my deepest gratitude to my family members for their unconditional support, understanding, and encouragement during my studies. Their continuous motivation has inspired me to persevere and successfully complete this project.
+Table of Contents
+
+
+
+
+
+
+
+
+
+
+Chapter 1
+
+Introduction
+
+Introduction
+The rapid advancement of technology has led to a significant increase in the use of electronic devices such as smartphones, laptops, tablets, desktop computers, and other digital appliances. As electronic devices are replaced more frequently, the amount of electronic waste (e-waste) generated continues to grow, making e-waste one of the fastest-growing waste streams worldwide. Improper disposal of e-waste contributes to environmental pollution and the loss of valuable materials that can be recovered or reused.
+Existing e-waste management practices often require unwanted electronic devices to be transported to designated recycling centers. Such practices may reduce public participation due to inconvenience and limited accessibility. In addition, many existing recycling services do not provide transparent price appraisal, real-time collection tracking, or suitable channels for refurbishment and resale. As a result, reusable electronic devices are frequently stored at home or disposed of through informal recycling methods, reducing opportunities for resource recovery.
+A Smart E-Waste Management System: Valuable E-Waste Home Collection and Marketplace System is introduced to improve the management of valuable electronic waste. The proposed system integrates home collection booking, Rule-Based Artificial Intelligence (AI) for price appraisal, real-time collection tracking, and an online marketplace for refurbished electronic devices within a single platform. The integration of these functions is intended to improve collection efficiency, increase transparency throughout the collection process, encourage formal recycling practices, and support sustainable management of valuable electronic waste.
+
+
+
+
+
+Objectives
+The main objective of this project is to develop an integrated Smart E-Waste Management System that provides users with a convenient and transparent platform for valuable e-waste collection and reuse.
+The objectives are as follows:
+To develop a Valuable E-Waste Home Collection Module utilizing Rule-Based AI for dynamic price appraisal
+The system will implement Rule-Based AI to provide estimated price appraisals for valuable e-waste based on predefined conditions such as device type, condition, age, and specifications. This functionality aims to improve transparency and encourage users to recycle their devices through formal collection channels.
+To implement a real-time tracking feature for the home collection process that allows users to monitor the location and progress of collection personnel during the scheduled pickup period
+The proposed system will provide a tracking function that allows users to monitor the location and progress of collection personnel during scheduled pickup sessions. This feature improves transparency and enhances user confidence in the collection service.
+To develop a Marketplace Module that enables valuable e-waste to be refurbished and resold for further use
+The system will include a marketplace platform that enables reusable valuable e-waste to be refurbished and resold. This objective aims to maximize the remaining value of electronic devices while promoting sustainable consumption and reducing unnecessary waste.
+
+
+Research Questions
+The research questions for this project are formed based on the issues related to valuable e-waste home collection services, real-time tracking during pickup, and the underutilization of reusable electronic devices. The research questions are as follows: 
+How can users’ willingness to dispose of valuable e-waste through formal collection channels be increased?
+How can the tracking of the collection process after scheduling a pickup be improved?
+How can the remaining value of valuable e-waste be fully utilized through refurbishment and resale?
+Background
+Electronic waste (e-waste) has become one of the fastest-growing waste streams worldwide due to rapid technological advancement and increasing demand for electronic devices. Products such as smartphones, laptops, tablets, printers, and other digital equipment are replaced more frequently because of continuous technological innovation and shorter product life cycles. According to the Global E-waste Monitor 2024, approximately 62 million tonnes of e-waste were generated globally in 2022, representing an increase compared to previous years. However, only 22.3% of global e-waste was formally collected and recycled, while the remaining waste was stored, discarded improperly, or processed through informal recycling channels (UNITAR & ITU, 2024).
+The continuous growth of e-waste has created significant environmental and economic challenges. Electronic devices contain hazardous substances such as lead, mercury, and cadmium, which may contaminate soil and water resources when improper disposal occurs. At the same time, valuable materials including gold, silver, copper, and rare earth elements remain embedded within discarded electronic devices. Improper disposal therefore increases environmental pollution and causes the loss of valuable resources that could be recovered through formal recycling processes (Balde et al., 2020).
+Valuable electronic devices, including smartphones, laptops, tablets, monitors, and printers, often retain refurbishment or resale value after becoming unnecessary to original owners. Nevertheless, many unwanted electronic devices remain stored in households because of limited awareness of formal recycling services, inconvenience in accessing collection centers, or uncertainty regarding the residual value of used electronic products. Previous studies have reported that a considerable amount of valuable e-waste remains unused in households instead of entering formal collection and refurbishment channels (Balde et al., 2020).
+Existing e-waste collection services also face several operational challenges. Many recycling programmes require users to transport unwanted electronic devices to designated recycling centers, discouraging participation due to inconvenience, transportation limitations, or time constraints. Furthermore, the absence of transparent valuation mechanisms creates difficulty for users in estimating the potential value of electronic devices before collection. Limited visibility of collection activities may further reduce user confidence in formal recycling services, resulting in lower participation rates and continued reliance on informal disposal methods (Islam & Huda, 2019).
+The increasing generation of valuable electronic waste, combined with the limitations of existing collection practices, highlights the need for improvements in valuable e-waste management. Improved accessibility, transparency, and user participation in formal collection services remain important factors for achieving more effective and sustainable e-waste management.
+
+
+
+
+
+
+Advantages & Contributions
+The implementation of the proposed Smart E-Waste Management System offers several significant benefits to individual users, communities, and the broader e-waste management ecosystem. By addressing the current limitations of e-waste recycling, this project provides practical solutions while promoting environmental sustainability. The key advantages and contributions of this project are outlined as follows:
+Advantages 
+Convenient and User-Friendly Collection Service
+The proposed system provides users with an easy-to-use platform for scheduling home collection services. Users no longer need to travel to physical collection centers, improving convenience and encouraging participation in formal recycling activities.
+Implementation of Rule-Based AI for Dynamic Valuation
+The implementation of Rule-Based AI allows the system to provide estimated price appraisals for valuable e-waste automatically. This improves transparency in the valuation process and helps users better understand the potential value of their electronic devices.
+Real-Time Collection Tracking
+The real-time tracking functionality enables users to monitor collection activities after scheduling a pickup. This feature improves communication, increases transparency, and enhances user confidence in the collection process.
+Marketplace for Refurbishment and Resale
+The marketplace module supports the refurbishment and resale of reusable electronic devices. This contribution helps reduce electronic waste generation while maximizing the remaining value of reusable devices.
+
+
+Contribution Towards Sustainable Development Goals (SDGs)
+This project contributes to several Sustainable Development Goals (SDGs), including:
+SDG 9: Industry, Innovation and Infrastructure
+This project contributes to SDG 9 by developing an innovative digital system for valuable e-waste management. The system includes home collection booking real-time tracking and marketplace functions for formal collection refurbishment and resale activities.
+
+SDG 11: Sustainable Cities and Communities
+This project contributes to SDG 11 by providing home collection services for valuable e-waste. The project helps users dispose of valuable e-waste through formal collection channels and improves e-waste management practices in the community.
+
+SDG 12: Responsible Consumption and Production
+This project contributes to SDG 12 by increasing users’ willingness to dispose of valuable e-waste through formal collection channels. This project also enables valuable e-waste to be refurbished and resold for further use in order to fully utilize the remaining value of valuable e-waste.
+
+The system promotes responsible e-waste management, encourages sustainable consumption, and supports digital innovation in environmental management.
+
+
+
+
+
+Project plan
+Project Plan establishes the overall structural foundation and execution framework for the Smart E-Waste Management System by dividing the project into two main functional branches the Valuable E-Waste Home Collection & Marketplace System handling bookings, AI valuation, trading, and payments and the Smart Bin-Based E-Waste Collection & Reward System handling bin monitoring and AI recognition alongside core supporting sub-modules to guide agile development, milestone tracking, and team task allocation.
+Project Structure
+The Smart E-Waste Management System is divided into two main modules, namely the Valuable E-Waste Home Collection and Marketplace System and the Smart Bin-Based E-Waste Collection and Reward System. Each module consists of different sub-modules based on its respective e-waste management process. Figure 1.1 shows the hierarchical structure of the overall system.
+
+
+
+Figure 1.1: Hierarchical Chart of Smart E-Waste Management System
+
+Figure 1.1 illustrates the hierarchical architecture of the Smart E-Waste Management System. The overall system is categorized into two primary modules: the Valuable E-Waste Home Collection and Marketplace System, and the Smart Bin-Based E-Waste Collection and Reward System. Both core modules are composed of various sub-modules designed to facilitate specific operations in the e-waste management lifecycle.
+
+The Valuable E-Waste Home Collection and Marketplace System is dedicated to managing electronics that still retain potential for reuse, refurbishment, or resale. Within this module, booking and appointment management streamlines collection requests and scheduling. An AI-driven price appraisal feature evaluates the estimated worth of the submitted items. The physical pickup process is overseen by the home collection management sub-module, whereas marketplace management enables the publishing and sale of refurbished devices. Furthermore, marketplace transactions and financial records are processed through order and payment management. System access and administrative control are handled by user and admin management, while communication and incentive distribution are supported by notification and reward management.
+
+Conversely, the Smart Bin-Based E-Waste Collection and Reward System is designed for handling low-value electronic waste via designated Smart Bins. The Smart Bin monitoring feature tracks the geographical location, operational status, and capacity levels of the bins. To classify discarded items, an AI-powered e-waste recognition tool is utilized. The disposal management sub-module logs the entire disposal event, encompassing QR code validation, item weight measurement, and transaction details. Similar to the first module, user and admin management govern account access and system administration, while notification and reward management oversee user alerts, point allocation, and overall engagement.
+
+In summary, this architectural layout distinctly divides the platform based on the specific treatment required for different categories of e-waste. This separation ensures that both high-value and low-value electronic waste are processed systematically and efficiently within a single, unified platform.
+
+Milestone/Schedule 
+Table 1.1 in below shows the estimated completion date for each activity and also the expected outcome of each stage. Table 1.1 provides a clear picture of the timeline during the system development. Therefore, the progress of development can always be in control thus avoiding late project completion. 
+Table 1.1: Project Schedule 
+
+
+
+
+
+Project team & Organization
+There will be two members involved in the development of the Smart E-Waste Management System, namely Chan Soon Kit and Goh Jia Zhe. The workload is divided according to the project modules so that each member can focus on different functional components while ensuring all modules are integrated into one complete e-waste management platform. Table 1.2 shows the workload distribution for each member. 
+
+Table 1.2: Workload distribution 
+
+Chapter Summary and Evaluation
+In conclusion, this chapter introduced the proposed Smart E-Waste Management System: Valuable E-Waste Home Collection and Marketplace System. This chapter discussed the background of electronic waste management and highlighted the major issues related to home collection services, collection transparency, and the underutilization of reusable valuable e-waste. In addition, the project objectives, advantages, contributions, project scope, limitations, and milestones were clearly defined. The proposed system aims to improve the efficiency and transparency of valuable e-waste management by integrating home collection booking, real-time tracking, Rule-Based AI valuation, and marketplace functionalities into a single platform. The next chapter will further discuss the research background, related technologies, literature review, and existing studies relevant to the proposed system.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Chapter 2
+
+Background and Related Work
+
+Introduction 
+This chapter presents the background and related work that form the foundation of the Smart E-Waste Management System. This chapter is divided into several main sections to provide a clear understanding of the project's context. First, this chapter introduces the background of EcoCycle, the virtual company created for this project, detailing its core business, vision, mission, and target market. Next, the project background explains the specific problems faced by the public when recycling electronics and how the proposed system provides practical solutions to these issues. Finally, this chapter reviews related literature and existing market competitors to highlight the system's unique features and its value in improving current e-waste management practices.
+Company Background
+EcoCycle is an innovative environmental technology organization dedicated to developing sustainable systems for electronic waste (e-waste) management. The organization seeks to mitigate improper e-waste disposal by deploying technology-driven strategies that optimize the collection, recycling, and lifecycle management of digital devices.
+In response to the rapid consumption and frequent replacement of electronic products, EcoCycle specializes in formulating targeted solutions to accommodate distinct e-waste categories. The organization facilitates specialized home collection services for valuable electronics that possess residual reuse, resale, or refurbishment potential, while simultaneously implementing intelligent Smart Bin systems to manage the disposal of low-value e-waste.
+Through the strategic convergence of Artificial Intelligence (AI), Internet of Things (IoT) infrastructure, and unified digital platforms, EcoCycle is committed to enhancing recycling accessibility, driving public engagement, and advancing sustainable e-waste management practices.
+
+Location and Business Hours 
+Headquartered in Segamat, Johor, Malaysia, EcoCycle operates as an environmental technology enterprise specialized in developing digital platforms for electronic waste management. The organization conducts its administrative and operational activities from Monday to Friday, between 9:00 AM and 5:00 PM, delivering comprehensive services that encompass e-waste collection logistics, recycling facilitation, and core system administration.
+
+Vision 
+The vision of EcoCycle is to become a leading technology-driven organization dedicated to advancing sustainable e-waste management practices through innovative recycling solutions. 
+
+Mission
+The mission of EcoCycle is to deliver convenient and efficient e-waste management solutions through the integration of digital platforms, Artificial Intelligence (AI), and Internet of Things (IoT) technologies. This strategic approach aims to encourage responsible disposal behaviours and significantly increase public participation in formal recycling activities. 
+
+Objectives
+To achieve its mission, the company has set clear objectives that focus on solving the daily problems faced by users:
+To make recycling easy and accessible
+Since many people are too busy to visit physical recycling centers, EcoCycle provides a convenient door-to-door home collection service. Users can easily schedule a pickup time directly from their own devices.
+To provide fair and transparent pricing
+People often hesitate to recycle because people fear being underpaid by informal scrap collectors. To build trust, EcoCycle uses an automated Rule-Based AI tool to calculate a fair, clear price based on the device's condition before the user makes a booking.
+To improve safety and trust during collection
+Users often feel unsure or unsafe when waiting for a collector to arrive. To address this, EcoCycle includes a real-time tracking feature, allowing users to see the driver's live location and estimated arrival time.
+To extend the life of electronic devices
+To stop the unnecessary waste of usable electronics, EcoCycle features an online marketplace. Instead of destroying collected items, the company repairs and resells usable electronics as high-quality second-hand goods, giving buyers an affordable option and reducing environmental waste.
+To encourage the recycling of low-value e-waste
+Small electronic items like cables and chargers are often overlooked and thrown into normal trash because people think Small electronic items have no value. EcoCycle's objective is to provide an incentive mechanism that gives users reward points for disposing of these items in formal Smart Bins. Additionally, to prevent users from travelling to a full bin, the system uses IoT ultrasonic sensors to display the real-time fill level of the bins. 
+
+Products and Services
+EcoCycle delivers comprehensive electronic waste management solutions centered on the collection, diagnostic evaluation, recycling, and lifecycle extension of digital devices. The organization categorizes e-waste into distinct operational streams, employing targeted recovery strategies determined by the asset's residual value and physical condition. The primary operational modules encompass:
+
+
+High-Value E-Waste Collection Service
+EcoCycle facilitates a specialized intake service for premium electronic assets, including smartphones, smartwatches, laptops, tablets, display monitors, and printing equipment. Consumers can transport their devices directly to EcoCycle’s physical drop-off facility for professional appraisal. Received items undergo structured diagnostic assessments to determine their functional integrity and commercial viability prior to subsequent refurbishment, reuse, or secondary market redistribution.
+Low-Value E-Waste Disposal Service
+To address peripheral and low-margin electronic waste, EcoCycle provides dedicated disposal infrastructure for items such as USB connectivity cables, power adapters, wired audio peripherals, and computer mice. These materials are gathered via strategically positioned recycling bins within public and communal zones, promoting responsible disposal habits and facilitating systematic bulk material recovery.
+Refurbished Electronics Sales Service
+EcoCycle operates a retail distribution channel for pre-owned devices that successfully meet quality standards following technical evaluation and refurbishment. Consumers can visit the organization's physical storefront to inspect and acquire certified refurbished inventory. This service provides the public with cost-effective technological alternatives while prolonging the operational lifecycle of functional hardware and mitigating unnecessary environmental waste generation.
+
+
+Target Customers 
+Since the EcoCycle architecture operates as a unified ecosystem for both high-value and low-value e-waste, the platform systematically caters to distinct user demographics. The primary target consumer segments encompass: 
+
+
+Households and Individual Users
+This demographic represents the core user base. Many residential households possess accumulated, decommissioned smartphones or low-value e-waste peripherals such as connectivity cables, power adapters, and wired audio devices that occupy physical storage space. Such users require a formalized, highly accessible disposal channel. The EcoCycle system resolves these storage and disposal bottlenecks by providing automated doorstep collection for high-value devices and conveniently located Smart Bins for smaller electronic accessories. 
+Students and Budget-Conscious Buyers
+University students and young professionals frequently require high-performance electronic devices but operate under strict financial constraints. This consumer segment represents the primary target market for the Refurbished Electronics Marketplace. Through the marketplace, budget-conscious buyers can securely acquire rigorously tested, certified second-hand devices at significantly reduced price points compared to retail hardware. 
+Communities and Residential Areas
+The system targets local residential communities striving to enhance neighborhood environmental standards. By strategically integrating Internet of Things (IoT) Smart Bins within public zones, local residents are provided with an accessible mechanism to participate in formal recycling while generating tangible reward points for sustainable behavior. 
+System Administrators
+While not classified as conventional retail consumers, administrative personnel represent an essential operational user group for the software architecture. Administrative operators utilize the real-time data telemetry generated by the system to monitor Smart Bin fill levels, dispatch logistics personnel for full-capacity units, and oversee the broader e-waste collection workflow. 
+
+Competitors 
+Currently, the public disposes of electronic waste through several conventional channels. However, the EcoCycle platform introduces a superior, all-in-one digital alternative. The primary market competitors include: 
+Traditional Physical Recycling Centers
+Conventional recycling facilities impose significant consumer friction by requiring individuals to expend personal financial resources and travel time to visit physical depots. Furthermore, users frequently encounter operational inefficiencies, such as arriving at a facility only to discover that storage containers are at full capacity. The EcoCycle platform resolves these logistical limitations by offering an automated home collection booking service and an interactive digital mapping interface that allows users to verify Smart Bin fill levels prior to traveling. 
+Informal Scrap Collectors
+Informal waste collectors operate through neighborhood street sweeps but consistently lack transparent valuation standards, frequently underpaying consumers. Additionally, interacting with unregulated scrap collectors introduces personal safety concerns for households. Furthermore, informal operators routinely reject low-value electronics such as charging cables and computer peripherals due to negligible profit margins. The EcoCycle platform overcomes these industry deficiencies by providing automated Rule-Based AI price checking, live GPS driver tracking for enhanced personal safety, and structured reward incentives for recycling low-value e-waste. 
+Second-Hand Electronic Platforms
+Existing online ReCommerce marketplaces focus almost exclusively on high-margin transactions involving used smartphones and personal computers, completely neglecting the severe environmental hazards generated by low-value electronic waste. The EcoCycle platform differentiates itself by operating a holistic circular economy model: facilitating a secure marketplace for valuable refurbished hardware while simultaneously deploying intelligent Smart Bins to capture peripheral electronic waste. 
+
+Suppliers and Partners 
+To sustain daily operations and ensure seamless ecosystem integration, the EcoCycle platform collaborates with specialized industry partners and component suppliers. The core strategic alliances include: 
+Hardware and Sensor Suppliers
+To assemble the physical Smart Bin infrastructure, the organization sources hardware from specialized technology providers capable of delivering industrial-grade storage lockers, embedded camera units, and Internet of Things (IoT) ultrasonic sensors. High-precision sensor components are critical for accurately measuring internal bin fill levels. Deploying reliable, commercial-grade hardware ensures that the digital platform continuously broadcasts precise operational status updates to end-users and system administrators without telemetry failures. 
+Logistics and Delivery Partners
+To execute the door-to-door home collection service, the platform establishes strategic alliances with professional third-party courier services and local logistics operators. Designated couriers are dispatched to collect high-value electronic assets directly from residential premises in a secure manner. Furthermore, participating logistics personnel integrate directly with the EcoCycle mobile application to transmit live Global Positioning System (GPS) coordinates, enabling real-time consumer tracking and elevating personal safety standards during doorstep handovers. 
+Local Tech Repair Shops
+To prepare collected smartphones, laptops, and computing hardware for the Refurbished Electronics Marketplace, the organization collaborates with certified technical repair and diagnostics laboratories. Professional technicians conduct thorough hardware sanitization, component restoration, and quality assurance testing, ensuring that all pre-owned devices meet rigorous functional standards prior to secondary market redistribution. 
+
+
+Reward Redemption Partners
+To incentivize sustained public participation in disposing of low-value e-waste via Smart Bins, the organization establishes commercial partnerships with local convenience stores, retail chains, and food service providers. By integrating a centralized redemption network, platform users can convert accumulated recycling points directly into commercial discounts, retail vouchers, or physical goods. This strategic partnership model establishes a compelling financial incentive structure, driving continuous consumer engagement and long-term recycling compliance. 
+
+Project Background
+The EcoCycle platform addresses systemic inefficiencies in existing electronic waste recycling channels. Although e-waste recovery is vital, valuable devices such as decommissioned smartphones and laptops remain hoarded in residential households or discarded improperly. This section outlines the primary operational bottlenecks encountered by the public and details how the proposed system delivers technology-driven solutions to resolve these challenges. 
+
+Problem 1: Lack of Home Collection Service and Transparent Valuation for Valuable E-Waste 
+Currently, consumers must expend personal time and transportation costs to visit physical recycling centers. Consequently, many households resort to unregulated informal scrap collectors. However, informal buyers operate without standardized pricing metrics, routinely exploiting market information asymmetry to offer arbitrary and severely deflated valuations, which strongly discourages participation in formal recycling. 
+
+
+
+Proposed Solution A: Home Collection Booking Service 
+To eliminate travel burdens, the system provides a streamlined door-to-door collection scheduling service. Consumers can book appointments at preferred dates and times, triggering the automated dispatch of logistics personnel directly to residential premises for secure e-waste retrieval. 
+Proposed Solution B: Rule-Based AI Price Checking Tool 
+To resolve valuation exploitation, the system incorporates a Rule-Based AI pricing tool. By submitting basic hardware parameters—such as brand, model, and physical condition—users receive instant, objective, and transparent price appraisals prior to scheduling a collection. 
+Problem 2: Lack of Real-Time Tracking in the Home Collection Process 
+Traditional recycling pickups lack transit visibility, leaving consumers waiting for hours without precise arrival windows. More critically, welcoming unverified and untracked logistics personnel into residential properties introduces profound personal safety and security risks, leading many households to reject home collection services entirely. 
+Proposed Solution: Real-Time Collection Tracking 
+To guarantee operational security, the system integrates real-time GPS tracking. Once a logistics driver is dispatched, the platform displays live vehicle coordinates, courier verification details, and an accurate Estimated Time of Arrival (ETA), ensuring a secure and predictable collection process. 
+Problem 3: Underutilization of Reusable Valuable E-Waste  
+Traditional recycling programs routinely shred discarded electronics immediately to extract basic raw materials. This destructive approach represents a severe economic and environmental waste, as many collected smartphones and laptops remain structurally functional. Destroying usable digital assets prematurely squanders residual product value and exacerbates electronic waste generation. 
+Proposed Solution: Refurbished Electronics Marketplace 
+To maximize resource utilization, the EcoCycle platform diverts functional electronics away from destructive processing. Collected devices undergo professional diagnostic evaluation, repair, and quality inspection before being listed on an integrated Refurbished Electronics Marketplace. This gives reusable electronics a second life and supports a sustainable circular economy. 
+Literature review
+This section establishes the theoretical background and reviews current market implementations relevant to electronic waste management. This section explores the foundational concepts of e-waste and smart management systems, followed by a critical analysis of existing industry platforms. By identifying significant operational gaps within current models, this review provides the necessary justification for the independent architecture of the proposed EcoCycle system. 
+E-Waste 
+Electronic waste, commonly referred to as e-waste, encompasses discarded electrical and electronic equipment that is no longer operational or has reached the end of its useful lifecycle. According to the World Health Organization, this category includes items such as computers, mobile phones, and household appliances. The accelerating consumption and rapid replacement cycles of electronic products have driven a continuous global surge in e-waste generation (WHO, 2024).
+While these discarded devices contain highly valuable recoverable resources, particularly precious metals, their improper handling poses severe environmental and public health risks. Unregulated disposal methodologies, including open burning and commingling with general municipal solid waste, release hazardous substances that degrade air, soil, and water quality (Clark, J., & Corporation, G. L. E., 2022). Consequently, strategic e-waste management is critical for mitigating environmental pollution and recovering economic value. Effective frameworks require structured collection logistics, compliant disposal channels, and technological interventions designed to incentivize responsible consumer recycling practices.
+Smart Management Systems 
+Smart e-waste management systems leverage contemporary technologies, including mobile applications, artificial intelligence, and the Internet of Things, to optimize recycling logistics and user accessibility. By digitizing the valuation and collection processes, these frameworks streamline operations for both environmental organizations and general consumers.
+The proposed EcoCycle architecture specifically functions as a "Valuable E-Waste Home Collection and Marketplace System." EcoCycle is designed as an independent digital solution to address the logistical friction and verification gaps present in traditional recycling paradigms. The subsequent sections provide a critical review of established market platforms to outline the baseline of current industry standards, thereby establishing the necessary context for the architectural structures implemented within the EcoCycle system.
+
+Review of existing Home Collection Booking Service
+This section reviews real-world companies that currently offer home collection services for electronic waste.
+1. ERTH (E-waste Recycling Through Heroes) - Malaysia 
+ERTH is a Malaysian electronic waste recycling platform that provides free doorstep collection through an online booking system. The platform collaborates with licensed recycling partners approved by the Department of Environment (DOE) Malaysia to ensure electronic waste is recycled responsibly (ERTH, 2025). 
+Strengths: ERTH provides a convenient home collection service that allows users to schedule pickups online without visiting recycling centres. ERTH also partners with licensed recycling facilities and offers reward programmes to encourage responsible electronic waste recycling (ERTH, 2025). 
+Weaknesses: The collection service is limited to selected locations, while users outside the service area are required to use courier delivery. In addition, some collection campaigns only accept specific devices or require minimum collection quantities before free pickup is available (ERTH, 2025; Panasonic Malaysia, 2025). 
+2. CompAsia - Malaysia
+CompAsia is a trade-in and refurbishment platform that enables customers to sell used electronic devices through online quotations and collection services. Eligible devices are refurbished and resold to promote electronic device reuse (CompAsia - Giving Devices a Second Life, 2024). 
+Strengths: CompAsia allows customers to receive an online quotation before arranging device collection, making the trade-in process more convenient. The platform also follows a professional inspection process to ensure transparency and support sustainable device reuse (CompAsia - Giving Devices a Second Life, 2024). 
+Weaknesses: CompAsia mainly accepts smartphones and selected electronic devices, limiting its suitability for other e-waste categories. Some users also reported lower-than-expected trade-in values and longer payment processing after device inspection (Sell Your Smartphone & Electronics | CompAsia, 2024; Reddit, 2025). 
+3. Mazuma Mobile - United Kingdom 
+Mazuma Mobile is a UK-based mobile phone recycling company that enables customers to sell used smartphones through a free postal collection service. Customers receive an online quotation before sending their devices for inspection and payment (Mazuma Mobile, 2025). 
+Strengths: Mazuma Mobile offers free postage, instant online quotations, and fast payment after device inspection, providing a simple and convenient recycling process. The platform has also received positive customer feedback for its reliable service (Mazuma Mobile, 2025, Trustpilot, 2025). 
+Weaknesses: The platform mainly focuses on mobile phones and cannot accommodate many other electronic devices. In addition, the final payment may be reduced if the inspected device condition differs from the original declaration, leading to customer dissatisfaction in some cases (Mazuma Mobile, 2025, Trustpilot, 2025). 
+Based on the review, existing home collection platforms have successfully improved the convenience of electronic waste recycling by allowing users to arrange device collection without visiting physical recycling centres. These platforms also simplify the recycling process through online booking systems and structured collection procedures, encouraging greater public participation in responsible electronic waste disposal.
+However, several limitations remain. Most existing platforms provide collection services only within selected geographical areas or focus on limited categories of electronic devices. Some platforms also revise the final device assessment after physical inspection, while others impose collection requirements that reduce flexibility for users. These limitations may discourage individuals from using the available collection services.
+To overcome these limitations, the proposed EcoCycle Smart E-Waste Management System introduces a more comprehensive Home Collection Booking Service that enables users to schedule doorstep collection appointments through a mobile application for multiple categories of valuable electronic devices. The system aims to provide a more accessible and user-friendly booking experience while supporting convenient electronic waste collection as the foundation for the subsequent Rule-Based AI Price Checking, Real-Time Collection Tracking, and Refurbished Electronics Marketplace modules discussed in the following sections.
+
+Review of existing Rule-Based AI Price Checking Tool 
+This section reviews real-world platforms that utilize automated algorithms and structured questionnaires to estimate the value of used electronic devices.
+1. CompAsia Trade-In - Malaysia  
+CompAsia provides an online trade-in platform that enables users to obtain an instant quotation by selecting their device model and completing an automated device diagnostic. The quotation is generated based on the information provided and is verified after physical inspection of the device (CompAsia - Giving Devices a Second Life, 2024). 
+Strengths: CompAsia offers an instant online quotation that allows users to estimate their device value before arranging a trade-in. The automated quotation process improves convenience and provides users with a faster and more transparent selling experience (CompAsia - Giving Devices a Second Life, 2024). 
+Weaknesses: The quoted price is only an initial estimation and may be adjusted after physical inspection if the actual device condition differs from the submitted information. Some users also reported that the payment process takes longer than expected after device collection (Sell Your Smartphone & Electronics | CompAsia, 2024; Trustpilot, 2026b). 
+2. Back Market Trade-In - Global 
+Back Market provides an online trade-in service that generates an instant price offer after users answer several questions regarding their device model and condition. The final payment is issued after the device is received and verified by professional refurbishers (Back Market, 2026). 
+Strengths: Back Market enables users to receive a price estimate within minutes through a simple online assessment process. The platform also provides a structured evaluation procedure that improves pricing consistency and simplifies the trade-in experience (Back Market, 2026). 
+Weaknesses: The initial quotation is subject to change after physical inspection, and users may receive a revised offer if the actual device condition differs from the online assessment. This may reduce user confidence when the final valuation is lower than the estimated price (How Do I Trade in My Device for Cash on Back Market?, 2025). 
+
+
+3. SellCell - United Kingdom 
+SellCell is an online comparison platform that automatically compares trade-in prices from multiple buyback companies based on the user's device information. The platform helps users identify the highest available offer before selecting a preferred buyer (SellCell, 2025). 
+Strengths: SellCell compares quotations from multiple trade-in providers, allowing users to identify the most competitive offer without visiting multiple websites. This improves pricing transparency and helps users make more informed selling decisions (SellCell, 2025). 
+Weaknesses: The quotations displayed by SellCell are provided by third-party buyers and may change after the device undergoes physical inspection. In addition, the platform does not perform the inspection itself, meaning the final user experience depends on the selected buyback company (SellCell, 2025). 
+Existing rule-based price checking tools have significantly improved the efficiency of electronic device valuation by providing users with instant quotations before the trade-in process begins. These tools reduce the time required for manual assessment and enable users to obtain preliminary price estimates conveniently through online platforms.
+However, several limitations remain. Most existing platforms generate preliminary quotations based only on user-provided information, meaning the final valuation may change after physical inspection. In addition, different platforms apply different pricing criteria, resulting in inconsistent quotations for similar devices and reducing users' confidence in the valuation process.
+To overcome these limitations, the proposed EcoCycle Smart E-Waste Management System incorporates a Rule-Based AI Price Checking Tool that applies predefined valuation rules based on device category, model, age, physical condition, and functionality. The system provides users with a transparent preliminary valuation before collection, improving pricing consistency while supporting a more efficient electronic waste management process.
+
+Review of existing Real-Time Tracking Service
+This section reviews existing logistics and delivery platforms that utilize location-tracking technologies and status-update systems to manage the movement of physical goods.
+1. Lalamove - Asia 
+Lalamove is an on-demand delivery platform that provides real-time GPS tracking for deliveries through its mobile application. Users can monitor the delivery partner's live location and share tracking information with recipients throughout the delivery process (Lalamove, 2026). 
+Strengths: Lalamove enables users to track delivery personnel in real time, providing greater transparency and allowing customers to monitor delivery progress directly through the application. The platform also shares estimated arrival information, helping users better plan parcel collection and receipt (Lalamove, 2026). 
+Weaknesses: Although the platform provides real-time tracking, some users reported inaccurate estimated arrival times caused by order pooling or delays in driver matching. Others also experienced situations where delivery vehicles remained stationary for extended periods or tracking information did not accurately reflect the actual delivery progress (App Store, 2024; Reddit, 2026). 
+2. GrabExpress - Malaysia 
+GrabExpress is a same-day delivery service integrated into the Grab mobile application. The platform provides live GPS tracking that enables users to monitor parcel deliveries from pickup until completion while receiving delivery status updates throughout the journey. 
+Strengths: GrabExpress provides continuous real-time location tracking together with delivery notifications, allowing users to monitor parcel movement throughout the delivery process. The platform is also recognised for its reliable tracking experience and responsive customer support (Grab, 2026; Reddit, 2026). 
+Weaknesses: GrabExpress coverage depends on service availability in supported locations, and delivery fees are generally higher than some competing courier services. In addition, users have reported that driver availability during peak periods may affect delivery waiting times (Reddit, 2026). 
+3. Ninja Van - Global 
+Ninja Van is a logistics company that provides parcel delivery services with an integrated online tracking system. Customers can track their parcels through the Ninja Van website or mobile application and receive real-time delivery updates and notifications throughout the delivery process (Ninja Van, 2026). 
+Strengths: Ninja Van provides a real-time parcel tracking system that enables customers to monitor delivery progress from dispatch to completion. The platform also offers delivery notifications through NinjaChat and multiple communication channels, improving delivery transparency and customer convenience (Ninja Van, 2026). 
+Weaknesses: The tracking system mainly displays shipment status rather than the courier's live GPS location, limiting users' ability to accurately estimate the courier's arrival time. In addition, some customers reported delayed tracking updates, unsuccessful delivery notifications, and inconsistent tracking information, which reduced confidence in the delivery experience (Trustpilot, 2026c).  
+Existing real-time tracking services have significantly improved delivery transparency by allowing users to monitor parcel status and receive updates throughout the delivery process. These services help reduce uncertainty by providing estimated delivery information and improving communication between customers and delivery personnel.
+
+However, several limitations remain. Some platforms experience inaccurate estimated arrival times, delayed tracking updates, or limited visibility of courier movements during the delivery process. Service availability and driver coverage may also affect the overall tracking experience, particularly during peak demand periods.
+To overcome these limitations, the proposed EcoCycle Smart E-Waste Management System integrates a Real-Time Tracking Service that enables users to monitor collection personnel from dispatch until successful collection. The system aims to improve collection transparency, provide more accurate tracking information, and enhance user confidence throughout the valuable electronic waste collection process.
+
+Review of existing Refurbished Marketplace 
+This section reviews existing online marketplace platforms that facilitate the buying and selling of second-hand and refurbished electronic devices.
+1. Back Market - Global
+Back Market is a global online marketplace specialising in certified refurbished electronic devices, including smartphones, laptops, tablets, and gaming consoles. The platform works with certified refurbishers to inspect, repair, and test products before products are listed for sale, ensuring quality and reliability (Back Market, 2026). 
+Strengths: Back Market provides a wide range of certified refurbished electronic devices supported by quality inspections, warranty coverage, and return policies that improve customer confidence. The platform also promotes sustainable consumption by extending the lifecycle of electronic products through professional refurbishment (Back Market, 2026). 
+Weaknesses: As Back Market operates through independent refurbishers, product quality and after-sales service may vary between sellers. Some customers also reported issues involving delayed deliveries, device condition that differed from expectations, and slow refund or return processes (Trustpilot, 2026a). 
+
+2. Reebelo - Global
+Reebelo is an online marketplace that sells certified refurbished electronic devices, including smartphones, laptops, tablets, smartwatches, and other consumer electronics. Every product is professionally tested and backed by warranty, allowing customers to purchase refurbished devices with greater confidence (Reebelo, 2026). 
+Strengths: Reebelo offers a broad selection of certified refurbished devices with warranty protection, return policies, and competitive pricing. The platform also partners with verified refurbishers to ensure products are professionally tested before being sold, providing a reliable shopping experience (Reebelo, 2026). 
+Weaknesses: As products are supplied by third-party refurbishers, customer experiences may differ depending on the seller. Some users reported receiving devices that did not fully match the advertised condition, while others experienced delays in customer support and refund processing (Help - Reebelo US, 2026). 
+3. CompAsia - Malaysia 
+CompAsia is a refurbishment platform that sells certified pre-owned smartphones, tablets, laptops, and other electronic devices across Southeast Asia. All products undergo professional inspection, grading, and refurbishment before being listed on the marketplace (CompAsia - Giving Devices a Second Life, 2024). 
+Strengths: CompAsia provides professionally inspected and graded refurbished devices supported by warranty coverage, helping customers purchase second-hand electronics with greater confidence. The platform also promotes sustainable consumption by extending the lifecycle of electronic products through refurbishment (CompAsia - Giving Devices a Second Life, 2024). 
+Weaknesses: The marketplace mainly focuses on selected electronic device categories, particularly smartphones, resulting in fewer product options compared with larger global refurbished marketplaces. Some customers also reported that product grading and battery conditions occasionally differed from their expectations after purchase (Trustpilot, 2026b). 
+Existing refurbished marketplaces have successfully promoted the reuse of electronic devices by providing consumers with affordable alternatives to purchasing new products. Professional refurbishment, warranty protection, and product quality inspection have significantly improved consumer confidence in buying second-hand electronics.
+However, several limitations remain. Product availability and quality may vary depending on individual refurbishers, while differences between advertised and actual device conditions may reduce customer satisfaction. In addition, many existing marketplaces primarily focus on product transactions without integrating electronic waste collection or refurbishment management into a single platform.
+To overcome these limitations, the proposed EcoCycle Smart E-Waste Management System incorporates a Refurbished Marketplace that directly connects with the home collection and refurbishment processes. Electronic devices collected through the system can be refurbished, quality inspected, and listed on the marketplace, creating a more integrated and sustainable circular economy ecosystem.
+
+
+
+
+
+
+
+
+
+
+
+Feasibility Study
+A feasibility study is a crucial step in the system development life cycle to evaluate whether the proposed EcoCycle system is practical, achievable, and sustainable within the given constraints. This section assesses the project across three main dimensions: technical, operational, and schedule feasibility. 
+Technical Feasibility 
+Technical feasibility evaluates if the required technologies and resources are available to develop the proposed system. For EcoCycle, the technical requirements have been deliberately scoped to be achievable for an academic Final Year Project.
+AI Price Checking Tool
+Instead of relying on complex machine learning models that require massive datasets and image recognition, the system will utilize a Rule-Based Decision algorithm. This involves programming structured conditional logic such as IF-ELSE statements and decision trees based on user inputs regarding the brand, model, and condition of the device. This approach is highly feasible using standard backend programming languages and relational databases.
+Real-Time Tracking
+The physical tracking of drivers can be implemented by integrating existing, well-documented third-party APIs such as the OpenStreetMap API for the front-end interface. The internal processing tracking will be managed through straightforward database status updates, such as modifying a status variable from "Collected" to "In QA Inspection".
+Refurbished Marketplace: 
+The marketplace relies on standard e-commerce architecture combined with Role-Based Access Control (RBAC). Implementing different access levels for normal users versus refurbishing staff is a standard practice in web development and is fully achievable using modern development frameworks.
+In summary, the system demonstrates a high degree of technical feasibility. The integration of cross-platform frameworks like Flutter, combined with the real-time database capabilities of Supabase, provides a robust, proven, and highly viable technical foundation for executing the core functionalities of the EcoCycle application. 
+Operational Feasibility
+Operational feasibility assesses how well the proposed system solves the problems identified and whether users can easily adapt to the new workflow.
+User Experience
+The EcoCycle system reduces the friction of e-waste recycling. Users are only required to complete a simple digital questionnaire to receive a preliminary valuation and book a doorstep collection. This eliminates the physical effort previously required to transport heavy or multiple items to recycling centers.
+Quality Control & Verification
+By strictly limiting the marketplace listing capability to authorized Refurbishing Staff, the system mathematically eliminates the operational risks associated with consumer-to-consumer scams, particularly fake listings or inaccurate condition reports. The operational workflow where physical inspection acts as a gateway before data is uploaded to the marketplace ensures absolute data integrity and high consumer trust. 
+Ultimately, the project maintains strong operational feasibility. The implementation of clear RBAC structures and automated valuation ensures that the administrative workflow is highly secure, while providing general consumers with an intuitive, trustworthy, and frictionless adoption process. 
+
+
+
+
+
+Schedule Feasibility
+Schedule feasibility ensures that the project can be realistically completed within the strict timeframe allocated for the academic Final Year Project.
+Scope Limitation
+To prevent feature creep, the EcoCycle prototype is strategically constrained to accept specific, high-circulation electronic device categories, primarily focusing on selected smartphone and laptop models.
+Development Timeline
+By avoiding the prerequisite of compiling an exhaustive global dataset of all electronic waste, and by employing programmable rule-based logic rather than training deep-learning AI models from scratch, the development process is significantly accelerated.
+In conclusion, the project is highly feasible within the established temporal constraints. The strategic scoping of system features ensures that the core development, modular integration, and comprehensive system testing can be comfortably finalized within the standard academic semester boundaries.
+
+Economic / Financial Feasibility 
+Economic feasibility assesses the cost-effectiveness and financial viability of developing and maintaining the proposed system. The EcoCycle architecture is specifically designed to be highly resource-efficient.
+Open-Source Integration
+By strategically leveraging open-source geospatial solutions, specifically OpenStreetMap integrated through the flutter_map package, the project successfully bypasses the recurring subscription fees and API-key limitations typically associated with commercial mapping services.
+Development Efficiency
+Utilizing a cross-platform framework like Flutter with Dart programming language enables simultaneous deployment for multiple operating systems from a single codebase, drastically reducing potential development overhead. Furthermore, integrating a comprehensive cloud database platform such as Supabase minimizes the need for costly physical server infrastructure.
+Therefore, the proposed project is highly economically feasible. The strategic selection of open-source and cost-efficient developmental technologies ensures that the full application ecosystem can be built and maintained with minimal financial expenditure, making the project ideal for both academic execution and future scalable deployment.
+Development Environment
+The development environment encompasses the hardware infrastructure, software tools, programming languages, and database platforms required to build, compile, and test the Valuable E-Waste Home Collection and Marketplace System. The selected technologies support the implementation of doorstep collection scheduling, automated Rule-Based AI price appraisals, real-time logistics tracking, and refurbished marketplace management. Every tool and framework was selected based on its capability to facilitate cross-platform mobile development, real-time data synchronization, and robust location-based services.
+Hardware Environment (Development Workstation)
+To ensure efficient code compilation, seamless mobile emulator rendering, and reliable system testing, a high-performance development workstation was utilized throughout the software engineering lifecycle. The mobile application, backend integrations, and core system logic were developed and validated using an Acer Nitro V 15 laptop operating on the Windows 11 64-bit operating system. This workstation is powered by a 13th Generation Intel Core i5 processor, which provides the robust multi-threaded processing capabilities essential for compiling cross-platform code and executing concurrent background development services. To accelerate graphical rendering and support hardware-accelerated mobile emulation during interface testing, the system utilizes an NVIDIA GeForce RTX 4050 Graphics Processing Unit (GPU). Furthermore, the workstation is equipped with 16 GB of Random Access Memory (RAM) to ensure the smooth simultaneous operation of the Android Studio Integrated Development Environment (IDE), virtual mobile emulators, and local database connections without memory bottlenecks. All storage requirements, including managing extensive project codebases, dependency libraries, and system backup archives, are supported by a 1.5 TB Solid-State Drive (SSD) that provides high-speed read and write access throughout the development process.
+Development Tools and Frameworks
+The implementation of the system necessitates specialized software tools to construct the user interface, encode application logic, and conduct system verification.
+Integrated Development Environment (IDE) – Android Studio:
+Android Studio serves as the primary IDE for software development. Android Studio provides comprehensive source code management, advanced debugging utilities, and native mobile emulators, enabling efficient testing of the Flutter-based application across various simulated device screens and operating system versions.
+Mobile Development Framework – Flutter:
+Flutter is adopted as the core mobile development framework. By leveraging a single codebase, Flutter enables the deployment of natively compiled, cross-platform applications for both Android and iOS devices. This framework significantly reduces development overhead while ensuring high interface responsiveness for both consumer booking screens and internal staff portals.
+Programming Language – Dart:
+Dart serves as the primary programming language for the mobile application. Dart structures the frontend logic, governs user interface state transitions, and manages asynchronous data communication with backend services and external APIs.
+
+Database Management System
+Managing valuable electronic waste logistics and marketplace transactions requires a structured, scalable, and instant data synchronization engine.
+Supabase Realtime Database:
+Supabase is implemented as the primary Backend-as-a-Service (BaaS) platform, providing robust relational database management powered by PostgreSQL. The database organizes user authentication credentials, collection appointment schedules, price appraisal logs, order histories, and refurbished marketplace inventory. Furthermore, its integrated real-time WebSocket synchronization ensures that live status updates—such as collection progress or marketplace item availability—are instantly reflected across all connected client devices.
+Core System Technologies and External APIs
+To execute automated device valuation and real-time courier tracking without exceeding architectural and budget constraints, the platform integrates specialized algorithmic logic and open-source location services.
+Rule-Based AI Decision Engine:
+To facilitate transparent preliminary device valuations, the system incorporates a deterministic Rule-Based AI pricing algorithm. Rather than relying on resource-intensive machine learning models, the engine evaluates structured hardware parameters (including brand, model, physical condition, and operational integrity) against predefined conditional logic to generate accurate, automated price quotations instantly.
+OpenStreetMap API:
+OpenStreetMap is integrated to power the real-time logistics tracking module. When logistics personnel are dispatched for doorstep e-waste retrieval, the application renders interactive, high-detail map tiles via OpenStreetMap. This open-source geospatial integration provides accurate live-location tracking and route visualization without incurring the recurring costs or API restrictions associated with proprietary commercial mapping services.
+Chapter Summary and Evaluation
+This chapter evaluated existing electronic waste management platforms, identifying critical vulnerabilities in fragmented logistics tracking, opaque valuation algorithms, and fraud within consumer-to-consumer marketplaces. To resolve these operational gaps, the EcoCycle system proposes a transparent Rule-Based AI  and a secure business-to-consumer marketplace. The feasibility analysis confirms that this solution is highly practical within the academic schedule through the strategic selection of a cross-platform Flutter architecture, OpenStreetMap for geospatial tracking, and Supabase for real-time relational data synchronization. Building upon this structural foundation, Chapter 3 will detail the system methodology and the precise technical architecture required to construct the functional prototype.
+
+
+
+
+
+
+
+
+
+
+Chapter 3
+
+Methodology and Requirements Analysis
+Methodology and Requirements Analysis
+This chapter presents the methodology and requirements analysis involved in the development of the Smart Bin-Based E-Waste Collection and Reward System. The chapter explains the selected software development methodology, Rapid Application Development (RAD), and the process used to guide the development of the proposed system. In addition, this chapter discusses the system requirements analysis, including requirements gathering techniques, requirements recording techniques, requirements analysis, software requirements specification, hardware requirements, and software requirements that are required for system implementation. 
+Rapid Application Development (RAD)
+The Rapid Application Development (RAD) model serves as an agile software engineering methodology that prioritizes fast prototyping, cyclic iterations, and ongoing enhancements driven by continuous evaluation. In contrast to conventional, strictly sequential frameworks, RAD facilitates the development, assessment, and optimization of system modules in overlapping phases. This adaptable framework accelerates the overall development lifecycle while allowing developers to integrate necessary modifications dynamically, ensuring the final architecture aligns precisely with operational specifications.
+This methodology is adopted for constructing the Valuable E-Waste Home Collection and Marketplace System due to the platform's reliance on highly interactive and interdependent components. Core features, such as the logistics booking mechanism, Rule-Based AI price appraisal, live geographic tracking, and the refurbished electronics marketplace, require iterative testing and refinement to achieve optimal performance. Additionally, RAD heavily emphasizes the creation of visual prototypes, which is essential for validating the mobile application interface and user workflow efficiency prior to executing full-scale backend implementation.
+The implementation of the RAD methodology progresses through four fundamental stages which are requirements planning, user design, construction, and cutover. In the initial requirements planning phase, operational challenges related to valuable electronic waste disposal and residential collection logistics are critically evaluated to establish functional objectives. Concurrently, the essential technological stack is finalized, selecting the Flutter framework, Dart programming language, Supabase Realtime Database, OpenStreetMap Application Programming Interface (API), and the Rule-Based AI framework to fulfill system requirements.
+Throughout the user design phase, preliminary system prototypes and graphical interface layouts are engineered to reflect the gathered requirements. Architectural designs for the user-facing interfaces, encompassing the home collection scheduling forms, interactive AI valuation questionnaires, real-time logistics mapping, and the marketplace browsing environment, are drafted. These visual models undergo continuous refinement to guarantee an intuitive and frictionless user experience before coding commences.
+The construction phase involves translating the approved interface prototypes into a fully functional software architecture. The cross-platform mobile application is programmed utilizing Flutter and Dart, while the Supabase Realtime Database is integrated to manage relational data and facilitate live synchronization. Concurrently, the live logistics tracking capability is engineered by embedding the OpenStreetMap API, and the algorithmic logic for the Rule-Based AI price appraisal is coded to automate device valuation accurately.
+Finally, the cutover phase encompasses comprehensive system testing, debugging, and final deployment preparations. Rigorous evaluations are executed across all critical system modules to validate the precision of the AI-driven price appraisals, the synchronization latency of the real-time tracking map, and the reliability of marketplace interactions. Any functional discrepancies or interface anomalies detected during this phase are systematically resolved to ensure a stable and secure final software release.
+
+
+
+
+Requirements Gathering Techniques
+A systematic literature review is executed to extract relevant data from scholarly publications, environmental technology reports, and verified industry articles concerning electronic waste management and reverse logistics. The purpose of this research is to build a profound theoretical understanding of the economic potential embedded in high-value E-Waste, such as smartphones and laptops, and the principles of the circular economy.
+Furthermore, this review aids in identifying the fundamental barriers that discourage consumer participation in formal recycling channels. Research indicates that consumers are highly reluctant to surrender valuable electronic devices due to complex disposal procedures, inadequate financial compensation, and severe data privacy anxieties during unstructured home collections. Recognizing these theoretical limitations is crucial, as this recognition directly formulates the requirement for developing an integrated system that ensures transparent pricing, secure logistics handling, and a seamless booking experience.
+Literature Review 
+A systematic literature review is executed to extract relevant data from scholarly publications, environmental technology reports, and verified industry articles concerning electronic waste management and reverse logistics. The purpose of this research is to build a profound theoretical understanding of the economic potential embedded in high-value E-Waste, such as smartphones and laptops.
+Furthermore, this review aids in identifying the fundamental barriers that discourage consumer participation in formal recycling channels. Research indicates that consumers are highly reluctant to surrender valuable electronic devices due to complex disposal procedures, inadequate financial compensation, and severe data privacy anxieties during unstructured home collections. Recognizing these theoretical limitations is crucial, as this recognition directly formulates the requirement for developing an integrated system that ensures transparent pricing, secure logistics handling, and a seamless booking experience.
+
+Existing System Analysis 
+Existing system analysis is conducted to evaluate current commercial platforms related to electronic device trade-ins, delivery logistics, and refurbished e-commerce. This analysis focuses on understanding the operational mechanisms, strengths, and functional limitations of real-world applications relevant to the proposed system.
+Commercial trade-in platforms, such as CompAsia and ERTH, are examined to evaluate current price appraisal approaches. The analysis reveals that existing platforms frequently suffer from valuation opacity, often depreciating final payouts after physical inspections. This limitation provides essential references for developing a deterministic Rule-Based AI appraisal engine to guarantee transparent and upfront price estimations.
+The analysis of existing systems also considers the implementation of real-time geographic tracking functionalities. Prominent logistics applications, including Lalamove and Grab, demonstrate how continuous Global Positioning System (GPS) visualization ensures residential security and coordinates precise arrival times. These findings support the integration of the OpenStreetMap API to secure the home collection phase.
+Furthermore, refurbished device marketplaces such as Back Market are analysed to understand how standardized second-hand inventory and secure e-commerce transactions are managed. The analysis focuses on item categorization, device condition indicators, and seamless checkout processes that can be adapted for the proposed refurbished electronics marketplace.
+The findings obtained from the existing system analysis are used to identify the technical gaps between current fragmented services and the proposed system requirements. The findings support the development of an integrated Valuable E-Waste Home Collection and Marketplace System combining automated AI valuation, live geographic tracking, and refurbished e-commerce.
+
+
+Requirements Recording Techniques
+The procedure of requirements recording serves as an essential documentation phase, focusing on structuring the analytical data obtained during the requirements gathering stage. The primary objective of this process is to guarantee that all functional capabilities, user demands, and operational workflows are explicitly defined and securely documented to guide the subsequent software engineering lifecycle.
+For the construction of the Valuable E-Waste Home Collection and Marketplace System, specific modeling techniques are utilized to accurately represent the gathered requirements. These techniques encompass the use case diagrams, and detailed requirement descriptions. The implementation of these tools provides a highly organized architectural overview of system components and expected behaviors, effectively streamlining the transition into the system design and coding phases.
+Use Case Diagram
+A use case diagram functions as a graphical Unified Modeling Language (UML) representation that maps out the behavioral interactions between system actors and the proposed software environment. This visual modeling technique helps define the operational boundaries of the application and clarifies the specific capabilities accessible to different roles, ensuring all necessary user activities are supported.
+Within the context of the Valuable E-Waste Home Collection and Marketplace System, the primary actors are categorized as users and administrators. Users interact with the application to schedule home collection appointments, obtain device valuations through the Rule-Based AI engine, track courier logistics via live mapping, and execute purchases within the refurbished marketplace. Conversely, administrators access the system to oversee collection schedules, update marketplace inventory, monitor logistical operations, and process platform transactions.
+Ultimately, the use case diagram supplies a comprehensive architectural summary of the platform's functionalities. Use case diagram establishes a critical reference point for developers and serves as the foundation for formalizing the functional specifications detailed in the subsequent Software Requirements Specification section.
+Overview Use Case Diagram
+
+Figure 3.1: Overview Use Case Diagram
+
+
+
+
+Detailed Use Case Diagrams & Descriptions
+Booking & Appointment Management Module
+  
+Figure 3.2: Booking & Appointment Management Module Use Case Diagram
+
+Table 3.1: Create Appointment Use Case Descriptions
+
+AI-Based Price Appraisal Module
+ 
+Figure 3.3: AI-Based Price Appraisal Module Use Case Diagram
+
+
+Table 3.2: Request Device Valuation Use Case Descriptions
+
+
+
+
+
+
+
+
+
+Home Collection Management Module
+  
+Figure 3.4: Home Collection Management Module Use Case Diagram
+
+Table 3.3: Track Collection Vehicle Use Case Descriptions
+
+Marketplace Management Module
+  
+Figure 3.5: Marketplace Management Module Use Case Diagram
+Table 3.4: Browse Digital Catalog Use Case Descriptions
+
+
+
+ 
+
+
+
+
+
+Order & Payment Management Module
+  
+Figure 3.6: Order & Payment Management Module Use Case Diagram
+
+Table 3.5: Place Order Use Case Descriptions
+
+User Management Module
+ 
+Figure 3.7: User Management Module Use Case Diagram
+Table 3.6: User Management Module Use Case Descriptions
+
+
+Admin Management Module
+ 
+Figure 3.8: Admin Management Module Use Case Diagram
+Table 3.7: Admin Management Module Use Case Descriptions
+
+
+Notification Management Module
+ 
+Figure 3.9: Notification Management Module Use Case Diagram
+Table 3.8: Notification Management Module Use Case Descriptions
+
+Reward Management Module
+ 
+Figure 3.10: Reward Management Module Use Case Diagram
+Table 3.9: Reward Management Module Use Case Descriptions
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Requirements Analysis
+Requirements analysis constitutes the critical engineering phase of processing, evaluating, and structuring the raw data acquired during the requirements gathering stage. The fundamental objective of this analytical process is to definitively identify the essential system capabilities, operational limitations, and technical expectations before advancing into the architectural design and coding phases.
+Within the context of the Valuable E-Waste Home Collection and Marketplace System, the theoretical data and competitive intelligence extracted from the literature review and existing system analysis are critically evaluated. This assessment focuses on comprehending the logistical and financial bottlenecks of current electronic waste trade-in practices, identifying necessary technological interventions, and defining the precise architectural requirements necessary to engineer an integrated valuation, collection, and resale platform.
+The subsequent sections delineate the specific analytical outcomes, encompassing the primary product functions, similar system evaluations, defined user problem statements, intended user objectives, established general constraints, and external interface requirements critical for system deployment.
+Product Function
+The Valuable E-Waste Home Collection and Marketplace System is engineered to deliver a highly structured and secure ecosystem for recovering high-value electronic waste. By synchronizing automated valuation mechanisms, live geographic tracking, and e-commerce functionalities, the platform provides robust services to assist both users and administrators in managing device trade-ins and refurbished electronics sales.
+The main functions of the proposed system include:
+Booking and Appointment Management
+The system shall provide a comprehensive scheduling module that enables users to arrange residential electronic waste collections. This function shall manage user availability, dates, and address locations to streamline the logistics of recovering valuable electronic devices safely.
+AI-Based Price Appraisal
+The system shall deploy a Rule-Based Artificial Intelligence engine to execute deterministic price evaluations for submitted electronic items. The system shall process device condition parameters inputted by the user to instantly calculate and display a transparent, standardized estimated value prior to collection confirmation.
+Home Collection Management
+The system shall facilitate live geographic tracking of courier logistics by integrating the application programming interface (API). The system shall render real-time courier coordinates on a map interface, ensuring residential security and providing transparent arrival estimations during the physical collection phase.
+Marketplace Management
+The system shall host a refurbished electronics storefront for listing and trading recovered devices that possess reuse potential. The system shall categorize electronic inventory, display stringent device condition grades, and manage product availability to support sustainable circular economy practices.
+Order and Payment Management
+The system shall execute secure e-commerce transactions for the refurbished marketplace. The system shall process digital payments, track active order statuses, and maintain complete financial records for all finalized electronic device purchases.
+
+
+
+
+
+
+
+Similar System Information
+Current commercial applications associated with electronic device trade-ins, delivery mapping, and second-hand e-commerce are evaluated to recognize core capabilities and operational flaws.
+Commercial trade-in solutions, such as CompAsia and ERTH, establish the baseline for digital electronic recycling. These platforms offer essential references for initiating trade-ins but prominently display valuation opacity, where initial digital estimates are drastically reduced post-inspection. This highlights the necessity for a deterministic algorithmic approach to secure transparent pricing.
+Additionally, on-demand logistics applications like Lalamove showcase the critical nature of continuous geographic tracking for residential security. Concurrently, refurbished marketplaces like Back Market demonstrate the high consumer demand for standardized electronic resales. However, these systems operate entirely independently from the initial E-Waste collection phase.
+Existing architectures function in isolation, forcing consumers to utilize disparate applications for device appraisal, shipping logistics, and second-hand purchasing. Consequently, the proposed architecture amalgamates deterministic Rule-Based AI valuation, real-time geographic visualization, and secure marketplace transactions to engineer a dedicated, all-encompassing valuable E-Waste recovery ecosystem.
+
+User Problem Statement
+The engineering of the Valuable E-Waste Home Collection and Marketplace System targets specific friction points encountered during the disposal and acquisition of high-value electronics. The identified operational obstacles include the following:
+Opaque and Inconsistent Valuation Mechanisms 
+Consumers attempting to trade in high-value electronic waste often face unpredictable pricing structures. Existing platforms frequently offer misleading preliminary estimates that are heavily depreciated after physical inspections. This lack of transparency creates financial uncertainty, discouraging individuals from surrendering unused devices to formal recycling channels and resulting in the prolonged retention of depreciating electronics.
+Security Vulnerabilities in Residential Logistics 
+The process of scheduling home collections for valuable devices introduces significant security and reliability concerns. Traditional collection services often lack real-time courier visibility, leaving users uncertain about exact arrival times and the specific personnel arriving at residential addresses. The absence of continuous geographic tracking diminishes consumer trust and complicates the physical handover process.
+Fragmented and Unregulated Secondary Markets 
+Individuals seeking to purchase or sell refurbished electronics frequently encounter a highly fragmented digital landscape. Many existing secondary platforms lack standardized condition grading, comprehensive quality control, and secure transactional frameworks. This unstructured environment cultivates hesitation, as buyers risk acquiring defective hardware while sellers struggle to reach verified consumers efficiently.
+
+User Objectives
+The intended user objectives concentrate on eliminating logistical friction, guaranteeing price transparency, and streamlining the e-commerce experience for valuable electronic waste. The fundamental objectives are established as follows:
+Transparent and instantaneous extraction of device valuations through a deterministic Rule-Based AI appraisal engine to guarantee fair financial compensation before committing to a trade-in collection.
+Enhanced residential security and logistical predictability via live OpenStreetMap geographic tracking, ensuring accurate courier arrival monitoring during the home collection phase.
+Streamlined access to a standardized refurbished marketplace, facilitating secure transactions and highly reliable condition grading for trading recovered electronic devices.
+General Constraints
+The development of the Valuable E-Waste Home Collection and Marketplace System is subjected to specific operational and technical constraints. These boundaries influence the project scope and dictate the final implementation strategy.
+Project Duration Constraint 
+The system engineering must be finalized within the allocated academic timeframe for the Final Year Project. This rigid schedule necessitates the strict application of the Rapid Application Development (RAD) methodology to guarantee the delivery of core modules prior to the final submission date.
+Device Category Limitations 
+The scope of acceptable valuable electronic waste is strictly limited to smartphones and tablet devices. Comprehensive market research and valuation data collection required for a broader range of electronic categories demand extensive time resources, directly conflicting with the rapid developmental schedule. Restricting the hardware categories guarantees higher accuracy for the Rule-Based AI valuation engine within the permissible timeframe.
+Budget Constraints 
+Financial allocations for the system development are strictly limited to zero-cost solutions. Consequently, the architectural design relies exclusively on open-source frameworks and complimentary cloud service tiers. The utilization of the Flutter framework, Supabase free-tier backend hosting, and the open-access OpenStreetMap API is mandated to ensure fully functional system deployment without incurring external financial expenditures.
+Hardware and Software Platforms 
+The primary development environment is restricted to a Windows 11 64-bit workstation. Furthermore, the cross-platform mobile application architecture relies strictly on the Flutter framework and Dart programming language, while backend database management is entirely dependent on the Supabase platform.
+
+External Interface Requirements
+External interface requirements define the critical interaction points between the software application, physical hardware components, and external architectural dependencies necessary for system deployment.
+User Interfaces (UI) 
+The graphical user interface is constructed utilizing the Flutter framework, ensuring high responsiveness across various mobile screen dimensions. The visual architecture prioritizes intuitive navigation to facilitate effortless home collection scheduling, transparent price appraisals, and seamless refurbished marketplace transactions.
+Hardware Interfaces 
+The application requires interaction with standard mobile device hardware components. Specifically, continuous access to the integrated Global Positioning System (GPS) sensor on mobile devices is mandatory to transmit real-time courier coordinates to the mapping rendering engine securely.
+Software Interfaces 
+The system architecture integrates tightly with external software dependencies. Supabase serves as the primary backend interface, managing cloud-based relational databases and user security protocols. Simultaneously, the application interfaces with the OpenStreetMap API to retrieve dynamic geographic data and execute logistics rendering.
+Communication Interfaces 
+All data transmissions between the Flutter client application, the Supabase backend server, and the OpenStreetMap services operate over standard Hypertext Transfer Protocol Secure (HTTPS). A stable internet connection is strictly required to process database queries, synchronize AI valuation rules, and update logistics tracking coordinates continuously.
+
+
+Software Requirements Specification
+Software Requirements Specification (SRS) defines the functional and non-functional requirements of the Valuable E-Waste Home Collection and Marketplace System. The primary objective of the SRS is to establish a comprehensive technical description detailing the expected system capabilities, operational behaviours, and strict quality standards necessary to guide the system development.
+The established requirements are extracted directly from the comprehensive requirements analysis conducted in the preceding sections. Consequently, the SRS functions as a foundational blueprint for architectural design, software implementation, and rigorous testing by outlining the precise operations the system shall execute alongside the specific characteristics required to guarantee reliable platform performance.
+Software requirements are categorically separated into functional requirements and non-functional requirements. Functional requirements detail the specific computational services, data processing tasks, and user operations provided by the architecture, whereas non-functional requirements establish the strict quality attributes and technical constraints influencing platform security, overall performance, usability, and reliability.
+
+Functional Requirements
+The specific digital capabilities and interactive features engineered for the platform are detailed in this subsection. Derived from the established system hierarchy, these definitions outline the precise computational behaviours expected from each architectural module.
+The functional requirements encompass Booking and Appointment Management, AI-Based Price Appraisal, Home Collection Management, Marketplace Management, Order and Payment Management, User Management, Admin Management, Notification Management, and Reward Management. The distinct specifications for each subsystem are defined as follows:
+
+Booking and Appointment Management 
+User Requirement: A digital scheduling mechanism is necessary for individuals to specify pickup locations and exact dates for surrendering valuable electronics. 
+System Requirement: An interactive calendar and address registration module shall be provisioned to record logistics data directly into the cloud database.
+AI-Based Price Appraisal 
+User Requirement: Immediate financial estimations for smartphones and tablets must be accessible before any physical collection commitment is made. 
+System Requirement: A Rule-Based Artificial Intelligence algorithm shall be implemented to calculate deterministic valuations based on inputted hardware condition parameters.
+Home Collection Management 
+User Requirement: Continuous visual tracking of the collection vehicle is required to guarantee residential security and exact arrival predictability. 
+System Requirement: Dynamic coordinate rendering shall be executed by integrating the OpenStreetMap API, displaying live logistics movements on a graphical interface.
+Marketplace Management 
+User Requirement: A secure electronic storefront is necessary for evaluating and selecting refurbished devices through a structured digital catalog. 
+System Requirement: Inventory parameters, hardware condition metrics, and product availability statuses shall be managed and displayed systematically.
+
+
+
+Order and Payment Management 
+User Requirement: Digital checkout procedures and financial tracking are required to facilitate safe secondary electronics acquisitions. 
+System Requirement: Secure payment gateways shall be integrated to process marketplace transactions while maintaining immutable order histories.
+User Management 
+User Requirement: A secure profile ecosystem is needed to safeguard personal credentials and streamline access to platform features. 
+System Requirement: Authentication protocols shall be established utilizing Supabase to manage account registration, login verification, and profile data securely.
+Admin Management 
+User Requirement: Centralized operational control is necessary to govern platform activities, audit transactions, and adjust system parameters. 
+System Requirement: Elevated administrative privileges shall be engineered to grant complete oversight of user activities, logistics schedules, and marketplace inventory.
+Notification Management 
+User Requirement: Automated digital alerts are necessary to maintain awareness regarding collection statuses and platform announcements. 
+System Requirement: An automated messaging infrastructure shall be deployed to deliver transaction receipts and logistics reminders instantly.
+Reward Management 
+User Requirement: Clear visibility of accrued loyalty benefits and incentive history is required to validate continuous platform engagement. 
+System Requirement: The backend architecture shall calculate, store, and display allocated promotional incentives accurately within individual profiles.
+Non-Functional Requirements
+Quality attributes, structural constraints, and performance benchmarks necessary for optimal operation of the Valuable E-Waste Home Collection and Marketplace System are defined as non-functional requirements. Security protocols, platform reliability, interface usability, and computational efficiency are established to govern overall software quality. These specifications are systematically divided into product requirements, organizational requirements, and external requirements.
+Product Requirements 
+Expected technical performance and fundamental quality characteristics are detailed under product requirements. Ensuring secure digital environments, reliable computational processes, and seamless human-computer interactions during standard operations remains the primary focus.
+Confidentiality 
+Sensitive profile data and internal platform metrics must remain strictly protected against unauthorized interception. Strict access control layers shall restrict specific dashboard functionalities solely to verified users and authorized administrators.
+Integrity 
+Total accuracy and absolute consistency of stored information encompassing logistics records, marketplace inventories, and account data shall be preserved flawlessly across the Supabase backend.
+Availability 
+Uninterrupted digital access must be guaranteed for individuals navigating the refurbished marketplace, tracking collection vehicles, or modifying administrative parameters.
+Authentication
+Robust identity verification protocols shall be enforced universally prior to granting access to secure profile settings or administrative dashboards.
+
+Non-repudiation
+Immutable transaction logs and unalterable scheduling histories shall be maintained to provide definitive proof of completed electronic waste handovers and finalized financial acquisitions.
+Efficiency 
+Computational requests, Rule-Based AI price appraisal executions, and map coordinate updates shall be processed rapidly to ensure frictionless graphical interface interactions.
+Reliability 
+Consistent digital stability is mandatory under standard operating environments, ensuring flawless API communication between the Flutter frontend application and the backend database architecture.
+Portability 
+Universal compatibility and seamless installation shall be supported across various modern smartphone and tablet operating systems.
+Usability 
+An intuitive graphical layout shall be engineered to guarantee straightforward navigation across all digital storefronts and administrative control panels.
+
+Organizational Requirements
+Developmental constraints, project timelines, and software engineering standards governing platform creation are outlined as organizational requirements. Strict adherence to predetermined methodologies and resource limitations is enforced throughout the engineering phases.
+Process Standard 
+The Rapid Application Development (RAD) framework shall be adopted exclusively to facilitate iterative prototyping, continuous architectural refinement, and accelerated software delivery.
+Implementation 
+Software construction shall strictly utilize the designated technological stack, encompassing the Flutter framework, Dart programming logic, Supabase real-time infrastructure, Rule-Based AI algorithms, and OpenStreetMap utilities.
+Delivery 
+Finalized software builds, comprehensive testing protocols, and complete academic documentation must be submitted within the predefined milestone schedule.
+External Requirements 
+External dependencies, legal obligations, and ethical considerations influencing software operations are specified under external requirements. Responsible data handling and seamless integration with third-party software environments remain critical priorities.
+Interoperability 
+Seamless data transmission and continuous communication must be maintained between the mobile application interface, external mapping APIs, and the central database architecture.
+Legislative 
+All digital operations shall comply with established privacy regulations concerning personal data protection and national guidelines for environmental waste processing.
+Ethical 
+A commitment to safeguarding profile privacy shall be upheld constantly, alongside the promotion of sustainable environmental habits regarding smartphone and tablet recycling.
+
+
+Chapter Summary and Evaluation
+This chapter comprehensively detailed the methodological framework and rigorous requirements analysis essential for engineering the Valuable E-Waste Home Collection and Marketplace System. The Rapid Application Development (RAD) lifecycle was established as the primary structural approach to guide continuous software prototyping and iterative refinement. Analytical techniques, encompassing extensive literature reviews and existing platform evaluations, were utilized to define core problem statements, operational objectives, and technical constraints. Consequently, a formal Software Requirements Specification (SRS) was formulated to dictate both functional capabilities, such as AI-Based Price Appraisal, OpenStreetMap logistics tracking, and refurbished marketplace administration and fundamental non-functional quality benchmarks. Ultimately, the established developmental blueprint guarantees a highly structured transition into the subsequent system design and implementation phases, ensuring all software engineering objectives are successfully accomplished.
+
+
+
+
+
+
+
+
+
+
+
+Chapter 4
+
+System Design
+System Design
+This chapter presents the comprehensive architectural and structural blueprints formulated for the Valuable E-Waste Home Collection and Marketplace System, accurately reflecting the fully implemented software prototype. The overarching software architecture design is illustrated to define the core communication protocols and delineate the systematic interactions between client interfaces and the backend server infrastructure. Furthermore, the technical specifications are categorically divided into user interface (UI) design, comprehensive data design encompassing Entity-Relationship Diagrams (ERD) and class diagrams and robust security design protocols. To map dynamic operational behaviors, process design is thoroughly detailed through state charts and activity diagrams. Finally, formalized report generation structures and the specific algorithmic logic, notably the deterministic Rule-Based Artificial Intelligence pricing mechanism, are documented to establish a complete engineering foundation prior to the system implementation phase. 
+UI design
+The User Interface (UI) design for the Valuable E-Waste Home Collection and Marketplace System focuses on delivering an intuitive and highly responsive digital experience. Constructed utilizing the cross-platform Flutter framework, the graphical layouts guarantee seamless compatibility across various mobile operating systems. The core architectural objective involves minimizing cognitive load, enabling individuals to navigate complex logistics scheduling and digital e-commerce transactions effortlessly. 
+
+
+
+
+
+
+
+Booking & Appointment Management Module
+The following prototype screens illustrate the UI design for the Booking & Appointment Management Module under the Valuable E-Waste Home Collection and Marketplace System.
+
+Figure 4.1: Book Home Pickup Page
+
+Figure 4.2: Pickup Confirmation Page
+
+Figure 4.3: Manage Pickup Page
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+AI-Based Price Appraisal Module  
+The following prototype screens illustrate the UI design for the AI-Based Price Appraisal Module under the Valuable E-Waste Home Collection and Marketplace System.
+
+Figure 4.4: AI Device Appraisal Page
+
+Figure 4.5: Final Quote Page
+
+Figure 4.6: AI Pricing Rules Page
+Home Collection Management Module 
+The following prototype screens illustrate the UI design for the Home Collection Management Module under the Valuable E-Waste Home Collection and Marketplace System.
+
+Figure 4.7: Live Tracking Page
+
+Figure 4.8: Data Wipe Consent Page
+
+Figure 4.9: Collector Portal Page
+
+Figure 4.10: Today's Pickups Page
+
+Figure 4.11: Task Detail Page
+
+Figure 4.12: Pickup Verification Page
+
+Figure 4.13: Condition Check Page
+
+Figure 4.14: Handover Proof Page
+
+Figure 4.15: Pickup History Page
+
+Figure 4.16: Incident Report Page
+
+Figure 4.17: Collection Dispatch Board Page
+Marketplace Management Module  
+The following prototype screens illustrate the UI design for the Marketplace Management Module under the Valuable E-Waste Home Collection and Marketplace System.
+
+Figure 4.18: Refurbished Market Page
+
+Figure 4.19: Product Detail Page
+
+Figure 4.20: Marketplace Inventory Page
+
+Figure 4.21: Marketplace Product Editor Page
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Order & Payment Management Module
+The following prototype screens illustrate the UI design for the Order & Payment Management Module under the Valuable E-Waste Home Collection and Marketplace System.
+
+Figure 4.22: Product Cart Page
+
+Figure 4.23: Payment Page
+
+Figure 4.24: Payment Receipt Page
+
+Figure 4.25: Order Logistics Page
+
+Figure 4.26: Marketplace Order Detail Page
+
+Figure 4.27: Return / Refund Page
+
+Figure 4.28: Orders and Payment Management Page
+User Management Module 
+The following prototype screens illustrate the UI design for the User Management Module, which is shared by both subsystems.
+
+Figure 4.29: Customer Login Page
+
+Figure 4.30: Subsystem Selection Page
+
+Figure 4.31: Customer Register Page
+
+Figure 4.32: Forgot Password Page
+
+Figure 4.33: Customer Home Page
+
+Figure 4.34: Profile Page
+
+Figure 4.35: Collector Profile Page
+
+
+
+
+Figure 4.36: User Account Management Page
+
+Figure 4.37: User Detail Page
+
+
+
+
+
+
+
+Admin Management Module 
+The following prototype screens illustrate the UI design for the Admin Management Module, which is shared by both subsystems.
+
+Figure 4.38: Operations Dashboard Page
+
+Figure 4.39: Role Permission Settings Page
+
+Figure 4.40: Dispute Handling Page
+
+Figure 4.41: Report Export Center Page
+
+Figure 4.42: Audit Log Page
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Notification Management Module
+The following prototype screens illustrate the UI design for the Notification Management Module, which is shared by both subsystems.
+
+Figure 4.43: Support Chat Page
+
+Figure 4.44: Notification Center Page
+
+Figure 4.45: Notification Composer Page
+Reward Management Module
+The following prototype screens illustrate the UI design for the Reward Management Module, which is shared by both subsystems.
+
+Figure 4.46: Reward Wallet Page
+
+Figure 4.47: Reward Rules and History Page
+
+
+Data Design
+The data architecture establishes the foundational framework required to store, manage, and retrieve operational information systematically. Utilizing the Supabase PostgreSQL relational database infrastructure, the data design guarantees data integrity, operational scalability, and continuous real-time synchronization across all application modules.
+ 
+Entity-Relationship Diagram (ERD)
+An Entity-Relationship Diagram (ERD) graphically illustrates the logical structure of the relational database architecture. For the established electronic waste management platform, the ERD maps the complex relationships between fundamental operational entities, encompassing user profiles, collection appointments, AI valuation records, refurbished marketplace inventory, and finalized transaction orders. Primary keys and foreign keys are meticulously defined to enforce referential integrity across the interconnected tables, preventing orphaned records during logistical updates or marketplace checkouts. 
+     
+Figure 4.48: Entity-Relationship Diagram for Smart E-Waste Management System
+Data Dictionary 
+This section provides the data dictionary for the Smart E-Waste Management System. The dictionary defines the main attributes of each entity included in the simplified Entity Relationship Diagram. The shared entities store user accounts and reward information used by both subsystems. The Valuable E-Waste Home Collection and Marketplace System entities manage item appraisal, pickup booking, collector tasks, marketplace products, orders, and payments. The Smart Bin-Based E-Waste Collection and Reward System entities manage smart bin locations, QR disposal sessions, disposal records, and AI-based e-waste recognition results. This structured dictionary ensures that the database fields, constraints, and descriptions remain consistent throughout system design and implementation.
+Table 4.1: Data Dictionary for user table 
+
+
+
+
+
+Table 4.2: Data Dictionary for reward_account table 
+
+
+
+
+
+Table 4.3: Data Dictionary for reward_transaction table
+
+Table 4.4: Data Dictionary for e_waste_item table 
+
+Table 4.5: Data Dictionary for price_appraisal table 
+
+Table 4.6: Data Dictionary for booking_appointment table
+
+
+
+
+
+
+Table 4.7: Data Dictionary for collector table 
+
+Table 4.8: Data Dictionary for pickup_task table 
+
+
+
+
+Table 4.9: Data Dictionary for marketplace_product table 
+
+Table 4.10: Data Dictionary for orders table 
+
+Table 4.11: Data Dictionary for order_item table 
+
+Table 4.12: Data Dictionary for payment table
+Table 4.13: Data Dictionary for bin_location table
+
+
+
+
+
+Table 4.14: Data Dictionary for smart_bin table 
+
+
+Table 4.15: Data Dictionary for qr_code_session table 
+
+Table 4.16: Data Dictionary for disposal_record table 
+
+Table 4.17: Data Dictionary for ai_recognition table 
+
+Table 4.18: Data Dictionary for admin table
+
+Table 4.19: Data Dictionary for refurbishment_record table
+
+Table 4.20: Data Dictionary for customer table
+
+
+Class Diagram 
+The following class diagram illustrates the structural design of the Smart E-Waste Management System, including the main classes, attributes, methods, and relationships. The diagram covers user and role management, home collection, price appraisal, refurbishment, marketplace, order and payment, smart-bin disposal, AI recognition, and reward management functions. Association, inheritance, aggregation, and composition relationships represent the interactions and dependencies among the system classes.
+
+Figure 4.49: Class Diagram for Smart E-Waste Management System
+Report Design
+This section explains how the Smart E-Waste Management System generates reports for different stakeholders. Admin users can view and export operational reports for home collection, item appraisal, marketplace orders, smart bin disposal, AI recognition, and reward activity. The reports combine summary statistics, filtered records, trend charts, and export options such as PDF and CSV to support monitoring, auditing, and decision-making. 
+EcoCycle Report and Analytics Module
+The EcoCycle report and analytics module is designed to provide administrators with a clear overview of both subsystems. The available reports include:
+
+Figure 4.50: EcoCycle Report Center
+Home Collection and Appraisal Report
+The Home Collection and Appraisal Report provides administrators with a detailed view of e-waste pickup bookings and AI-based price appraisal results. The report begins with metadata such as the generated date, report period, selected item category, and administrator name. A summary section highlights the total number of bookings, completed pickups, average final quote, and pending appraisal reviews. The detailed record section lists each booking with the item category, pickup status, assigned collector, estimated price, and final approved quote. This report helps the admin identify delayed pickups, compare appraisal values, and monitor the performance of the home collection process.
+
+Figure 4.51: Home Collection and Appraisal Report
+
+Marketplace Order and Payment Report
+The Marketplace Order and Payment Report provides a consolidated view of refurbished product sales, order fulfilment, and payment performance. The report contains metadata such as the selected date range, payment filter, and product category filter. Summary statistics display the total number of orders, successful payments, total revenue, refund count, and pending transactions. The report also includes order-level details such as customer name, product name, payment method, payment status, delivery status, and total amount. This design allows administrators to track sales performance, verify payment records, and identify orders that require follow-up.
+
+Figure 4.52: Marketplace Order and Payment Report
+
+Collector Pickup Performance Report
+The Collector Pickup Performance Report focuses on collector task management and operational efficiency. The report provides information such as the generated date, selected collector, assigned service area, and reporting period. The summary section shows assigned tasks, completed tasks, completion rate, incident count, and average pickup duration. A detailed breakdown lists each collector's task count, completed pickups, failed attempts, incident remarks, and handover proof status. The report supports admin monitoring of collector workload and helps ensure that pickup operations remain traceable and accountable.
+
+Figure 4.53: Collector Pickup Performance Report
+
+Reward and User Engagement Report
+The Reward and User Engagement Report summarizes the points issued and redeemed across both subsystems. The report includes metadata such as the reward period, selected reward source, and generated administrator. The summary section shows active reward users, total points issued, redeemed points, and high-tier users. The detailed section groups points by source, including home collection, smart bin disposal, and marketplace orders. The report allows administrators to evaluate whether the reward mechanism is encouraging user participation and to audit point transactions when needed. 
+
+Figure 4.54: Reward and User Engagement Report
+
+
+Admin Export Summary Report
+The Admin Export Summary Report records the reports generated and exported by the administrator. The report contains export metadata such as report name, generated by, selected period, export format, and generated timestamp. Summary figures show the number of reports generated, PDF exports, CSV exports, and scheduled reports. This report design supports auditability by ensuring that report generation activities are recorded and can be reviewed by system administrators when needed.
+
+Figure 4.55: Admin Export Summary Report
+
+
+
+
+
+Security Design
+This section presents the security design for the Smart E-Waste Management System. The system consists of the Valuable E-Waste Home Collection and Marketplace System, the Smart Bin-Based E-Waste Collection and Reward System, and the shared user, admin, notification, and reward management modules. Security design is required to ensure that only authorized users can access the correct functions, sensitive personal and transaction data is protected, AI and QR-based processes remain trustworthy, and all important actions are traceable for audit purposes.
+Authentication and Session Security
+Authentication is the first layer of protection for the Smart E-Waste Management System. Users are required to log in using registered credentials before accessing personal records, booking functions, marketplace orders, smart bin disposal sessions, or reward information. Passwords are not stored as plain text or reversible encrypted values. The authentication service applies salted one-way password hashing before password storage, and login verification compares the submitted credential with the stored password hash. Password hashing reduces the risk of credential exposure if the database is compromised.
+After a successful login, the system creates a user session that identifies the authenticated account and assigned role. Session tokens should be transmitted only through secure HTTPS/TLS API connections and should expire after a defined period of inactivity. The session timeout control prevents unauthorized users from reusing old sessions on shared or public devices. Password reset links are also time-limited so that forgotten-password recovery remains convenient without weakening account security.
+For the customer application, session security protects functions such as price appraisal submission, home pickup booking, order payment, reward viewing, and QR disposal. For the collector and admin interfaces, session security is even more important because collector and administrator accounts can update pickup tasks, verify item conditions, review AI recognition results, and manage system records.
+
+
+Authorization and Access Control (RBAC)
+The system applies role-based access control (RBAC) to ensure that every user can only access functions that match assigned role responsibilities. The main roles include customer, collector, and administrator. A customer can create appraisal requests, book home pickups, place marketplace orders, generate QR disposal sessions, view personal disposal records, and check personal reward points. Customers are not allowed to view or modify the records of other users.
+Collector accounts are given limited access to assigned pickup tasks. Collector accounts can view task details, update pickup progress, upload verification proof, and submit condition checks. However, collectors cannot change payment records, marketplace inventory, reward rules, or admin account permissions. The access separation helps prevent misuse and ensures that collector activity remains focused on operational fulfilment.
+The administrator role has broader access because administrators are responsible for managing both subsystems. Admins can monitor collection operations, review appraisal values, manage marketplace products, handle orders and disputes, supervise smart bin status, review AI recognition results, configure reward rules, and export reports. Even for admin users, the system should apply least-privilege principles so that sensitive actions such as role changes, price overrides, refund approval, and reward adjustment are restricted to authorized admin accounts only.
+
+
+Personal, Payment and Transaction Data Protection
+The system processes personal data such as user names, email addresses, phone numbers, pickup addresses, order records, and disposal history. Personal data must be protected during storage and transmission. All network communication between the customer mobile application, collector interface, admin web dashboard, backend API, and Supabase database should use HTTPS/TLS encryption. Sensitive database fields should only be available to authorized roles and should not be exposed directly through the user interface.
+For marketplace and payment functions, the system should avoid storing full card or bank details. Payment processing should be handled through a secure payment gateway, while the system stores only necessary transaction references, payment status, amount, order ID, and timestamps. Order totals should be calculated and verified on the server side to prevent users from manipulating item prices or payment amounts through the client application.
+Transaction data such as bookings, final quotes, pickup proofs, order payments, refund requests, reward transactions, and disposal records must remain consistent. Each transaction should contain a unique identifier and status value so that the system can prevent duplicate submissions, detect incomplete workflows, and support record tracing when disputes or audit checks are required.
+
+Operational Integrity for AI, QR Code and Smart Bin Processes
+The system uses AI-based features for price appraisal and e-waste recognition. Uploaded item images and recognition results should be stored in protected storage and linked only to the related appraisal or disposal record. AI confidence scores should be recorded so that low-confidence results can be escalated for admin review instead of being automatically accepted. The admin review control protects the system from inaccurate classification, false reward claims, and incorrect appraisal decisions.
+For the smart bin subsystem, QR code sessions must be protected against replay and misuse. Each QR session should contain a unique session ID, the related user ID, bin ID, creation time, expiry time, and session status. Once the QR code has been used or has expired, the QR code should no longer be accepted. The QR expiry control prevents users from reusing old QR codes to create false disposal records or claim extra reward points.
+Smart bin integrity also depends on bin status validation. Before a disposal session is accepted, the system should check whether the bin is active, online, and available. Fill level updates and disposal records should be monitored to detect abnormal activity, such as repeated disposal attempts within a short time, disposal records from offline bins, or unusual reward point claims. The validation checks help protect the reliability of the smart bin collection process.
+Audit Logging, Monitoring and Backup
+Audit logging is required to maintain accountability across the entire system. Important events such as login attempts, failed authentication, password reset requests, booking creation, collector task updates, appraisal approval, price override, payment update, refund handling, smart bin disposal, AI recognition review, reward adjustment, report export, and role permission changes should be recorded. Each audit log should include the user who performed the action, the time of the action, the target record, and the result.
+Monitoring mechanisms should be used to identify suspicious activities. Examples include multiple failed login attempts, repeated QR disposal attempts, abnormal reward point increases, unusual admin changes, or a sudden increase in failed payment transactions. When suspicious patterns are detected, the system should alert administrators for activity review before the detected pattern affects users or system records.
+The system should also include backup and recovery procedures. Database backups and protected file storage backups help reduce the impact of accidental deletion, hardware failure, or data corruption. Recovery procedures should prioritize important records such as user accounts, booking appointments, pickup tasks, orders, payments, reward transactions, smart bin records, and disposal history.
+
+Privacy Notices and User Consent
+Privacy design ensures that users understand the collected data and the reason for collection. During account registration and relevant workflows, the system should inform users that the collected data includes personal details, pickup addresses, uploaded item images, order records, disposal records, QR session data, and reward transaction history. The purpose of data collection is to support e-waste appraisal, home collection, marketplace ordering, smart bin disposal, reward calculation, reporting, and customer support.
+
+User consent is especially important when the system processes uploaded images for AI-based price appraisal or AI-based e-waste recognition. Users should be informed that images are used to estimate item condition, recognize disposal items, support manual review, and prevent false claims. The system should only collect data that is necessary for the function being performed and should avoid displaying sensitive user information to other users.
+Users should be allowed to view and update personal profile information where appropriate. Administrators should handle data correction, deletion, and retention according to system policy. The privacy approach supports transparency, minimizes unnecessary exposure of personal data, and increases user trust in both the home collection subsystem and the smart bin-based disposal subsystem.
+
+
+Process Design
+The process design is presented through activity diagrams to show how users, collectors, administrators, system services and smart bin functions interact during the main workflows. The diagrams are separated by shared modules, the home collection and marketplace subsystem, and the smart bin-based collection and reward subsystem. 
+
+
+
+
+
+
+
+
+
+
+
+
+User Management Module
+The following activity diagram illustrates the user interactions within the User Management Function.
+     
+Figure 4.56: Activity Diagram for User Management Function
+
+
+
+Admin Management Module
+The following activity diagram illustrates the user interactions within the Admin Management Function.
+   
+Figure 4.57: Activity Diagram for Admin Management Function
+Notification Management Module
+The following activity diagram illustrates the user interactions within the Notification Management Function.
+   
+Figure 4.58: Activity Diagram for Notification Management Function
+Reward Management Module
+The following activity diagram illustrates the user interactions within the Reward Management Function.
+   
+Figure 4.59: Activity Diagram for Reward Management Function
+AI-Based Price Appraisal Module
+The following activity diagram illustrates the user interactions within the AI-Based Price Appraisal Function.
+   
+Figure 4.60: Activity Diagram for AI-Based Price Appraisal Function
+Booking and Appointment Management Module
+The following activity diagram illustrates the user interactions within the Booking and Appointment Management Function.
+   
+Figure 4.61: Activity Diagram for Booking and Appointment Management Function
+
+
+
+
+Home Collection Management Module
+The following activity diagram illustrates the user interactions within the Home Collection Management Function.
+   
+Figure 4.62: Activity Diagram for Home Collection Management Function
+
+
+
+
+Marketplace Management Module
+The following activity diagram illustrates the user interactions within the Marketplace Management Function. 
+   
+Figure 4.63: Activity Diagram for Marketplace Management Function
+
+
+
+Order and Payment Management Module
+The following activity diagram illustrates the user interactions within the Order and Payment Management Function.
+   
+Figure 4.64: Activity Diagram for Order and Payment Management Function
+Software Architecture Design
+This section outlines the overall architecture of the system. The architecture follows a client-server model where the customer mobile application, collector task interface, and admin web portal communicate with the backend server through secure APIs. The server manages authentication, module processing, AI services, payment handling, smart bin communication, notifications, and reporting, while the modular structure ensures scalability and integration between the two subsystems. 
+
+Figure 4.65: Software Architecture design of Smart E-Waste Management System 
+The Smart E-Waste Management System is built on a client-server model to ensure centralized processing, real-time synchronization, and secure management of e-waste collection, marketplace, smart bin, and reward records. On the client side, three main access points are provided. The customer mobile application allows users to select a subsystem, request AI-based price appraisal, book home collection appointments, purchase marketplace items, make payment, scan smart bin QR sessions, and view reward updates. The collector task interface supports pickup task acceptance, collection status updates, and collection history tracking. The admin web portal allows administrators to monitor system records, manage users, verify appraisal and disposal activities, update reward rules, and generate management reports.
+At the core of the architecture lies the general-purpose backend server, which performs all processing and coordination between the client devices, integration services, and database server. The backend exposes secure API endpoints and applies authentication, session validation, and role-based access control before any module service is executed. The access-control layer prevents customers, collectors, and administrators from accessing functions outside assigned roles. The backend also controls the routing between the Valuable E-Waste Home Collection and Marketplace subsystem, the Smart Bin-Based E-Waste Collection and Reward subsystem, and the shared management services.
+The application services are organized according to system ownership and function. The Home Collection and Marketplace subsystem includes AI-Based Price Appraisal, Booking and Appointment Management, Home Collection Management, Marketplace Management, and Order and Payment Management. The services support the complete workflow from item submission and estimated quotation to pickup arrangement, marketplace purchase, and payment record creation. The Smart Bin-Based E-Waste Collection and Reward subsystem includes Smart-Bin Monitoring, AI-Based E-Waste Recognition, and Disposal Management, which support bin availability checking, QR-based disposal sessions, image capture, item recognition, disposal confirmation, and reward triggers. Shared services such as User Management, Admin Management, Notification Management, and Reward Management are used by both subsystems to avoid duplicated business logic.
+The backend server communicates with several integration components when additional capabilities are required. AI models are used to support item price appraisal and smart bin e-waste recognition. The payment gateway processes marketplace order payment and returns payment status to the backend. The smart bin IoT controller handles QR validation, bin status updates, image capture, and weight or capacity information. The notification channel sends alerts to customers, collectors, and administrators after important actions such as booking confirmation, pickup assignment, disposal completion, reward issuance, and admin approval.
+The database server stores all persistent system information in a centralized storage environment. The storage environment includes user profiles, role records, appraisal requests, booking and appointment records, collector tasks, marketplace products, order and payment records, smart bin status, disposal records, reward transactions, notification records, uploaded images, generated reports, audit logs, and backup data. Centralized storage allows the mobile app, collector interface, and admin dashboard to retrieve updated information from the same source, which improves consistency and reduces data duplication.
+Overall, the architecture is suitable for the Smart E-Waste Management System because the architecture separates the user interface, security control, business services, integration services, and data storage into clear responsibilities. The separation makes the system easier to maintain, test, and extend. If an AI model, payment provider, notification service, or smart bin device connection needs to be changed in the future, the affected integration component can be updated without redesigning the whole system.
+
+Algorithm Design
+This section details the algorithms powering the core features of the Smart E-Waste Management System. The system uses rule-based validation, AI-supported classification, secure payment verification, task assignment logic, and reward calculation rules to support both the Valuable E-Waste Home Collection and Marketplace subsystem and the Smart Bin-Based E-Waste Collection and Reward subsystem.
+
+
+
+
+
+
+
+
+AI-Based Price Appraisal Algorithm
+The AI-Based Price Appraisal Algorithm estimates the value of an e-waste item based on the submitted item category, image, condition, brand, age, and reference market value. The algorithm validates the required input, analyzes the submitted image, calculates a suggested price using category and condition rules, and stores the appraisal result for user confirmation or admin review.
+
+Figure 4.66: Algorithm Design for AI-Based Price Appraisal
+
+
+
+
+
+ 
+Collection Booking and Collector Assignment Algorithm
+The Collection Booking and Collector Assignment Algorithm manages the process of selecting a pickup slot and assigning a suitable collector. The algorithm checks the user's selected date, time, address, item status, and collector availability before creating the booking record and notifying both user and collector. 
+
+Figure 4.67: Algorithm Design for Collection Booking and Collector Assignment 
+
+
+
+
+
+
+
+
+
+
+Real-Time Home Collection Tracking Algorithm
+The Real-Time Home Collection Tracking Algorithm implements the objective of allowing users to monitor the location and progress of collection personnel during the scheduled pickup period. The algorithm starts tracking only after a booking has been confirmed and the collector begins the pickup task. The algorithm receives live location updates from the collector device, validates the booking status and pickup window, updates the customer tracking screen, and sends progress notifications until the collection is completed or cancelled.
+
+Figure 4.68: Algorithm Design for Real-Time Home Collection Tracking
+Marketplace Order and Payment Algorithm
+The Marketplace Order and Payment Algorithm controls the purchase workflow for marketplace products. The algorithm validates cart items, checks product stock, calculates the final amount, sends payment details to the payment gateway, and creates the order and receipt only after successful payment confirmation. 
+
+Figure 4.69: Algorithm Design for Marketplace Order and Payment 
+
+
+
+
+
+
+
+
+
+
+Chapter Summary and Evaluation
+Chapter 4 presented the complete system design of the Smart E-Waste Management System, including UI design, data design, report design, security design, process design, software architecture design, and algorithm design. The system is divided into two main subsystems, which are the Valuable E-Waste Home Collection and Marketplace System, and the Smart Bin-Based E-Waste Collection and Reward System, while shared modules such as user management, admin management, notification management, and reward management support both parts. Overall, the designs show how the system can provide a clear user experience, organized data structure, secure access control, smooth system workflows, and efficient backend operation. Therefore, this chapter provides a strong foundation for the implementation and testing phase of the proposed system.
+References
+United Nations Institute for Training and Research (UNITAR), & International Telecommunication Union (ITU). (2024). The Global E-waste Monitor 2024. https://globalewaste.org/what-is-e-waste/
+Islam, M. T., & Huda, N.. (2019). Material flow analysis (MFA) as a strategic tool in e-waste management: Applications, trends and future directions. Journal of Environmental Management, 244, 344–361. https://doi.org/10.1016/j.jenvman.2019.05.062 
+Baldé, C. P., Forti, V., Kuehr, R., & Bel, G. (2020). The Global E-waste Monitor 2020: Quantities, flows and the circular economy potential. United Nations University (UNU), International Telecommunication Union (ITU), & International Solid Waste Association (ISWA). https://www.itu.int/en/ITU-D/Environment/pages/spotlight/global-ewaste-monitor-2020.aspx
+WHO. (2024, October 1). Electronic waste (e-waste). Who.int; World Health Organization: WHO. https://www.who.int/news-room/fact-sheets/detail/electronic-waste-%28e-waste%29
+Clark, J., & Corporation, G. L. E. (2022, October 7). What is E-waste? Definition and Why It’s Important. Great Lakes Electronics. https://www.ewaste1.com/what-is-e-waste/
+Back Market. (2026). Www.Backmarket.Com. Retrieved September 1, 2026, from https://www.backmarket.com/
+How do I trade in my device for cash on Back Market? (2025, March 7). Back Market - Help Center - USA. https://help.backmarket.com/hc/en-us/articles/360010535160-How-do-I-trade-in-my-device-for-cash-on-Back-Market
+CompAsia - Giving devices a second life. (2024, April 15). CompAsia. https://www.compasia.com/
+Sell Your Smartphone & Electronics | CompAsia. (2024, October 17). CompAsia. https://www.compasia.com/sell/
+ERTH. (2025). About ERTH. https://erth.app/about/
+Mazuma Mobile. (2025). Sell your old mobile phone. https://www.mazumamobile.com/
+Ninja Van. (2026). Track & Trace Your Parcel | Ninja Van. Retrieved September 1, 2026, from https://www.ninjavan.co/en-my/tracking
+Panasonic Malaysia. (2025). Panasonic Malaysia Launches e-Waste Recycling Campaign with ERTH; Rewards Consumers for Responsible Recycling - Panasonic Malaysia. Panasonic.Com. https://www.panasonic.com/my/corporate/news/articles/panasonic-malaysia-launches-e-waste-recycling-campaign-with-erth-rewards-consumers-for-responsible-recycling.html
+Reebelo. (2026). Certified refurbished tech. https://reebelo.com/
+Help - Reebelo US. (2026). Reebelo US. https://reebelo.com/help
+Reddit. (2025). CompAsia device trade-in – Would love your thoughts! [Online forum post]. https://www.reddit.com/r/malaysians/comments/1jvzm0s/compasia_device_tradein_would_love_your_thoughts/
+Reddit. (2026). Shame on you Reebelo – Wrong phone, poor replacement and refund issues [Online forum post]. https://www.reddit.com/r/Reviews/comments/1t65oug/shame_on_you_reebelo_4_months_wrong_phone_poor/
+Trustpilot. (2025). Mazuma Mobile reviews. https://www.trustpilot.com/review/www.mazumamobile.com
+Trustpilot. (2026a). Back Market reviews. https://www.trustpilot.com/review/www.backmarket.com
+Trustpilot. (2026b). CompAsia reviews. https://www.trustpilot.com/review/shop.compasia.com
+Trustpilot. (2026c). Ninja Van reviews. https://www.trustpilot.com/review/www.ninjavan.co
+App Store. (2024). Lalamove - Delivery & ratings. Apple App Store. https://apps.apple.com/my/app/lalamove-delivery/id738244301
+Grab. (2026). GrabExpress: Same day courier and parcel delivery service. https://www.grab.com/my/express/
+Lalamove. (2026). Fast & reliable on-demand delivery app. https://www.lalamove.com/en-my/
+SellCell. (2025). Sell your phone for the most cash. https://www.sellcell.com/
+

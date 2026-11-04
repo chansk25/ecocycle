@@ -1,0 +1,1943 @@
+[
+  [
+    [
+      "ACTIVITIES",
+      "EXPECTED OUTCOME",
+      "COMPLETION DATE"
+    ],
+    [
+      "Submit Chapter 1 Introduction",
+      "Completed introduction and project scope",
+      "10/ 7 / 2026"
+    ],
+    [
+      "Submit Chapter 2 Research Background",
+      "Completed literature review and problem identification",
+      "24/ 7 / 2026"
+    ],
+    [
+      "Submit Chapter 3 Methodology and Requirements Analysis",
+      "Completed requirement analysis and selected development model",
+      "7 / 8 / 2026  "
+    ],
+    [
+      "Submit Chapter 4 System Design",
+      "Completed system, database, and interface design",
+      "21 / 8 / 2026"
+    ],
+    [
+      "Submit Project I Portfolio (individual)",
+      "Completed portfolio submission with updated chapters (1 to 4) and proper cover page",
+      "4 / 9 / 2026"
+    ],
+    [
+      "Submit Chapter 5 Implementation and Testing",
+      "Developed and tested all proposed functions",
+      "13/11/2026"
+    ],
+    [
+      "Submit Chapter 6 Discussions and Conclusion",
+      "Completed evaluation, conclusion, and final presentation",
+      "20/11/2026"
+    ],
+    [
+      "Initial System Preview with Supervisor",
+      "Initial system preview completed and feedback collected",
+      "4 /12/2026"
+    ],
+    [
+      "Final Testing",
+      "Completed final system testing and validation",
+      "11/12/2026"
+    ],
+    [
+      "Submit Project II Portfolio (Individual)",
+      "Completed portfolio submission with updated chapters (5 to 6) and cover page",
+      "11/12/2026"
+    ]
+  ],
+  [
+    [
+      "Module and Sub-Module",
+      "Chan Soon Kit",
+      "Goh Jia Zhe"
+    ],
+    [
+      "Shared Sub-Module"
+    ],
+    [
+      "User Management",
+      "✓",
+      "✓"
+    ],
+    [
+      "Admin Management",
+      "✓",
+      "✓"
+    ],
+    [
+      "Notification Management",
+      "✓",
+      "✓"
+    ],
+    [
+      "Reward Management",
+      "✓",
+      "✓"
+    ],
+    [
+      "Valuable E-Waste Home Collection and Marketplace System"
+    ],
+    [
+      "Booking & Appointment Management",
+      "✓",
+      ""
+    ],
+    [
+      "AI-Based Price Appraisal",
+      "✓",
+      ""
+    ],
+    [
+      "Home Collection Management",
+      "✓",
+      ""
+    ],
+    [
+      "Marketplace Management",
+      "✓",
+      ""
+    ],
+    [
+      "Order & Payment",
+      "✓",
+      ""
+    ],
+    [
+      "Smart Bin-Based E-Waste Collection and Reward System"
+    ],
+    [
+      "Smart Bin Monitoring",
+      "",
+      "✓"
+    ],
+    [
+      "AI-Based E-Waste Recognition",
+      "",
+      "✓"
+    ],
+    [
+      "Disposal Management",
+      "",
+      "✓"
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Create Appointment   "
+    ],
+    [
+      "Actor :  Customer"
+    ],
+    [
+      "Brief Description :  An interactive calendar and address registration module is provided to schedule residential electronic waste collections. Logistics data, including dates and locations, are recorded to streamline secure device recovery."
+    ],
+    [
+      "Precondition :  Customer account authentication is verified successfully  authentication infrastructure, ensuring secure access to platform features . "
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The customer selects the appointment scheduling function. ",
+      "2. The system displays available time slots, an interactive calendar, and an address form. "
+    ],
+    [
+      "3. The customer inputs the pickup location and preferred dates.",
+      "4. The system validates the inputted geographical data and schedule availability."
+    ],
+    [
+      "5. The customer confirms the schedule.  ",
+      "6. The system records the logistics data into the database."
+    ],
+    [
+      "",
+      "7 . The system dispatches an automated appointment confirmation alert. "
+    ],
+    [
+      "Alternative Flow: A1. step 4 If the location or date is unavailable, the system displays an error message prompting alternative selections."
+    ],
+    [
+      "Postcondition: A new collection schedule is created and saved in the database, and queued for logistical courier dispatch."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Request Device Valuation   "
+    ],
+    [
+      "Actor :  Customer"
+    ],
+    [
+      "Brief Description :  A deterministic Rule-Based Artificial Intelligence algorithm calculates immediate financial estimations for smartphones and tablets. Transparent valuations are provided prior to physical collection commitments."
+    ],
+    [
+      "Precondition :  Customer account authentication is verified successfully  authentication infrastructure, ensuring secure access to platform features. "
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The customer selects the price appraisal function. ",
+      "2. The system displays available time slots, an interactive calendar, and an address form. "
+    ],
+    [
+      "3. The customer inputs specific hardware condition parameters.",
+      "4. The system transmits data to the Rule-Based AI Engine."
+    ],
+    [
+      " ",
+      "5. The Rule-Based AI Engine calculates the deterministic valuation."
+    ],
+    [
+      "",
+      "6 . The system displays the final estimated valuation on the graphical interface. "
+    ],
+    [
+      "Alternative Flow: A1. step 4 If inputted hardware parameters are incomplete, the system displays an error message requesting missing data."
+    ],
+    [
+      "Postcondition: A standardized price appraisal is generated and displayed."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Track Collection Vehicle   "
+    ],
+    [
+      "Actor :  Customer"
+    ],
+    [
+      "Brief Description :  Continuous visual tracking of the collection vehicle is provided to guarantee residential security and exact arrival predictability during the physical collection phase. The platform utilizes external mapping services to render live logistics movements on a graphical interface."
+    ],
+    [
+      "Precondition :  Customer account authentication is verified successfully  authentication infrastructure, ensuring secure access to platform features. "
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The customer accesses the active appointment tracking interface.  ",
+      "2.  The system executes include Render Dynamic Coordinates by retrieving geographic map data through the OpenStreetMap API ."
+    ],
+    [
+      "",
+      "3 . The system renders real-time courier coordinates dynamically on the map interface."
+    ],
+    [
+      " ",
+      "4. The system extends Monitor Exact Arrival Time to calculate and display transparent arrival estimations."
+    ],
+    [
+      "5. The  customer views the live logistics movements and arrival predictions ",
+      ""
+    ],
+    [
+      "Alternative Flow: A1. step 2 If the OpenStreetMap API connection fails or GPS signal is lost, the system displays the last known courier location alongside a temporary disconnection warning."
+    ],
+    [
+      "Postcondition: Live geographic tracking is successfully facilitated, ensuring residential security and transparent logistics monitoring."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Browse Digital Catalog   "
+    ],
+    [
+      "Actor :  Customer"
+    ],
+    [
+      "Brief Description :  A secure electronic storefront is accessed for evaluating and selecting refurbished devices through a structured digital catalog ."
+    ],
+    [
+      "Precondition :  Customer account authentication is verified successfully  authentication infrastructure, ensuring secure access to platform features. "
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The customer navigates to the marketplace digital catalog.  ",
+      "2.  The system retrieves available refurbished electronic devices from the cloud database ."
+    ],
+    [
+      "",
+      "3. The system displays the structured digital catalog containing available inventory."
+    ],
+    [
+      " 4. The customer selects a specific refurbished device for detailed evaluation. ",
+      "5. The system extends View Hardware Condition Grades to display specific diagnostic assessments and physical condition metrics."
+    ],
+    [
+      "Alternative Flow: A1. step 3 If no refurbished devices are currently in stock, the system displays a placeholder message indicating the digital catalog is empty. "
+    ],
+    [
+      "Postcondition: The digital catalog and corresponding hardware condition grades are successfully presented for customer evaluation ."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Place Order   "
+    ],
+    [
+      "Actor :  Customer"
+    ],
+    [
+      "Brief Description :  Digital checkout procedures are executed to facilitate secure acquisitions of refurbished electronic devices from the marketplace. Secure payment gateways process the marketplace transactions accurately."
+    ],
+    [
+      "Precondition :  Customer account authentication is verified and at least one refurbished device is selected for purchase."
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The customer initiates the purchase process for the selected electronic devices.",
+      "2.  The system includes Execute Digital Checkout to compile the order summary and calculate total costs ."
+    ],
+    [
+      "",
+      "3. The system executes the subsequent payment protocol to securely route financial data through integrated payment gateways."
+    ],
+    [
+      " 4. The customer confirms the payment transaction. ",
+      "5. The system verifies the transaction success and generates a new active order record."
+    ],
+    [
+      "Alternative Flow: A1. step 3 If the integrated payment gateway declines the transaction, the system displays a financial error message and aborts the checkout process. "
+    ],
+    [
+      "Postcondition: A new marketplace order is successfully placed, payment is processed, and the digital catalog inventory is updated systematically."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Register User Account "
+    ],
+    [
+      "Actor :  User"
+    ],
+    [
+      "Brief Description :  This use case allows users to create a new account in the Smart E-Waste Management System. The registered account enables users to access system functions, including E-Waste disposal, notification viewing, and reward-related activities."
+    ],
+    [
+      "Precondition :  The user does not have an existing account and has accessed the registration page. "
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The user selects the registration function.",
+      "2. The system displays the user registration form."
+    ],
+    [
+      "3. The user enters the required account information.",
+      ""
+    ],
+    [
+      "4. The user submits the registration form.",
+      "5. The system validates the entered information and checks whether the account already exists."
+    ],
+    [
+      "",
+      "6. The system creates a new user account and stores the account information."
+    ],
+    [
+      "",
+      "7. The system generates a unique QR code associated with the user's account."
+    ],
+    [
+      "",
+      "8. The system displays a registration successful message."
+    ],
+    [
+      "Alternative Flow: A1. Step 5 If the entered account information is incomplete, invalid, or already exists in the system, the system displays an error message and requests the user to provide valid information."
+    ],
+    [
+      "Postcondition: A new user account is successfully created, and a unique QR code is generated for the user. The user can use the registered account to access system functions and perform E-Waste disposal activities through the Smart Bin."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  View Admin Dashboard"
+    ],
+    [
+      "Actor :  Admin"
+    ],
+    [
+      "Brief Description :  This use case allows administrators to access the admin dashboard to obtain an overview of system activities and important information. The dashboard provides a centralized view of system-related data to support administrative monitoring and decision-making."
+    ],
+    [
+      "Precondition :  The admin has successfully logged into the system and has permission to access the admin dashboard."
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The admin selects the admin dashboard function.",
+      "2. The system retrieves relevant system information from the database."
+    ],
+    [
+      "4. The admin views the displayed dashboard information.",
+      "3. The system displays the admin dashboard containing available system information."
+    ],
+    [
+      "Alternative Flow: A1. Step 2 If the system information cannot be retrieved, the system displays an error message indicating that dashboard information is temporarily unavailable."
+    ],
+    [
+      "Postcondition: The admin successfully views the dashboard information."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Add Notification "
+    ],
+    [
+      "Actor :  Admin"
+    ],
+    [
+      "Brief Description :  This use case allows administrators to create and add new notifications into the system. The notification system processes the created notification and delivers notification to the targeted customers. "
+    ],
+    [
+      "Precondition :  The admin has successfully logged into the system and has permission to create notifications. "
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The admin selects the add notification function. ",
+      "2. The system displays the notification form."
+    ],
+    [
+      "3. The admin enters the notification information. ",
+      ""
+    ],
+    [
+      "4. The admin submits the notification. ",
+      "5. The system validates the notification information."
+    ],
+    [
+      "",
+      "6. The system creates and stores the notification record."
+    ],
+    [
+      "",
+      "7. The notification system sends the notification to the targeted customers."
+    ],
+    [
+      "8. The customer receives the notification.",
+      ""
+    ],
+    [
+      "Alternative Flow: A1. Step 5 If the notification information is incomplete or invalid, the system displays an error message and requests the admin to provide valid information."
+    ],
+    [
+      "Postcondition: The notification is successfully created and delivered to the targeted customers. The notification record is stored in the system for customer viewing."
+    ]
+  ],
+  [
+    [
+      "Use Case Name :  Assign Reward Points "
+    ],
+    [
+      "Actor :  Reward System "
+    ],
+    [
+      "Brief Description :  This use case allows the system to automatically assign reward points to customers based on their recorded E-Waste disposal activities. The Reward System calculates the reward points according to the configured reward rules and updates the customer's reward balance after a successful disposal."
+    ],
+    [
+      "Precondition :  The customer has successfully completed an E-Waste disposal activity, disposal information has been recorded in the system, and reward rules are available."
+    ],
+    [
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "",
+      "1. The system detects a completed E-Waste disposal activity. "
+    ],
+    [
+      "",
+      "2. The system retrieves the customer's disposal information from the database. "
+    ],
+    [
+      "",
+      "3. The Reward System calculates the reward points based on the configured reward rules. "
+    ],
+    [
+      "",
+      "4. The system assigns the calculated reward points to the customer's account."
+    ],
+    [
+      "6. The customer views the updated reward points.",
+      "5. The system updates the customer's reward point balance."
+    ],
+    [
+      "Alternative Flow: A3. Step 4 If the reward points cannot be assigned successfully, the system displays an error message and the reward balance remains unchanged."
+    ],
+    [
+      "Postcondition: The reward points are automatically calculated and assigned to the customer's account. The updated reward balance is available for customers to view and redeem. "
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "user_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each registered user."
+    ],
+    [
+      "full_name",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "N/A",
+      "NOT NULL",
+      "Full name of the user."
+    ],
+    [
+      "email",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "N/A",
+      "UNIQUE, NOT NULL",
+      "User email address used for login and communication."
+    ],
+    [
+      "password_hash",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "N/A",
+      "NOT NULL",
+      "Encrypted password stored for authentication."
+    ],
+    [
+      "phone_no",
+      "VARCHAR",
+      "20",
+      "9 (20)",
+      "N/A",
+      "NULL",
+      "User contact phone number."
+    ],
+    [
+      "address",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "N/A",
+      "NULL",
+      "Default address used for collection appointment or delivery."
+    ],
+    [
+      "user_type",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'customer'",
+      "NOT NULL",
+      "Role category such as customer, collector, or admin."
+    ],
+    [
+      "status",
+      "VARCHAR",
+      "20",
+      "X (20)",
+      "'active'",
+      "NOT NULL",
+      "Account status such as active, suspended, or deleted."
+    ],
+    [
+      "created_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the user account was created."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "reward_account_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for the user's reward account."
+    ],
+    [
+      "customer_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "References the customer who owns or performs the related record."
+    ],
+    [
+      "total_points",
+      "INT",
+      "11",
+      "Z9",
+      "0",
+      "NOT NULL, >= 0",
+      "Current reward points available in the account."
+    ],
+    [
+      "tier_level",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'basic'",
+      "NOT NULL",
+      "Reward tier level assigned to the user."
+    ],
+    [
+      "updated_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Last update timestamp for the reward balance."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "reward_transaction_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each reward point movement."
+    ],
+    [
+      "reward_account_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to reward_account table."
+    ],
+    [
+      "source_type",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "N/A",
+      "NOT NULL",
+      "Source that generated the transaction, such as disposal or order."
+    ],
+    [
+      "source_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "NULL",
+      "Identifier of the related source record."
+    ],
+    [
+      "points",
+      "INT",
+      "11",
+      "Z9",
+      "0",
+      "NOT NULL",
+      "Number of points earned or deducted."
+    ],
+    [
+      "transaction_type",
+      "VARCHAR",
+      "20",
+      "X (20)",
+      "'earn'",
+      "NOT NULL",
+      "Transaction type such as earn, redeem, or adjust."
+    ],
+    [
+      "created_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the transaction was recorded."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "item_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each submitted e-waste item."
+    ],
+    [
+      "customer_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "References the customer who owns or performs the related record."
+    ],
+    [
+      "category",
+      "VARCHAR",
+      "100",
+      "X (100)",
+      "N/A",
+      "NOT NULL",
+      "Category of the e-waste item, such as laptop or phone."
+    ],
+    [
+      "brand",
+      "VARCHAR",
+      "100",
+      "X (100)",
+      "N/A",
+      "NULL",
+      "Brand name of the submitted item."
+    ],
+    [
+      "model",
+      "VARCHAR",
+      "100",
+      "X (100)",
+      "N/A",
+      "NULL",
+      "Model name or model number of the item."
+    ],
+    [
+      "condition_status",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "N/A",
+      "NOT NULL",
+      "Physical condition selected during appraisal."
+    ],
+    [
+      "image_url",
+      "TEXT",
+      "65535",
+      "X (65535)",
+      "N/A",
+      "NULL",
+      "Uploaded image path or URL for item inspection."
+    ],
+    [
+      "created_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the item was submitted."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "appraisal_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each price appraisal record."
+    ],
+    [
+      "item_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to e_waste_item table."
+    ],
+    [
+      "estimated_price",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, >= 0",
+      "AI-estimated value of the submitted item."
+    ],
+    [
+      "final_price",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "NULL",
+      "NULL, >= 0",
+      "Final approved price after admin or collector review."
+    ],
+    [
+      "appraisal_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'pending'",
+      "NOT NULL",
+      "Status such as pending, approved, rejected, or revised."
+    ],
+    [
+      "appraised_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when appraisal was generated."
+    ],
+    [
+      "admin_note",
+      "TEXT",
+      "65535",
+      "X (65535)",
+      "NULL",
+      "NULL",
+      "Optional note added by admin during appraisal review."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "booking_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each home pickup booking."
+    ],
+    [
+      "customer_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "References the customer who owns or performs the related record."
+    ],
+    [
+      "item_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to e_waste_item table."
+    ],
+    [
+      "pickup_address",
+      "TEXT",
+      "65535",
+      "X (65535)",
+      "N/A",
+      "NOT NULL",
+      "Address where the e-waste item will be collected."
+    ],
+    [
+      "pickup_date",
+      "DATE",
+      "N/A",
+      "DD/MM/YYYY",
+      "N/A",
+      "NOT NULL",
+      "Scheduled pickup date."
+    ],
+    [
+      "pickup_time",
+      "TIME",
+      "N/A",
+      "HH:MM:SS",
+      "N/A",
+      "NOT NULL",
+      "Scheduled pickup time."
+    ],
+    [
+      "booking_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'pending'",
+      "NOT NULL",
+      "Booking status such as pending, confirmed, completed, or cancelled."
+    ],
+    [
+      "created_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the booking was created."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "collector_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each collector profile."
+    ],
+    [
+      "user_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to user table."
+    ],
+    [
+      "vehicle_no",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "N/A",
+      "NOT NULL",
+      "Vehicle registration number used for pickup tasks."
+    ],
+    [
+      "availability_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'available'",
+      "NOT NULL",
+      "Collector availability status."
+    ],
+    [
+      "assigned_area",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "N/A",
+      "NULL",
+      "Service area assigned to the collector."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "pickup_task_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each pickup task."
+    ],
+    [
+      "booking_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to booking_appointment table."
+    ],
+    [
+      "collector_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to collector table."
+    ],
+    [
+      "task_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'assigned'",
+      "NOT NULL",
+      "Task status such as assigned, in_progress, completed, or failed."
+    ],
+    [
+      "started_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "NULL",
+      "NULL",
+      "Date and time when the collector started the task."
+    ],
+    [
+      "completed_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "NULL",
+      "NULL",
+      "Date and time when the pickup task was completed."
+    ],
+    [
+      "proof_image_url",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "NULL",
+      "NULL",
+      "Photo proof uploaded after item collection."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "product_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each marketplace product."
+    ],
+    [
+      "item_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to e_waste_item table."
+    ],
+    [
+      "refurbishment_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to admin table."
+    ],
+    [
+      "product_name",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "N/A",
+      "NOT NULL",
+      "Name displayed for the refurbished product."
+    ],
+    [
+      "price",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, >= 0",
+      "Selling price of the marketplace product."
+    ],
+    [
+      "product_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'available'",
+      "NOT NULL",
+      "Product status such as available, sold, hidden, or removed."
+    ],
+    [
+      "stock_quantity",
+      "INT",
+      "11",
+      "Z9",
+      "1",
+      "NOT NULL, >= 0",
+      "Available quantity for the product listing."
+    ],
+    [
+      "listed_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the product was listed."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "order_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each marketplace order."
+    ],
+    [
+      "customer_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "References the customer who owns or performs the related record."
+    ],
+    [
+      "total_amount",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, >= 0",
+      "Total amount payable for the order."
+    ],
+    [
+      "order_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'pending'",
+      "NOT NULL",
+      "Order status such as pending, paid, shipped, completed, or cancelled."
+    ],
+    [
+      "created_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the order was placed."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "order_item_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each item inside an order."
+    ],
+    [
+      "order_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to orders table."
+    ],
+    [
+      "product_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to marketplace_product table."
+    ],
+    [
+      "quantity",
+      "INT",
+      "11",
+      "Z9",
+      "1",
+      "NOT NULL, > 0",
+      "Quantity purchased by the user."
+    ],
+    [
+      "price",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, >= 0",
+      "Unit price at the time of purchase."
+    ],
+    [
+      "subtotal",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, >= 0",
+      "Subtotal amount for the order item."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "payment_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each payment transaction."
+    ],
+    [
+      "order_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to orders table."
+    ],
+    [
+      "payment_method",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "N/A",
+      "NOT NULL",
+      "Payment method selected by the user."
+    ],
+    [
+      "amount",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, >= 0",
+      "Payment amount charged to the user."
+    ],
+    [
+      "payment_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'pending'",
+      "NOT NULL",
+      "Payment status such as pending, successful, failed, or refunded."
+    ],
+    [
+      "paid_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "NULL",
+      "NULL",
+      "Date and time when payment was completed."
+    ],
+    [
+      "transaction_ref",
+      "VARCHAR",
+      "100",
+      "X (100)",
+      "NULL",
+      "UNIQUE, NULL",
+      "Payment gateway reference number."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "location_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each smart bin location."
+    ],
+    [
+      "location_name",
+      "VARCHAR",
+      "255",
+      "X (255)",
+      "N/A",
+      "NOT NULL",
+      "Name of the collection location."
+    ],
+    [
+      "address",
+      "TEXT",
+      "65535",
+      "X (65535)",
+      "N/A",
+      "NOT NULL",
+      "Full address of the smart bin location."
+    ],
+    [
+      "latitude",
+      "DECIMAL",
+      "10,8",
+      "Z9.99999999",
+      "N/A",
+      "NOT NULL",
+      "GPS latitude coordinate of the location."
+    ],
+    [
+      "longitude",
+      "DECIMAL",
+      "11,8",
+      "Z9.99999999",
+      "N/A",
+      "NOT NULL",
+      "GPS longitude coordinate of the location."
+    ],
+    [
+      "operating_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'active'",
+      "NOT NULL",
+      "Operating status of the location."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "bin_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each smart bin."
+    ],
+    [
+      "location_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to bin_location table."
+    ],
+    [
+      "bin_code",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "N/A",
+      "UNIQUE, NOT NULL",
+      "Readable code assigned to the physical smart bin."
+    ],
+    [
+      "fill_level",
+      "DECIMAL",
+      "5,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, 0-100",
+      "Current fill level percentage of the bin."
+    ],
+    [
+      "status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'normal'",
+      "NOT NULL",
+      "Smart bin status such as normal, full, offline, or maintenance."
+    ],
+    [
+      "last_updated",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Latest monitoring update timestamp."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "qr_session_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each disposal QR session."
+    ],
+    [
+      "customer_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "References the customer who owns or performs the related record."
+    ],
+    [
+      "bin_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to smart_bin table."
+    ],
+    [
+      "session_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'active'",
+      "NOT NULL",
+      "QR session status such as active, used, expired, or failed."
+    ],
+    [
+      "expired_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "N/A",
+      "NOT NULL",
+      "Expiry date and time for the QR session."
+    ],
+    [
+      "created_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the QR session was created."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "disposal_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each e-waste disposal record."
+    ],
+    [
+      "customer_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "References the customer who owns or performs the related record."
+    ],
+    [
+      "bin_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to smart_bin table."
+    ],
+    [
+      "qr_session_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NULL",
+      "Reference to qr_code_session table."
+    ],
+    [
+      "item_type",
+      "VARCHAR",
+      "100",
+      "X (100)",
+      "N/A",
+      "NOT NULL",
+      "Type of e-waste item disposed into the smart bin."
+    ],
+    [
+      "disposal_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'pending'",
+      "NOT NULL",
+      "Disposal status such as pending, accepted, rejected, or reviewed."
+    ],
+    [
+      "disposed_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the disposal was recorded."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "recognition_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each AI recognition result."
+    ],
+    [
+      "disposal_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to disposal_record table."
+    ],
+    [
+      "detected_item",
+      "VARCHAR",
+      "100",
+      "X (100)",
+      "N/A",
+      "NOT NULL",
+      "Item category detected by the AI recognition model."
+    ],
+    [
+      "confidence_score",
+      "DECIMAL",
+      "5,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, 0-100",
+      "Confidence score generated by the AI model."
+    ],
+    [
+      "recognition_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'pending'",
+      "NOT NULL",
+      "Recognition status such as accepted, rejected, or manual_review."
+    ],
+    [
+      "review_note",
+      "TEXT",
+      "65535",
+      "X (65535)",
+      "NULL",
+      "NULL",
+      "Optional admin review note for uncertain recognition results."
+    ],
+    [
+      "recognized_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the AI recognition was completed."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "admin_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each administrator profile."
+    ],
+    [
+      "user_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to user table."
+    ],
+    [
+      "admin_role",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "'admin'",
+      "NOT NULL",
+      "Administrative role category such as general_admin or super_admin."
+    ],
+    [
+      "permission_level",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'standard'",
+      "NOT NULL",
+      "Access level used for administrative permission control."
+    ],
+    [
+      "status",
+      "VARCHAR",
+      "20",
+      "X (20)",
+      "'active'",
+      "NOT NULL",
+      "Administrator account status such as active, suspended, or disabled."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "refurbishment_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique identifier for each refurbishment record."
+    ],
+    [
+      "item_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to e_waste_item table."
+    ],
+    [
+      "admin_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to admin table."
+    ],
+    [
+      "condition_before",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "N/A",
+      "NOT NULL",
+      "Condition recorded before refurbishment review."
+    ],
+    [
+      "condition_after",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "NULL",
+      "NULL",
+      "Condition recorded after refurbishment review."
+    ],
+    [
+      "repair_note",
+      "TEXT",
+      "65535",
+      "X (65535)",
+      "NULL",
+      "NULL",
+      "Admin note describing repair, inspection, or rejection reason."
+    ],
+    [
+      "refurbishment_cost",
+      "DECIMAL",
+      "10,2",
+      "Z9.99",
+      "0.00",
+      "NOT NULL, >= 0",
+      "Cost recorded for refurbishment work."
+    ],
+    [
+      "refurbishment_status",
+      "VARCHAR",
+      "30",
+      "X (30)",
+      "'pending_review'",
+      "NOT NULL",
+      "Status such as pending_review, in_progress, ready_for_resale, or not_resellable."
+    ]
+  ],
+  [
+    [
+      "Field Name",
+      "Data Type",
+      "Field Length",
+      "Data Format",
+      "Default Value",
+      "Constraint",
+      "Description"
+    ],
+    [
+      "customer_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "AUTO_GENERATED",
+      "PRIMARY KEY, NOT NULL",
+      "Unique customer identifier."
+    ],
+    [
+      "user_id",
+      "VARCHAR",
+      "50",
+      "X9999",
+      "N/A",
+      "FOREIGN KEY, NOT NULL",
+      "Reference to user table."
+    ],
+    [
+      "default_address",
+      "VARCHAR",
+      "255",
+      "X(255)",
+      "N/A",
+      "NULL",
+      "Reference to admin table."
+    ],
+    [
+      "preferred_contact",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "N/A",
+      "NULL",
+      "Preferred customer contact method."
+    ],
+    [
+      "customer_status",
+      "VARCHAR",
+      "50",
+      "X (50)",
+      "NULL",
+      "NULL",
+      "Current status of the customer account, such as active or inactive."
+    ],
+    [
+      "created_at",
+      "TIMESTAMP",
+      "N/A",
+      "DD/MM/YYYY HH:MM:SS",
+      "CURRENT_TIMESTAMP",
+      "NOT NULL",
+      "Date and time when the user account was created."
+    ]
+  ]
+]

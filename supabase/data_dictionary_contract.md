@@ -1,5 +1,18 @@
 # Project 1 section 4.2.2 data contract
 
+## Complete dictionary snapshot — 2 November 2026
+
+The consolidated dictionary preserves all 20 original entities and 133 original
+attributes, reconciles local SQL with the deployed Supabase schema, and identifies
+planned and legacy definitions separately. The document below remains the
+implementation contract and historical change log.
+
+- [Complete editable Word dictionary](../artifacts/data-dictionary-2026-11-02/EcoCycle_Complete_Data_Dictionary.docx)
+- [Searchable offline dictionary](../artifacts/data-dictionary-2026-11-02/index.html)
+- [Structured dictionary and source inventory](../artifacts/data-dictionary-2026-11-02/EcoCycle_Complete_Data_Dictionary.json)
+
+## Original baseline
+
 Source: Chan Soon Kit_Project1.docx, section 4.2.2, tables 4.1-4.20.
 Keep every listed attribute when implementing each entity. Additions must be
 recorded separately and reported to the project owner.

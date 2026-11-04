@@ -1,0 +1,191 @@
+[
+  [
+    [
+      "ACTIVITIES",
+      "EXPECTED OUTCOME",
+      "COMPLETION DATE"
+    ],
+    [
+      "Submit Chapter 1 Introduction",
+      "Completed introduction and project scope",
+      "10/ 7 / 2026"
+    ],
+    [
+      "Submit Chapter 2 Research Background",
+      "Completed literature review and problem identification",
+      "24/ 7 / 2026"
+    ],
+    [
+      "Submit Chapter 3 Methodology and Requirements Analysis",
+      "Completed requirement analysis and selected development model",
+      "7 / 8 / 2026\n "
+    ],
+    [
+      "Submit Chapter 4 System Design",
+      "Completed system, database, and interface design",
+      "21 / 8 / 2026"
+    ],
+    [
+      "Submit Project I Portfolio (individual)",
+      "Completed portfolio submission with updated chapters (1 to 4) and proper cover page",
+      "4 / 9 / 2026"
+    ],
+    [
+      "Submit Chapter 5 Implementation and Testing",
+      "Developed and tested all proposed functions",
+      "13/11/2026"
+    ],
+    [
+      "Submit Chapter 6 Discussions and Conclusion",
+      "Completed evaluation, conclusion, and final presentation",
+      "20/11/2026"
+    ],
+    [
+      "Initial System Preview with Supervisor",
+      "Initial system preview completed and feedback collected",
+      "4 /12/2026"
+    ],
+    [
+      "Final Testing",
+      "Completed final system testing and validation",
+      "11/12/2026"
+    ],
+    [
+      "Submit Project II Portfolio (Individual)",
+      "Completed portfolio submission with updated chapters (5 to 6) and cover page",
+      "11/12/2026"
+    ]
+  ],
+  [
+    [
+      "Module and Sub-Module",
+      "Chan Soon Kit",
+      "Goh Jia Zhe"
+    ],
+    [
+      "Shared Sub-Module",
+      "Shared Sub-Module",
+      "Shared Sub-Module"
+    ],
+    [
+      "User Management",
+      "",
+      ""
+    ],
+    [
+      "Admin Management",
+      "",
+      ""
+    ],
+    [
+      "Notification Management",
+      "",
+      ""
+    ],
+    [
+      "Reward Management",
+      "",
+      ""
+    ],
+    [
+      "Valuable E-Waste Home Collection and Marketplace System",
+      "Valuable E-Waste Home Collection and Marketplace System",
+      "Valuable E-Waste Home Collection and Marketplace System"
+    ],
+    [
+      "Booking & Appointment Management",
+      "",
+      ""
+    ],
+    [
+      "AI-Based Price Appraisal",
+      "",
+      ""
+    ],
+    [
+      "Home Collection Management",
+      "",
+      ""
+    ],
+    [
+      "Marketplace Management",
+      "",
+      ""
+    ],
+    [
+      "Order & Payment",
+      "",
+      ""
+    ],
+    [
+      "Smart Bin-Based E-Waste Collection and Reward System",
+      "Smart Bin-Based E-Waste Collection and Reward System",
+      "Smart Bin-Based E-Waste Collection and Reward System"
+    ],
+    [
+      "Smart Bin Monitoring",
+      "",
+      ""
+    ],
+    [
+      "AI-Based E-Waste Recognition",
+      "",
+      ""
+    ],
+    [
+      "Disposal Management",
+      "",
+      ""
+    ]
+  ],
+  [
+    [
+      "Use Case Name: Create Appointment  ",
+      "Use Case Name: Create Appointment  "
+    ],
+    [
+      "Actor: Customer",
+      "Actor: Customer"
+    ],
+    [
+      "Brief Description: An interactive calendar and address registration module is provided to schedule residential electronic waste collections. Logistics data, including dates and locations, are recorded to streamline secure device recovery.",
+      "Brief Description: An interactive calendar and address registration module is provided to schedule residential electronic waste collections. Logistics data, including dates and locations, are recorded to streamline secure device recovery."
+    ],
+    [
+      "Precondition: Customer account authentication is verified successfully  authentication infrastructure, ensuring secure access to platform features. ",
+      "Precondition: Customer account authentication is verified successfully  authentication infrastructure, ensuring secure access to platform features. "
+    ],
+    [
+      "Main Flows of Events",
+      "Main Flows of Events"
+    ],
+    [
+      "Actor Action ",
+      "System Responses"
+    ],
+    [
+      "1. The customer selects the appointment scheduling function. \n",
+      "2. The system displays available time slots, an interactive calendar, and an address form. "
+    ],
+    [
+      "3. The customer inputs the pickup location and preferred dates.",
+      "4. The system validates the inputted geographical data and schedule availability."
+    ],
+    [
+      "5. The customer confirms the schedule.  ",
+      "6. The system records the logistics data into the database."
+    ],
+    [
+      "\n",
+      "7. The system dispatches an automated appointment confirmation alert. "
+    ],
+    [
+      "Alternative Flow:\nA1. step 4\nIf the location or date is unavailable, the system displays an error message prompting alternative selections.",
+      "Alternative Flow:\nA1. step 4\nIf the location or date is unavailable, the system displays an error message prompting alternative selections."
+    ],
+    [
+      "Postcondition:\nA new collection schedule is created and saved in the database, and queued for logistical courier dispatch.",
+      "Postcondition:\nA new collection schedule is created and saved in the database, and queued for logistical courier dispatch."
+    ]
+  ]
+]
