@@ -220,7 +220,11 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                 value: review.collectorName ?? 'Assigned collector',
               ),
               if (review.declineReason?.isNotEmpty == true)
-                InfoRow(label: 'Decline reason', value: review.declineReason!),
+                InfoRow(
+                  stacked: true,
+                  label: 'Decline reason',
+                  value: review.declineReason!,
+                ),
             ],
           ),
         ),

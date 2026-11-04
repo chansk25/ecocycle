@@ -495,6 +495,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                   const SizedBox(height: 10),
                   if (job.exceptionCollectorNote?.isNotEmpty == true)
                     InfoRow(
+                      stacked: true,
                       label: 'Collector report',
                       value: job.exceptionCollectorNote!,
                     ),
@@ -1152,10 +1153,9 @@ class _AdminJobCard extends StatelessWidget {
           InfoRow(label: 'Phone', value: job.customerPhone!),
         InfoRow(
           label: 'Pickup',
-          value:
-              '${job.pickupDate.day}/${job.pickupDate.month}/${job.pickupDate.year} · ${job.pickupTime}',
+          value: '${formatDay(job.pickupDate)} · ${job.pickupTime}',
         ),
-        InfoRow(label: 'Address', value: job.pickupAddress),
+        InfoRow(stacked: true, label: 'Address', value: job.pickupAddress),
         if (job.estimatedPrice != null)
           InfoRow(
             label: 'Estimate',
@@ -1164,15 +1164,9 @@ class _AdminJobCard extends StatelessWidget {
         if (job.collectorName != null)
           InfoRow(label: 'Collector', value: job.collectorName!),
         if (job.startedAt != null)
-          InfoRow(
-            label: 'Started',
-            value: job.startedAt!.toLocal().toString().substring(0, 16),
-          ),
+          InfoRow(label: 'Started', value: formatDayTime(job.startedAt!)),
         if (job.completedAt != null)
-          InfoRow(
-            label: 'Completed',
-            value: job.completedAt!.toLocal().toString().substring(0, 16),
-          ),
+          InfoRow(label: 'Completed', value: formatDayTime(job.completedAt!)),
         if (job.finalPrice != null)
           InfoRow(
             label: 'Final buyback',
@@ -1184,9 +1178,17 @@ class _AdminJobCard extends StatelessWidget {
             value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
           ),
         if (job.inspectionReport?.isNotEmpty == true)
-          InfoRow(label: 'Inspection', value: job.inspectionReport!),
+          InfoRow(
+            stacked: true,
+            label: 'Inspection',
+            value: job.inspectionReport!,
+          ),
         if (job.declineReason?.isNotEmpty == true)
-          InfoRow(label: 'Decline reason', value: job.declineReason!),
+          InfoRow(
+            stacked: true,
+            label: 'Decline reason',
+            value: job.declineReason!,
+          ),
         if (job.exceptionReason != null)
           InfoRow(
             label: 'Visit exception',
@@ -1234,7 +1236,7 @@ class _AdminJobCard extends StatelessWidget {
         if (job.wipeCertifiedAt case final issued?)
           InfoRow(label: 'Certificate issued', value: formatDayTime(issued)),
         if (job.wipeNote case final note? when note.isNotEmpty)
-          InfoRow(label: 'Wipe note', value: note),
+          InfoRow(stacked: true, label: 'Wipe note', value: note),
         if (progress case final text?)
           Padding(
             padding: const EdgeInsets.only(top: 8),

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/app_models.dart';
 import '../../models/pickup_tracking_data.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/pickup_tracking_store.dart';
 import '../../services/road_routing_service.dart';
 import '../../theme/app_icons.dart';
@@ -188,9 +189,13 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
               InfoRow(
                 label: 'Pickup',
                 value:
-                    '${details.pickupDate.day}/${details.pickupDate.month}/${details.pickupDate.year} · ${details.pickupTime}',
+                    '${formatDay(details.pickupDate)} · ${details.pickupTime}',
               ),
-              InfoRow(label: 'Address', value: details.pickupAddress),
+              InfoRow(
+                stacked: true,
+                label: 'Address',
+                value: details.pickupAddress,
+              ),
             ],
           ),
         ),

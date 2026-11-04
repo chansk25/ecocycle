@@ -291,7 +291,7 @@ class _ActivityPageState extends State<ActivityPage> {
           ),
           if (booking.wipeConsent!.wipeNote case final note?
               when note.isNotEmpty)
-            InfoRow(label: 'Wipe note', value: note),
+            InfoRow(stacked: true, label: 'Wipe note', value: note),
         ],
       ),
       actions: [

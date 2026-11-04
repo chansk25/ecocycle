@@ -1561,7 +1561,11 @@ class _CollectorJobCard extends StatelessWidget {
                   value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
                 ),
               if (job.declineReason?.isNotEmpty == true)
-                InfoRow(label: 'Decline reason', value: job.declineReason!),
+                InfoRow(
+                  stacked: true,
+                  label: 'Decline reason',
+                  value: job.declineReason!,
+                ),
               if (job.processRating != null && job.collectorRating != null)
                 InfoRow(
                   label: 'Customer ratings',

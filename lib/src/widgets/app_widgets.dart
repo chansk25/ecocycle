@@ -749,7 +749,7 @@ class ScreenTitle extends StatelessWidget {
                     color: context.colors.ink,
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
-                    height: 1.08,
+                    height: 1.18,
                     letterSpacing: -0.4,
                   ),
                 ),
@@ -804,7 +804,7 @@ class AdminHeader extends StatelessWidget {
                     color: context.colors.ink,
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
-                    height: 1.12,
+                    height: 1.22,
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -1006,39 +1006,154 @@ class _ShortcutTile extends StatelessWidget {
 }
 
 class InfoRow extends StatelessWidget {
-  const InfoRow({super.key, required this.label, required this.value});
+  const InfoRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.stacked = false,
+  });
 
   final String label;
   final String value;
 
+  /// Addresses and narrative content use the full reading width.
+  final bool stacked;
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(color: context.colors.muted, fontSize: 13),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                color: context.colors.ink,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+    Widget fields(BuildContext context, BoxConstraints constraints) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final width = constraints.hasBoundedWidth
+          ? constraints.maxWidth
+          : MediaQuery.sizeOf(context).width;
+      final labelWidth = (width * .34).clamp(104.0, 168.0).toDouble();
+      final valueStyle = TextStyle(
+        color: context.colors.ink,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 1.45,
+      );
+      var useStack =
+          stacked ||
+          !constraints.hasBoundedWidth ||
+          width < 300 ||
+          scaler.scale(14) > 19.6;
+      if (!useStack) {
+        final painter = TextPainter(
+          text: TextSpan(text: value, style: valueStyle),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 2,
+        )..layout(maxWidth: width - labelWidth - 16);
+        useStack = painter.didExceedMaxLines;
+        painter.dispose();
+      }
+      final labelText = Text(
+        label,
+        textAlign: TextAlign.start,
+        style: TextStyle(
+          color: context.colors.muted,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          height: 1.45,
+        ),
+      );
+      final valueText = Text(
+        value,
+        textAlign: TextAlign.start,
+        softWrap: true,
+        style: valueStyle.copyWith(
+          fontWeight: useStack ? FontWeight.w500 : FontWeight.w600,
+        ),
+      );
+      return MergeSemantics(
+        child: useStack
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [labelText, const SizedBox(height: 5), valueText],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: labelWidth, child: labelText),
+                  const SizedBox(width: 16),
+                  Expanded(child: valueText),
+                ],
               ),
-            ),
-          ),
-        ],
-      ),
+      );
+    }
+
+    // AlertDialog measures content intrinsically; stacked fields support that
+    // measurement without asking LayoutBuilder to run a speculative layout.
+    final inDialog =
+        context.findAncestorWidgetOfExactType<AlertDialog>() != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: stacked || inDialog
+          ? fields(context, const BoxConstraints())
+          : LayoutBuilder(builder: fields),
     );
   }
+}
+
+/// Totals keep a shared trailing edge; reading fields use [InfoRow] instead.
+class AmountRow extends StatelessWidget {
+  const AmountRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.emphasized = false,
+  });
+
+  final String label;
+  final String value;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(14) > 19.6;
+        final labelText = Text(
+          label,
+          textAlign: TextAlign.start,
+          style: TextStyle(
+            color: emphasized ? context.colors.ink : context.colors.muted,
+            fontSize: emphasized ? 16 : 14,
+            fontWeight: emphasized ? FontWeight.w700 : FontWeight.w500,
+            height: 1.45,
+          ),
+        );
+        final valueText = Text(
+          value,
+          textAlign: TextAlign.end,
+          style: TextStyle(
+            color: emphasized ? context.colors.green : context.colors.ink,
+            fontSize: emphasized ? 22 : 14,
+            fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
+            height: 1.35,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        );
+        return MergeSemantics(
+          child: constraints.maxWidth < 280 || largeText
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [labelText, const SizedBox(height: 6), valueText],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: labelText),
+                    const SizedBox(width: 16),
+                    Expanded(child: valueText),
+                  ],
+                ),
+        );
+      },
+    ),
+  );
 }
 
 class TimelineStep extends StatelessWidget {

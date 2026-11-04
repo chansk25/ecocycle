@@ -112,7 +112,7 @@ class BookingConfirmationPage extends StatelessWidget {
                   value:
                       '${formatDay(pickupDate)} · ${pickupTime.replaceAll('-', ' - ')}',
                 ),
-                InfoRow(label: 'Address', value: pickupAddress),
+                InfoRow(stacked: true, label: 'Address', value: pickupAddress),
                 InfoRow(
                   label: 'Payout',
                   value: switch (payout.method) {

@@ -737,13 +737,19 @@ class _MarketplacePageState extends State<MarketplacePage>
       ),
       const SizedBox(height: 18),
       Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Text(
               product.productName,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                height: 1.25,
+              ),
             ),
           ),
+          const SizedBox(width: 12),
           StatusBadge('Grade ${product.grade}', color: AppColors.green),
         ],
       ),
@@ -760,19 +766,15 @@ class _MarketplacePageState extends State<MarketplacePage>
       InfoRow(label: 'Storage', value: product.capacity),
       if (product.batteryHealth > 0)
         InfoRow(label: 'Battery health', value: '${product.batteryHealth}%'),
-      InfoRow(label: 'Diagnostics', value: product.diagnostics),
+      InfoRow(stacked: true, label: 'Diagnostics', value: product.diagnostics),
       InfoRow(
         label: 'Warranty',
         value: product.warrantyMonths == 0
             ? 'No additional warranty'
-            : '${product.warrantyMonths} months',
+            : '${product.warrantyMonths} ${product.warrantyMonths == 1 ? 'month' : 'months'}',
       ),
       if (product.listedAt != null)
-        InfoRow(
-          label: 'Listed',
-          value:
-              '${product.listedAt!.day}/${product.listedAt!.month}/${product.listedAt!.year}',
-        ),
+        InfoRow(label: 'Listed', value: formatDay(product.listedAt!)),
       const SizedBox(height: 18),
       FilledButton.icon(
         key: const Key('market-add-cart'),
@@ -888,23 +890,10 @@ class _MarketplacePageState extends State<MarketplacePage>
             ),
             const Divider(height: 24),
           ],
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Selected subtotal',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              Text(
-                'RM ${_cartTotal.toStringAsFixed(2)}',
-                style: TextStyle(
-                  color: context.colors.green,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
+          AmountRow(
+            label: 'Selected subtotal',
+            value: 'RM ${_cartTotal.toStringAsFixed(2)}',
+            emphasized: true,
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
@@ -1036,37 +1025,13 @@ class _MarketplacePageState extends State<MarketplacePage>
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const Divider(height: 32),
-          Row(
-            children: [
-              const Expanded(child: Text('Subtotal')),
-              Text('RM ${total.toStringAsFixed(2)}'),
-            ],
-          ),
-          const SizedBox(height: 9),
-          const Row(
-            children: [
-              Expanded(child: Text('Shipping')),
-              Text('RM 0.00'),
-            ],
-          ),
+          AmountRow(label: 'Subtotal', value: 'RM ${total.toStringAsFixed(2)}'),
+          const AmountRow(label: 'Shipping', value: 'RM 0.00'),
           const Divider(height: 26),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Total',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                ),
-              ),
-              Text(
-                'RM ${total.toStringAsFixed(2)}',
-                style: TextStyle(
-                  color: context.colors.green,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
+          AmountRow(
+            label: 'Total',
+            value: 'RM ${total.toStringAsFixed(2)}',
+            emphasized: true,
           ),
           const SizedBox(height: 12),
           Text(

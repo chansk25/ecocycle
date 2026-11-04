@@ -192,7 +192,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     label: 'Payment',
                     value: paymentMethodLabel(payment.paymentMethod),
                   ),
-                InfoRow(label: 'Delivery', value: order.deliveryAddress),
+                InfoRow(
+                  stacked: true,
+                  label: 'Delivery',
+                  value: order.deliveryAddress,
+                ),
               ],
             ),
           ),
@@ -605,31 +609,15 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                 ),
                 Divider(height: 22, color: context.colors.line),
                 for (final item in order.items)
-                  InfoRow(
+                  AmountRow(
                     label: '${item.productName} × ${item.quantity}',
                     value: formatRm(item.subtotal),
                   ),
-                InfoRow(label: 'Subtotal', value: formatRm(subtotal)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Amount paid',
-                          style: TextStyle(color: context.colors.muted),
-                        ),
-                      ),
-                      Text(
-                        formatRm(payment.amount),
-                        style: TextStyle(
-                          color: context.colors.green,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
+                AmountRow(label: 'Subtotal', value: formatRm(subtotal)),
+                AmountRow(
+                  label: 'Amount paid',
+                  value: formatRm(payment.amount),
+                  emphasized: true,
                 ),
                 if (payment.paidAt != null)
                   InfoRow(label: 'Paid', value: formatDayTime(payment.paidAt!)),

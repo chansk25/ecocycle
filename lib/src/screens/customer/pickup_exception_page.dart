@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/pickup_exception_data.dart';
+import '../../models/service_flow_data.dart';
 import '../../services/booking_store.dart';
 import '../../services/onsite_collection_store.dart';
 import '../../services/pickup_exception_store.dart';
@@ -243,15 +244,24 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 10),
-            InfoRow(label: 'Pickup address', value: visit.pickupAddress),
             InfoRow(
-              label: 'Reported',
-              value: visit.reportedAt.toString().substring(0, 16),
+              stacked: true,
+              label: 'Pickup address',
+              value: visit.pickupAddress,
             ),
+            InfoRow(label: 'Reported', value: formatDayTime(visit.reportedAt)),
             if (visit.collectorNote?.isNotEmpty == true)
-              InfoRow(label: 'Collector report', value: visit.collectorNote!),
+              InfoRow(
+                stacked: true,
+                label: 'Collector report',
+                value: visit.collectorNote!,
+              ),
             if (visit.customerNote?.isNotEmpty == true)
-              InfoRow(label: 'Your explanation', value: visit.customerNote!),
+              InfoRow(
+                stacked: true,
+                label: 'Your explanation',
+                value: visit.customerNote!,
+              ),
             if (visit.distanceToPickupMeters != null)
               InfoRow(
                 label: 'Reported GPS distance',
@@ -264,7 +274,11 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
                 value: 'About +/-${visit.gpsAccuracyMeters!.round()} m',
               ),
             if (visit.adminNote?.isNotEmpty == true)
-              InfoRow(label: 'Admin finding', value: visit.adminNote!),
+              InfoRow(
+                stacked: true,
+                label: 'Admin finding',
+                value: visit.adminNote!,
+              ),
           ],
         ),
       ),

@@ -496,10 +496,7 @@ class _ProfileContent extends StatelessWidget {
                     const SizedBox(height: 7),
                     Text(
                       'Member since ${_date(user.createdAt)}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                      ),
+                      style: const TextStyle(color: Colors.white, fontSize: 11),
                     ),
                   ],
                 ),
@@ -519,12 +516,12 @@ class _ProfileContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _ProfileField(label: 'FULL NAME', value: user.fullName),
+              _ProfileField(label: 'Full name', value: user.fullName),
               Divider(height: 24, color: context.colors.line),
-              _ProfileField(label: 'EMAIL ADDRESS', value: user.email),
+              _ProfileField(label: 'Email address', value: user.email),
               Divider(height: 24, color: context.colors.line),
               _ProfileField(
-                label: 'PHONE NUMBER',
+                label: 'Phone number',
                 value: user.phoneNo?.isNotEmpty == true
                     ? user.phoneNo!
                     : 'Not added',
@@ -545,7 +542,7 @@ class _ProfileContent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _ProfileField(
-                label: 'DEFAULT PICKUP ADDRESS',
+                label: 'Default pickup address',
                 value: address == null || address.isEmpty
                     ? 'Add an address for home collection'
                     : address,
@@ -553,7 +550,7 @@ class _ProfileContent extends StatelessWidget {
               if (customer.pickupPoint != null) ...[
                 Divider(height: 24, color: context.colors.line),
                 _ProfileField(
-                  label: 'MAP PIN',
+                  label: 'Map pin',
                   value:
                       '${customer.pickupLat!.toStringAsFixed(5)}, '
                       '${customer.pickupLng!.toStringAsFixed(5)}',
@@ -562,7 +559,7 @@ class _ProfileContent extends StatelessWidget {
               if (customer.preferredContact != null) ...[
                 Divider(height: 24, color: context.colors.line),
                 _ProfileField(
-                  label: 'PREFERRED CONTACT',
+                  label: 'Preferred contact',
                   value: customer.preferredContact == 'phone'
                       ? 'Phone'
                       : 'Email',
@@ -589,30 +586,8 @@ class _ProfileField extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: TextStyle(
-          color: context.colors.muted,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      const SizedBox(height: 5),
-      Text(
-        value,
-        softWrap: true,
-        style: TextStyle(
-          color: context.colors.ink,
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          height: 1.3,
-        ),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      InfoRow(label: label, value: value, stacked: true);
 }
 
 class _SectionHeading extends StatelessWidget {
