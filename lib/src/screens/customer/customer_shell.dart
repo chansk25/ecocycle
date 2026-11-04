@@ -20,6 +20,7 @@ import 'activity_page.dart';
 import 'booking_page.dart';
 import 'marketplace_page.dart';
 import 'profile_page.dart';
+import '../../services/eco_repository.dart';
 
 class CustomerShell extends StatefulWidget {
   const CustomerShell({
@@ -521,6 +522,64 @@ class SmartBinHomePage extends StatelessWidget {
   }
 }
 
+
+class _LiveBinStats extends StatefulWidget {
+  const _LiveBinStats();
+
+  @override
+  State<_LiveBinStats> createState() => _LiveBinStatsState();
+}
+
+class _LiveBinStatsState extends State<_LiveBinStats> {
+  late final Stream<List<SmartBinRecord>> _bins =
+  EcoRepository.instance.smartBinsStream();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<SmartBinRecord>>(
+      stream: _bins,
+      builder: (context, snapshot) {
+        final bins = snapshot.data ?? <SmartBinRecord>[];
+
+        final available = bins.where((bin) =>
+        bin.status == 'normal' ||
+            bin.status == 'almost_full'
+        ).length;
+
+        final countText = snapshot.hasError
+            ? '—'
+            : snapshot.hasData
+            ? '${bins.length}'
+            : '…';
+
+        final availableText = snapshot.hasError
+            ? '—'
+            : snapshot.hasData
+            ? '$available'
+            : '…';
+
+        return Row(
+          children: [
+            Expanded(
+              child: _MiniStat(
+                value: countText,
+                label: 'Registered bins',
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _MiniStat(
+                value: availableText,
+                label: 'Available bins',
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class SmartBinsPage extends StatelessWidget {
   const SmartBinsPage({super.key});
 
@@ -540,17 +599,7 @@ class SmartBinsPage extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: _MiniStat(value: '3', label: 'Nearby bins'),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: _MiniStat(value: '0.8 km', label: 'Nearest'),
-                  ),
-                ],
-              ),
+              const _LiveBinStats(),
               SizedBox(height: 14),
               Divider(height: 1, color: context.colors.line),
               SizedBox(height: 12),

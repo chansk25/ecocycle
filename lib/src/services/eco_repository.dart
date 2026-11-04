@@ -43,11 +43,44 @@ class EcoRepository {
     return SupabaseAuthService.instance.currentProfile();
   }
 
+
   Stream<List<SmartBinRecord>> smartBinsStream() {
     return _client
-        .from('smart_bins')
-        .stream(primaryKey: ['id'])
-        .order('name')
-        .map((rows) => rows.map(SmartBinRecord.fromMap).toList());
+        .from('smart_bin')
+        .stream(primaryKey: ['bin_id'])
+        .order('bin_code')
+        .asyncMap((bins) async {
+      final locations = await _client
+          .from('bin_location')
+          .select('location_id, location_name, latitude, longitude');
+
+      final locationsById = {
+        for (final location in locations)
+          location['location_id'] as String: location,
+      };
+
+      return bins.map((bin) {
+        final location =
+        locationsById[bin['location_id'] as String];
+
+        if (location == null) {
+          throw StateError(
+            'Location not found for bin ${bin['bin_code']}',
+          );
+        }
+
+        return SmartBinRecord.fromMap({
+          'id': bin['bin_id'],
+          'bin_code': bin['bin_code'],
+          'name': bin['bin_code'],
+          'location_name': location['location_name'],
+          'latitude': location['latitude'],
+          'longitude': location['longitude'],
+          'fill_level': bin['fill_level'],
+          'status': bin['status'],
+        });
+      }).toList();
+    });
   }
+
 }
