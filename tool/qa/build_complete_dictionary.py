@@ -274,3 +274,4 @@ parts.append('<script>const q=document.querySelector("#search"),s=document.query
 print(json.dumps({k:v for k,v in summary.items() if k!='constraint_differences'},indent=2))
 print('Constraint differences after version normalization',len(differences))
 print('Document entities',len(entities),'rows',sum(len(e['rows']) for e in entities))
+print('Render output directory',ROOT.parent/'EcoCycle_Local_Artifacts'/OUT.name/'qa/final-render')

@@ -46,3 +46,8 @@ app.*.map.json
 
 # Supabase CLI cache (project link, service versions); recreated by the CLI
 **/supabase/.temp/
+
+# Data dictionary layout previews are stored outside the project.
+/artifacts/data-dictionary-*/qa/render/
+/artifacts/data-dictionary-*/qa/final-render/
+/artifacts/data-dictionary-*/qa/contact-*.jpg

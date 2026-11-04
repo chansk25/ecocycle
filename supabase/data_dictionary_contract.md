@@ -11,6 +11,12 @@ implementation contract and historical change log.
 - [Searchable offline dictionary](../artifacts/data-dictionary-2026-11-02/index.html)
 - [Structured dictionary and source inventory](../artifacts/data-dictionary-2026-11-02/EcoCycle_Complete_Data_Dictionary.json)
 
+Layout-check PNGs, contact sheets and rendered PDFs are stored outside the Git
+project at `F:/StudioProjects1/EcoCycle_Local_Artifacts/data-dictionary-2026-11-02/qa/`.
+Future Word rendering must use the `final-render` subfolder as the output directory.
+`tool/qa/verify_complete_dictionary.py` reads the external folder by default and
+accepts `--preview-dir` when a different local archive location is needed.
+
 ## Original baseline
 
 Source: Chan Soon Kit_Project1.docx, section 4.2.2, tables 4.1-4.20.
