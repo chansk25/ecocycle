@@ -12,6 +12,7 @@ from dictionary_descriptions import PURPOSE, NOTES, COMMON, DETAIL
 
 ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/'artifacts/data-dictionary-2026-11-02'
+PREVIEW=ROOT.parent/'EcoCycle_Local_Artifacts'/OUT.name
 SRC=OUT/'source'
 cloud=json.loads((SRC/'cloud_schema.json').read_text(encoding='utf-8'))
 local=json.loads((SRC/'local_schema.json').read_text(encoding='utf-8'))
@@ -270,8 +271,10 @@ for e in entities:
         if i['unique']:parts.append('<p><code>'+esc(i['definition'])+'</code></p>')
     parts.append('</details></article>')
 parts.append('<script>const q=document.querySelector("#search"),s=document.querySelector("#status"),a=[...document.querySelectorAll("article")];function filter(){let n=0;a.forEach(x=>{x.hidden=!(x.textContent.toLowerCase().includes(q.value.toLowerCase())&&(s.value==="All statuses"||x.dataset.status===s.value));if(!x.hidden)n++});document.querySelector("#count").textContent=n+" entities"}q.oninput=s.onchange=filter;filter();</script></html>')
-(OUT/'index.html').write_text(''.join(parts),encoding='utf-8')
+PREVIEW.mkdir(parents=True,exist_ok=True)
+(PREVIEW/'index.html').write_text(''.join(parts),encoding='utf-8')
 print(json.dumps({k:v for k,v in summary.items() if k!='constraint_differences'},indent=2))
 print('Constraint differences after version normalization',len(differences))
 print('Document entities',len(entities),'rows',sum(len(e['rows']) for e in entities))
 print('Render output directory',ROOT.parent/'EcoCycle_Local_Artifacts'/OUT.name/'qa/final-render')
+print('Searchable preview',PREVIEW/'index.html')

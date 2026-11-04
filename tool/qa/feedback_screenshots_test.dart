@@ -44,8 +44,8 @@ import '../../test/support/fake_auth_service.dart';
 import '../../test/support/schedule_fixture.dart';
 
 final shotKey = GlobalKey();
-const outDir =
-    'F:/StudioProjects1/ecocycle/artifacts/timetable-feedback-2026-11-02/screenshots';
+final outDir =
+    '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/timetable-feedback-2026-11-02/screenshots';
 Future<void> loadFonts() async {
   for (final family in ['Roboto', 'Ahem']) {
     final loader = FontLoader(family);

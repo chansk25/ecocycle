@@ -51,3 +51,12 @@ app.*.map.json
 /artifacts/data-dictionary-*/qa/render/
 /artifacts/data-dictionary-*/qa/final-render/
 /artifacts/data-dictionary-*/qa/contact-*.jpg
+
+# Presentation pages and screenshots belong in ../EcoCycle_Local_Artifacts/.
+/artifacts/**/*.html
+/artifacts/**/screenshots/
+/artifacts/**/report_images/
+/artifacts/design-refresh-*/
+/artifacts/timetable-feedback-*/
+/screenshots/
+/previews/

@@ -1,5 +1,5 @@
 const fs = require('fs'), path = require('path');
-const root = path.resolve('artifacts/timetable-feedback-2026-11-02');
+const root = path.resolve(__dirname, '../../../EcoCycle_Local_Artifacts/timetable-feedback-2026-11-02');
 const shots = [
 ['01-admin-timetable','排班','管理员日视图','Admin → Collectors → Timetable → Day。每名收集员有四个固定时段，显示工作、休息、已派任务；底部统计为 booked/capacity。'],
 ['02-edit-schedule','排班','编辑当天工作时段','选择日期，按 Edit schedule，勾选可工作时段，填写备注，再 Save schedule。管理员可修改今天至未来 30 天，已结束时段不可改变。'],

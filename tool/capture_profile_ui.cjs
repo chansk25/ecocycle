@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('C:/Users/chansk/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 
-const output = path.resolve(__dirname, '../build/profile-screenshots');
+const output = path.resolve(__dirname, '../../EcoCycle_Local_Artifacts/captures/profile-screenshots');
 fs.mkdirSync(output, { recursive: true });
 
 async function main() {

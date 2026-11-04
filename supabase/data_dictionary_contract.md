@@ -8,11 +8,14 @@ planned and legacy definitions separately. The document below remains the
 implementation contract and historical change log.
 
 - [Complete editable Word dictionary](../artifacts/data-dictionary-2026-11-02/EcoCycle_Complete_Data_Dictionary.docx)
-- [Searchable offline dictionary](../artifacts/data-dictionary-2026-11-02/index.html)
+- [Searchable offline dictionary (local archive)](F:/StudioProjects1/EcoCycle_Local_Artifacts/data-dictionary-2026-11-02/index.html)
 - [Structured dictionary and source inventory](../artifacts/data-dictionary-2026-11-02/EcoCycle_Complete_Data_Dictionary.json)
 
-Layout-check PNGs, contact sheets and rendered PDFs are stored outside the Git
-project at `F:/StudioProjects1/EcoCycle_Local_Artifacts/data-dictionary-2026-11-02/qa/`.
+The searchable HTML preview, layout-check PNGs, contact sheets and rendered PDFs
+are stored outside the Git project at
+`F:/StudioProjects1/EcoCycle_Local_Artifacts/data-dictionary-2026-11-02/`.
+Layout-check files are in the `qa` subfolder; final Word and structured JSON
+documents remain under the project's `artifacts` directory.
 Future Word rendering must use the `final-render` subfolder as the output directory.
 `tool/qa/verify_complete_dictionary.py` reads the external folder by default and
 accepts `--preview-dir` when a different local archive location is needed.

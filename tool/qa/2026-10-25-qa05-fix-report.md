@@ -78,8 +78,8 @@ the temporary save-and-reload test.
 
 Evidence:
 
-- `results/qa05-geoapify-2026-10-25/01-address-found.png`
-- `results/qa05-geoapify-2026-10-25/02-booking-address-found.png`
+- `F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/qa05-geoapify-2026-10-25/01-address-found.png`
+- `F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/qa05-geoapify-2026-10-25/02-booking-address-found.png`
 - `results/qa05-geoapify-2026-10-25/cloud-verification.json`
 
 ## Supabase and report impact

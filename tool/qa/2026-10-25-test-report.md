@@ -38,9 +38,9 @@
 
 建议：保存各题原始答案，预览与保存统一使用 `private.condition_quote`；决定是否修复已有受影响估价时，保留已确认的最终回收价格。
 
-![预览 RM330](results/screenshots/10-liquid-damage-quote.jpg)
+![预览 RM330](F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/10-liquid-damage-quote.jpg)
 
-![保存后 RM238](results/screenshots/11-saved-quote-price-changed.jpg)
+![保存后 RM238](F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/11-saved-quote-price-changed.jpg)
 
 ### QA-02：步骤 31 后，退款商品重新上架会导致下一笔付款无法落单（高）
 
@@ -72,7 +72,7 @@
 {"code":"NOT_FOUND","message":"Requested function was not found"}
 ```
 
-仓库有函数代码且 TypeScript 检查通过，但云端未找到同名入口。真实订单 ORD-971DC12C 的退货获批后，管理员点击 Refund now，显示 `Something went wrong. Check your connection and try again.`。订单仍为 Delivered/Paid，退货为 Approved，没有实际退款；不能认定退款流程通过。截图：`results/screenshots/31-refund-deployment-error.jpg`。
+仓库有函数代码且 TypeScript 检查通过，但云端未找到同名入口。真实订单 ORD-971DC12C 的退货获批后，管理员点击 Refund now，显示 `Something went wrong. Check your connection and try again.`。订单仍为 Delivered/Paid，退货为 Approved，没有实际退款；不能认定退款流程通过。截图：`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/31-refund-deployment-error.jpg`。
 
 建议部署仓库的 `supabase/functions/marketplace-refund`，核对 Stripe sandbox secret 后，再执行真实测试退款及 webhook/订单一致性验证。
 
@@ -94,7 +94,7 @@
 
 Sandbox 测试支付成功后，跳转 `marketplace-return?state=success`，页面直接显示 `<!doctype html>...`。HTTP 实际响应 Content-Type 为 `text/plain`；仓库源码设置的是 `text/html; charset=utf-8`。需要处理实际部署入口的内容类型或将返回页放到正常网页托管入口，避免用户误认为付款失败。
 
-支付本身正常：客户尚未点击 Check payment status，管理员已看到 ORD-971DC12C，RM599，Paid/Processing；随后客户端同步成功。截图：`results/screenshots/28-stripe-return-raw-html.jpg`。
+支付本身正常：客户尚未点击 Check payment status，管理员已看到 ORD-971DC12C，RM599，Paid/Processing；随后客户端同步成功。截图：`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/28-stripe-return-raw-html.jpg`。
 
 ## 39 步覆盖进度
 
@@ -151,11 +151,11 @@ Sandbox 测试支付成功后，跳转 `marketplace-return?state=success`，页�
 - 测试记录 CASH-5500EB9E 表示模拟现金确认，无实际资金交换；测试证书并不证明任何真实设备已经擦除。
 - 数据库套件的所有测试用户/订单/资金/GPS均为本机内存数据，运行结束销毁。
 
-![资料恢复](results/screenshots/05-profile-restored.jpg)
+![资料恢复](F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/05-profile-restored.jpg)
 
-![预约确认](results/screenshots/11-booking-confirmed.jpg)
+![预约确认](F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/11-booking-confirmed.jpg)
 
-![DuitNow验证](results/screenshots/11-invalid-duitnow.jpg)
+![DuitNow验证](F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/11-invalid-duitnow.jpg)
 
 - Marketplace测试订单ORD-971DC12C，收据RC-722BA526，RM599。取消申请被测试拒绝后，已模拟发货/送达并提交退货。旧ORD-624BD471未改动。
 - ORD-971DC12C退货已批准但退款失败，保持Paid/Approved待部署退款函数后继续。没有伪造Stripe退款编号。
@@ -163,7 +163,7 @@ Sandbox 测试支付成功后，跳转 `marketplace-return?state=success`，页�
 - 测试公告已删除，A通知已按测试要求全部标为已读。Visit report needs a response原ON，测试OFF后已恢复ON。
 - 第三笔BK-0057A771为BK-A4A91B61的重新预约（27 Oct 09:00–11:00），已完成到达后、检查前取消。没有遗留活跃回收任务。
 - Customer B（Alvin）由用户完成注册及密码恢复；停用与恢复测试后，已获确认执行账号删除。自动登出和Security的Deleted by owner计数已核对，历史登录记录匿名显示Deleted user。Supabase Auth邮箱匿名化尚未验证。头像Choose from gallery在内嵌浏览器中两次未获得文件选择事件，没有应用报错；作为浏览器交互限制待实机验证，不记作已证实产品缺陷。
-- 最后一次报表快照：6笔预约、2次完成回收、4次取消、3次异常、最终回收报价合计RM4000、已付回收款RM200、市场2笔/RM3098、0退款、2位新增客户；与本轮3笔新增预约（1完成、2取消）和B注册一致。`screenshots/34-final-reports.jpg`。
+- 最后一次报表快照：6笔预约、2次完成回收、4次取消、3次异常、最终回收报价合计RM4000、已付回收款RM200、市场2笔/RM3098、0退款、2位新增客户；与本轮3笔新增预约（1完成、2取消）和B注册一致。`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/34-final-reports.jpg`。
 - 收据复制首次读取拿到旧剪贴板内容，重试读取为空；内嵌浏览器未能取得有效复制文本，不能记作通过，也尚不能排除工具剪贴板限制。PDF一页预览已验证，实际本机下载与复制留待普通浏览器/手机复测。
 
 ## 尚需完成的真实环境检查
@@ -179,4 +179,4 @@ Sandbox 测试支付成功后，跳转 `marketplace-return?state=success`，页�
 
 管理员51373、收集员51374、客户A51375保持登录；51374使用单独的debug模拟GPS入口（橙色标记），业务代码/鉴权未替换。客户B已完成应用端删除，51376回到登录页并显示删除成功提示；该测试账号不应继续用于业务测试。
 
-接下来补验B的真实Auth邮箱匿名化、Users列表状态和原凭据登录拒绝。密码恢复已通过页面日志核对；相关Security页面截图为screenshots/04-b-password-recovery-log.jpg。退款和地址识别需要先部署缺失函数才能复测。密码、登录OTP、Stripe secret不写入QA文件。
+接下来补验B的真实Auth邮箱匿名化、Users列表状态和原凭据登录拒绝。密码恢复已通过页面日志核对；相关Security页面截图为F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/screenshots/04-b-password-recovery-log.jpg。退款和地址识别需要先部署缺失函数才能复测。密码、登录OTP、Stripe secret不写入QA文件。

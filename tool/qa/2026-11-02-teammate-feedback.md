@@ -75,7 +75,7 @@ Edit destination / Events** 确认保留原有 Checkout 事件，并加入：
 
 ## Collector timetable 已实现流程
 
-完整图文说明：`artifacts/timetable-feedback-2026-11-02/index.html`，包含 27 张当前
+完整图文说明：`F:/StudioProjects1/EcoCycle_Local_Artifacts/timetable-feedback-2026-11-02/index.html`，包含 27 张当前
 Flutter 页面截图。截图使用隔离的测试数据，不是生产账号的实时交易记录。
 
 1. Collector → Me → Edit work details：填写车牌、负责区域；Available 表示当前可出发。
@@ -98,7 +98,7 @@ Flutter 页面截图。截图使用隔离的测试数据，不是生产账号的
 
 最新排班回归：287 项 Flutter 测试通过、12 个 PGlite 排班场景通过、Flutter analyze
 无问题。真实 Supabase 管理员周接口返回 28 个时段统计。最终编译结果和验证边界记录在
-`artifacts/timetable-feedback-2026-11-02/verification.json`。
+`F:/StudioProjects1/EcoCycle_Local_Artifacts/timetable-feedback-2026-11-02/verification.json`。
 
 ## 此前反馈修改的验证记录
 

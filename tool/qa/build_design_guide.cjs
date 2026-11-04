@@ -1,8 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../..');
-const dir = path.join(root, 'artifacts/design-refresh-2026-11-02');
-const prior = JSON.parse(fs.readFileSync(path.join(root, 'artifacts/timetable-feedback-2026-11-02/screenshots.json'), 'utf8'));
+const root = path.resolve(__dirname, '../../../EcoCycle_Local_Artifacts');
+const dir = path.join(root, 'design-refresh-2026-11-02');
+const prior = JSON.parse(fs.readFileSync(path.join(root, 'timetable-feedback-2026-11-02/screenshots.json'), 'utf8'));
 const entries = [
   {file:'28-added-to-cart-popup.png',role:'新设计',title:'统一的操作结果弹窗',caption:'Added to cart 使用圆角弹窗、状态图标和统一按钮。View cart 直接进入购物车，Got it 继续浏览。成功、错误和一般提示使用同一套样式；连续提示更新同一个弹窗，避免层层堆叠。'},
   {file:'29-profile-appearance.png',role:'新设计',title:'Profile → Appearance',caption:'选择 System、Light 或 Dark。System 跟随设备，Light / Dark 固定主题。选择保存在本机；切换时保留表单和页面状态。'},

@@ -34,7 +34,7 @@
 
 本地256种组合同时检查原始core_functions_ok、biometric_ok、cameras_ok与issues，避免价格偶然相同掩盖答案被覆盖。本轮只验证新建估价；旧估价不会自动修复，也没有改动已确认最终回收价。
 
-截图：`results/regression-2026-10-25/screenshots/qa01-preview-rm330.jpg`、`qa01-saved-rm330.jpg`。
+截图：`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/regression-2026-10-25/screenshots/qa01-preview-rm330.jpg`、`qa01-saved-rm330.jpg`。
 
 ### QA02 已出售商品重新上架保护
 
@@ -42,7 +42,7 @@
 
 本轮验证的是同一product_id禁止再次出售；没有新增销售批次，也没有删除历史order_item。
 
-截图：`results/regression-2026-10-25/screenshots/qa02-relisting-blocked.jpg`。
+截图：`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/regression-2026-10-25/screenshots/qa02-relisting-blocked.jpg`。
 
 ### QA03 未完成付款与删除账号
 
@@ -56,7 +56,7 @@
 
 该操作使用原Sandbox测试订单，没有真实资金交易。本轮未另行打开Stripe Dashboard核对；结论基于实际退款函数完成、退款编号和两端订单状态，不能写成已人工检查Stripe Dashboard。
 
-截图：`results/regression-2026-10-25/screenshots/qa04-refunded-admin.jpg`、`qa04-refunded-customer.jpg`。
+截图：`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/regression-2026-10-25/screenshots/qa04-refunded-admin.jpg`、`qa04-refunded-customer.jpg`。
 
 ### QA05 地图地址识别仍需处理
 
@@ -72,7 +72,7 @@ reverse-geocode匿名调用现在返回401 Sign in required，原404部署问题
 
 在Debug管理端将Battery Weak由0.750改为0.740，列表自动更新为0.740，无需手动Refresh；观察超过5秒，没有再出现原来的通用错误。恢复0.750后同样自动更新。对应延迟组件测试通过。
 
-截图：`results/regression-2026-10-25/screenshots/qa06-factor-updated.jpg`、`qa06-factor-restored.jpg`。
+截图：`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/regression-2026-10-25/screenshots/qa06-factor-updated.jpg`、`qa06-factor-restored.jpg`。
 
 ### QA07 Stripe返回页面
 
@@ -80,7 +80,7 @@ success与cancel入口均为HTTP200，正文为可读提示，页面不再显示
 
 当前是纯文字页面，尚未自动跳回App。纯文字展示解决原缺陷，自动返回属于后续体验改进。
 
-截图：`results/regression-2026-10-25/screenshots/qa07-return-success.jpg`。
+截图：`F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/regression-2026-10-25/screenshots/qa07-return-success.jpg`。
 
 ## 本轮数据变更及后续
 
@@ -90,4 +90,4 @@ success与cancel入口均为HTTP200，正文为可读提示，页面不再显示
 - 只更新QA脚本和测试报告，没有修改生产业务代码或部署SQL。
 - 优先修复QA05的已登录地址识别链路；然后补QA03云端独立场景验证。
 
-原始证据目录：`tool/qa/results/regression-2026-10-25/`，包含database.json、cloud.json、构建与分析日志、Flutter测试日志及截图。
+原始证据目录：`tool/qa/results/regression-2026-10-25/`，包含database.json、cloud.json、构建与分析日志和Flutter测试日志。截图已移至 `F:/StudioProjects1/EcoCycle_Local_Artifacts/qa-results/regression-2026-10-25/screenshots/`。
