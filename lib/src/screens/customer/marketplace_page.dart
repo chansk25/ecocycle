@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/marketplace_product_image.dart';
+import '../../widgets/marketplace_order_card.dart';
 import 'order_detail_page.dart';
 
 enum _MarketFilter { all, phone, tablet }
@@ -540,31 +541,114 @@ class _MarketplacePageState extends State<MarketplacePage>
     ),
   );
 
+  Widget _catalogHeader() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final actions = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _cartButton(),
+              IconButton(
+                tooltip: 'Refresh products',
+                onPressed: _refresh,
+                icon: const Icon(AppIcons.refresh),
+              ),
+            ],
+          );
+          final compact =
+              constraints.maxWidth < 330 ||
+              MediaQuery.textScalerOf(context).scale(14) > 16.1;
+          return compact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(alignment: Alignment.centerRight, child: actions),
+                    const ScreenTitle(
+                      title: 'Refurbished Market',
+                      subtitle: '',
+                    ),
+                  ],
+                )
+              : ScreenTitle(
+                  title: 'Refurbished Market',
+                  subtitle: '',
+                  trailing: actions,
+                );
+        },
+      ),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final description = Text(
+            'Inspected devices ready for a new home',
+            style: TextStyle(
+              color: context.colors.muted,
+              fontSize: 14,
+              height: 1.34,
+              fontWeight: FontWeight.w500,
+            ),
+          );
+          final orders = Tooltip(
+            message: 'My orders',
+            child: FilledButton(
+              key: const Key('market-orders'),
+              onPressed: _loadOrders,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                textStyle: const TextStyle(
+                  fontFamily: 'Roboto',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(AppIcons.package, size: 20),
+                  SizedBox(width: 8),
+                  Text('My orders'),
+                  SizedBox(width: 4),
+                  Icon(AppIcons.chevronRight, size: 18),
+                ],
+              ),
+            ),
+          );
+          // Keep the labelled action beside the description when there is
+          // enough room, and let enlarged text use the full width below it.
+          final inline =
+              constraints.maxWidth >= 330 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 16.1;
+          return inline
+              ? Row(
+                  children: [
+                    Expanded(child: description),
+                    const SizedBox(width: 16),
+                    orders,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    description,
+                    const SizedBox(height: 12),
+                    Align(alignment: Alignment.centerRight, child: orders),
+                  ],
+                );
+        },
+      ),
+    ],
+  );
+
   Widget _catalogView() => AppPage(
     key: const ValueKey('market-catalog'),
     maxWidth: 600,
     children: [
-      ScreenTitle(
-        title: 'Refurbished Market',
-        subtitle: 'Inspected devices ready for a new home',
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              key: const Key('market-orders'),
-              tooltip: 'My orders',
-              onPressed: _loadOrders,
-              icon: const Icon(AppIcons.receipt),
-            ),
-            _cartButton(),
-            IconButton(
-              tooltip: 'Refresh products',
-              onPressed: _refresh,
-              icon: const Icon(AppIcons.refresh),
-            ),
-          ],
-        ),
-      ),
+      _catalogHeader(),
       const SizedBox(height: 18),
       if (_pendingCheckout != null &&
           _pendingCheckout!.kind != MarketplaceCheckoutStateKind.none) ...[
@@ -1146,81 +1230,16 @@ class _MarketplacePageState extends State<MarketplacePage>
           message: 'No paid orders yet.',
         ),
       for (final order in _orders) ...[
-        SurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Order ${orderRef(order.orderId)}',
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                  OrderStatusBadge(order.status),
-                ],
+        MarketplaceOrderCard(
+          order: order,
+          onOpen: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => OrderDetailPage(
+                order: order,
+                store: store,
+                onChanged: _loadOrders,
               ),
-              const SizedBox(height: 7),
-              Text(
-                '${order.createdAt.day}/${order.createdAt.month}/${order.createdAt.year} · ${order.paymentStatus ?? 'Pending'}',
-                style: TextStyle(color: context.colors.muted, fontSize: 12),
-              ),
-              const Divider(height: 20),
-              for (final item in order.items)
-                Text(
-                  '${item.productName} × ${item.quantity}  ·  RM ${item.subtotal.toStringAsFixed(2)}',
-                ),
-              const SizedBox(height: 8),
-              Text(
-                'Total RM ${order.totalAmount.toStringAsFixed(2)}',
-                style: TextStyle(
-                  color: context.colors.green,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                order.deliveryAddress,
-                style: TextStyle(color: context.colors.muted, fontSize: 12),
-              ),
-              if (order.courierName != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    '${order.courierName} · ${order.trackingNo ?? '-'}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              if (order.returnRequest case final request?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    '${request.typeLabel}: ${request.statusLabel}',
-                    style: TextStyle(
-                      color: context.colors.amber,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => OrderDetailPage(
-                        order: order,
-                        store: store,
-                        onChanged: _loadOrders,
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(AppIcons.receipt),
-                  label: const Text('Details & receipt'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 10),

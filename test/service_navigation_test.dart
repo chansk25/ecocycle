@@ -1,6 +1,7 @@
 import 'package:ecocycle/src/app.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
+import 'package:ecocycle/src/screens/customer/my_orders_page.dart';
 import 'package:ecocycle/src/screens/customer/profile_edit_screens.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/services/marketplace_store.dart';
@@ -108,10 +109,22 @@ void main() {
   testWidgets(
     'Profile detail and profile tab go back internally before service selector',
     (tester) async {
-      final auth = await _openService(tester);
+      final auth = await _openService(tester, market: FakeMarketplaceStore());
       await tester.tap(find.text('Me'));
       await _settle(tester);
-      await tester.ensureVisible(find.text('Edit').first);
+      await tester.tap(find.byKey(const Key('profile-orders')));
+      await _settle(tester);
+      expect(find.byType(MyOrdersPage), findsOneWidget);
+      await _systemBack(tester);
+      expect(find.byType(MyOrdersPage), findsNothing);
+      expect(find.text('My account'), findsOneWidget);
+      // The new shortcuts push personal details down; scroll the edit action
+      // away from the bottom navigation before tapping it.
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Edit').first),
+        alignment: 0.4,
+      );
+      await _settle(tester);
       await tester.tap(find.text('Edit').first);
       await _settle(tester);
       expect(find.byType(EditPersonalDetailsScreen), findsOneWidget);

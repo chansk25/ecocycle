@@ -694,3 +694,17 @@ refurbishment IDs after refund/receipt/inspection checks; historical orders and
 `order_item.product_snapshot` remain unchanged. Relisting updates the existing
 `listed_at` timestamp and records `marketplace.relisted` in the existing audit log.
 All Project 1 section 4.2.2 attributes are retained.
+
+## Customer order photos and profile shortcuts (2026-11-05)
+
+No table, column, policy or migration is added. Order queries also read the
+existing linked `marketplace_product.image_path` and `category`, including
+products purchased by the current customer under the existing order-owner RLS
+policy. Dart `MarketplaceOrderItem.imagePath` and `category` project those fields;
+`imageUrl` is derived from the public `ecocycle-marketplace` bucket and
+`imageAsset` resolves the existing bundled demo photo by product ID.
+Historical name, grade, capacity and warranty still use `product_snapshot`.
+Older snapshots contain no photo, so the displayed photo follows the current
+linked listing; displaying a photo does not freeze or rewrite the snapshot.
+Profile Rewards reads the existing `profiles.reward_points` value. Earning and
+redemption remain placeholders, with no balance writes or new reward schema.

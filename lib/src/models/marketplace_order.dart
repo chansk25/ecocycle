@@ -1,3 +1,5 @@
+import 'marketplace_data.dart';
+
 String paymentMethodLabel(String method) => switch (method) {
   'stripe_checkout' => 'Stripe Checkout',
   '' => 'Online payment',
@@ -62,7 +64,10 @@ class MarketplaceOrder {
     return kind == latest?.requestType ? null : kind;
   }
 
-  factory MarketplaceOrder.fromMap(Map<String, dynamic> row) {
+  factory MarketplaceOrder.fromMap(
+    Map<String, dynamic> row, {
+    String Function(String path)? imageUrlForPath,
+  }) {
     final rawItems = row['order_item'] as List<dynamic>? ?? [];
     final payment = _single(row['payment']);
     final returnRequest = _single(row['return_request']);
@@ -82,8 +87,10 @@ class MarketplaceOrder {
           : DateTime.parse(row['completed_at'] as String).toLocal(),
       items: rawItems
           .map(
-            (item) =>
-                MarketplaceOrderItem.fromMap(item as Map<String, dynamic>),
+            (item) => MarketplaceOrderItem.fromMap(
+              item as Map<String, dynamic>,
+              imageUrlForPath: imageUrlForPath,
+            ),
           )
           .toList(),
       payment: payment == null ? null : MarketplacePayment.fromMap(payment),
@@ -227,6 +234,10 @@ class MarketplaceOrderItem {
     this.grade,
     this.capacity,
     this.warrantyMonths = 0,
+    this.imagePath,
+    this.imageUrl,
+    this.imageAsset = '',
+    this.category = 'Smartphone',
   });
 
   final String productId;
@@ -239,12 +250,20 @@ class MarketplaceOrderItem {
   final String? grade;
   final String? capacity;
   final int warrantyMonths;
+  // Display projections of existing product fields; not order_item columns.
+  final String? imagePath;
+  final String? imageUrl;
+  final String imageAsset;
+  final String category;
 
-  factory MarketplaceOrderItem.fromMap(Map<String, dynamic> row) {
-    final product =
-        row['product_snapshot'] as Map<String, dynamic>? ??
-        row['marketplace_product'] as Map<String, dynamic>? ??
-        {};
+  factory MarketplaceOrderItem.fromMap(
+    Map<String, dynamic> row, {
+    String Function(String path)? imageUrlForPath,
+  }) {
+    final listing = _single(row['marketplace_product']) ?? {};
+    final snapshot = _single(row['product_snapshot']);
+    final product = snapshot ?? listing;
+    final path = (snapshot?['image_path'] ?? listing['image_path']) as String?;
     return MarketplaceOrderItem(
       productId: row['product_id'] as String,
       orderItemId: row['order_item_id'] as String? ?? '',
@@ -256,6 +275,14 @@ class MarketplaceOrderItem {
       grade: product['grade'] as String?,
       capacity: product['capacity'] as String?,
       warrantyMonths: (product['warranty_months'] as num?)?.toInt() ?? 0,
+      imagePath: path,
+      imageUrl: path == null || path.isEmpty
+          ? null
+          : imageUrlForPath?.call(path),
+      imageAsset: marketplaceDemoImage(row['product_id'] as String),
+      category:
+          (snapshot?['category'] ?? listing['category']) as String? ??
+          'Smartphone',
     );
   }
 }

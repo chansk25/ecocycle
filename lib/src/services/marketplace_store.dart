@@ -103,15 +103,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
       imageUrl: path == null
           ? null
           : client.storage.from('ecocycle-marketplace').getPublicUrl(path),
-      imageAsset: switch (row['product_id']) {
-        'ec0c0000-0000-4000-8000-000000000601' =>
-          'assets/marketplace/phone_graphite.png',
-        'ec0c0000-0000-4000-8000-000000000602' =>
-          'assets/marketplace/phone_blue.png',
-        'ec0c0000-0000-4000-8000-000000000603' =>
-          'assets/marketplace/tablet_graphite.png',
-        _ => '',
-      },
+      imageAsset: marketplaceDemoImage(row['product_id'] as String),
     );
   }
 
@@ -374,7 +366,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
       'order_id,customer_id,total_amount,order_status,created_at,delivery_address,'
       'checkout_id,shipped_at,completed_at,'
       'order_item(order_item_id,order_id,product_id,quantity,price,subtotal,product_snapshot,'
-      'marketplace_product(product_name,grade,capacity,warranty_months)),'
+      'marketplace_product(product_name,grade,capacity,warranty_months,image_path,category)),'
       'payment(payment_id,order_id,payment_method,amount,payment_status,paid_at,transaction_ref)';
 
   @override
@@ -397,7 +389,16 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
             ascending: false,
           )
           .order('created_at', ascending: false);
-      return rows.map(MarketplaceOrder.fromMap).toList();
+      return rows
+          .map(
+            (row) => MarketplaceOrder.fromMap(
+              row,
+              imageUrlForPath: (path) => client.storage
+                  .from('ecocycle-marketplace')
+                  .getPublicUrl(path),
+            ),
+          )
+          .toList();
     } on PostgrestException catch (error) {
       // Refund and inspection controls require the marketplace feedback migration.
       final missing =

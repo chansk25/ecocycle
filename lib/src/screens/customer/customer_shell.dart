@@ -181,6 +181,7 @@ class _CustomerShellState extends State<CustomerShell> {
           active: index == 4,
           store: widget.accountStore,
           onAccountUpdated: _accountUpdated,
+          marketplaceStore: widget.marketplaceStore,
         ),
       ];
     }
@@ -195,6 +196,7 @@ class _CustomerShellState extends State<CustomerShell> {
         active: index == 4,
         store: widget.accountStore,
         onAccountUpdated: _accountUpdated,
+        marketplaceStore: widget.marketplaceStore,
       ),
     ];
   }
