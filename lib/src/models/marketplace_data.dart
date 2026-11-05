@@ -1,3 +1,17 @@
+/// An editor projection of existing listing/refurbishment fields, not a new table.
+class MarketplaceListingDraft {
+  const MarketplaceListingDraft({
+    required this.product,
+    required this.conditionAfter,
+    required this.repairNote,
+    required this.refurbishmentCost,
+  });
+  final MarketplaceProduct product;
+  final String conditionAfter;
+  final String repairNote;
+  final double refurbishmentCost;
+}
+
 class MarketplaceProduct {
   const MarketplaceProduct({
     required this.productId,

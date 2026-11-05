@@ -30,6 +30,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
   late Future<List<RefurbishmentCandidate>> _candidates;
   int _tab = 0;
   String _inventoryFilter = 'all';
+  String? _openingItemId;
 
   @override
   void initState() {
@@ -48,10 +49,28 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
     MarketplaceProduct? product,
     RefurbishmentCandidate? candidate,
   }) async {
+    if (_openingItemId != null) return;
+    MarketplaceListingDraft? draft;
+    if (candidate != null) {
+      setState(() => _openingItemId = candidate.itemId);
+      try {
+        draft = await store.loadListingDraft(candidate.itemId);
+      } catch (error) {
+        if (mounted) _message(marketplaceErrorMessage(error));
+        return;
+      } finally {
+        if (mounted) setState(() => _openingItemId = null);
+      }
+      if (!mounted) return;
+    }
     final saved = await showEcoDialog<bool>(
       context: context,
-      builder: (_) =>
-          _ListingEditor(store: store, product: product, candidate: candidate),
+      builder: (_) => _ListingEditor(
+        store: store,
+        product: product,
+        candidate: candidate,
+        draft: draft,
+      ),
     );
     if (saved == true && mounted) {
       _message(product == null ? 'Product published.' : 'Listing updated.');
@@ -300,8 +319,18 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                         SizedBox(
                           width: 104,
                           child: FilledButton.icon(
-                            onPressed: () => _edit(candidate: candidate),
-                            icon: const Icon(AppIcons.plus),
+                            onPressed: _openingItemId != null
+                                ? null
+                                : () => _edit(candidate: candidate),
+                            icon: _openingItemId == candidate.itemId
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(AppIcons.plus),
                             label: const Text('List'),
                           ),
                         ),
@@ -319,39 +348,50 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
 }
 
 class _ListingEditor extends StatefulWidget {
-  const _ListingEditor({required this.store, this.product, this.candidate});
+  const _ListingEditor({
+    required this.store,
+    this.product,
+    this.candidate,
+    this.draft,
+  });
   final MarketplaceStore store;
   final MarketplaceProduct? product;
   final RefurbishmentCandidate? candidate;
+  final MarketplaceListingDraft? draft;
 
   @override
   State<_ListingEditor> createState() => _ListingEditorState();
 }
 
 class _ListingEditorState extends State<_ListingEditor> {
+  MarketplaceProduct? get _original => widget.product ?? widget.draft?.product;
   late final _name = TextEditingController(
-    text: widget.product?.productName ?? widget.candidate?.deviceName ?? '',
+    text: _original?.productName ?? widget.candidate?.deviceName ?? '',
   );
   late final _price = TextEditingController(
-    text: widget.product?.price.toStringAsFixed(2) ?? '',
+    text: _original?.price.toStringAsFixed(2) ?? '',
   );
   late final _diagnostics = TextEditingController(
-    text: widget.product?.diagnostics ?? '',
+    text: _original?.diagnostics ?? '',
   );
   late final _warranty = TextEditingController(
-    text: '${widget.product?.warrantyMonths ?? 3}',
+    text: '${_original?.warrantyMonths ?? 3}',
   );
-  final _conditionAfter = TextEditingController();
-  final _repairNote = TextEditingController();
-  final _cost = TextEditingController();
+  late final _conditionAfter = TextEditingController(
+    text: widget.draft?.conditionAfter ?? '',
+  );
+  late final _repairNote = TextEditingController(
+    text: widget.draft?.repairNote ?? '',
+  );
+  late final _cost = TextEditingController(
+    text: widget.draft?.refurbishmentCost.toStringAsFixed(2) ?? '',
+  );
   late final _battery = TextEditingController(
-    text:
-        widget.product?.batteryHealth == null ||
-            widget.product!.batteryHealth == 0
+    text: _original?.batteryHealth == null || _original!.batteryHealth == 0
         ? ''
-        : '${widget.product!.batteryHealth}',
+        : '${_original!.batteryHealth}',
   );
-  late String _grade = widget.product?.grade ?? 'B';
+  late String _grade = _original?.grade ?? 'B';
   Uint8List? _photo;
   bool _archived = false;
   bool _saving = false;
@@ -407,7 +447,7 @@ class _ListingEditorState extends State<_ListingEditor> {
         (_battery.text.trim().isNotEmpty && battery == null) ||
         (battery != null && (battery < 0 || battery > 100)) ||
         (creating &&
-            (_photo == null ||
+            ((_photo == null && _original?.imagePath == null) ||
                 cost == null ||
                 cost < 0 ||
                 _conditionAfter.text.trim().length < 10 ||
@@ -424,7 +464,7 @@ class _ListingEditorState extends State<_ListingEditor> {
     });
     try {
       final imagePath = _photo == null
-          ? null
+          ? _original?.imagePath
           : await widget.store.uploadPhoto(_photo!);
       if (creating) {
         await widget.store.publish(
@@ -462,8 +502,19 @@ class _ListingEditorState extends State<_ListingEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.product == null ? 'Refurbish and list' : 'Edit listing'),
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: _saving ? null : () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
+    title: Text(
+      widget.product != null
+          ? 'Edit listing'
+          : widget.draft != null
+          ? 'Review and relist'
+          : 'Refurbish and list',
+    ),
     content: SizedBox(
       width: 560,
       child: SingleChildScrollView(
@@ -471,6 +522,12 @@ class _ListingEditorState extends State<_ListingEditor> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.draft != null) ...[
+              const Text(
+                'Previous listing details and photo restored. Update only what changed.',
+              ),
+              const SizedBox(height: 16),
+            ],
             if (widget.candidate != null) ...[
               Text(
                 'Before: ${widget.candidate!.conditionBefore}',
@@ -516,7 +573,7 @@ class _ListingEditorState extends State<_ListingEditor> {
               icon: const Icon(AppIcons.cameraPlus),
               label: Text(
                 _photo == null
-                    ? widget.product?.imagePath == null
+                    ? _original?.imagePath == null
                           ? 'Add product photo'
                           : 'Replace photo'
                     : 'Photo selected',
@@ -533,12 +590,13 @@ class _ListingEditorState extends State<_ListingEditor> {
                   fit: BoxFit.cover,
                 ),
               ),
-            ] else if (widget.product?.imageUrl != null) ...[
+            ] else if (_original?.imagePath != null ||
+                _original?.imageUrl != null) ...[
               const SizedBox(height: 10),
               SizedBox(
                 height: 130,
                 width: 130,
-                child: MarketplaceProductImage(product: widget.product!),
+                child: MarketplaceProductImage(product: _original!),
               ),
             ],
             if (widget.product != null)
@@ -560,10 +618,6 @@ class _ListingEditorState extends State<_ListingEditor> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: _saving ? null : () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton.icon(
         onPressed: _saving ? null : _save,
         icon: _saving
@@ -681,17 +735,17 @@ class _AdminMarketplaceOrdersPageState
     // Order status only moves forward, so confirm before changing it.
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Mark order as delivered?'),
         content: Text(
           '${orderRef(order.orderId)} cannot be moved back after this. '
           'The customer has 7 days from now to request a return.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Mark delivered'),
@@ -758,17 +812,17 @@ class _AdminMarketplaceOrdersPageState
   Future<void> _receive(MarketplaceOrder order) async {
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Record all devices received?'),
         content: Text(
           'Confirm every device in ${orderRef(order.orderId)} is physically back. '
           'Inspection is required before any device can be relisted.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             key: const Key('confirm-return-received'),
             onPressed: () => Navigator.pop(ctx, true),
@@ -816,7 +870,11 @@ class _AdminMarketplaceOrdersPageState
     final request = order.returnRequest!;
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Refund through Stripe?'),
         content: Text(
           '${formatRm(order.payment?.amount ?? order.totalAmount)} goes back '
@@ -824,10 +882,6 @@ class _AdminMarketplaceOrdersPageState
           'withdrawn from the marketplace for inspection.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             key: const Key('confirm-stripe-refund'),
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -1301,7 +1355,12 @@ class _ShipDialogState extends State<_ShipDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text('Ship ${orderRef(widget.order.orderId)}'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -1346,10 +1405,6 @@ class _ShipDialogState extends State<_ShipDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-ship'),
         onPressed: _save,
@@ -1389,7 +1444,12 @@ class _DecisionDialogState extends State<_DecisionDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text(
       widget.approve
           ? 'Approve ${widget.request.typeLabel.toLowerCase()}?'
@@ -1421,10 +1481,6 @@ class _DecisionDialogState extends State<_DecisionDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-decision'),
         style: widget.approve
@@ -1467,7 +1523,12 @@ class _ManualRefundDialogState extends State<_ManualRefundDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: const Text('Record a Stripe Dashboard refund'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -1490,10 +1551,6 @@ class _ManualRefundDialogState extends State<_ManualRefundDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-manual-refund'),
         onPressed: _save,
@@ -1567,7 +1624,12 @@ class _MarketplaceNoteDialogState extends State<_MarketplaceNoteDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text(widget.title),
     content: SizedBox(
       width: 440,
@@ -1600,10 +1662,6 @@ class _MarketplaceNoteDialogState extends State<_MarketplaceNoteDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-marketplace-action'),
         onPressed: _note.text.trim().length < 10

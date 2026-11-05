@@ -203,17 +203,17 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
     }
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Review'),
+        ),
         title: const Text('Report visit exception?'),
         content: const Text(
           'No device inspection or sale will be recorded. The customer can '
           'confirm or dispute this report. A no-show is not decided by GPS alone.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Review'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Submit report'),
@@ -256,17 +256,17 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
     }
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Demo report'),
         content: const Text(
           'This skips the GPS, distance, 10-minute and contact-attempt checks '
           'and is recorded as a demo report in Supabase. Use only for a demo.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Submit demo report'),

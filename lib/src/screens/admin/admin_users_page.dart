@@ -440,7 +440,12 @@ class _RoleDialogState extends State<_RoleDialog> {
   };
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text('Role for ${widget.user.displayName}'),
     content: RadioGroup<String>(
       groupValue: _role,
@@ -462,10 +467,6 @@ class _RoleDialogState extends State<_RoleDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('save-role'),
         onPressed: _role == widget.user.role

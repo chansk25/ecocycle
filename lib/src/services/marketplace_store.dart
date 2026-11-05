@@ -26,6 +26,7 @@ class MarketplaceCheckoutException implements Exception {
 abstract class MarketplaceStore {
   Future<List<MarketplaceProduct>> loadProducts({bool admin = false});
   Future<List<RefurbishmentCandidate>> loadCandidates();
+  Future<MarketplaceListingDraft?> loadListingDraft(String itemId);
   Future<String> uploadPhoto(Uint8List bytes);
   Future<void> publish({
     required String itemId,
@@ -124,6 +125,35 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
           ),
         )
         .toList();
+  }
+
+  @override
+  Future<MarketplaceListingDraft?> loadListingDraft(String itemId) async {
+    _userId;
+    final row = await client
+        .from('marketplace_product')
+        .select()
+        .eq('item_id', itemId)
+        .maybeSingle();
+    if (row == null) return null;
+    final refurbishment = await client
+        .from('refurbishment_record')
+        .select('condition_after,repair_note,refurbishment_cost')
+        .eq('refurbishment_id', row['refurbishment_id'])
+        .single();
+    final path = row['image_path'] as String?;
+    return MarketplaceListingDraft(
+      product: MarketplaceProduct.fromMap(
+        row,
+        imageUrl: path == null
+            ? null
+            : client.storage.from('ecocycle-marketplace').getPublicUrl(path),
+      ),
+      conditionAfter: refurbishment['condition_after'] as String? ?? '',
+      repairNote: refurbishment['repair_note'] as String? ?? '',
+      refurbishmentCost: (refurbishment['refurbishment_cost'] as num)
+          .toDouble(),
+    );
   }
 
   @override

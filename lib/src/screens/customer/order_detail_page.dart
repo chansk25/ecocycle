@@ -437,7 +437,12 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
     final reasons = returnReasons.entries.where(
       (entry) => !cancel || const {'changed_mind', 'other'}.contains(entry.key),
     );
-    return AlertDialog(
+    return EcoDialog(
+      form: true,
+      cancelAction: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Keep order'),
+      ),
       title: Text(cancel ? 'Cancel this order?' : 'Request a return'),
       content: SingleChildScrollView(
         child: Column(
@@ -482,10 +487,6 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Keep order'),
-        ),
         FilledButton(
           key: const Key('send-return'),
           onPressed: _send,

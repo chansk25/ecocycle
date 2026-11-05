@@ -219,7 +219,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Text(
-                'Tap the building entrance or pickup point on the map.',
+                'GPS points nearby? Zoom in and tap your entrance. Add the house or unit number on the next page.',
                 style: TextStyle(
                   color: context.colors.ink,
                   fontWeight: FontWeight.w700,

@@ -684,3 +684,13 @@ and survives application restarts. No Supabase table, profile attribute, SQL
 migration or report section 4.2.2 entity change is required. All existing
 business attributes remain unchanged. Preference synchronisation across
 different devices is not part of this change.
+
+## Marketplace relisting (2026-11-05)
+
+`marketplace_relist_20261105.sql` adds no table or column. The editor loads the
+existing `marketplace_product` and `refurbishment_record` values, including the
+stored photo path. Eligible archived inventory reuses the same product and
+refurbishment IDs after refund/receipt/inspection checks; historical orders and
+`order_item.product_snapshot` remain unchanged. Relisting updates the existing
+`listed_at` timestamp and records `marketplace.relisted` in the existing audit log.
+All Project 1 section 4.2.2 attributes are retained.

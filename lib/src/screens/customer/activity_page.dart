@@ -76,16 +76,16 @@ class _ActivityPageState extends State<ActivityPage> {
   Future<void> _cancel(BookingAppointment booking) async {
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Keep booking'),
+        ),
         title: const Text('Cancel pickup?'),
         content: const Text(
           'This pickup request will be cancelled. You can book the device again later.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep booking'),
-          ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Cancel pickup'),
@@ -110,7 +110,12 @@ class _ActivityPageState extends State<ActivityPage> {
     final note = await showEcoDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
+        builder: (context, update) => EcoDialog(
+          form: true,
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Keep pickup'),
+          ),
           title: const Text('Cancel this pickup?'),
           content: SingleChildScrollView(
             child: Column(
@@ -131,10 +136,6 @@ class _ActivityPageState extends State<ActivityPage> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Keep pickup'),
-            ),
             FilledButton(
               onPressed: reason.length < 10
                   ? null
@@ -187,30 +188,29 @@ class _ActivityPageState extends State<ActivityPage> {
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Choose a new time slot',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-            ),
-            ...pickupSlots.map((value) {
-              final current =
-                  value == booking.pickupTime &&
-                  DateUtils.isSameDay(date, booking.pickupDate);
-              final full = !current && (availability[value]?.full ?? false);
-              return ListTile(
-                enabled: !full,
-                title: Text(value.replaceAll('-', ' - ')),
-                subtitle: full ? const Text('Fully booked') : null,
-                trailing: value == booking.pickupTime
-                    ? Icon(AppIcons.check, color: context.colors.green)
-                    : null,
-                onTap: () => Navigator.pop(sheetContext, value),
-              );
-            }),
-            const SizedBox(height: 8),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const EcoSheetHeader('Choose a new time slot'),
+              ...pickupSlots.map((value) {
+                final current =
+                    value == booking.pickupTime &&
+                    DateUtils.isSameDay(date, booking.pickupDate);
+                final full = !current && (availability[value]?.full ?? false);
+                return ListTile(
+                  enabled: !full,
+                  title: Text(value.replaceAll('-', ' - ')),
+                  subtitle: full ? const Text('Fully booked') : null,
+                  trailing: value == booking.pickupTime
+                      ? Icon(AppIcons.check, color: context.colors.green)
+                      : null,
+                  onTap: () => Navigator.pop(sheetContext, value),
+                );
+              }),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
@@ -257,7 +257,11 @@ class _ActivityPageState extends State<ActivityPage> {
 
   void _showCertificate(BookingAppointment booking) => showEcoDialog<void>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => EcoDialog(
+      cancelAction: TextButton(
+        onPressed: () => Navigator.pop(dialogContext),
+        child: const Text('Close'),
+      ),
       scrollable: true,
       icon: Icon(AppIcons.shieldCheck, color: context.colors.green, size: 34),
       title: const Text('Data wipe certificate'),
@@ -294,12 +298,7 @@ class _ActivityPageState extends State<ActivityPage> {
             InfoRow(stacked: true, label: 'Wipe note', value: note),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('Close'),
-        ),
-      ],
+      actions: [],
     ),
   );
 
@@ -832,7 +831,11 @@ class _HandoverQrDialog extends StatelessWidget {
   final String code;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Done'),
+    ),
     title: const Text('Handover QR code'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -856,12 +859,7 @@ class _HandoverQrDialog extends StatelessWidget {
         ),
       ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Done'),
-      ),
-    ],
+    actions: [],
   );
 }
 

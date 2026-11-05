@@ -65,7 +65,11 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     final price = double.parse(_price.text.trim());
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Review'),
+        ),
         title: const Text('Send inspected offer?'),
         content: Text(
           'Offer RM ${price.toStringAsFixed(2)} to the customer. '
@@ -73,10 +77,6 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           'Do not take the device before acceptance.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Review'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Send offer'),

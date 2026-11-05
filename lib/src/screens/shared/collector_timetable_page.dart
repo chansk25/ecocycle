@@ -135,16 +135,16 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
     final start = _date.subtract(Duration(days: _date.weekday - 1));
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Copy previous week?'),
         content: Text(
           'Copy working slots into the week of ${scheduleDate(start)}. Existing pickups and booking capacity are protected. A conflict cancels the whole copy.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Copy week'),
@@ -169,7 +169,11 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
 
   Future<void> _task(ScheduleTask task) => showEcoDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => EcoDialog(
+      cancelAction: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
       title: Text(task.reference),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -188,10 +192,6 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
         if (widget.onOpenTasks != null)
           FilledButton(
             onPressed: () {
@@ -577,7 +577,12 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
-    child: AlertDialog(
+    child: EcoDialog(
+      form: true,
+      cancelAction: TextButton(
+        onPressed: _saving ? null : () => Navigator.pop(context, false),
+        child: const Text('Cancel'),
+      ),
       title: const Text('Edit collector schedule'),
       content: SizedBox(
         width: 440,
@@ -632,10 +637,6 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
         FilledButton(
           onPressed: _saving ? null : _save,
           child: Text(_saving ? 'Saving…' : 'Save schedule'),

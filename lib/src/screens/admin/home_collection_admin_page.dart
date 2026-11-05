@@ -131,7 +131,11 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     if (!job.canStartDataWipe || _busy.containsKey(job.bookingId)) return;
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Not yet'),
+        ),
         title: const Text('Start data wipe at facility?'),
         content: Text(
           'Confirm ${job.deviceName} (${job.reference}) is at the '
@@ -139,10 +143,6 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           'The customer will see that wiping is in progress.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Not yet'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Confirm start'),
@@ -166,7 +166,11 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     }
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Not yet'),
+        ),
         title: const Text('Confirm actual wipe completion'),
         content: Text(
           'Confirm you have completed and verified the actual data wipe of '
@@ -175,10 +179,6 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
           'the customer certificate; this button does not erase the device.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Not yet'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Wipe completed — issue certificate'),
@@ -223,7 +223,12 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     final chosen = await showEcoDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
+        builder: (context, update) => EcoDialog(
+          form: true,
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
           title: Text(
             job.collectorId == null ? 'Assign collector' : 'Reassign collector',
           ),
@@ -301,10 +306,6 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
             FilledButton(
               onPressed: selected == null
                   ? null
@@ -327,14 +328,14 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   Future<void> _reject(CollectionJob job) async {
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Keep booking'),
+        ),
         title: const Text('Decline this pickup?'),
         content: const Text('The customer will see the booking as declined.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep booking'),
-          ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Decline'),
@@ -365,7 +366,12 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       final result = await showEcoDialog<(double, String)>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
+          builder: (context, update) => EcoDialog(
+            form: true,
+            cancelAction: TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
             title: const Text('Final buyback price'),
             content: SizedBox(
               width: 360,
@@ -406,10 +412,6 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
               ),
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
               FilledButton(
                 onPressed: () {
                   final value = double.tryParse(price.text.trim());
@@ -449,19 +451,18 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       if (!mounted) return;
       await showEcoDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => EcoDialog(
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
           title: const Text('Pickup proof'),
           content: Image.network(
             url,
             width: 400,
             errorBuilder: (_, _, _) => const Text('Photo could not be loaded.'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
+          actions: [],
         ),
       );
     } catch (error) {
@@ -482,7 +483,12 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     final decision = await showEcoDialog<(String, String)>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
+        builder: (context, update) => EcoDialog(
+          form: true,
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
           title: const Text('Visit exception review'),
           content: SizedBox(
             width: 430,
@@ -592,10 +598,6 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
-            ),
             if (canResolve)
               FilledButton(
                 onPressed: note.length < 10
@@ -1399,7 +1401,12 @@ class _PayoutReferenceDialogState extends State<_PayoutReferenceDialog> {
   Widget build(BuildContext context) {
     final job = widget.job;
     final payout = job.payout!;
-    return AlertDialog(
+    return EcoDialog(
+      form: true,
+      cancelAction: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
       title: const Text('Record payout'),
       content: SizedBox(
         width: 380,
@@ -1438,10 +1445,6 @@ class _PayoutReferenceDialogState extends State<_PayoutReferenceDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
         FilledButton(onPressed: _save, child: const Text('Mark as paid')),
       ],
     );

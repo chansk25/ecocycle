@@ -380,7 +380,12 @@ class _UnknownDeliveryDialogState extends State<_UnknownDeliveryDialog> {
   bool _acceptDuplicate = false;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context, false),
+      child: const Text('Cancel'),
+    ),
     title: const Text('Check Gmail Sent before retrying'),
     content: SizedBox(
       width: 420,
@@ -416,10 +421,6 @@ class _UnknownDeliveryDialogState extends State<_UnknownDeliveryDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-email-retry'),
         onPressed: _checkedSent && _acceptDuplicate

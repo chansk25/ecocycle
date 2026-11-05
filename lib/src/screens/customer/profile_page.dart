@@ -101,27 +101,30 @@ class _ProfilePageState extends State<ProfilePage> {
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(AppIcons.images),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(sheetContext, _PhotoAction.gallery),
-            ),
-            ListTile(
-              leading: const Icon(AppIcons.camera),
-              title: const Text('Take photo'),
-              onTap: () => Navigator.pop(sheetContext, _PhotoAction.camera),
-            ),
-            if (details.user.avatarPath != null)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const EcoSheetHeader('Profile photo'),
               ListTile(
-                leading: Icon(AppIcons.trash, color: context.colors.red),
-                title: const Text('Remove photo'),
-                onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
+                leading: const Icon(AppIcons.images),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.pop(sheetContext, _PhotoAction.gallery),
               ),
-            const SizedBox(height: 10),
-          ],
+              ListTile(
+                leading: const Icon(AppIcons.camera),
+                title: const Text('Take photo'),
+                onTap: () => Navigator.pop(sheetContext, _PhotoAction.camera),
+              ),
+              if (details.user.avatarPath != null)
+                ListTile(
+                  leading: Icon(AppIcons.trash, color: context.colors.red),
+                  title: const Text('Remove photo'),
+                  onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
+                ),
+              const SizedBox(height: 10),
+            ],
+          ),
         ),
       ),
     );
@@ -351,7 +354,12 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context, false),
+      child: const Text('Keep account'),
+    ),
     title: const Text('Delete your account?'),
     content: SingleChildScrollView(
       child: Column(
@@ -381,10 +389,6 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('Keep account'),
-      ),
       FilledButton(
         key: const Key('confirm-delete-account'),
         style: FilledButton.styleFrom(

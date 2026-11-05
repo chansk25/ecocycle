@@ -125,7 +125,10 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
   }
 
   Future<void> _refresh() async {
-    if (_loading) return;
+    if (_loading) {
+      await _refreshed?.future;
+      return;
+    }
     final refreshed = Completer<void>();
     _refreshed = refreshed;
     setState(() {
@@ -226,91 +229,122 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
           const SizedBox(width: 8),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(
-            context,
-          ).copyWith(physics: const AlwaysScrollableScrollPhysics()),
-          child: AppPage(
-            maxWidth: 560,
-            children: [
-              SizedBox(
-                height: 4,
-                child: _loading
-                    ? const LinearProgressIndicator(
-                        key: Key('notifications-loading'),
-                      )
-                    : null,
-              ),
-              ScreenTitle(
-                title: 'Notification Center',
-                subtitle: 'Collection, marketplace and reward alerts',
-                trailing: StatusBadge(
-                  unread == 0 ? 'All read' : '$unread new',
-                  color: unread == 0 ? context.colors.muted : AppColors.green,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [context.colors.bgTop, context.colors.bg],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 4,
+                  child: _loading
+                      ? const LinearProgressIndicator(
+                          key: Key('notifications-loading'),
+                        )
+                      : null,
                 ),
-              ),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final filter in _filters) ...[
-                      ChoiceChip(
-                        label: Text(filter.$2),
-                        selected: _filter == filter.$1,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _filter = filter.$1),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                  ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  child: ScreenTitle(
+                    title: 'Notification Center',
+                    subtitle: 'Collection, marketplace and reward alerts',
+                    trailing: StatusBadge(
+                      unread == 0 ? 'All read' : '$unread new',
+                      color: unread == 0
+                          ? context.colors.muted
+                          : AppColors.green,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              if (_error != null)
-                _NoticeState(
-                  icon: AppIcons.error,
-                  title: 'Notifications unavailable',
-                  detail: notificationErrorMessage(_error!),
-                  onRetry: _loading ? null : _refresh,
-                )
-              else if (_rows == null && _loading)
-                const Padding(
-                  padding: EdgeInsets.only(top: 40),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (visible.isEmpty)
-                _NoticeState(
-                  icon: AppIcons.bell,
-                  title: _filter == 'all'
-                      ? 'No notifications yet'
-                      : 'Nothing here yet',
-                  detail:
-                      'Updates about pickups, payouts and orders appear here.',
-                )
-              else
-                StaggeredEntrance(
-                  builder: (context, entrance) => Column(
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Row(
                     children: [
-                      for (var i = 0; i < visible.length; i++)
-                        EntranceItem(
-                          entrance: entrance,
-                          index: i,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _NotificationCard(
-                              notification: visible[i],
-                              unread: _isUnread(visible[i]),
-                              onTap: () => _markRead(visible[i]),
-                            ),
-                          ),
+                      for (final filter in _filters) ...[
+                        ChoiceChip(
+                          label: Text(filter.$2),
+                          selected: _filter == filter.$1,
+                          showCheckmark: false,
+                          onSelected: (_) =>
+                              setState(() => _filter = filter.$1),
                         ),
+                        const SizedBox(width: 8),
+                      ],
                     ],
                   ),
                 ),
-            ],
+                Expanded(
+                  child: ClipRect(
+                    child: RefreshIndicator(
+                      onRefresh: _refresh,
+                      child: ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(
+                          context,
+                        ).copyWith(overscroll: false),
+                        child: ListView.builder(
+                          key: const PageStorageKey('notification-list'),
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: ClampingScrollPhysics(),
+                          ),
+                          itemCount:
+                              _error != null || _rows == null || visible.isEmpty
+                              ? 1
+                              : visible.length,
+                          itemBuilder: (context, index) {
+                            if (_error != null) {
+                              return _NoticeState(
+                                icon: AppIcons.error,
+                                title: 'Notifications unavailable',
+                                detail: notificationErrorMessage(_error!),
+                                onRetry: _loading ? null : _refresh,
+                              );
+                            }
+                            if (_rows == null && _loading) {
+                              return const Padding(
+                                padding: EdgeInsets.only(top: 40),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              );
+                            }
+                            if (visible.isEmpty) {
+                              return _NoticeState(
+                                icon: AppIcons.bell,
+                                title: _filter == 'all'
+                                    ? 'No notifications yet'
+                                    : 'Nothing here yet',
+                                detail:
+                                    'Updates about pickups, payouts and orders appear here.',
+                              );
+                            }
+                            final row = visible[index];
+                            return Padding(
+                              key: ValueKey(row.id),
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _NotificationCard(
+                                notification: row,
+                                unread: _isUnread(row),
+                                onTap: () => _markRead(row),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -337,6 +371,10 @@ class _NotificationCard extends StatelessWidget {
         : null;
     return Pressable(
       onTap: onTap,
+      shadow: const [],
+      hoverShadow: const [],
+      pressedShadow: const [],
+      pressedScale: 1,
       color: unread ? context.colors.panel : context.colors.field,
       border: Border.all(
         color: unread ? color.withValues(alpha: 0.35) : context.colors.lineSoft,
