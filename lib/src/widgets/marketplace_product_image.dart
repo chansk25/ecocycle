@@ -9,10 +9,12 @@ class MarketplaceProductImage extends StatelessWidget {
     super.key,
     required this.product,
     this.height,
+    this.fit = BoxFit.cover,
   });
 
   final MarketplaceProduct product;
   final double? height;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
@@ -26,17 +28,22 @@ class MarketplaceProductImage extends StatelessWidget {
         size: 48,
       ),
     );
+    Widget assetOrPlaceholder() => product.imageAsset.isNotEmpty
+        ? Image.asset(
+            product.imageAsset,
+            height: height,
+            fit: fit,
+            errorBuilder: (_, _, _) => placeholder,
+          )
+        : placeholder;
     if (product.imageUrl case final String url when url.isNotEmpty) {
       return Image.network(
         url,
         height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => placeholder,
+        fit: fit,
+        errorBuilder: (_, _, _) => assetOrPlaceholder(),
       );
     }
-    if (product.imageAsset.isNotEmpty) {
-      return Image.asset(product.imageAsset, height: height, fit: BoxFit.cover);
-    }
-    return placeholder;
+    return assetOrPlaceholder();
   }
 }

@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -393,6 +394,7 @@ class _ListingEditorState extends State<_ListingEditor> {
   );
   late String _grade = _original?.grade ?? 'B';
   Uint8List? _photo;
+  bool _pickingPhoto = false;
   bool _archived = false;
   bool _saving = false;
   String? _error;
@@ -421,15 +423,35 @@ class _ListingEditorState extends State<_ListingEditor> {
   }
 
   Future<void> _pickPhoto() async {
-    final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (!mounted) return;
-    if (photo != null) setState(() => _photo = null);
-    if (photo == null) return;
-    final bytes = await photo.readAsBytes();
-    if (mounted) setState(() => _photo = bytes);
+    if (_saving || _pickingPhoto) return;
+    setState(() => _pickingPhoto = true);
+    try {
+      final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (photo == null || !mounted) return;
+      final bytes = await photo.readAsBytes();
+      // Check before replacing a good preview; cancelling or selecting a bad
+      // file must not discard the current listing photo or an earlier choice.
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 720);
+      codec.dispose();
+      if (mounted) {
+        setState(() {
+          _photo = bytes;
+          _error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not open this photo. Choose a valid image.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
   }
 
   Future<void> _save() async {
+    if (_saving || _pickingPhoto) return;
     final price = double.tryParse(_price.text);
     final cost = double.tryParse(_cost.text);
     final warranty = int.tryParse(_warranty.text);
@@ -447,7 +469,7 @@ class _ListingEditorState extends State<_ListingEditor> {
         (_battery.text.trim().isNotEmpty && battery == null) ||
         (battery != null && (battery < 0 || battery > 100)) ||
         (creating &&
-            ((_photo == null && _original?.imagePath == null) ||
+            ((_photo == null && !_hasExistingPhoto) ||
                 cost == null ||
                 cost < 0 ||
                 _conditionAfter.text.trim().length < 10 ||
@@ -522,6 +544,8 @@ class _ListingEditorState extends State<_ListingEditor> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _photoSection(),
+            const SizedBox(height: 20),
             if (widget.draft != null) ...[
               const Text(
                 'Previous listing details and photo restored. Update only what changed.',
@@ -568,37 +592,6 @@ class _ListingEditorState extends State<_ListingEditor> {
               onChanged: (value) => setState(() => _grade = value ?? 'B'),
             ),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : _pickPhoto,
-              icon: const Icon(AppIcons.cameraPlus),
-              label: Text(
-                _photo == null
-                    ? _original?.imagePath == null
-                          ? 'Add product photo'
-                          : 'Replace photo'
-                    : 'Photo selected',
-              ),
-            ),
-            if (_photo != null) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-                child: Image.memory(
-                  _photo!,
-                  height: 130,
-                  width: 130,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ] else if (_original?.imagePath != null ||
-                _original?.imageUrl != null) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 130,
-                width: 130,
-                child: MarketplaceProductImage(product: _original!),
-              ),
-            ],
             if (widget.product != null)
               SwitchListTile(
                 title: const Text('Archive listing'),
@@ -619,7 +612,7 @@ class _ListingEditorState extends State<_ListingEditor> {
     ),
     actions: [
       FilledButton.icon(
-        onPressed: _saving ? null : _save,
+        onPressed: _saving || _pickingPhoto ? null : _save,
         icon: _saving
             ? const SizedBox(
                 width: 16,
@@ -631,6 +624,114 @@ class _ListingEditorState extends State<_ListingEditor> {
       ),
     ],
   );
+
+  bool get _hasExistingPhoto =>
+      _original != null &&
+      (_original!.imageAsset.isNotEmpty ||
+          (_original!.imageUrl?.isNotEmpty ?? false) ||
+          (_original!.imagePath?.isNotEmpty ?? false));
+
+  Widget _photoImage() => _photo != null
+      ? Image.memory(_photo!, fit: BoxFit.contain)
+      : MarketplaceProductImage(product: _original!, fit: BoxFit.contain);
+
+  void _viewPhoto() => showEcoDialog<void>(
+    context: context,
+    builder: (_) => EcoDialog(
+      title: const Text('Product photo'),
+      content: SizedBox(
+        width: 720,
+        height: 440,
+        child: InteractiveViewer(child: _photoImage()),
+      ),
+    ),
+  );
+
+  Widget _photoSection() {
+    final hasPhoto = _photo != null || _hasExistingPhoto;
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _photo != null
+                      ? 'New photo preview'
+                      : 'Current product photo',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (hasPhoto)
+                IconButton(
+                  tooltip: 'View product photo',
+                  onPressed: _viewPhoto,
+                  icon: const Icon(Icons.zoom_in),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            child: Material(
+              color: context.colors.field,
+              child: InkWell(
+                key: const Key('listing-photo-preview'),
+                onTap: hasPhoto ? _viewPhoto : null,
+                child: SizedBox(
+                  height: hasPhoto ? 200 : 120,
+                  child: hasPhoto
+                      ? _photoImage()
+                      : Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.cameraPlus,
+                                color: context.colors.muted,
+                                size: 30,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'No product photo yet',
+                                style: TextStyle(color: context.colors.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _saving || _pickingPhoto ? null : _pickPhoto,
+            icon: const Icon(AppIcons.cameraPlus),
+            label: Text(
+              _pickingPhoto
+                  ? 'Opening photo...'
+                  : hasPhoto
+                  ? 'Replace photo'
+                  : 'Add product photo',
+            ),
+          ),
+          if (_photo != null)
+            TextButton(
+              onPressed: _saving || _pickingPhoto
+                  ? null
+                  : () => setState(() => _photo = null),
+              child: Text(
+                _hasExistingPhoto
+                    ? 'Keep current photo'
+                    : 'Remove selected photo',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _field(
     TextEditingController controller,

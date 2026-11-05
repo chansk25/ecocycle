@@ -201,6 +201,7 @@ class AuthField extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.fontSize = 15,
     this.autovalidateMode = AutovalidateMode.disabled,
+    this.editingRevision = 0,
   });
   final String label;
   final TextEditingController controller;
@@ -218,6 +219,10 @@ class AuthField extends StatefulWidget {
   final TextAlign textAlign;
   final double fontSize;
   final AutovalidateMode autovalidateMode;
+
+  /// Renew the platform editor after a failed submission without discarding
+  /// the controller, focus node or this field's password visibility preference.
+  final int editingRevision;
 
   @override
   State<AuthField> createState() => _AuthFieldState();
@@ -245,6 +250,7 @@ class _AuthFieldState extends State<AuthField> {
   @override
   Widget build(BuildContext context) {
     return TextFormField(
+      key: ValueKey(widget.editingRevision),
       controller: widget.controller,
       focusNode: _focus,
       enabled: widget.enabled,

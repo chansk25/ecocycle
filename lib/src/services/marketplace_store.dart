@@ -93,24 +93,26 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
     var query = client.from('marketplace_product').select();
     if (!admin) query = query.eq('product_status', 'available');
     final rows = await query.order('created_at', ascending: false);
-    return rows.map((row) {
-      final path = row['image_path'] as String?;
-      return MarketplaceProduct.fromMap(
-        row,
-        imageUrl: path == null
-            ? null
-            : client.storage.from('ecocycle-marketplace').getPublicUrl(path),
-        imageAsset: switch (row['product_id']) {
-          'ec0c0000-0000-4000-8000-000000000601' =>
-            'assets/marketplace/phone_graphite.png',
-          'ec0c0000-0000-4000-8000-000000000602' =>
-            'assets/marketplace/phone_blue.png',
-          'ec0c0000-0000-4000-8000-000000000603' =>
-            'assets/marketplace/tablet_graphite.png',
-          _ => '',
-        },
-      );
-    }).toList();
+    return rows.map(_productFromRow).toList();
+  }
+
+  MarketplaceProduct _productFromRow(Map<String, dynamic> row) {
+    final path = row['image_path'] as String?;
+    return MarketplaceProduct.fromMap(
+      row,
+      imageUrl: path == null
+          ? null
+          : client.storage.from('ecocycle-marketplace').getPublicUrl(path),
+      imageAsset: switch (row['product_id']) {
+        'ec0c0000-0000-4000-8000-000000000601' =>
+          'assets/marketplace/phone_graphite.png',
+        'ec0c0000-0000-4000-8000-000000000602' =>
+          'assets/marketplace/phone_blue.png',
+        'ec0c0000-0000-4000-8000-000000000603' =>
+          'assets/marketplace/tablet_graphite.png',
+        _ => '',
+      },
+    );
   }
 
   @override
@@ -141,14 +143,8 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
         .select('condition_after,repair_note,refurbishment_cost')
         .eq('refurbishment_id', row['refurbishment_id'])
         .single();
-    final path = row['image_path'] as String?;
     return MarketplaceListingDraft(
-      product: MarketplaceProduct.fromMap(
-        row,
-        imageUrl: path == null
-            ? null
-            : client.storage.from('ecocycle-marketplace').getPublicUrl(path),
-      ),
+      product: _productFromRow(row),
       conditionAfter: refurbishment['condition_after'] as String? ?? '',
       repairNote: refurbishment['repair_note'] as String? ?? '',
       refurbishmentCost: (refurbishment['refurbishment_cost'] as num)
