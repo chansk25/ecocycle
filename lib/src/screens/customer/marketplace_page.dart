@@ -541,107 +541,123 @@ class _MarketplacePageState extends State<MarketplacePage>
     ),
   );
 
-  Widget _catalogHeader() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final actions = Row(
+  Widget _catalogHeader() => LayoutBuilder(
+    builder: (context, constraints) {
+      final textScaler = MediaQuery.textScalerOf(context);
+      final direction = Directionality.of(context);
+      const labelStyle = TextStyle(
+        fontFamily: 'Roboto',
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+      );
+      final descriptionStyle = TextStyle(
+        fontFamily: 'Roboto',
+        color: context.colors.muted,
+        fontSize: 14,
+        height: 1.34,
+        fontWeight: FontWeight.w500,
+      );
+      double textWidth(String text, TextStyle style) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: direction,
+          textScaler: textScaler,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      final titleStyle = TextStyle(
+        color: context.colors.ink,
+        fontFamily: 'Roboto',
+        fontSize: 28,
+        fontWeight: FontWeight.w900,
+        height: 1.18,
+        letterSpacing: -0.4,
+      );
+      // Keep the two actions beside the title, including on ordinary narrow
+      // phones. Use a slightly smaller heading only when the word needs it.
+      final headingStyle =
+          textWidth('Refurbished', titleStyle) > constraints.maxWidth - 108
+          ? titleStyle.copyWith(fontSize: 24)
+          : titleStyle;
+      final orders = Tooltip(
+        message: 'My orders',
+        child: FilledButton(
+          key: const Key('market-orders'),
+          onPressed: _loadOrders,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            textStyle: labelStyle,
+          ),
+          child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _cartButton(),
-              IconButton(
-                tooltip: 'Refresh products',
-                onPressed: _refresh,
-                icon: const Icon(AppIcons.refresh),
-              ),
+              Icon(AppIcons.package, size: 20),
+              SizedBox(width: 8),
+              Text('My orders'),
+              SizedBox(width: 4),
+              Icon(AppIcons.chevronRight, size: 18),
             ],
-          );
-          final compact =
-              constraints.maxWidth < 330 ||
-              MediaQuery.textScalerOf(context).scale(14) > 16.1;
-          return compact
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(alignment: Alignment.centerRight, child: actions),
-                    const ScreenTitle(
-                      title: 'Refurbished Market',
-                      subtitle: '',
-                    ),
-                  ],
-                )
-              : ScreenTitle(
-                  title: 'Refurbished Market',
-                  subtitle: '',
-                  trailing: actions,
-                );
-        },
-      ),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final description = Text(
-            'Inspected devices ready for a new home',
-            style: TextStyle(
-              color: context.colors.muted,
-              fontSize: 14,
-              height: 1.34,
-              fontWeight: FontWeight.w500,
-            ),
-          );
-          final orders = Tooltip(
-            message: 'My orders',
-            child: FilledButton(
-              key: const Key('market-orders'),
-              onPressed: _loadOrders,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 48),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 12,
+          ),
+        ),
+      );
+      final description = Text(
+        'Inspected devices ready for a new home',
+        style: descriptionStyle,
+      );
+      // Reserve the button's actual text/icon/padding width and enough room
+      // for an unbroken description word, instead of a device-width cutoff.
+      final inline =
+          constraints.maxWidth >=
+          textWidth('My orders', labelStyle) +
+              74 +
+              12 +
+              textWidth('Inspected', descriptionStyle) +
+              12;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text('Refurbished Market', style: headingStyle),
                 ),
-                textStyle: const TextStyle(
-                  fontFamily: 'Roboto',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
+                const SizedBox(width: 12),
+                _cartButton(),
+                IconButton(
+                  tooltip: 'Refresh products',
+                  onPressed: _refresh,
+                  icon: const Icon(AppIcons.refresh),
                 ),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(AppIcons.package, size: 20),
-                  SizedBox(width: 8),
-                  Text('My orders'),
-                  SizedBox(width: 4),
-                  Icon(AppIcons.chevronRight, size: 18),
-                ],
-              ),
+              ],
             ),
-          );
-          // Keep the labelled action beside the description when there is
-          // enough room, and let enlarged text use the full width below it.
-          final inline =
-              constraints.maxWidth >= 330 &&
-              MediaQuery.textScalerOf(context).scale(14) <= 16.1;
-          return inline
-              ? Row(
-                  children: [
-                    Expanded(child: description),
-                    const SizedBox(width: 16),
-                    orders,
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    description,
-                    const SizedBox(height: 12),
-                    Align(alignment: Alignment.centerRight, child: orders),
-                  ],
-                );
-        },
-      ),
-    ],
+          ),
+          if (inline)
+            Row(
+              children: [
+                Expanded(child: description),
+                const SizedBox(width: 12),
+                orders,
+              ],
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                description,
+                const SizedBox(height: 12),
+                Align(alignment: Alignment.centerRight, child: orders),
+              ],
+            ),
+        ],
+      );
+    },
   );
 
   Widget _catalogView() => AppPage(
