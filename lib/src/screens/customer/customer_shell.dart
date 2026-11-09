@@ -1,5 +1,7 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../app_routes.dart';
 import '../../models/account_data.dart';
@@ -9,18 +11,27 @@ import '../../models/marketplace_data.dart';
 import '../../services/account_store.dart';
 import '../../services/marketplace_store.dart';
 import '../../services/notification_store.dart';
+import '../../services/reward_store.dart';
+import '../../services/smart_bin_disposal_store.dart';
+import '../../services/smart_bin_distance.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
-import '../../widgets/realtime_sections.dart';
+import '../../widgets/smart_bin_refresh_controller.dart';
+import '../../widgets/smart_bin_explorer.dart';
 import '../shared/notification_center.dart';
 import 'activity_page.dart';
 import 'booking_page.dart';
+import 'dispose_page.dart';
+import 'smart_bin_home_page.dart';
+export 'smart_bin_home_page.dart' show SmartBinHomePage;
+export 'dispose_page.dart' show DisposePage;
 import 'marketplace_page.dart';
 import 'profile_page.dart';
-import '../../services/eco_repository.dart';
+import 'rewards_page.dart';
+export 'rewards_page.dart' show RewardsPage;
 
 class CustomerShell extends StatefulWidget {
   const CustomerShell({
@@ -29,12 +40,16 @@ class CustomerShell extends StatefulWidget {
     this.accountStore,
     this.marketplaceStore,
     this.notificationStore,
+    this.disposalStore,
+    this.rewardStore,
   });
 
   final Subsystem subsystem;
   final AccountStore? accountStore;
   final MarketplaceStore? marketplaceStore;
   final NotificationStore? notificationStore;
+  final SmartBinDisposalStore? disposalStore;
+  final RewardStore? rewardStore;
 
   @override
   State<CustomerShell> createState() => _CustomerShellState();
@@ -47,6 +62,8 @@ class _CustomerShellState extends State<CustomerShell> {
   String? _marketProductId;
   int _marketRequestVersion = 0;
   int _homeVisits = 0;
+  String? _disposalBinId;
+  int _disposalRequestVersion = 0;
   late Future<AccountDetails> _account;
   final _marketNavigator = GlobalKey<NavigatorState>();
   bool _marketHandlesBack = false;
@@ -186,10 +203,26 @@ class _CustomerShellState extends State<CustomerShell> {
     }
 
     return [
-      SmartBinHomePage(onNavigate: _setIndex, account: _account),
-      const SmartBinsPage(),
-      const DisposePage(),
-      const RewardsPage(),
+      SmartBinHomePage(
+        onNavigate: _setIndex,
+        onDispose: _disposeAtBin,
+        account: _account,
+        active: index == 0,
+        disposalStore: widget.disposalStore,
+        rewardStore: widget.rewardStore,
+      ),
+      SmartBinsPage(
+        onDispose: _disposeAtBin,
+        account: _account,
+        identityStore: widget.disposalStore,
+      ),
+      DisposePage(
+        active: index == 2,
+        store: widget.disposalStore,
+        requestedBinId: _disposalBinId,
+        requestVersion: _disposalRequestVersion,
+      ),
+      RewardsPage(active: index == 3, store: widget.rewardStore),
       ProfilePage(
         subsystem: widget.subsystem,
         active: index == 4,
@@ -206,6 +239,14 @@ class _CustomerShellState extends State<CustomerShell> {
         _account = _loadAccount();
         _homeVisits++;
       }
+    });
+  }
+
+  void _disposeAtBin(String binId) {
+    setState(() {
+      _disposalBinId = binId;
+      _disposalRequestVersion++;
+      index = 2;
     });
   }
 
@@ -380,381 +421,153 @@ class CollectionHomePage extends StatelessWidget {
   }
 }
 
-class SmartBinHomePage extends StatelessWidget {
-  const SmartBinHomePage({
+class SmartBinsPage extends StatefulWidget {
+  const SmartBinsPage({
     super.key,
-    required this.onNavigate,
-    required this.account,
+    this.onDispose,
+    this.account,
+    this.identityStore,
   });
-
-  final ValueChanged<int> onNavigate;
-  final Future<AccountDetails> account;
+  final ValueChanged<String>? onDispose;
+  final Future<AccountDetails>? account;
+  final SmartBinDisposalStore? identityStore;
 
   @override
-  Widget build(BuildContext context) {
-    return AppPage(
-      children: [
-        ScreenTitle(
-          title: 'EcoCycle Bin',
-          subtitle: 'Smart bins and rewards',
-          trailing: _HomeProfileButton(
-            account: account,
-            onTap: () => onNavigate(4),
-          ),
-        ),
-        const SearchPill(
-          text: 'Search Smart Bin, cable, charger, mouse',
-          icon: AppIcons.search,
-        ),
-        const SizedBox(height: 14),
-        const ModuleHero(
-          title: 'Dispose Low-Value\nE-Waste',
-          subtitle: 'Find Smart Bins, scan QR, earn reward points.',
-          icon: AppIcons.recycle,
-          color: AppColors.blue,
-          badge: 'Smart Bin rewards',
-        ),
-        const SizedBox(height: 18),
-        ShortcutStrip(
-          items: [
-            ActionData(
-              title: 'Bin Map',
-              subtitle: 'Nearby',
-              icon: AppIcons.map,
-              color: AppColors.green,
-              onTap: () => onNavigate(1),
-            ),
-            ActionData(
-              title: 'QR Code',
-              subtitle: 'Session',
-              icon: AppIcons.qrScan,
-              color: AppColors.amber,
-              onTap: () => onNavigate(2),
-            ),
-            ActionData(
-              title: 'AI Result',
-              subtitle: 'Recognise',
-              icon: AppIcons.transfer,
-              color: AppColors.blue,
-              onTap: () => onNavigate(2),
-            ),
-            ActionData(
-              title: 'Rewards',
-              subtitle: 'Points',
-              icon: AppIcons.gift,
-              color: AppColors.purple,
-              onTap: () => onNavigate(3),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Nearest Smart Bin',
-                      style: TextStyle(
-                        color: context.colors.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  StatusBadge('Available', color: AppColors.green),
-                ],
-              ),
-              Divider(height: 24, color: context.colors.line),
-              InfoRow(label: 'Segamat Community Hall', value: '0.8 km'),
-              InfoRow(label: 'Fill level', value: '56%'),
-              SizedBox(height: 6),
-              FillMeter(value: 0.56, height: 12),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Supported Items',
-                      style: TextStyle(
-                        color: context.colors.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '6 categories',
-                    style: TextStyle(
-                      color: context.colors.ink,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  StatusBadge('USB Cable', color: AppColors.green),
-                  StatusBadge('Charger', color: AppColors.green),
-                  StatusBadge('Mouse', color: AppColors.green),
-                  StatusBadge('Earphone', color: context.colors.muted),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+  State<SmartBinsPage> createState() => _SmartBinsPageState();
+}
+
+class _SmartBinsPageState extends State<SmartBinsPage> {
+  final _refresh = SmartBinRefreshController();
+  SmartBinDisposalStore? _identity;
+  Stream<String?>? _accountChanges;
+
+  @override
+  void initState() {
+    super.initState();
+    _setIdentity();
   }
-}
 
-
-class _LiveBinStats extends StatefulWidget {
-  const _LiveBinStats();
+  void _setIdentity() {
+    _identity = null;
+    try {
+      _identity =
+          widget.identityStore ??
+          SupabaseSmartBinDisposalStore(Supabase.instance.client);
+    } catch (_) {
+      // Missing local configuration must not expose a cached account's location.
+    }
+    _accountChanges = _identity?.accountChanges;
+  }
 
   @override
-  State<_LiveBinStats> createState() => _LiveBinStatsState();
-}
+  void didUpdateWidget(SmartBinsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.identityStore != widget.identityStore) _setIdentity();
+  }
 
-class _LiveBinStatsState extends State<_LiveBinStats> {
-  late final Stream<List<SmartBinRecord>> _bins =
-  EcoRepository.instance.smartBinsStream();
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<SmartBinRecord>>(
-      stream: _bins,
+  Widget _explorer() => StreamBuilder<String?>(
+    stream: _accountChanges,
+    initialData: _identity?.userId,
+    builder: (context, _) => FutureBuilder<AccountDetails>(
+      future: widget.account,
       builder: (context, snapshot) {
-        final bins = snapshot.data ?? <SmartBinRecord>[];
-
-        final available = bins.where((bin) =>
-        bin.status == 'normal' ||
-            bin.status == 'almost_full'
-        ).length;
-
-        final countText = snapshot.hasError
-            ? '—'
-            : snapshot.hasData
-            ? '${bins.length}'
-            : '…';
-
-        final availableText = snapshot.hasError
-            ? '—'
-            : snapshot.hasData
-            ? '$available'
-            : '…';
-
-        return Row(
-          children: [
-            Expanded(
-              child: _MiniStat(
-                value: countText,
-                label: 'Registered bins',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _MiniStat(
-                value: availableText,
-                label: 'Available bins',
-              ),
-            ),
-          ],
+        final details = snapshot.data;
+        final owner = _identity?.userId;
+        final ownProfile =
+            owner != null &&
+            details?.user.userId == owner &&
+            details?.customer.userId == owner &&
+            details?.user.userType == 'customer' &&
+            details?.user.status == 'active' &&
+            details?.customer.customerStatus == 'active';
+        final customer = ownProfile ? details!.customer : null;
+        final point =
+            validMapCoordinates(customer?.pickupLat, customer?.pickupLng)
+            ? LatLng(customer!.pickupLat!, customer.pickupLng!)
+            : null;
+        return SmartBinExplorer(
+          refreshController: _refresh,
+          onDispose: widget.onDispose,
+          pickupPoint: point,
         );
       },
-    );
-  }
-}
+    ),
+  );
 
-class SmartBinsPage extends StatelessWidget {
-  const SmartBinsPage({super.key});
+  @override
+  void dispose() {
+    _refresh.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return AppPage(
       children: [
-        ScreenTitle(
-          title: 'Smart Bin Map',
-          subtitle: 'Find nearby disposal points before travelling',
-          trailing: StatusBadge('OpenStreetMap', color: AppColors.blue),
-        ),
-        SizedBox(height: 18),
-        SmartBinRealtimeMap(height: 260),
-        SizedBox(height: 16),
-        SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              const _LiveBinStats(),
-              SizedBox(height: 14),
-              Divider(height: 1, color: context.colors.line),
-              SizedBox(height: 12),
-              InfoRow(label: 'Available', value: '0-70%'),
-              InfoRow(label: 'Near Full', value: '70-90%'),
-              InfoRow(label: 'Full', value: '90-100%'),
-            ],
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
+          decoration: BoxDecoration(
+            gradient: AppGradients.brand,
+            borderRadius: BorderRadius.circular(AppRadii.lg),
           ),
-        ),
-        SizedBox(height: 16),
-        SmartBinRealtimeList(),
-      ],
-    );
-  }
-}
-
-class DisposePage extends StatelessWidget {
-  const DisposePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPage(
-      children: [
-        ScreenTitle(
-          title: 'Disposal QR',
-          subtitle: 'Show this QR code to the Smart Bin scanner',
-          trailing: StatusBadge('Valid 02:00', color: AppColors.green),
-        ),
-        SizedBox(height: 18),
-        SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 22, 18, 18),
-          child: Column(
+          child: Row(
             children: [
-              Center(child: QrPreview()),
-              SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Disposal Session',
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Find a Smart Bin',
                       style: TextStyle(
-                        color: context.colors.ink,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        fontSize: 27,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.7,
                       ),
                     ),
-                  ),
-                  StatusBadge('Waiting', color: AppColors.amber),
-                ],
+                    SizedBox(height: 5),
+                    Text(
+                      'A better place for your old electronics.',
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
-              Divider(height: 24, color: context.colors.line),
-              InfoRow(label: 'User ID', value: 'USR-10215'),
-              InfoRow(label: 'Selected bin', value: 'SB-018'),
-              InfoRow(label: 'Session type', value: 'QR Verification'),
+              ListenableBuilder(
+                listenable: _refresh,
+                builder: (context, _) => IconButton(
+                  tooltip: _refresh.refreshing
+                      ? 'Refreshing Smart Bins'
+                      : 'Refresh Smart Bins',
+                  onPressed: _refresh.refreshing ? null : _refresh.refresh,
+                  icon: _refresh.refreshing
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: AppLoadingIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                            semanticsLabel: 'Refreshing Smart Bins',
+                          ),
+                        )
+                      : const Icon(Icons.refresh, color: Colors.white),
+                ),
+              ),
             ],
           ),
         ),
-        SizedBox(height: 16),
-        SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'AI Recognition Result',
-                      style: TextStyle(
-                        color: context.colors.ink,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  StatusBadge('Recognised', color: AppColors.green),
-                ],
-              ),
-              Divider(height: 24, color: context.colors.line),
-              InfoRow(label: 'Detected Item', value: 'USB Cable'),
-              InfoRow(label: 'Confidence', value: '94%'),
-              InfoRow(label: 'Reward points', value: '+20 pts'),
-              InfoRow(label: 'Record status', value: 'Saved'),
-            ],
-          ),
+        const SizedBox(height: 22),
+        const Text(
+          'Explore locations',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
-      ],
-    );
-  }
-}
-
-class RewardsPage extends StatelessWidget {
-  const RewardsPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPage(
-      children: [
-        ScreenTitle(
-          title: 'Reward Wallet',
-          subtitle: 'Earn points from successful Smart Bin disposal',
-          trailing: StatusBadge('1,860 pts', color: context.colors.muted),
+        const SizedBox(height: 4),
+        Text(
+          'Search a bin, then choose a map pin or result.',
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
-        SizedBox(height: 18),
-        _ProfileBanner(
-          initials: 'GJ',
-          title: 'Goh Jia Zhe',
-          subtitle: 'Smart Bin recycler - Level Silver',
-        ),
-        SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _MiniStat(value: '12', label: 'Disposals'),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: _MiniStat(value: '1,860', label: 'Total points'),
-            ),
-          ],
-        ),
-        SizedBox(height: 16),
-        SurfaceCard(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Reward History',
-                      style: TextStyle(
-                        color: context.colors.ink,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    'View All',
-                    style: TextStyle(
-                      color: context.colors.ink,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 12),
-              InfoRow(label: 'USB Cable - SB-018', value: '+20'),
-              InfoRow(label: 'Phone Charger - SB-011', value: '+35'),
-              InfoRow(label: 'Computer Mouse - SB-018', value: '+30'),
-            ],
-          ),
-        ),
-        SizedBox(height: 16),
-        VoucherCard(title: 'RM 5 Marketplace Voucher', points: '500 pts'),
+        const SizedBox(height: 12),
+        _explorer(),
       ],
     );
   }
@@ -818,99 +631,6 @@ class _HowItWorks extends StatelessWidget {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  const _MiniStat({required this.value, required this.label});
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return SurfaceCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: context.colors.ink,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: TextStyle(color: context.colors.muted, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProfileBanner extends StatelessWidget {
-  const _ProfileBanner({
-    required this.initials,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final String initials;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: AppGradients.brand,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        boxShadow: AppShadows.glow(AppColors.green),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 25,
-            backgroundColor: Colors.white.withValues(alpha: 0.22),
-            child: Text(
-              initials,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );

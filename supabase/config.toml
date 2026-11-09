@@ -1,0 +1,4 @@
+# Deployment is not authorized by adding this configuration.
+# Only the Smart Bin device endpoint uses custom per-device authentication.
+[functions.smart-bin-device]
+verify_jwt = false

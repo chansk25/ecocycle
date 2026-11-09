@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'dart:typed_data';
 
 import 'package:crop_your_image/crop_your_image.dart';
@@ -86,7 +87,7 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
                           baseColor: context.colors.ink,
                           maskColor: Colors.black54,
                           progressIndicator: const Center(
-                            child: CircularProgressIndicator(),
+                            child: AppLoadingIndicator(),
                           ),
                         ),
                       ),

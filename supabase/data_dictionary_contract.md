@@ -1,5 +1,174 @@
 # Project 1 section 4.2.2 data contract
 
+## Lifetime earned points and accepted-item guidance — 6 November 2026
+
+Rechecked both supplied PDFs, section 4.2.2 (Smart Bin report PDF p.95 and
+Home Collection report PDF p.129). All five original `reward_account` fields
+remain. `total_points` still means the current spendable balance.
+`RewardAccount.lifetimeEarnedPoints` maps the optional RPC JSON property
+`lifetime_earned_points`, derived from the complete ledger with the existing
+tier policy. It is not a stored attribute or a second wallet/balance. No original
+attribute is renamed, omitted or added to the database. The migration
+`reward_lifetime_earned_20261106.sql` was subsequently approved and applied to
+the linked ecoCycle project on 6 November 2026. See the deployment evidence in
+`reward_lifetime_earned_deployment_20261106.md`.
+
+The common accepted-item guidance uses the Smart Bin report's section 2.1.5,
+PDF p.22 (printed p.20): USB cables, phone chargers, wired earphones, computer
+mice. It is presentation content shared by bin/disposal screens, not a new entity,
+per-bin database policy, AI classifier configuration or evidence of tested hardware.
+
+## Smart Bin address search and directions — 6 November 2026
+
+Checked against section 4.2.2, Tables 4.13–4.14 (archived source tables 23–24).
+The existing `bin_location.address` is now fetched by the customer bin explorer
+and mapped to `SmartBinRecord.address`. `SmartBinRecord` remains a flattened
+display projection; its existing fields are retained. `name` is the legacy alias
+of `smart_bin.bin_code`, not a new persisted name. The complete `DisposalBin`
+and `DisposalBinLocation` dictionary models and all database attributes remain
+unchanged. No entity or stored attribute is added, renamed or removed.
+
+Directions links use the existing location latitude/longitude. Search, selection,
+external-link loading and errors are transient UI state, not persisted data.
+
+## Reward level policy and voucher extension — 5 November 2026
+
+The owner approved Basic/Silver/Gold thresholds of 0/500/2,000 lifetime verified
+earned points, excluding reversed earnings and opening balances. Local
+`reward_tiers_20261105.sql` uses the existing `reward_account.tier_level` and ledger
+attributes; no entity/attribute is added or omitted. This migration was subsequently
+approved and applied on 5 November 2026.
+The owner subsequently approved continuing with the [voucher design](reward_voucher_extension_design.md).
+`reward_vouchers_20261105.sql` was also approved and applied to shared Supabase;
+see [deployment verification](reward_voucher_deployment_20261105.md).
+All original account/ledger/customer/Marketplace attributes remain. Added entities:
+
+| Entity | Complete implemented attributes |
+| --- | --- |
+| reward_offer | offer_id, offer_key, version, title, reward_kind, points_cost, discount_cents, minimum_spend_cents, validity_days, stock_limit, redeemed_count, is_active, available_from, available_to, terms, created_by, created_at |
+| reward_redemption | redemption_id, reward_account_id, offer_id, reward_transaction_id, idempotency_key, redemption_status, issued_at, expires_at, used_at |
+| reward_voucher_reservation | reservation_id, redemption_id, checkout_id, reservation_status, reserved_at, hold_until, released_at |
+
+Added `marketplace_checkout`: `subtotal_cents`, `discount_cents`,
+`voucher_reservation_id`. Added `orders`: `subtotal_cents`, `discount_cents`,
+`redemption_id`. Existing `total_amount` stays the payable RM amount and existing
+item prices remain original prices. Money-off vouchers only are currently
+implemented; `reward_kind` is restricted to `marketplace_discount` and
+`discount_cents` is required. Minimum spend leaves at least RM2 payable.
+
+Dart offer/redemption models map every attribute to camelCase. RPC `display_status`
+is a computed expiry label, not a stored status rename; the embedded `offer` is
+the immutable version join. Reservation attributes are server-only. Pending
+redemption keys in SharedPreferences and selection/paging/loading are client
+state, not new database columns. The seven original reward_transaction fields
+remain, with `reward_redemption` as the previously reserved redemption source.
+See [implementation/deployment details](reward_voucher_implementation.md).
+
+## Shared Reward Phase 3 foundation — approved local implementation
+
+After owner approval of Phase 3A, `shared_reward_phase3_20261105.sql` implements
+all original reward attributes. It was applied to shared Supabase with separate
+owner approval on 5 November 2026. UUID/TIMESTAMPTZ
+mappings follow [the field specification](shared_reward_phase3_design.md).
+
+- `reward_account`: all five original attributes; no additional columns.
+- `reward_transaction`: all seven originals plus approved `idempotency_key`,
+  `rule_id`, `balance_after`, `reverses_transaction_id`, `actor_user_id`, `reason`,
+  `calculation_breakdown`.
+- New `reward_rule`: `rule_id`, `rule_key`, `version`, `source_type`,
+  `item_category`, `base_points`, `weight_points_per_kg`, `campaign_bonus_points`,
+  `campaign_start_at`, `campaign_end_at`, `max_points`, `rounding_mode`,
+  `effective_from`, `effective_to`, `is_active`, `created_at`, `created_by`.
+
+Dart models retain these attributes using camelCase. Actor, reason and calculation
+fields are nullable in customer responses because the RPC omits internal data;
+admin responses include them. Wallet `displayName` comes from the existing profile
+join, not a new stored attribute. Filters/pagination/loading/notices are UI state.
+The private schema adds functions only. Existing audit logs record rule changes.
+`profiles.reward_points` becomes an atomic compatibility projection of the wallet.
+See [implementation notes](shared_reward_phase3_implementation.md) for safeguards.
+
+## Shared Reward Phase 3A review - 5 November 2026 (proposal only)
+
+Both reports' reward dictionaries were rechecked: all five `reward_account`
+attributes and all seven `reward_transaction` attributes are retained in the
+[approval design](shared_reward_phase3_design.md). That design separately lists
+the proposed UUID/time mappings, seven additional transaction attributes and
+the complete new `reward_rule` entity. These are reported to the owner for
+approval, not implemented dictionary/schema changes. The
+[read-only review](reward_phase3a_review_20261105.md) records live balances,
+role/customer mapping, privileges and profile-guard compatibility constraints.
+No reward table, model, persistence path or balance was changed in Phase 3A.
+
+## Smart Bin Phase 2B — 5 November 2026 (Flutter only)
+
+The new `smart_bin_disposal_data.dart` models were checked against the Smart Bin
+report's section 4.2.2, PDF pages 102–104 (printed 100–102), and the Phase 2A
+contract below. `DisposalQrSession` retains all six dictionary fields and the
+six Phase 2A verification/closure fields. `SmartBinDisposal` retains all seven
+dictionary fields and the three Phase 2A device/verification fields.
+`DisposalBin` and `DisposalBinLocation` retain all six fields of each entity.
+Database snake_case maps directly to Dart camelCase, e.g. `expired_at` to
+`expiredAt`, `qr_session_id` to `qrSessionId`, and `disposed_at` to `disposedAt`.
+No dictionary attributes were renamed in storage or omitted from these models.
+
+`IssuedDisposalQr.payload` and `serverTime` represent the existing RPC response's
+`qr_payload` and `server_time`; these are transient UI data, not new database
+attributes. The payload is held only in memory. Snapshot, countdown, selected
+bin, history pagination and loading/error state are also UI-only. There are no
+new SQL columns, tables, reward structures or balance writes in Phase 2B.
+Customer identity is resolved from authenticated `user_id` to `customer_id`.
+
+
+## Smart Bin Phase 2A — 4 November 2026 (local, not deployed)
+
+`smart_bin_phase2a_20261104.sql` implements all six `qr_code_session` and all
+seven `disposal_record` dictionary attributes, checked against section 4.2.2 in
+both supplied Project 1 PDFs. No attribute is omitted or renamed. IDs use UUIDs
+to match the existing customer/bin relationships; `expired_at` retains its
+original name. `customer_id` references `customer.customer_id`, resolved through
+`customer.user_id`, rather than assuming it equals the Auth user ID.
+
+Additional attributes, reported for the project owner's review:
+
+| Entity | Added attributes | Purpose |
+| --- | --- | --- |
+| `qr_code_session` | `verified_at`, `verified_device_id`, `verification_request_id`, `evidence_deadline`, `closed_at`, `failure_reason` | Server verification time/device, retry identity, bounded deposit window and closure reason. |
+| `disposal_record` | `recorded_by_device_id`, `device_event_id`, `verified_at` | Authenticated event attribution, deduplication and future authoritative acceptance time. |
+
+New operational entities are in an unexposed schema, not customer-readable
+profile columns. Their complete attributes are:
+
+- `smart_bin_private.device`: `device_id`, `bin_id`, `label`, `secret_hash`,
+  `created_at`, `revoked_at`, `last_seen_at`, `window_started_at`, `request_count`,
+  `telemetry_sequence`, `telemetry_fill_level`, `telemetry_sampled_at`.
+- `smart_bin_private.session_secret`: `qr_session_id`, `token_hash`.
+- `smart_bin_private.event`: `event_id`, `event_type`, `qr_session_id`,
+  `device_id`, `actor_id`, `occurred_at`.
+
+Only hashes of device and QR secrets are persisted. Public session metadata may
+be subscribed to through RLS; secrets are never published through Realtime.
+`session_status` keeps `active`, `used`, `expired`, `failed`. A `used` QR means
+authorization consumed, not disposal completed. A separate device event creates
+a `pending` disposal with non-null `item_type = 'unclassified'`; `disposed_at`
+records server receipt time, not a measured hardware time. Following the owner's
+5 November review, `disposal_record.qr_session_id` is tightened to NOT NULL:
+this deliberately strengthens the report's nullable constraint; the attribute
+and its name remain intact. Applying to existing null references fails rather
+than inventing QR sessions or deleting records. Device telemetry sequence/fill/
+UTC sample time are new operational attributes for freshness and replay checks.
+The statuses `accepted`, `rejected`, `reviewed` are reserved for future trusted
+processing; this phase has no acceptance or reward endpoint. `verified_at` on a
+disposal stays null until future evidence review accepts it.
+
+Existing `bin_location`/`smart_bin` attributes, profile fields, Home Collection,
+Marketplace and authentication functions are unchanged. No reward tables,
+balances, rules or transactions are implemented or changed by Phase 2A.
+`profiles.reward_points` remains untouched. The proposed one-wallet migration and
+updated phase order are in [Shared Reward design proposal](shared_reward_design_proposal.md),
+which requires approval before reward schema implementation. See the
+[Phase 2A backend guide](smart_bin_phase2a.md) for API and deployment boundaries.
+
 ## Complete dictionary snapshot — 2 November 2026
 
 The consolidated dictionary preserves all 20 original entities and 133 original

@@ -1,0 +1,550 @@
+import 'dart:async';
+
+import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
+import 'package:ecocycle/src/screens/customer/dispose_page.dart';
+import 'package:ecocycle/src/services/handover_qr.dart';
+import 'package:ecocycle/src/theme/app_theme.dart';
+import 'package:ecocycle/src/widgets/qr_code_view.dart';
+import 'package:ecocycle/src/widgets/app_widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'support/smart_bin_fixtures.dart';
+import 'handover_qr_test.dart' show qrPhoto;
+
+void main() {
+  late MemoryDisposalStore store;
+  setUp(() {
+    store = MemoryDisposalStore(DateTime.now().toUtc());
+  });
+  tearDown(() async {
+    await store.close();
+  });
+
+  Future<void> open(
+    WidgetTester tester, {
+    ThemeData? theme,
+    double textScale = 1,
+    String? requestedBinId,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme ?? AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: DisposePage(store: store, requestedBinId: requestedBinId),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> selectAndCreate(WidgetTester tester) async {
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Generate QR').hitTestable(),
+      160,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Generate QR'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'selected bin details use readable label and value rows on wide and narrow screens',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      for (final narrow in [false, true]) {
+        await tester.pumpWidget(const SizedBox());
+        tester.view.physicalSize = Size(narrow ? 320 : 480, 820);
+        await open(
+          tester,
+          theme: narrow ? AppTheme.dark : AppTheme.light,
+          textScale: narrow ? 1.4 : 1,
+        );
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
+        await tester.pumpAndSettle();
+        final metrics = find.byKey(const ValueKey('disposal-bin-metrics'));
+        expect(metrics, findsOneWidget);
+        expect(
+          find.descendant(of: metrics, matching: find.text('Bin details')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: metrics, matching: find.text('Normal')),
+          findsOneWidget,
+        );
+        expect(find.text('Address'), findsNothing);
+        expect(find.text('18 Jalan Maju'), findsNothing);
+        final badge = find.descendant(
+          of: metrics,
+          matching: find.byType(StatusBadge),
+        );
+        final alignedBadge = find
+            .ancestor(of: badge, matching: find.byType(Align))
+            .first;
+        expect(
+          tester.getTopRight(badge).dx,
+          closeTo(tester.getTopRight(alignedBadge).dx, .01),
+        );
+        for (final pair in [('Fill level', '40%')]) {
+          final label = find.descendant(
+            of: metrics,
+            matching: find.text(pair.$1),
+          );
+          final value = find.descendant(
+            of: metrics,
+            matching: find.text(pair.$2),
+          );
+          expect(tester.getTopLeft(label).dy, tester.getTopLeft(value).dy);
+          expect(
+            tester.getTopLeft(value).dx,
+            greaterThan(tester.getTopRight(label).dx),
+          );
+        }
+        expect(find.text('Monitoring updated'), findsOneWidget);
+        expect(store.createCount, 0);
+        expect(find.byType(QrCodeView), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'opening Dispose for a bin preselects it without generating a QR',
+    (tester) async {
+      await open(tester, requestedBinId: binId);
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(
+              find.byType(DropdownButtonFormField<String>),
+            )
+            .initialValue,
+        binId,
+      );
+      expect(
+        find.byKey(const ValueKey('disposal-bin-metrics')),
+        findsOneWidget,
+      );
+      expect(store.createCount, 0);
+      expect(store.records, isEmpty);
+      expect(find.byType(QrCodeView), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'accepted-item guidance lists report categories without starting a session',
+    (tester) async {
+      await open(tester, requestedBinId: binId);
+      final action = find.widgetWithText(TextButton, 'Accepted items');
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      for (final name in [
+        'USB cables',
+        'Phone chargers',
+        'Wired earphones',
+        'Computer mice',
+      ]) {
+        expect(find.text(name), findsOneWidget);
+      }
+      expect(store.createCount, 0);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(
+              find.byType(DropdownButtonFormField<String>),
+            )
+            .initialValue,
+        binId,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'real bin selection renders server QR without prototype AI or points',
+    (tester) async {
+      await open(tester);
+      expect(find.byType(QrCodeView), findsNothing);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('disposal-step-0')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      await selectAndCreate(tester);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('disposal-step-1')).hitTestable(),
+        -160,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('disposal-step-1')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      await tester.scrollUntilVisible(
+        find.byType(QrCodeView).hitTestable(),
+        160,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<QrCodeView>(find.byType(QrCodeView)).data,
+        qrPayload,
+      );
+      expect(find.textContaining('Valid '), findsOneWidget);
+      expect(find.text('USR-10215'), findsNothing);
+      expect(find.text('94%'), findsNothing);
+      expect(find.text('+20 pts'), findsNothing);
+      expect(store.records, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('cancel hides the code and displays confirmed cancellation', (
+    tester,
+  ) async {
+    await open(tester);
+    await selectAndCreate(tester);
+    await tester.scrollUntilVisible(find.text('Cancel QR').hitTestable(), 160);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel QR'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QrCodeView), findsNothing);
+    expect(find.text('QR cancelled'), findsWidgets);
+    expect(store.cancelCount, 1);
+  });
+
+  testWidgets('steps occupy equal thirds of the content width', (tester) async {
+    for (final width in [320.0, 520.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      await open(tester);
+      final steps = List.generate(
+        3,
+        (index) => tester.getRect(find.byKey(ValueKey('disposal-step-$index'))),
+      );
+      final card = tester.getRect(find.byType(SurfaceCard).first);
+      expect(steps.first.left, closeTo(card.left, 0.1));
+      expect(steps.last.right, closeTo(card.right, 0.1));
+      for (final step in steps) {
+        expect(step.width, closeTo(card.width / 3, 0.1));
+      }
+      expect(steps[1].center.dx, closeTo(card.center.dx, 0.1));
+      expect(tester.takeException(), isNull);
+    }
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  });
+
+  testWidgets(
+    'failed generation shows a persistent inline error without failing history',
+    (tester) async {
+      store.createError = const PostgrestException(
+        message: 'Bin unavailable or monitoring is stale.',
+      );
+      await open(tester);
+      await selectAndCreate(tester);
+      expect(find.byKey(const Key('disposal-action-error')), findsOneWidget);
+      expect(find.text('QR could not be generated'), findsOneWidget);
+      expect(find.text('Ready for your QR'), findsNothing);
+      expect(find.textContaining('This bin is unavailable'), findsOneWidget);
+      expect(find.byType(QrCodeView), findsNothing);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('disposal-action-error')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('No disposal records yet.').hitTestable(),
+        160,
+      );
+      expect(
+        find.text('Disposal history could not be confirmed.'),
+        findsNothing,
+      );
+      expect(store.records, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'idle polling keeps the empty page and selection mounted without a spinner',
+    (tester) async {
+      await open(tester);
+      await tester.scrollUntilVisible(
+        find.text('No disposal records yet.').hitTestable(),
+        160,
+      );
+      await tester.pumpAndSettle();
+      final page = tester.widget<AppPage>(find.byType(AppPage));
+      store.loading = Completer<DisposalSnapshot>();
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('No disposal records yet.'), findsOneWidget);
+      expect(
+        identical(tester.widget<AppPage>(find.byType(AppPage)), page),
+        isTrue,
+      );
+      store.loading!.complete(
+        const DisposalSnapshot(
+          customerId: customerId,
+          session: null,
+          records: [],
+          hasMore: false,
+        ),
+      );
+      await tester.pump();
+      expect(
+        identical(tester.widget<AppPage>(find.byType(AppPage)), page),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'background polls preserve QR widget and realtime still shows a pending deposit',
+    (tester) async {
+      await open(tester);
+      await selectAndCreate(tester);
+      final qr = tester.widget<QrCodeView>(find.byType(QrCodeView));
+      await tester.pump(const Duration(seconds: 10));
+      expect(
+        identical(tester.widget<QrCodeView>(find.byType(QrCodeView)), qr),
+        isTrue,
+      );
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, status: 'used'),
+      );
+      store.records = [SmartBinDisposal.fromMap(disposalRow(store.time))];
+      store.events.add(null);
+      await tester.pumpAndSettle();
+      expect(find.byType(QrCodeView), findsNothing);
+      expect(find.text('Disposal: Pending verification'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('disposal-step-2')).hitTestable(),
+        -160,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('disposal-step-2')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(find.textContaining('SB-JHR-001'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'undeployed backend shows a recoverable message and no invented success',
+    (tester) async {
+      store.loadError = const PostgrestException(
+        message: 'absent',
+        code: 'PGRST205',
+      );
+      await open(tester);
+      expect(find.textContaining('not available yet'), findsOneWidget);
+      expect(find.byType(QrCodeView), findsNothing);
+      expect(find.text('Saved'), findsNothing);
+      expect(find.byTooltip('Reload disposal data'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'detail polling keeps its record visible and only rebuilds for changed status',
+    (tester) async {
+      store.records = [SmartBinDisposal.fromMap(disposalRow(store.time))];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: DisposalDetailPage(store: store, disposalId: disposalId),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final page = tester.widget<AppPage>(find.byType(AppPage));
+      store.detailLoading = Completer<SmartBinDisposal?>();
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.text('Pending verification'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(
+        identical(tester.widget<AppPage>(find.byType(AppPage)), page),
+        isTrue,
+      );
+      store.detailLoading!.complete(
+        SmartBinDisposal.fromMap(disposalRow(store.time)),
+      );
+      await tester.pump();
+      expect(
+        identical(tester.widget<AppPage>(find.byType(AppPage)), page),
+        isTrue,
+      );
+      store.detailLoading = null;
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(store.time),
+          'item_type': 'USB Cable',
+          'disposal_status': 'accepted',
+          'verified_at': store.time.toIso8601String(),
+        }),
+      ];
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Accepted'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'pending history opens authenticated details and clears on logout',
+    (tester) async {
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, status: 'used'),
+      );
+      store.records = [SmartBinDisposal.fromMap(disposalRow(store.time))];
+      await open(tester);
+      await tester.scrollUntilVisible(
+        find.text('Awaiting item recognition').hitTestable(),
+        220,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Awaiting item recognition'));
+      await tester.pumpAndSettle();
+      expect(find.text('Disposal details'), findsOneWidget);
+      expect(find.text('Pending verification'), findsOneWidget);
+      expect(find.text(disposalId), findsOneWidget);
+      store.signOut();
+      await tester.pumpAndSettle();
+      expect(find.text(disposalId), findsNothing);
+      expect(
+        find.text('This disposal is unavailable for your account.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('small dark screen displays disposal controls without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await open(tester, theme: AppTheme.dark);
+    await selectAndCreate(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final status in ['offline', 'full', 'maintenance']) {
+    testWidgets(
+      '$status bin checks eligibility on Generate and preserves selection',
+      (tester) async {
+        await store.close();
+        store = _UnavailableBinStore(status);
+        store.createError = const PostgrestException(
+          message: 'Bin unavailable or monitoring is stale.',
+        );
+        if (status == 'offline') {
+          tester.view.physicalSize = const Size(320, 740);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+        }
+        await open(
+          tester,
+          theme: status == 'offline' ? AppTheme.dark : AppTheme.light,
+          textScale: status == 'offline' ? 1.4 : 1,
+        );
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Generate QR').hitTestable(),
+          150,
+        );
+        await tester.pumpAndSettle();
+        final button = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Generate QR'),
+        );
+        expect(button.onPressed, isNotNull);
+        expect(find.byKey(const Key('disposal-action-error')), findsNothing);
+        expect(find.text('Generate a disposal QR'), findsOneWidget);
+        expect(find.byType(QrCodeView), findsNothing);
+        expect(find.text('Check connection'), findsNothing);
+        expect(store.createCount, 0);
+        await tester.tap(find.text('Generate QR'));
+        await tester.pumpAndSettle();
+        expect(store.createCount, 1);
+        expect(find.byKey(const Key('disposal-action-error')), findsOneWidget);
+        expect(find.textContaining('This bin is unavailable'), findsOneWidget);
+        expect(find.byType(QrCodeView), findsNothing);
+        expect(store.records, isEmpty);
+        final loads = store.loads;
+        await tester.scrollUntilVisible(
+          find.byTooltip('Reload disposal data').hitTestable(),
+          -160,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Reload disposal data'));
+        await tester.pumpAndSettle();
+        expect(store.loads, loads + 1);
+        expect(store.createCount, 1);
+        await tester.scrollUntilVisible(
+          find.byType(DropdownButtonFormField<String>).hitTestable(),
+          -160,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<DropdownButtonFormField<String>>(
+                find.byType(DropdownButtonFormField<String>),
+              )
+              .initialValue,
+          binId,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  test(
+    'full-length disposal QR decodes with the existing QR encoder',
+    () async {
+      expect(await decodeQrPhoto(qrPhoto(qrPayload)), qrPayload);
+    },
+  );
+}
+
+class _UnavailableBinStore extends MemoryDisposalStore {
+  _UnavailableBinStore(this.status) : super(DateTime.now().toUtc());
+  final String status;
+  @override
+  Future<List<DisposalBin>> bins() async => [
+    DisposalBin.fromMap({
+      ...binRow(time),
+      'status': status,
+      'fill_level': status == 'full' ? 95 : 0,
+    }),
+  ];
+}

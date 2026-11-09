@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
@@ -586,7 +587,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                     child: SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AppLoadingIndicator(strokeWidth: 2),
                     ),
                   )
                 : null,
@@ -638,7 +639,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       const _FieldLabel('03', 'Storage / variant'),
       const SizedBox(height: 8),
       if (_loadingVariants)
-        const Center(child: CircularProgressIndicator())
+        const Center(child: AppLoadingIndicator())
       else
         Wrap(
           spacing: 8,
@@ -686,7 +687,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
               ? const SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: AppLoadingIndicator(strokeWidth: 2),
                 )
               : const Icon(AppIcons.refresh),
         ),
@@ -944,7 +945,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
           ? SizedBox(
               width: 18,
               height: 18,
-              child: CircularProgressIndicator(
+              child: AppLoadingIndicator(
                 strokeWidth: 2,
                 color: context.colors.muted,
               ),
@@ -1001,7 +1002,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AppLoadingIndicator(strokeWidth: 2),
                   )
                 : const Icon(AppIcons.refresh),
           ),
@@ -1056,7 +1057,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
             ? const SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AppLoadingIndicator(strokeWidth: 2),
               )
             : const Icon(AppIcons.calendar),
         label: Text(

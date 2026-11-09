@@ -31,7 +31,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo for the EcoCycle profile.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Share the collector's location with the assigned customer during an active pickup.</string>
+	<string>Use your current location for Smart Bin navigation, or share the collector's location with the assigned customer during an active pickup.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

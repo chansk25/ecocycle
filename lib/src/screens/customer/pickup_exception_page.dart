@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -209,7 +210,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
         }
         if (!snapshot.hasData) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoadingIndicator());
           }
           return AppPage(
             maxWidth: 540,

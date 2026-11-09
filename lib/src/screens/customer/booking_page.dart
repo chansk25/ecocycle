@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -540,7 +541,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           }),
           onDismiss: () => setState(() => _suggestedAddress = null),
         ),
-      if (_loadingAccount) const LinearProgressIndicator(),
+      if (_loadingAccount) const Center(child: AppLoadingIndicator()),
       if (_accountError != null) ...[
         Text(_accountError!, style: TextStyle(color: context.colors.red)),
         TextButton.icon(
@@ -585,7 +586,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 8),
-      if (_loadingSlots) const LinearProgressIndicator(),
+      if (_loadingSlots) const Center(child: AppLoadingIndicator()),
       Wrap(
         spacing: 8,
         runSpacing: 4,
@@ -658,7 +659,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
             ? SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(
+                child: AppLoadingIndicator(
                   strokeWidth: 2,
                   color: context.colors.muted,
                 ),

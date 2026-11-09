@@ -16,6 +16,11 @@ class EcoMap extends StatelessWidget {
     this.height = 220,
     this.zoom = 13.2,
     this.fitPins = false,
+    this.onPinTap,
+    this.mapController,
+    this.onMapReady,
+    this.selectedPinIndex,
+    this.tileProvider,
   });
 
   final LatLng center;
@@ -24,6 +29,11 @@ class EcoMap extends StatelessWidget {
   final double height;
   final double zoom;
   final bool fitPins;
+  final ValueChanged<MapPinData>? onPinTap;
+  final MapController? mapController;
+  final VoidCallback? onMapReady;
+  final int? selectedPinIndex;
+  final TileProvider? tileProvider;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +43,9 @@ class EcoMap extends StatelessWidget {
         height: height,
         width: double.infinity,
         child: FlutterMap(
+          mapController: mapController,
           options: MapOptions(
+            onMapReady: onMapReady,
             initialCenter: center,
             initialZoom: zoom,
             initialCameraFit: fitPins && pins.length + route.length > 1
@@ -49,6 +61,7 @@ class EcoMap extends StatelessWidget {
           ),
           children: [
             TileLayer(
+              tileProvider: tileProvider,
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.example.ecocycle',
             ),
@@ -63,7 +76,10 @@ class EcoMap extends StatelessWidget {
                 ],
               ),
             MarkerLayer(
-              markers: pins.map((pin) => _buildMarker(context, pin)).toList(),
+              markers: List.generate(
+                pins.length,
+                (index) => _buildMarker(context, pins[index], index),
+              ),
             ),
             const RichAttributionWidget(
               attributions: [
@@ -76,30 +92,51 @@ class EcoMap extends StatelessWidget {
     );
   }
 
-  Marker _buildMarker(BuildContext context, MapPinData pin) {
+  Marker _buildMarker(BuildContext context, MapPinData pin, int index) {
+    final selected = selectedPinIndex == index;
     return Marker(
       point: pin.point,
-      width: 44,
-      height: 44,
-      child: GestureDetector(
-        onTap: () => _showPinSheet(context, pin),
-        child: Container(
-          decoration: BoxDecoration(
-            color: context.colors.panel,
-            shape: BoxShape.circle,
-            border: Border.all(color: pin.color, width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.ink.withValues(alpha: 0.18),
-                blurRadius: 12,
-                offset: const Offset(0, 5),
+      width: selected ? 56 : 44,
+      height: selected ? 56 : 44,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: '${pin.title}. ${pin.subtitle}',
+        child: Tooltip(
+          message: '${pin.title}\n${pin.subtitle}',
+          child: GestureDetector(
+            key: ValueKey('eco-map-pin-$index'),
+            onTap: () {
+              if (onPinTap != null) {
+                onPinTap!(pin);
+              } else {
+                _showPinSheet(context, pin);
+              }
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                color: selected
+                    ? context.colors.greenSoft
+                    : context.colors.panel,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? context.colors.green : pin.color,
+                  width: selected ? 3 : 2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.ink.withValues(alpha: 0.18),
+                    blurRadius: 12,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: Icon(
-            pin.icon,
-            color: context.colors.tone(pin.color),
-            size: 22,
+              child: Icon(
+                pin.icon,
+                color: context.colors.tone(pin.color),
+                size: selected ? 27 : 22,
+              ),
+            ),
           ),
         ),
       ),

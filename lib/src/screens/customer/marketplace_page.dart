@@ -1,9 +1,13 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/marketplace_data.dart';
+import '../../models/reward_voucher_data.dart';
+import '../../services/reward_voucher_store.dart';
+import 'voucher_picker_page.dart';
 import '../../models/marketplace_order.dart';
 import '../../models/service_flow_data.dart';
 import '../../services/marketplace_store.dart';
@@ -25,12 +29,14 @@ class MarketplacePage extends StatefulWidget {
     this.requestedProductId,
     this.requestVersion = 0,
     this.store,
+    this.voucherStore,
   });
 
   final bool active;
   final String? requestedProductId;
   final int requestVersion;
   final MarketplaceStore? store;
+  final RewardVoucherStore? voucherStore;
 
   @override
   State<MarketplacePage> createState() => _MarketplacePageState();
@@ -61,6 +67,7 @@ class _MarketplacePageState extends State<MarketplacePage>
   List<MarketplaceProduct> _checkoutProducts = [];
   String? _checkoutError;
   String _checkoutAddress = '';
+  RewardVoucher? _voucher;
   _MarketFilter _filter = _MarketFilter.all;
   _MarketSort _sort = _MarketSort.newest;
 
@@ -208,6 +215,7 @@ class _MarketplacePageState extends State<MarketplacePage>
     _pendingCheckout = null;
     _checkoutProducts = [];
     _checkoutAddress = '';
+    _voucher = null;
   }
 
   Future<MarketplaceCheckoutState?> _syncCheckout({bool silent = false}) async {
@@ -369,6 +377,25 @@ class _MarketplacePageState extends State<MarketplacePage>
     if (mounted) setState(() => _checkoutError = null);
   }
 
+  Future<void> _chooseVoucher() async {
+    final selected = await Navigator.of(context).push<RewardVoucher>(
+      MaterialPageRoute(
+        builder: (_) => VoucherPickerPage(
+          store:
+              widget.voucherStore ??
+              SupabaseRewardVoucherStore(Supabase.instance.client),
+          subtotalCents: (_cartTotal * 100).round(),
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() {
+        _voucher = selected;
+        _checkoutError = null;
+      });
+    }
+  }
+
   Future<void> _checkout() async {
     if (_selectedCartEntries.isEmpty ||
         _busy ||
@@ -390,6 +417,17 @@ class _MarketplacePageState extends State<MarketplacePage>
       );
       return;
     }
+    final voucher = _voucher;
+    if (voucher != null &&
+        (!voucher.usable ||
+            (_cartTotal * 100).round() < voucher.offer.minimumSpendCents ||
+            (_cartTotal * 100).round() - voucher.offer.discountCents < 200)) {
+      setState(
+        () => _checkoutError =
+            'This voucher cannot be used for this order. Choose another or remove it.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _checkoutError = null;
@@ -401,12 +439,14 @@ class _MarketplacePageState extends State<MarketplacePage>
       _selectedCartEntries,
     );
     final reviewedAddress = _address.text.trim();
-    final reviewedTotalCents = (_cartTotal * 100).round();
+    final reviewedTotalCents =
+        (_cartTotal * 100).round() - (_voucher?.offer.discountCents ?? 0);
     try {
       final link = await store.startCheckout(
         cart,
         reviewedAddress,
         expectedTotalCents: reviewedTotalCents,
+        rewardRedemptionId: _voucher?.redemptionId,
       );
       if (!mounted) return;
       setState(() {
@@ -678,7 +718,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       ),
       const SizedBox(height: 14),
       if (_loading)
-        const Center(child: CircularProgressIndicator())
+        const Center(child: AppLoadingIndicator())
       else if (_error != null)
         _MarketEmpty(
           icon: AppIcons.offline,
@@ -1027,10 +1067,33 @@ class _MarketplacePageState extends State<MarketplacePage>
           const Divider(height: 32),
           AmountRow(label: 'Subtotal', value: 'RM ${total.toStringAsFixed(2)}'),
           const AmountRow(label: 'Shipping', value: 'RM 0.00'),
+          if (_checkoutLink == null)
+            TextButton.icon(
+              onPressed: _busy || _checkingPayment ? null : _chooseVoucher,
+              icon: const Icon(Icons.local_offer_outlined),
+              label: Text(
+                _voucher == null
+                    ? 'Choose reward voucher'
+                    : 'Change reward voucher',
+              ),
+            ),
+          if (_voucher != null) ...[
+            AmountRow(
+              label: _voucher!.offer.title,
+              value:
+                  '-RM ${(_voucher!.offer.discountCents / 100).toStringAsFixed(2)}',
+            ),
+            if (_checkoutLink == null)
+              TextButton(
+                onPressed: _busy ? null : () => setState(() => _voucher = null),
+                child: const Text('Remove voucher'),
+              ),
+          ],
           const Divider(height: 26),
           AmountRow(
             label: 'Total',
-            value: 'RM ${total.toStringAsFixed(2)}',
+            value:
+                'RM ${(total - (_voucher?.offer.discountCents ?? 0) / 100).toStringAsFixed(2)}',
             emphasized: true,
           ),
           const SizedBox(height: 12),
@@ -1078,7 +1141,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AppLoadingIndicator(strokeWidth: 2),
                     )
                   : const Icon(AppIcons.lock),
               label: const Text('Continue to secure payment'),
@@ -1139,7 +1202,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       ),
       const SizedBox(height: 12),
       if (_ordersLoading)
-        const Center(child: CircularProgressIndicator())
+        const Center(child: AppLoadingIndicator())
       else if (_orders.isEmpty)
         const _MarketEmpty(
           icon: AppIcons.receipt,
@@ -1274,7 +1337,7 @@ class _MarketplacePreviewState extends State<MarketplacePreview> {
       if (!snapshot.hasData) {
         return const SizedBox(
           height: 80,
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: AppLoadingIndicator()),
         );
       }
       final visible = snapshot.data!.take(2).toList();

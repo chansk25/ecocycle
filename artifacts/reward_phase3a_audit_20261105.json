@@ -1,0 +1,232 @@
+{
+  "audited_at": "2026-11-05T19:36:38.692172+08:00",
+  "balances_by_role_and_status": [
+    {
+      "maximum_points": 0,
+      "minimum_points": 0,
+      "nonzero_balances": 0,
+      "profiles": 1,
+      "role": "admin",
+      "status": "active",
+      "total_points": 0
+    },
+    {
+      "maximum_points": 0,
+      "minimum_points": 0,
+      "nonzero_balances": 0,
+      "profiles": 1,
+      "role": "admin",
+      "status": "inactive",
+      "total_points": 0
+    },
+    {
+      "maximum_points": 0,
+      "minimum_points": 0,
+      "nonzero_balances": 0,
+      "profiles": 1,
+      "role": "collector",
+      "status": "active",
+      "total_points": 0
+    },
+    {
+      "maximum_points": 0,
+      "minimum_points": 0,
+      "nonzero_balances": 0,
+      "profiles": 2,
+      "role": "customer",
+      "status": "active",
+      "total_points": 0
+    },
+    {
+      "maximum_points": 0,
+      "minimum_points": 0,
+      "nonzero_balances": 0,
+      "profiles": 1,
+      "role": "customer",
+      "status": "inactive",
+      "total_points": 0
+    }
+  ],
+  "customer_roles": [
+    {
+      "customer_status": "active",
+      "profile_deleted": false,
+      "profile_role": "customer",
+      "profile_status": "active",
+      "rows": 2
+    },
+    {
+      "customer_status": "inactive",
+      "profile_deleted": true,
+      "profile_role": "customer",
+      "profile_status": "inactive",
+      "rows": 1
+    },
+    {
+      "customer_status": "active",
+      "profile_deleted": false,
+      "profile_role": "collector",
+      "profile_status": "active",
+      "rows": 1
+    },
+    {
+      "customer_status": "active",
+      "profile_deleted": false,
+      "profile_role": "admin",
+      "profile_status": "active",
+      "rows": 1
+    },
+    {
+      "customer_status": "active",
+      "profile_deleted": false,
+      "profile_role": "admin",
+      "profile_status": "inactive",
+      "rows": 1
+    }
+  ],
+  "identity_checks": {
+    "customer_profile_not_customer_role": 3,
+    "customer_profiles_without_customer_row": 0,
+    "customer_rows": 6,
+    "customer_without_profile": 0,
+    "deleted_customer_profiles": 1,
+    "deleted_profiles_with_nonzero_balance": 0,
+    "duplicate_customer_user_groups": 0,
+    "negative_or_null_balances": 0,
+    "nonzero_balances_without_customer_row": 0,
+    "wallet_candidates_non_deleted_customer_profiles": 2
+  },
+  "profile_customer_constraints": [
+    {
+      "conname": "customer_pickup_coordinates_valid",
+      "definition": "CHECK ((((pickup_lat IS NULL) AND (pickup_lng IS NULL)) OR (((pickup_lat >= ('-90'::integer)::double precision) AND (pickup_lat <= (90)::double precision)) AND ((pickup_lng >= ('-180'::integer)::double precision) AND (pickup_lng <= (180)::double precision)))))",
+      "table_name": "customer"
+    },
+    {
+      "conname": "customer_pkey",
+      "definition": "PRIMARY KEY (customer_id)",
+      "table_name": "customer"
+    },
+    {
+      "conname": "customer_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES profiles(id) ON DELETE CASCADE",
+      "table_name": "customer"
+    },
+    {
+      "conname": "customer_user_id_key",
+      "definition": "UNIQUE (user_id)",
+      "table_name": "customer"
+    },
+    {
+      "conname": "profiles_id_fkey",
+      "definition": "FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "table_name": "profiles"
+    },
+    {
+      "conname": "profiles_pkey",
+      "definition": "PRIMARY KEY (id)",
+      "table_name": "profiles"
+    },
+    {
+      "conname": "profiles_reward_points_check",
+      "definition": "CHECK ((reward_points >= 0))",
+      "table_name": "profiles"
+    }
+  ],
+  "profile_policies": [
+    {
+      "cmd": "SELECT",
+      "policyname": "Admins can read profiles",
+      "qual": "(current_app_role() = 'admin'::app_role)",
+      "roles": [
+        "authenticated"
+      ],
+      "with_check": null
+    },
+    {
+      "cmd": "UPDATE",
+      "policyname": "Admins can update profiles",
+      "qual": "(current_app_role() = 'admin'::app_role)",
+      "roles": [
+        "authenticated"
+      ],
+      "with_check": "(current_app_role() = 'admin'::app_role)"
+    },
+    {
+      "cmd": "SELECT",
+      "policyname": "Users can read own profile",
+      "qual": "(id = auth.uid())",
+      "roles": [
+        "authenticated"
+      ],
+      "with_check": null
+    },
+    {
+      "cmd": "UPDATE",
+      "policyname": "Users can update own basic profile",
+      "qual": "((id = auth.uid()) AND (status = 'active'::text))",
+      "roles": [
+        "authenticated"
+      ],
+      "with_check": "((id = auth.uid()) AND (status = 'active'::text))"
+    }
+  ],
+  "profile_reward_point_privileges": [
+    {
+      "insert": false,
+      "role": "anon",
+      "select": false,
+      "update": false
+    },
+    {
+      "insert": false,
+      "role": "authenticated",
+      "select": true,
+      "update": false
+    },
+    {
+      "insert": true,
+      "role": "service_role",
+      "select": true,
+      "update": true
+    }
+  ],
+  "profile_triggers": [
+    {
+      "definition": "CREATE TRIGGER audit_profile_change AFTER UPDATE OF role, status ON public.profiles FOR EACH ROW EXECUTE FUNCTION private.audit_profile_change()",
+      "tgname": "audit_profile_change"
+    },
+    {
+      "definition": "CREATE TRIGGER ensure_customer_record AFTER INSERT OR UPDATE OF role ON public.profiles FOR EACH ROW EXECUTE FUNCTION ensure_customer_record()",
+      "tgname": "ensure_customer_record"
+    },
+    {
+      "definition": "CREATE TRIGGER ensure_staff_record AFTER INSERT OR UPDATE OF role ON public.profiles FOR EACH ROW EXECUTE FUNCTION ensure_staff_record()",
+      "tgname": "ensure_staff_record"
+    },
+    {
+      "definition": "CREATE TRIGGER guard_schedule_staff_profile BEFORE UPDATE OF role, status, deleted_at ON public.profiles FOR EACH ROW EXECUTE FUNCTION private.guard_schedule_staff_capacity()",
+      "tgname": "guard_schedule_staff_profile"
+    },
+    {
+      "definition": "CREATE TRIGGER prevent_profile_role_escalation BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION prevent_profile_role_escalation()",
+      "tgname": "prevent_profile_role_escalation"
+    },
+    {
+      "definition": "CREATE TRIGGER set_profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION set_updated_at()",
+      "tgname": "set_profiles_updated_at"
+    }
+  ],
+  "reward_referencing_functions": [
+    {
+      "anon_execute": false,
+      "arguments": "",
+      "authenticated_execute": false,
+      "name": "prevent_profile_role_escalation",
+      "owner": "postgres",
+      "schema": "public",
+      "security_definer": true
+    }
+  ],
+  "reward_tables": []
+}

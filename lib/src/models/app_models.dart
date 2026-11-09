@@ -147,6 +147,7 @@ class SmartBinRecord {
     required this.binCode,
     required this.name,
     required this.locationName,
+    this.address = '',
     required this.latitude,
     required this.longitude,
     required this.fillLevel,
@@ -158,6 +159,7 @@ class SmartBinRecord {
   final String binCode;
   final String name;
   final String locationName;
+  final String address;
   final double latitude;
   final double longitude;
   final int fillLevel;
@@ -212,6 +214,7 @@ class SmartBinRecord {
       binCode: map['bin_code'] as String,
       name: map['name'] as String,
       locationName: map['location_name'] as String,
+      address: map['address'] as String? ?? '',
       latitude: (map['latitude'] as num).toDouble(),
       longitude: (map['longitude'] as num).toDouble(),
       fillLevel: (map['fill_level'] as num).toInt(),

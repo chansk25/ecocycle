@@ -1,0 +1,712 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../models/app_models.dart';
+import '../../models/pickup_tracking_data.dart' show PositionSample;
+import '../../services/road_routing_service.dart';
+import '../../services/smart_bin_distance.dart';
+import '../../services/smart_bin_position_source.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_loading_indicator.dart';
+
+/// Customer-only, foreground GPS guidance. Navigation never creates a QR
+/// session, verifies a disposal, awards points or writes location records.
+class SmartBinNavigationPage extends StatefulWidget {
+  const SmartBinNavigationPage({
+    super.key,
+    required this.bin,
+    this.positionSource = const DeviceSmartBinPositionSource(),
+    this.routingService = const OsrmRoadRoutingService(),
+    this.tileProvider,
+    this.now,
+  });
+
+  final SmartBinRecord bin;
+  final SmartBinPositionSource positionSource;
+  final RoadRoutingService routingService;
+  final TileProvider? tileProvider;
+  final DateTime Function()? now;
+
+  @override
+  State<SmartBinNavigationPage> createState() => _SmartBinNavigationPageState();
+}
+
+class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
+    with WidgetsBindingObserver {
+  final _map = MapController();
+  StreamSubscription<PositionSample>? _gps;
+  Timer? _clock;
+  PositionSample? _position;
+  RoadRoute? _route;
+  LatLng? _requestedOrigin;
+  DateTime? _requestedAt;
+  String? _locationError, _routeError;
+  int _gpsEpoch = 0, _routeEpoch = 0;
+  bool _foreground = true,
+      _mapReady = false,
+      _following = false,
+      _navigating = false,
+      _loadingGps = false,
+      _routing = false;
+
+  bool get _validDestination =>
+      validMapCoordinates(widget.bin.latitude, widget.bin.longitude);
+  LatLng get _destination => LatLng(widget.bin.latitude, widget.bin.longitude);
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (_validDestination) unawaited(_startGps());
+    _clock = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || !_foreground) return;
+      setState(() {}); // Expire stale readings even if the GPS stream stops.
+      final position = _position;
+      if (position != null) _maybeRoute(position);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Permission dialogs can temporarily make the app inactive.
+    final foreground =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    if (foreground == _foreground) return;
+    _foreground = foreground;
+    if (!foreground) {
+      _gpsEpoch++;
+      _routeEpoch++;
+      unawaited(_gps?.cancel());
+      _gps = null;
+      setState(() {
+        _position = null;
+        _route = null;
+        _routing = false;
+        _loadingGps = false;
+      });
+    } else if (_validDestination) {
+      unawaited(_startGps());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _gpsEpoch++;
+    _routeEpoch++;
+    _clock?.cancel();
+    unawaited(_gps?.cancel());
+    _map.dispose();
+    super.dispose();
+  }
+
+  Future<void> _startGps() async {
+    if (!_foreground || !_validDestination) return;
+    final epoch = ++_gpsEpoch;
+    _routeEpoch++;
+    final previous = _gps;
+    _gps = null;
+    setState(() {
+      _loadingGps = true;
+      _locationError = null;
+      _routeError = null;
+      _position = null;
+      _route = null;
+      _routing = false;
+      _requestedAt = null;
+    });
+    await previous?.cancel();
+    if (!mounted || !_foreground || epoch != _gpsEpoch) return;
+    try {
+      final sample = await widget.positionSource.current().timeout(
+        const Duration(seconds: 25),
+      );
+      if (!mounted || !_foreground || epoch != _gpsEpoch) return;
+      _usePosition(sample);
+      _gps = widget.positionSource.updates().listen(
+        (sample) {
+          if (mounted && _foreground && epoch == _gpsEpoch) {
+            _usePosition(sample);
+          }
+        },
+        onError: (Object error) {
+          if (mounted && epoch == _gpsEpoch) _gpsFailed(error);
+        },
+        onDone: () {
+          if (mounted && _foreground && epoch == _gpsEpoch) {
+            _gpsFailed(
+              const SmartBinLocationException(
+                'Live location updates stopped. Retry location to continue.',
+              ),
+            );
+          }
+        },
+      );
+    } catch (error) {
+      if (mounted && _foreground && epoch == _gpsEpoch) _gpsFailed(error);
+    }
+  }
+
+  void _gpsFailed(Object error) {
+    _routeEpoch++;
+    setState(() {
+      _loadingGps = false;
+      _position = null;
+      _route = null;
+      _routing = false;
+      _requestedAt = null;
+      _locationError = error is SmartBinLocationException
+          ? error.message
+          : 'Current location is unavailable. Check Location permission and your GPS, then retry. On web, use HTTPS or localhost.';
+    });
+  }
+
+  bool _fresh(PositionSample sample) {
+    final age = _now.difference(sample.sampledAt);
+    return age >= const Duration(seconds: -5) &&
+        age <= const Duration(seconds: 40) &&
+        sample.accuracyMeters.isFinite &&
+        sample.accuracyMeters >= 0 &&
+        validMapCoordinates(sample.point.latitude, sample.point.longitude);
+  }
+
+  bool _routeGps(PositionSample sample) =>
+      _fresh(sample) &&
+      sample.accuracyMeters <= maxApproximateRouteAccuracyMeters;
+  bool _preciseGps(PositionSample sample) =>
+      _fresh(sample) &&
+      sample.accuracyMeters <= maxPreciseNavigationAccuracyMeters;
+  double _tolerance(PositionSample sample) =>
+      (sample.accuracyMeters * 2).clamp(60.0, 1000.0);
+  bool get _nearBin =>
+      _position != null &&
+      _fresh(_position!) &&
+      _position!.accuracyMeters <= 30 &&
+      const Distance().as(LengthUnit.Meter, _position!.point, _destination) <=
+          30;
+
+  void _usePosition(PositionSample sample) {
+    if (!validMapCoordinates(sample.point.latitude, sample.point.longitude)) {
+      _gpsFailed(
+        const SmartBinLocationException(
+          'The device returned an invalid location. Retry location.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _position = sample;
+      _loadingGps = false;
+      _locationError = null;
+    });
+    if (_mapReady && _navigating && _following && _routeGps(sample)) {
+      _map.move(sample.point, _map.camera.zoom);
+    }
+    _maybeRoute(sample);
+  }
+
+  void _maybeRoute(PositionSample sample) {
+    if (!_foreground || !_routeGps(sample) || _routing || _nearBin) return;
+    final elapsed = _requestedAt == null
+        ? const Duration(days: 1)
+        : _now.difference(_requestedAt!);
+    final moved = _requestedOrigin == null
+        ? double.infinity
+        : const Distance().as(
+            LengthUnit.Meter,
+            _requestedOrigin!,
+            sample.point,
+          );
+    final offRoute =
+        _route != null &&
+        _route!.guidanceAt(sample.point, maxOffsetMeters: _tolerance(sample)) ==
+            null;
+    if (_requestedAt == null ||
+        ((_route == null || offRoute) &&
+            elapsed >= const Duration(seconds: 10)) ||
+        elapsed >= const Duration(seconds: 60) ||
+        (moved >= 80 && elapsed >= const Duration(seconds: 25))) {
+      unawaited(_requestRoute(sample.point));
+    }
+  }
+
+  Future<void> _requestRoute(LatLng origin) async {
+    final epoch = ++_routeEpoch;
+    _requestedAt = _now;
+    _requestedOrigin = origin;
+    setState(() {
+      _routing = true;
+      _routeError = null;
+    });
+    try {
+      final result = await widget.routingService
+          .directions(origin, _destination)
+          .timeout(const Duration(seconds: 15));
+      if (!mounted || !_foreground || epoch != _routeEpoch) return;
+      setState(() {
+        final valid =
+            result != null &&
+            result.points.length >= 2 &&
+            result.steps.isNotEmpty &&
+            result.points.every(
+              (p) => validMapCoordinates(p.latitude, p.longitude),
+            ) &&
+            result.steps.every(
+              (step) =>
+                  step.distanceMeters.isFinite &&
+                  step.distanceMeters >= 0 &&
+                  validMapCoordinates(
+                    step.point.latitude,
+                    step.point.longitude,
+                  ),
+            ) &&
+            result.distanceMeters.isFinite &&
+            result.durationSeconds.isFinite &&
+            result.distanceMeters >= 0 &&
+            result.durationSeconds >= 0;
+        _route = valid ? result : null;
+        _routeError = valid
+            ? null
+            : 'No road route is available to this bin. Check the bin location or retry.';
+      });
+      if (!_navigating && _route != null) _queuePreview();
+    } catch (_) {
+      if (!mounted || !_foreground || epoch != _routeEpoch) return;
+      setState(() {
+        _route = null;
+        _routeError =
+            'Could not load the road route. Check your connection and retry.';
+      });
+    } finally {
+      if (mounted && epoch == _routeEpoch) setState(() => _routing = false);
+    }
+  }
+
+  void _recenter() {
+    setState(() => _following = true);
+    if (_mapReady && _position != null && _routeGps(_position!)) {
+      _map.move(_position!.point, 16);
+    }
+  }
+
+  void _queuePreview() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_navigating && _mapReady && _route != null) _overview();
+    });
+  }
+
+  void _startNavigation() {
+    final position = _position;
+    if (_routing ||
+        position == null ||
+        !_preciseGps(position) ||
+        _route?.guidanceAt(
+              position.point,
+              maxOffsetMeters: _tolerance(position),
+            ) ==
+            null) {
+      return;
+    }
+    setState(() => _navigating = true);
+    _recenter();
+  }
+
+  void _overview() {
+    if (!_mapReady || _route == null) return;
+    setState(() => _following = false);
+    _map.fitCamera(
+      CameraFit.coordinates(
+        coordinates: _route!.points,
+        padding: const EdgeInsets.all(35),
+        maxZoom: 16,
+      ),
+    );
+  }
+
+  String _instruction(RoadStep step) => switch (step.type) {
+    'arrive' => 'Approach the Smart Bin',
+    'depart' => 'Follow the road toward the Smart Bin',
+    _ => step.instruction,
+  };
+  String _distance(double meters) => meters >= 1000
+      ? '${(meters / 1000).toStringAsFixed(1)} km'
+      : '${meters.round()} m';
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_validDestination) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Navigate to Smart Bin')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'This bin has no valid map location. Navigation is unavailable.',
+            ),
+          ),
+        ),
+      );
+    }
+    final position = _position;
+    final routeGps = position != null && _routeGps(position);
+    final precise = position != null && _preciseGps(position);
+    final guidance = routeGps
+        ? _route?.guidanceAt(
+            position.point,
+            maxOffsetMeters: _tolerance(position),
+          )
+        : null;
+    final routeVisible = guidance != null;
+    final next = _navigating && precise && !_routing
+        ? guidance?.nextStep
+        : null;
+    final heading = _nearBin
+        ? 'You’re near the Smart Bin'
+        : _locationError ??
+              (_loadingGps
+                  ? 'Finding your current location…'
+                  : !routeGps
+                  ? 'Waiting for a fresh, accurate GPS location…'
+                  : _routing
+                  ? 'Calculating road route…'
+                  : _routeError ??
+                        (!_navigating && routeVisible
+                            ? 'Route preview'
+                            : !precise
+                            ? 'Approximate location. Waiting for accurate GPS…'
+                            : next != null
+                            ? _instruction(next)
+                            : 'Recalculating your route…'));
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _navigating ? 'Navigate to Smart Bin' : 'Route to Smart Bin',
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh route',
+            onPressed: _routing || _loadingGps
+                ? null
+                : () {
+                    if (routeGps) {
+                      unawaited(_requestRoute(position.point));
+                    } else {
+                      unawaited(_startGps());
+                    }
+                  },
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, size) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: size.maxHeight * .25),
+              child: SingleChildScrollView(
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: context.colors.greenSoft,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_routing || _loadingGps)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 3),
+                          child: AppLoadingIndicator(size: 22),
+                        )
+                      else
+                        Icon(
+                          _nearBin
+                              ? Icons.flag_outlined
+                              : next?.modifier?.contains('left') == true
+                              ? Icons.turn_left
+                              : next?.modifier?.contains('right') == true
+                              ? Icons.turn_right
+                              : Icons.navigation_outlined,
+                          color: context.colors.green,
+                        ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              heading,
+                              key: const ValueKey('bin-navigation-guidance'),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (!_nearBin &&
+                                next != null &&
+                                guidance?.distanceToNextMeters != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'In about ${_distance(guidance!.distanceToNextMeters!)}',
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Stack(
+                children: [
+                  FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      initialCenter: _destination,
+                      initialZoom: 15,
+                      minZoom: 4,
+                      maxZoom: 18,
+                      onMapReady: () {
+                        _mapReady = true;
+                        if (!_navigating && _route != null) {
+                          _queuePreview();
+                        } else if (_navigating &&
+                            _following &&
+                            position != null &&
+                            routeGps) {
+                          _recenter();
+                        }
+                      },
+                      onPositionChanged: (_, gesture) {
+                        if (gesture && _following && mounted) {
+                          setState(() => _following = false);
+                        }
+                      },
+                    ),
+                    children: [
+                      TileLayer(
+                        tileProvider: widget.tileProvider,
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.example.ecocycle',
+                      ),
+                      if (routeVisible)
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points: _route!.points,
+                              strokeWidth: 6,
+                              color: context.colors.green,
+                            ),
+                          ],
+                        ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _destination,
+                            width: 44,
+                            height: 44,
+                            child: Tooltip(
+                              message: widget.bin.locationName,
+                              child: Icon(
+                                Icons.location_on,
+                                size: 42,
+                                color: context.colors.green,
+                              ),
+                            ),
+                          ),
+                          if (routeGps)
+                            Marker(
+                              point: position.point,
+                              width: 30,
+                              height: 30,
+                              child: Semantics(
+                                label: 'Your current location',
+                                child: Container(
+                                  key: const ValueKey('bin-live-position'),
+                                  decoration: BoxDecoration(
+                                    color: context.colors.blue,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: context.colors.panel,
+                                      width: 4,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const RichAttributionWidget(
+                        attributions: [
+                          TextSourceAttribution('OpenStreetMap contributors'),
+                        ],
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    right: 12,
+                    bottom: 45,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (routeVisible) ...[
+                          FloatingActionButton.small(
+                            heroTag: 'bin-route-overview',
+                            tooltip: 'Show whole route',
+                            onPressed: _overview,
+                            child: const Icon(Icons.route_outlined),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        FloatingActionButton.small(
+                          heroTag: 'bin-route-follow',
+                          tooltip: 'Follow my location',
+                          onPressed: routeGps ? _recenter : null,
+                          child: Icon(
+                            _following
+                                ? Icons.my_location
+                                : Icons.location_searching,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: size.maxHeight * .40),
+              child: SingleChildScrollView(
+                child: SafeArea(
+                  top: false,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    color: context.colors.panel,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.bin.locationName,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.bin.binCode,
+                          style: TextStyle(
+                            color: context.colors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (widget.bin.address.trim().isNotEmpty)
+                          Text(
+                            widget.bin.address.trim(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.colors.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _nearBin
+                              ? 'Check the bin sign and entrance to complete your journey.'
+                              : routeVisible && !_routing
+                              ? _navigating
+                                    ? '${precise ? '' : 'Approx. '}${_distance(guidance.remainingMeters)} remaining · about ${guidance.etaMinutes} min'
+                                    : '${precise ? '' : 'Approx. '}${_distance(_route!.distanceMeters)} · about ${_route!.etaMinutes} min'
+                              : 'Road distance and ETA appear when a route is available.',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Current location · Driving route · ETA excludes traffic',
+                          style: TextStyle(
+                            color: context.colors.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                        if (position != null && _fresh(position))
+                          Text(
+                            'GPS accuracy: ±${position.accuracyMeters.round()} m',
+                            style: TextStyle(
+                              color: context.colors.muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        if (_locationError != null ||
+                            (position != null && !_routeGps(position)))
+                          TextButton.icon(
+                            onPressed: _loadingGps ? null : _startGps,
+                            icon: const Icon(Icons.my_location, size: 18),
+                            label: const Text('Retry location'),
+                          ),
+                        if (_routeError != null && routeGps)
+                          TextButton.icon(
+                            onPressed: _routing
+                                ? null
+                                : () => _requestRoute(position.point),
+                            icon: const Icon(Icons.refresh, size: 18),
+                            label: const Text('Retry route'),
+                          ),
+                        const SizedBox(height: 10),
+                        if (!_navigating) ...[
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              key: const ValueKey('bin-start-navigation'),
+                              onPressed:
+                                  precise &&
+                                      routeVisible &&
+                                      !_routing &&
+                                      !_nearBin
+                                  ? _startNavigation
+                                  : null,
+                              icon: const Icon(Icons.navigation_outlined),
+                              label: const Text('Start navigation'),
+                            ),
+                          ),
+                          if (routeVisible && !precise) ...[
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Waiting for more accurate GPS to start navigation.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                        ],
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Text(
+                              _navigating ? 'End navigation' : 'Close preview',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

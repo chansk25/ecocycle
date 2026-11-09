@@ -1,5 +1,9 @@
 import 'package:ecocycle/src/app.dart';
 import 'package:ecocycle/src/models/app_models.dart';
+import 'package:ecocycle/src/models/account_data.dart';
+import 'package:ecocycle/src/screens/customer/profile_page.dart';
+import 'package:ecocycle/src/widgets/smart_bin_explorer.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
 import 'package:ecocycle/src/screens/customer/profile_edit_screens.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
@@ -12,6 +16,8 @@ import 'profile_page_test.dart'
     show MemoryAccountStore, EmptyMarketplaceStore, record;
 import 'marketplace_page_test.dart' show FakeMarketplaceStore;
 import 'support/fake_auth_service.dart';
+import 'support/smart_bin_fixtures.dart' as disposal;
+import 'support/reward_fixtures.dart' as reward;
 
 Future<void> _settle(WidgetTester tester) async {
   await tester.pumpAndSettle(
@@ -45,6 +51,10 @@ Future<void> _systemBack(WidgetTester tester) async {
 Future<FakeAuthService> _openService(
   WidgetTester tester, {
   MarketplaceStore? market,
+  Subsystem subsystem = Subsystem.homeCollection,
+  disposal.MemoryDisposalStore? disposalStore,
+  reward.MemoryRewardStore? rewardStore,
+  AccountDetails? account,
 }) async {
   final auth = FakeAuthService();
   auth.profile = auth.makeProfile();
@@ -60,8 +70,12 @@ Future<FakeAuthService> _openService(
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => CustomerShell(
-                      subsystem: Subsystem.homeCollection,
-                      accountStore: MemoryAccountStore(record('user', 'Alice')),
+                      subsystem: subsystem,
+                      disposalStore: disposalStore,
+                      rewardStore: rewardStore,
+                      accountStore: MemoryAccountStore(
+                        account ?? record('user', 'Alice'),
+                      ),
                       marketplaceStore: market ?? EmptyMarketplaceStore(),
                     ),
                   ),
@@ -80,6 +94,118 @@ Future<FakeAuthService> _openService(
 }
 
 void main() {
+  testWidgets(
+    'bin distances use own profile point, update on edits and clear on account changes',
+    (tester) async {
+      final store = disposal.MemoryDisposalStore(DateTime.now().toUtc())
+        ..userId = 'user';
+      final rewards = reward.MemoryRewardStore()..userId = 'user';
+      addTearDown(store.close);
+      addTearDown(rewards.close);
+      AccountDetails account(double? lat, double? lng) {
+        final base = record('user', 'Alice');
+        return AccountDetails(
+          user: base.user,
+          customer: CustomerAccountData(
+            customerId: base.customer.customerId,
+            userId: 'user',
+            defaultAddress: 'Saved home address',
+            preferredContact: null,
+            customerStatus: 'active',
+            createdAt: base.customer.createdAt,
+            pickupLat: lat,
+            pickupLng: lng,
+          ),
+        );
+      }
+
+      await _openService(
+        tester,
+        subsystem: Subsystem.smartBin,
+        disposalStore: store,
+        rewardStore: rewards,
+        account: account(2.5, 102.8),
+      );
+      SmartBinExplorer explorer() => tester.widget<SmartBinExplorer>(
+        find.byType(SmartBinExplorer, skipOffstage: false),
+      );
+      expect(explorer().pickupPoint, const LatLng(2.5, 102.8));
+      expect(
+        find.descendant(
+          of: find.byType(SmartBinsPage, skipOffstage: false),
+          matching: find.text('Accepted items', skipOffstage: false),
+        ),
+        findsNothing,
+      );
+      final profile = tester.widget<ProfilePage>(
+        find.byType(ProfilePage, skipOffstage: false),
+      );
+      profile.onAccountUpdated!(account(2.6, 102.9));
+      await _settle(tester);
+      expect(explorer().pickupPoint, const LatLng(2.6, 102.9));
+      profile.onAccountUpdated!(account(91, double.nan));
+      await _settle(tester);
+      expect(explorer().pickupPoint, isNull);
+      profile.onAccountUpdated!(account(2.5, 102.8));
+      await _settle(tester);
+      store.userId = 'another-user';
+      store.auth.add('another-user');
+      await _settle(tester);
+      expect(explorer().pickupPoint, isNull);
+      store.signOut();
+      await _settle(tester);
+      expect(explorer().pickupPoint, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
+  testWidgets(
+    'bin Dispose shortcut activates the existing tab with a bin request',
+    (tester) async {
+      final disposalStore = disposal.MemoryDisposalStore(
+        DateTime.now().toUtc(),
+      );
+      final rewardStore = reward.MemoryRewardStore();
+      addTearDown(disposalStore.close);
+      addTearDown(rewardStore.close);
+      await _openService(
+        tester,
+        subsystem: Subsystem.smartBin,
+        disposalStore: disposalStore,
+        rewardStore: rewardStore,
+      );
+      final bins = tester.widget<SmartBinsPage>(
+        find.byType(SmartBinsPage, skipOffstage: false),
+      );
+      bins.onDispose!(disposal.binId);
+      await _settle(tester);
+      final page = tester.widget<DisposePage>(find.byType(DisposePage));
+      expect(page.active, isTrue);
+      expect(page.requestedBinId, disposal.binId);
+      expect(page.requestVersion, 1);
+      final state = tester.state(find.byType(DisposePage));
+      bins.onDispose!(disposal.binId);
+      await _settle(tester);
+      expect(tester.state(find.byType(DisposePage)), same(state));
+      expect(
+        tester.widget<DisposePage>(find.byType(DisposePage)).requestedBinId,
+        disposal.binId,
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(
+              find.byType(DropdownButtonFormField<String>),
+            )
+            .initialValue,
+        disposal.binId,
+      );
+      expect(disposalStore.createCount, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
   testWidgets(
     'Selector remains below service home and Back keeps the session',
     (tester) async {

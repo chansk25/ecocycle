@@ -1,0 +1,798 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../models/service_flow_data.dart' show formatDayTime;
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../models/reward_data.dart';
+import '../../services/reward_controller.dart';
+import '../../services/reward_store.dart';
+import '../../services/reward_voucher_store.dart';
+import 'redeem_rewards_page.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_loading_indicator.dart';
+import '../../widgets/app_widgets.dart';
+import '../../widgets/app_notice.dart';
+import '../../widgets/reward_tier_journey.dart';
+
+class RewardsPage extends StatefulWidget {
+  const RewardsPage({
+    super.key,
+    this.store,
+    this.active = true,
+    this.historyOnly = false,
+    this.voucherStore,
+  });
+  final RewardStore? store;
+  final RewardVoucherStore? voucherStore;
+  final bool active;
+  final bool historyOnly;
+  @override
+  State<RewardsPage> createState() => _RewardsPageState();
+}
+
+class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
+  late final RewardController controller;
+  bool _childRouteOpen = false;
+  bool get _canRefresh =>
+      widget.active &&
+      !_childRouteOpen &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    controller = RewardController(
+      widget.store ?? SupabaseRewardStore(Supabase.instance.client),
+    );
+    controller.setActive(_canRefresh);
+    controller.refresh();
+  }
+
+  @override
+  void didUpdateWidget(RewardsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    controller.setActive(_canRefresh);
+    if (_canRefresh && !oldWidget.active) controller.refresh(silent: true);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    controller.setActive(_canRefresh);
+    if (_canRefresh && state == AppLifecycleState.resumed) {
+      controller.refresh(silent: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _viewHistory() async {
+    _childRouteOpen = true;
+    controller.setActive(false);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Reward History')),
+          body: RewardsPage(store: controller.store, historyOnly: true),
+        ),
+      ),
+    );
+    if (mounted) {
+      _childRouteOpen = false;
+      controller.setActive(_canRefresh);
+      if (_canRefresh) controller.refresh(silent: true);
+    }
+  }
+
+  Future<void> _viewVouchers() async {
+    _childRouteOpen = true;
+    controller.setActive(false);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Redeem rewards')),
+          body: RedeemRewardsPage(
+            rewards: controller.store,
+            vouchers:
+                widget.voucherStore ??
+                (controller.store is SupabaseRewardStore
+                    ? SupabaseRewardVoucherStore(
+                        (controller.store as SupabaseRewardStore).client,
+                      )
+                    : null),
+          ),
+        ),
+      ),
+    );
+    if (mounted) {
+      _childRouteOpen = false;
+      controller.setActive(_canRefresh);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => AppPage(
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
+          decoration: BoxDecoration(
+            color: AppColors.green,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.historyOnly ? 'Reward History' : 'Reward Wallet',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 27,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Small actions. Shared rewards.',
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh rewards',
+                onPressed: controller.loading
+                    ? null
+                    : () => controller.refresh(),
+                icon: controller.loading
+                    ? const AppLoadingIndicator(color: Colors.white)
+                    : const Icon(Icons.refresh, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (controller.error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              controller.error!,
+              style: const TextStyle(color: AppColors.red),
+            ),
+          ),
+        if (controller.account case final account?) ...[
+          if (!widget.historyOnly) ...[
+            _WalletSummary(
+              account: account,
+              store: controller.store,
+              onRedeem: _viewVouchers,
+            ),
+            const SizedBox(height: 18),
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Reward History',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _viewHistory,
+                        child: const Text('View all'),
+                      ),
+                    ],
+                  ),
+                  if (controller.transactions.isEmpty && !controller.loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        'No reward transactions yet. Points will appear here after eligible activities are verified.',
+                      ),
+                    ),
+                  for (final transaction in controller.transactions.take(
+                    3,
+                  )) ...[
+                    const Divider(height: 1),
+                    RewardTransactionCard(
+                      transaction: transaction,
+                      store: controller.store,
+                      compact: true,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 18),
+            const Text(
+              'Reward History',
+              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final entry in const <String?, String>{
+                  null: 'All',
+                  'earn': 'Points earned',
+                  'redeem': 'Points used',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: controller.type == entry.key,
+                    onSelected: controller.loading
+                        ? null
+                        : (_) => controller.filter(
+                            source: controller.source,
+                            type: entry.key,
+                            from: controller.from,
+                            to: controller.to,
+                          ),
+                  ),
+                ActionChip(
+                  label: Text(
+                    controller.from == null ? 'Date range' : 'Clear dates',
+                  ),
+                  avatar: const Icon(Icons.date_range, size: 18),
+                  onPressed: controller.loading
+                      ? null
+                      : () async {
+                          if (controller.from != null) {
+                            await controller.filter(
+                              source: controller.source,
+                              type: controller.type,
+                            );
+                            return;
+                          }
+                          final range = await showDateRangePicker(
+                            context: context,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now(),
+                          );
+                          if (range != null && mounted) {
+                            await controller.filter(
+                              source: controller.source,
+                              type: controller.type,
+                              from: range.start,
+                              to: DateTime(
+                                range.end.year,
+                                range.end.month,
+                                range.end.day + 1,
+                              ),
+                            );
+                          }
+                        },
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (controller.newActivityAvailable)
+              TextButton(
+                onPressed: controller.loading
+                    ? null
+                    : () => controller.refresh(),
+                child: const Text('New activity available · Refresh history'),
+              ),
+            if (controller.transactions.isEmpty && !controller.loading)
+              SurfaceCard(
+                child: Text(
+                  controller.source != null ||
+                          controller.type != null ||
+                          controller.from != null
+                      ? 'No transactions match these filters.'
+                      : 'No reward transactions yet. Points will appear here after eligible activities are verified.',
+                ),
+              ),
+            for (final transaction in controller.transactions)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: RewardTransactionCard(
+                  transaction: transaction,
+                  store: controller.store,
+                ),
+              ),
+            if (controller.hasMore)
+              OutlinedButton(
+                onPressed: controller.loading ? null : controller.more,
+                child: const Text('Load more'),
+              ),
+          ],
+        ],
+      ],
+    ),
+  );
+}
+
+class RewardTransactionCard extends StatelessWidget {
+  const RewardTransactionCard({
+    super.key,
+    required this.transaction,
+    required this.store,
+    this.compact = false,
+  });
+  final bool compact;
+  final RewardTransaction transaction;
+  final RewardStore store;
+  @override
+  Widget build(BuildContext context) {
+    final t = transaction;
+    final owner = store.userId;
+    final content = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () => showEcoDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            constraints: const BoxConstraints.tightFor(width: 560),
+            title: const Text('Reward transaction'),
+            content: _RewardSessionContent(
+              store: store,
+              owner: owner,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(rewardSourceLabel(t.sourceType)),
+                    const SizedBox(height: 12),
+                    Text('Points: ${t.points > 0 ? '+' : ''}${t.points}'),
+                    Text('Balance afterwards: ${t.balanceAfter} points'),
+                    Text('Type: ${t.transactionType}'),
+                    Text('Recorded: ${formatDayTime(t.createdAt)}'),
+                    const SizedBox(height: 12),
+                    SelectableText('Reference: ${t.rewardTransactionId}'),
+                    if (t.reversesTransactionId != null)
+                      const Text(
+                        'This transaction reverses an earlier movement.',
+                      ),
+                    if (t.reason != null) Text('Reason: ${t.reason}'),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              t.points > 0
+                  ? Icons.add_circle_outline
+                  : Icons.remove_circle_outline,
+              color: AppColors.green,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    rewardSourceLabel(t.sourceType),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    formatDayTime(t.createdAt),
+                    style: TextStyle(color: context.colors.muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${t.points > 0 ? '+' : ''}${t.points}',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
+    );
+    return compact
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: content,
+          )
+        : SurfaceCard(child: content);
+  }
+}
+
+// A modal outlives the underlying page rebuild. Clear its contents as well when
+// authentication changes, including an already-open administrator detail view.
+class _RewardSessionContent extends StatefulWidget {
+  const _RewardSessionContent({
+    required this.store,
+    required this.owner,
+    required this.child,
+  });
+  final RewardStore store;
+  final String? owner;
+  final Widget child;
+  @override
+  State<_RewardSessionContent> createState() => _RewardSessionContentState();
+}
+
+class _RewardSessionContentState extends State<_RewardSessionContent> {
+  late final StreamSubscription<String?> auth;
+  late bool changed;
+  @override
+  void initState() {
+    super.initState();
+    changed = widget.owner == null || widget.owner != widget.store.userId;
+    auth = widget.store.accountChanges.listen((id) {
+      if (id != widget.owner && mounted) setState(() => changed = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    auth.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => changed
+      ? const Text('Your account changed. Close this window.')
+      : widget.child;
+}
+
+class _WalletSummary extends StatelessWidget {
+  const _WalletSummary({
+    required this.account,
+    required this.store,
+    required this.onRedeem,
+  });
+  final RewardAccount account;
+  final RewardStore store;
+  final VoidCallback onRedeem;
+  @override
+  Widget build(BuildContext context) {
+    final tier = account.tierLevel;
+    final owner = store.userId;
+    final level = tier.isEmpty
+        ? 'Basic'
+        : '${tier[0].toUpperCase()}${tier.substring(1)}';
+    final medal = tier == 'gold'
+        ? (Theme.of(context).brightness == Brightness.dark
+              ? context.colors.amber
+              : const Color(0xFF8C630C))
+        : tier == 'silver'
+        ? context.colors.muted
+        : context.colors.green;
+    final words = account.displayName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .take(2);
+    final initials = words.map((w) => w.substring(0, 1).toUpperCase()).join();
+    final earnedExplanation = account.lifetimeEarnedPoints == null
+        ? 'This total is not available from the reward service yet.'
+        : 'Lifetime verified earnings, after reversals. Redeeming points does not reduce this total. Opening balances and adjustments are excluded.';
+    final balance = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        '${account.totalPoints} points',
+        key: const ValueKey('wallet-available-points'),
+        style: TextStyle(
+          fontSize: 30,
+          height: 1.1,
+          fontWeight: FontWeight.w800,
+          color: context.colors.green,
+        ),
+      ),
+    );
+    final redeem = FilledButton(
+      key: const ValueKey('wallet-redeem-rewards'),
+      onPressed: onRedeem,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      child: const Text('Redeem rewards', textAlign: TextAlign.center),
+    );
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: context.colors.greenSoft,
+                child: Text(
+                  initials.isEmpty ? '?' : initials,
+                  style: TextStyle(
+                    color: context.colors.green,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      account.displayName,
+                      style: TextStyle(
+                        color: context.colors.ink,
+                        fontSize: 18,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Tooltip(
+                      message: 'View tier details',
+                      child: TextButton(
+                        onPressed: () => showEcoDialog<void>(
+                          context: context,
+                          builder: (_) => _TierDetailsDialog(
+                            currentTier: tier,
+                            lifetimeEarnedPoints: account.lifetimeEarnedPoints,
+                            store: store,
+                            owner: owner,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: medal,
+                          backgroundColor: medal.withValues(alpha: 0.08),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Roboto',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.workspace_premium_outlined,
+                              size: 16,
+                              color: medal,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(child: Text('Level: $level')),
+                            const SizedBox(width: 8),
+                            Icon(Icons.info_outline, size: 15, color: medal),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: context.colors.field,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: context.colors.lineSoft),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Available points',
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(child: balance),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * .52,
+                          ),
+                          child: redeem,
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Tooltip(
+                  message: earnedExplanation,
+                  child: TextButton(
+                    key: const ValueKey('earned-points-info'),
+                    onPressed: () => showEcoDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        constraints: const BoxConstraints.tightFor(width: 560),
+                        title: const Text('Total earned points'),
+                        content: _RewardSessionContent(
+                          store: store,
+                          owner: owner,
+                          child: SingleChildScrollView(
+                            child: Text(earnedExplanation),
+                          ),
+                        ),
+                        actions: [
+                          FilledButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Got it'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: EdgeInsets.zero,
+                      alignment: Alignment.centerLeft,
+                      foregroundColor: context.colors.ink,
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Flexible(
+                          child: Text(
+                            'Total earned points',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: context.colors.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  account.lifetimeEarnedPoints == null
+                      ? 'Not available yet'
+                      : '${account.lifetimeEarnedPoints} points',
+                  key: const ValueKey('lifetime-earned-points'),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Informational copy for the approved thresholds in reward_tiers_20261105.sql.
+/// The actual current level always comes from the server, never this display.
+class _TierDetailsDialog extends StatelessWidget {
+  const _TierDetailsDialog({
+    required this.currentTier,
+    required this.lifetimeEarnedPoints,
+    required this.store,
+    required this.owner,
+  });
+  final String currentTier;
+  final int? lifetimeEarnedPoints;
+  final RewardStore store;
+  final String? owner;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    constraints: const BoxConstraints.tightFor(width: 560),
+    title: const Text('How reward levels work'),
+    content: _RewardSessionContent(
+      store: store,
+      owner: owner,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            RewardTierJourney(
+              currentTier: currentTier,
+              lifetimeEarnedPoints: lifetimeEarnedPoints,
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Your level reflects the points you have earned from verified, '
+              'eligible activities across ecoCycle over time. Each customer '
+              'progresses individually; this is not a leaderboard.',
+            ),
+            const SizedBox(height: 18),
+            const Divider(),
+            const Text(
+              'What counts?',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Verified eligible activity earnings count towards your level. '
+              'Opening balances and manual balance adjustments do not count.',
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'When you use points',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Redeeming a voucher reduces your available points but does not '
+              'lower your level. Reversed earnings are removed from the qualifying '
+              'total and may lower your level.',
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Example: earn 600 points to reach Silver. Spend 500 on a voucher '
+              'and you have 100 available points, while remaining Silver.',
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      FilledButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Got it'),
+      ),
+    ],
+  );
+}

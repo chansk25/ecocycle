@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -239,7 +240,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AppLoadingIndicator(strokeWidth: 2),
                   )
                 : const Icon(AppIcons.currentLocation),
           ),
@@ -298,7 +299,7 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AppLoadingIndicator(strokeWidth: 2),
                     )
                   : const Icon(AppIcons.check),
               label: Text(_resolving ? 'Finding address...' : 'Use this point'),

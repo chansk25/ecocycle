@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -186,6 +187,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 ),
                 Divider(height: 20, color: context.colors.line),
                 InfoRow(label: 'Placed', value: formatDayTime(order.createdAt)),
+                if (order.discountCents > 0)
+                  InfoRow(
+                    label: 'Reward voucher',
+                    value: '-${formatRm(order.discountCents / 100)}',
+                  ),
                 InfoRow(label: 'Total', value: formatRm(order.totalAmount)),
                 if (payment != null)
                   InfoRow(
@@ -542,6 +548,8 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
     'Order: ${orderRef(order.orderId)}',
     for (final item in order.items)
       '${item.productName} x ${item.quantity}: ${formatRm(item.subtotal)}',
+    if (order.discountCents > 0)
+      'Reward voucher: -${formatRm(order.discountCents / 100)}',
     'Amount paid: ${formatRm(payment.amount)}',
     'Method: ${paymentMethodLabel(payment.paymentMethod)}',
     if (payment.paidAt != null) 'Paid: ${formatDayTime(payment.paidAt!)}',
@@ -614,6 +622,11 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                     value: formatRm(item.subtotal),
                   ),
                 AmountRow(label: 'Subtotal', value: formatRm(subtotal)),
+                if (order.discountCents > 0)
+                  AmountRow(
+                    label: 'Reward voucher',
+                    value: '-${formatRm(order.discountCents / 100)}',
+                  ),
                 AmountRow(
                   label: 'Amount paid',
                   value: formatRm(payment.amount),
@@ -657,7 +670,7 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                 ? SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(
+                    child: AppLoadingIndicator(
                       strokeWidth: 2.2,
                       color: context.colors.muted,
                     ),

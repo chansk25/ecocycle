@@ -893,3 +893,71 @@ bookings in those slots until enough staff are scheduled. A role/status change
 cannot silently reduce capacity below bookings. Schedule edits notify the affected
 collector in-app and enter Reports & Audit. Customers are notified by existing
 booking/assignment events only when their actual booking changes.
+
+## Smart Bin Phase 2A (local implementation, awaiting deployment approval)
+
+The current Smart Bin backend is documented in
+[smart_bin_phase2a.md](smart_bin_phase2a.md). Its migration is
+`smart_bin_phase2a_20261104.sql`; it requires the existing singular `smart_bin`
+and `bin_location` tables and does not run the legacy `schema.sql`.
+Do not apply this SQL, provision devices, or deploy `smart-bin-device` without
+the project owner's approval. [Phase 2B Flutter QR integration](smart_bin_phase2b.md)
+is implemented locally, including customer disposal history and unavailable-backend
+handling. It introduces no new SQL or reward processing.
+
+The [Shared Reward design proposal](shared_reward_design_proposal.md) places the
+shared wallet/rules/ledger foundation in Phase 3. It is a design for approval;
+no reward schema or `profiles.reward_points` changes are included in Phase 2A.
+
+## Shared Reward Phase 3A - audit and approval design (5 November 2026)
+
+The [Phase 3A review](reward_phase3a_review_20261105.md) records the completed
+read-only hosted audit and both reports' reward requirements. The detailed
+[shared foundation design](shared_reward_phase3_design.md) is ready for owner
+approval before implementing shared reward tables or compatibility changes.
+The [aggregate snapshot](../artifacts/reward_phase3a_audit_20261105.json) contains
+no customer identities; [audit SQL](../tool/qa/reward_phase3a_audit.sql) is SELECT-only.
+No reward schema, balances, application code or backend deployment changed in
+Phase 3A. The snapshot found no reward tables and two non-deleted customer wallet
+candidates, all with zero legacy points. Recheck under locks before migration.
+
+## Shared Reward Phase 3 foundation — implemented locally
+
+After approval of the Phase 3A design, the
+[local reward migration](shared_reward_phase3_20261105.sql) and Flutter
+customer/admin reward screens are ready for review. The
+[implementation notes](shared_reward_phase3_implementation.md) describe RPCs,
+dictionary mappings, atomic profile compatibility, tests and deployment gates.
+No live SQL or Edge deployment was performed. Existing balances are untouched.
+Earning adapters, redemption and manual corrections remain disabled. No numeric
+rates or caps are seeded. Live migration requires separate approval and
+multi-connection concurrency validation; PGlite does not prove database races.
+
+## Reward deployment — 5 November 2026
+
+The owner subsequently approved applying the Reward migration. It is now applied:
+two zero-point wallets, no reward transactions/rules, successful role isolation
+and balance reconciliation. Eight independent-connection native PostgreSQL checks
+also passed. See the [deployment record](shared_reward_phase3_deployment_20261105.md).
+Click Refresh on the customer wallet to retry after its missing-backend state.
+Automatic earnings, redemption and corrections remain disabled.
+
+## Voucher extension — local, not deployed
+
+The owner authorized local voucher/level implementation. The
+[voucher implementation guide](reward_voucher_implementation.md) describes
+customer redemption/owned vouchers, admin offer management, optional Marketplace
+checkout/receipt/refund integration and deployment checks. The local migrations
+are `reward_tiers_20261105.sql`, then `reward_vouchers_20261105.sql`.
+No active offers, live deductions or Edge deployments were performed.
+Deployment of the updated `marketplace-checkout` needs separate approval;
+all other existing Edge Functions remain unchanged.
+
+## Tier and voucher rollout completed — 5 November 2026
+
+The owner approved both migrations and deployment of only `marketplace-checkout`.
+They are applied/deployed; checkout is ACTIVE v9 with JWT verification.
+All eight other Edge Functions and existing Marketplace function bodies/order
+contents are unchanged. No offers, deductions or payment sessions were generated.
+See [deployment evidence and remaining checks](reward_voucher_deployment_20261105.md).
+The voucher catalogue is empty until an administrator reviews and publishes offers.

@@ -24,6 +24,7 @@ import 'admin_pricing_page.dart';
 import 'admin_reports_page.dart';
 import 'admin_security_page.dart';
 import 'admin_users_page.dart';
+import 'admin_rewards_page.dart';
 import 'home_collection_admin_page.dart';
 import 'marketplace_admin_page.dart';
 
@@ -60,7 +61,7 @@ class _AdminShellState extends State<AdminShell> {
     AdminNavData('Marketplace', AppIcons.store),
     AdminNavData('Orders & Payments', AppIcons.receipt),
     AdminNavData('Users & Roles', AppIcons.userCheck),
-    AdminNavData('Rewards', AppIcons.gift, live: false),
+    AdminNavData('Rewards', AppIcons.gift),
     AdminNavData('Smart Bins', AppIcons.trash, live: false),
     AdminNavData('Disposal AI', AppIcons.chip, live: false),
     AdminNavData('Reports & Audit', AppIcons.chart),
@@ -108,6 +109,7 @@ class _AdminShellState extends State<AdminShell> {
     4 => AdminMarketplacePage(store: widget.marketplaceStore),
     5 => AdminMarketplaceOrdersPage(store: widget.marketplaceStore),
     6 => AdminUsersPage(store: widget.adminStore),
+    7 => const AdminRewardsPage(),
     10 => AdminReportsPage(
       store: widget.adminStore,
       documents: widget.documentStore,

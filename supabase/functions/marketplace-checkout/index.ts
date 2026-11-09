@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { publishableKey, secretKey } from "../_shared/api_keys.ts";
 
 import { releaseFailedCheckout } from "../_shared/marketplace_session.ts";
+import { discountedLineAmounts } from "../_shared/reward_discount.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -52,10 +53,12 @@ Deno.serve(async (request) => {
     const items = body.items;
     const address = body.delivery_address;
     const expectedTotalCents = body.expected_total_cents;
+    const voucherId = body.reward_redemption_id;
     if (
       !Array.isArray(items) || items.length < 1 || items.length > 10 ||
       typeof address !== "string" || address.trim().length < 10 ||
-      !Number.isInteger(expectedTotalCents) || expectedTotalCents < 1
+      !Number.isInteger(expectedTotalCents) || expectedTotalCents < 1 ||
+      (voucherId != null && (typeof voucherId !== 'string' || !/^[0-9a-f-]{36}$/i.test(voucherId)))
     ) {
       return json(
         { error: "Review the cart and delivery address again." },
@@ -89,7 +92,19 @@ Deno.serve(async (request) => {
         sum + Math.round(Number(line.price) * 100) * Number(line.quantity),
       0,
     );
-    if (currentTotalCents !== expectedTotalCents) {
+    let voucherDiscount = 0;
+    if (voucherId != null) {
+      const { error } = await db.rpc('marketplace_apply_reward_voucher', {
+        p_checkout_id: checkoutId, p_customer_user_id: userData.user.id,
+        p_redemption_id: voucherId, p_expected_total_cents: expectedTotalCents,
+      });
+      if (error) {
+        await db.rpc('marketplace_release_checkout', {p_checkout_id: checkoutId});
+        return json({error: 'This voucher could not be applied. Refresh your vouchers and review the order.'},409);
+      }
+      voucherDiscount = currentTotalCents - expectedTotalCents;
+    }
+    if (currentTotalCents - voucherDiscount !== expectedTotalCents) {
       const { error: releaseError } = await db.rpc(
         "marketplace_release_checkout",
         {
@@ -118,10 +133,12 @@ Deno.serve(async (request) => {
       `${url}/functions/v1/marketplace-return?state=cancel`,
     );
     if (userData.user.email) form.set("customer_email", userData.user.email);
+    const amounts = voucherId == null ? null : discountedLineAmounts(
+      lines.map(line=>Math.round(Number(line.price)*100)), voucherDiscount);
     for (const [index, line] of lines.entries()) {
       const related = line.marketplace_product;
       const product = Array.isArray(related) ? related[0] : related;
-      const amount = Math.round(Number(line.price) * 100);
+      const amount = amounts?.[index] ?? Math.round(Number(line.price) * 100);
       if (
         typeof product?.product_name !== "string" ||
         !Number.isInteger(amount) || amount < 1

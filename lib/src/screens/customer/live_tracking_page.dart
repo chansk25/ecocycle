@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -79,7 +80,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
         }
         if (!detailsSnapshot.hasData) {
           if (detailsSnapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoadingIndicator());
           }
           return _statePage('This pickup is no longer available.');
         }

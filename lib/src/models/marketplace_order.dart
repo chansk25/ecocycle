@@ -13,6 +13,9 @@ class MarketplaceOrder {
     required this.deliveryAddress,
     required this.items,
     this.customerId = '',
+    this.subtotalCents,
+    this.discountCents = 0,
+    this.redemptionId,
     this.checkoutId = '',
     this.shippedAt,
     this.completedAt,
@@ -24,6 +27,9 @@ class MarketplaceOrder {
 
   final String orderId;
   final String customerId;
+  final int? subtotalCents;
+  final int discountCents;
+  final String? redemptionId;
   final double totalAmount;
   final String status;
   final DateTime createdAt;
@@ -70,6 +76,9 @@ class MarketplaceOrder {
       orderId: row['order_id'] as String,
       customerId: row['customer_id'] as String? ?? '',
       totalAmount: (row['total_amount'] as num).toDouble(),
+      subtotalCents: row['subtotal_cents'] as int?,
+      discountCents: row['discount_cents'] as int? ?? 0,
+      redemptionId: row['redemption_id'] as String?,
       status: row['order_status'] as String,
       createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
       deliveryAddress: row['delivery_address'] as String,

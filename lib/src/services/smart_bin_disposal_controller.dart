@@ -1,0 +1,397 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/smart_bin_disposal_data.dart';
+import 'smart_bin_disposal_store.dart';
+
+/// Coordinates transient QR secrets, authenticated reads and lifecycle recovery.
+class SmartBinDisposalController extends ChangeNotifier {
+  SmartBinDisposalController(this.store, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final SmartBinDisposalStore store;
+  final DateTime Function() _clock;
+  final Stopwatch _elapsed = Stopwatch();
+  final ValueNotifier<int> countdown = ValueNotifier(0);
+  String? _lastSessionLabel;
+  bool _refreshing = false, _refreshAgain = false;
+  StreamSubscription<String?>? _auth;
+  StreamSubscription<void>? _changes;
+  Timer? _timer;
+  String? _owner, _watchedCustomer, _payload;
+  DateTime? _serverTime, _receivedAt;
+  bool _disposed = false, _active = false, _trusted = false;
+  int _version = 0, _ticks = 0, _limit = 30;
+
+  List<DisposalBin> bins = [];
+  List<SmartBinDisposal> records = [];
+  DisposalQrSession? session;
+  String? selectedBinId, readError, _actionError;
+  String? _requestedBinId, binSelectionNotice;
+  String? get actionError => _actionError;
+  String? get error => _actionError ?? readError;
+  bool loading = false, busy = false, hasMore = false;
+
+  DateTime get now {
+    if (_serverTime == null || _receivedAt == null) return _clock();
+    final wall = _clock().difference(_receivedAt!);
+    final elapsed = wall > _elapsed.elapsed ? wall : _elapsed.elapsed;
+    return _serverTime!.add(elapsed);
+  }
+
+  int get remainingSeconds {
+    final milliseconds = session?.expiredAt.difference(now).inMilliseconds ?? 0;
+    return milliseconds <= 0 ? 0 : (milliseconds / 1000).ceil();
+  }
+
+  String? get qrPayload =>
+      _active && _trusted && !busy && session?.usableAt(now) == true
+      ? _payload
+      : null;
+
+  bool get operationOpen =>
+      session?.sessionStatus == 'used' &&
+      session?.closedAt == null &&
+      (session?.evidenceDeadline?.isAfter(now) ?? false);
+
+  bool get canCreate =>
+      !busy &&
+      !loading &&
+      store.userId != null &&
+      selectedBinId != null &&
+      !operationOpen;
+
+  bool get canCancel => !busy && !loading && session?.sessionStatus == 'active';
+
+  SmartBinDisposal? get currentDisposal {
+    for (final record in records) {
+      if (record.qrSessionId == session?.qrSessionId) return record;
+    }
+    return null;
+  }
+
+  void start({bool active = true}) {
+    _owner = store.userId;
+    _auth = store.accountChanges.listen((owner) {
+      if (owner == _owner) return;
+      _owner = owner;
+      _version++;
+      _changes?.cancel();
+      _changes = null;
+      _watchedCustomer = null;
+      _payload = null;
+      _trusted = false;
+      _serverTime = null;
+      _receivedAt = null;
+      _elapsed.reset();
+      session = null;
+      records = [];
+      bins = [];
+      selectedBinId = null;
+      _requestedBinId = binSelectionNotice = null;
+      _limit = 30;
+      hasMore = false;
+      loading = busy = _refreshing = _refreshAgain = false;
+      _actionError = null;
+      readError = owner == null
+          ? 'Please sign in to use Smart Bin disposal.'
+          : null;
+      _publish();
+      if (_active && owner != null) unawaited(refresh());
+    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_active) return;
+      if (remainingSeconds == 0 || session?.sessionStatus != 'active') {
+        _payload = null;
+      }
+      countdown.value = remainingSeconds;
+      if (session?.labelAt(now) != _lastSessionLabel) _publish();
+      // Recovery for missed Realtime events and bin monitoring. This is a
+      // data read, not a user-visible reload or a new QR session.
+      if (++_ticks % 10 == 0) unawaited(refresh(background: true));
+    });
+    setActive(active);
+  }
+
+  void setActive(bool active) {
+    if (_active == active) return;
+    _active = active;
+    _trusted = false;
+    // A read started before suspension must not validate a QR on resume.
+    // Mutating calls still finish, but their secret remains hidden off-screen.
+    if (!active && _refreshing) {
+      _version++;
+      loading = _refreshing = _refreshAgain = false;
+    }
+    _publish();
+    if (active) unawaited(refresh());
+  }
+
+  void selectBin(String? id) {
+    if (busy || session?.usableAt(now) == true || operationOpen) return;
+    if (selectedBinId != id) _actionError = null;
+    selectedBinId = id;
+    binSelectionNotice = null;
+    _publish();
+  }
+
+  /// A navigation request selects only after the authenticated snapshot is read.
+  /// It never creates a QR or replaces an ongoing disposal authorization.
+  void requestBin(String? id) {
+    if (_disposed || id == null) return;
+    _requestedBinId = id;
+    if (_resolveRequestedBin()) _publish();
+  }
+
+  bool _resolveRequestedBin() {
+    final id = _requestedBinId;
+    if (id == null || !_active || loading || _refreshing || busy) return false;
+    _requestedBinId = null;
+    binSelectionNotice = null;
+    if (store.userId == null) return true;
+    if (session?.usableAt(now) == true || operationOpen) {
+      if (session!.binId != id) {
+        binSelectionNotice =
+            'You already have a disposal session at another bin. Finish or cancel that session before selecting a different bin.';
+      }
+    } else if (bins.any((bin) => bin.binId == id)) {
+      selectedBinId = id;
+      _actionError = null;
+    } else {
+      binSelectionNotice =
+          'This bin could not be selected. Reload the bin list or choose another bin.';
+    }
+    return true;
+  }
+
+  bool _valid(int version, String? owner) =>
+      !_disposed && version == _version && owner == store.userId;
+
+  Future<void> refresh({bool background = false}) async {
+    if (_disposed || !_active || busy || _refreshing) return;
+    final version = ++_version;
+    final owner = store.userId;
+    final previous = _viewData();
+    _refreshing = true;
+    loading = !background;
+    if (loading) _publish();
+    try {
+      // Keep real bin selection usable even before the Phase 2A tables exist.
+      final availableBins = await store.bins().timeout(
+        const Duration(seconds: 15),
+      );
+      if (!_valid(version, owner)) return;
+      bins = availableBins;
+      if (!bins.any((bin) => bin.binId == selectedBinId)) selectedBinId = null;
+      final snapshot = await store
+          .load(limit: _limit)
+          .timeout(const Duration(seconds: 15));
+      if (!_valid(version, owner)) return;
+      if (snapshot.session?.qrSessionId != session?.qrSessionId ||
+          snapshot.session?.usableAt(now) != true) {
+        _payload = null;
+      }
+      session = snapshot.session;
+      records = snapshot.records;
+      hasMore = snapshot.hasMore;
+      if (session?.usableAt(now) == true || operationOpen) {
+        selectedBinId = bins.any((bin) => bin.binId == session!.binId)
+            ? session!.binId
+            : null;
+      }
+      readError = null;
+      _trusted = true;
+      if (_watchedCustomer != snapshot.customerId) {
+        _changes?.cancel();
+        _watchedCustomer = snapshot.customerId;
+        _changes = store
+            .changes(snapshot.customerId)
+            .listen(
+              (_) {
+                _onChange();
+              },
+              onError: (Object _) {
+                // A read confirms state even when Realtime is unavailable.
+                _onChange();
+              },
+            );
+      }
+    } catch (failure) {
+      if (!_valid(version, owner)) return;
+      _trusted = false;
+      _payload = null;
+      readError = disposalErrorMessage(failure);
+    } finally {
+      if (_valid(version, owner)) {
+        loading = _refreshing = false;
+        _resolveRequestedBin();
+        if (!background || !listEquals(previous, _viewData())) _publish();
+        if (_refreshAgain) {
+          _refreshAgain = false;
+          unawaited(refresh(background: true));
+        }
+      }
+    }
+  }
+
+  Future<void> create() async {
+    if (!canCreate) return;
+    final version = ++_version;
+    final owner = store.userId;
+    // A mutation supersedes a background read; its late response must not
+    // restore the previous session or discard the freshly issued secret.
+    _refreshing = _refreshAgain = false;
+    final requestTime = Stopwatch()..start();
+    busy = true;
+    _payload = null;
+    _trusted = false;
+    _actionError = null;
+    _publish();
+    try {
+      final issued = await store
+          .create(selectedBinId!)
+          .timeout(const Duration(seconds: 15));
+      if (!_valid(version, owner)) return;
+      session = issued.session;
+      // Subtract the entire request duration conservatively. A slow network
+      // must never lengthen a QR's server-issued lifetime.
+      _serverTime = issued.serverTime.add(requestTime.elapsed);
+      _receivedAt = _clock();
+      _elapsed
+        ..reset()
+        ..start();
+      _payload = issued.payload;
+      _trusted = true;
+    } catch (failure) {
+      if (!_valid(version, owner)) return;
+      _actionError = disposalErrorMessage(failure);
+    } finally {
+      if (_valid(version, owner)) {
+        busy = false;
+        _resolveRequestedBin();
+        _publish();
+      }
+    }
+  }
+
+  Future<void> cancel() async {
+    if (!canCancel) return;
+    final version = ++_version;
+    final owner = store.userId;
+    _refreshing = _refreshAgain = false;
+    busy = true;
+    _payload = null;
+    _trusted = false;
+    _actionError = null;
+    _publish();
+    try {
+      await store
+          .cancel(session!.qrSessionId)
+          .timeout(const Duration(seconds: 15));
+      if (!_valid(version, owner)) return;
+      // Never manufacture a cancelled state. Fetch the actual row.
+      busy = false;
+      await refresh();
+    } catch (failure) {
+      if (!_valid(version, owner)) return;
+      _actionError = disposalErrorMessage(failure);
+    } finally {
+      if (_valid(version, owner)) {
+        busy = false;
+        _resolveRequestedBin();
+        _publish();
+      }
+    }
+  }
+
+  Future<void> loadMore() async {
+    if (!hasMore || busy || _refreshing) return;
+    _limit += 30;
+    await refresh();
+  }
+
+  void _publish() {
+    countdown.value = remainingSeconds;
+    _lastSessionLabel = session?.labelAt(now);
+    notifyListeners();
+  }
+
+  void _onChange() {
+    if (_refreshing) {
+      // Coalesce events received while reading rather than losing a scan or
+      // deposit update until the next fallback poll.
+      _refreshAgain = true;
+    } else {
+      unawaited(refresh(background: true));
+    }
+  }
+
+  // Compare values rather than newly decoded object identities. An unchanged
+  // poll should not rebuild AppPage, repaint its QR or disturb scroll position.
+  List<Object?> _viewData() => [
+    selectedBinId,
+    binSelectionNotice,
+    error,
+    readError,
+    hasMore,
+    _trusted,
+    _payload,
+    if (session case final s?)
+      (
+        s.qrSessionId,
+        s.customerId,
+        s.binId,
+        s.sessionStatus,
+        s.expiredAt,
+        s.createdAt,
+        s.verifiedAt,
+        s.verifiedDeviceId,
+        s.verificationRequestId,
+        s.evidenceDeadline,
+        s.closedAt,
+        s.failureReason,
+      ),
+    for (final b in bins)
+      (
+        b.binId,
+        b.locationId,
+        b.binCode,
+        b.fillLevel,
+        b.status,
+        b.lastUpdated,
+        b.location.locationId,
+        b.location.locationName,
+        b.location.address,
+        b.location.latitude,
+        b.location.longitude,
+        b.location.operatingStatus,
+      ),
+    for (final r in records)
+      (
+        r.disposalId,
+        r.customerId,
+        r.binId,
+        r.qrSessionId,
+        r.itemType,
+        r.disposalStatus,
+        r.disposedAt,
+        r.recordedByDeviceId,
+        r.deviceEventId,
+        r.verifiedAt,
+      ),
+  ];
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _version++;
+    _payload = null;
+    _timer?.cancel();
+    _auth?.cancel();
+    _changes?.cancel();
+    _elapsed.stop();
+    countdown.dispose();
+    super.dispose();
+  }
+}

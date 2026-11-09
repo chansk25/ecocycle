@@ -1,4 +1,8 @@
 import 'support/notice_helpers.dart';
+import 'support/reward_fixtures.dart';
+import 'support/voucher_fixtures.dart';
+import 'package:ecocycle/src/models/reward_voucher_data.dart';
+import 'package:ecocycle/src/services/reward_voucher_store.dart';
 import 'package:ecocycle/src/models/marketplace_data.dart';
 import 'package:ecocycle/src/models/marketplace_order.dart';
 import 'package:ecocycle/src/screens/customer/marketplace_page.dart';
@@ -62,6 +66,7 @@ class FakeMarketplaceStore implements MarketplaceStore {
   int checkoutCalls = 0;
   int cancelCalls = 0;
   int? lastExpectedTotalCents;
+  String? lastVoucher;
   Map<String, int>? lastCart;
 
   @override
@@ -90,10 +95,12 @@ class FakeMarketplaceStore implements MarketplaceStore {
     Map<String, int> cart,
     String deliveryAddress, {
     required int expectedTotalCents,
+    String? rewardRedemptionId,
   }) async {
     checkoutCalls++;
     lastCart = Map.of(cart);
     lastExpectedTotalCents = expectedTotalCents;
+    lastVoucher = rewardRedemptionId;
     if (checkoutFailure != null) throw checkoutFailure!;
     return MarketplaceCheckoutLink(
       'checkout-1',
@@ -109,6 +116,7 @@ Future<void> showMarket(
   WidgetTester tester,
   FakeMarketplaceStore store, {
   String? requestedProductId,
+  RewardVoucherStore? voucherStore,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -116,6 +124,7 @@ Future<void> showMarket(
       home: Scaffold(
         body: MarketplacePage(
           store: store,
+          voucherStore: voucherStore,
           requestedProductId: requestedProductId,
           requestVersion: 1,
         ),
@@ -178,6 +187,37 @@ Future<void> addBothToCart(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'owned voucher is selected at review and discounted total reaches checkout',
+    (tester) async {
+      final rewards = MemoryRewardStore();
+      addTearDown(rewards.close);
+      final vouchers = MemoryVoucherStore(rewards)
+        ..owned = [RewardVoucher.fromMap(voucherRow())];
+      final market = FakeMarketplaceStore();
+      await showMarket(tester, market, voucherStore: vouchers);
+      await tapVisible(tester, find.byKey(const Key('market-product-p1')));
+      await tapVisible(tester, find.byKey(const Key('market-add-cart')));
+      await dismissNotice(tester);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Open cart'),
+        -180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Open cart'));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.byKey(const Key('market-checkout')));
+      await tapVisible(tester, find.text('Choose reward voucher'));
+      await tester.tap(find.text('Use voucher'));
+      await tester.pumpAndSettle();
+      expect(find.text('-RM 5.00'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const Key('market-confirm-payment')));
+      expect(market.lastVoucher, 'voucher-1');
+      expect(market.lastExpectedTotalCents, 119400);
+    },
+  );
+
   testWidgets(
     'Cart checkboxes select all, selected total and checkout payload agree',
     (tester) async {

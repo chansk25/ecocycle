@@ -56,6 +56,7 @@ abstract class MarketplaceStore {
     Map<String, int> cart,
     String deliveryAddress, {
     required int expectedTotalCents,
+    String? rewardRedemptionId,
   });
   Future<MarketplaceCheckoutState> syncCheckout({String? checkoutId});
   Future<MarketplaceCheckoutState> cancelCheckout(String checkoutId);
@@ -226,6 +227,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
     Map<String, int> cart,
     String deliveryAddress, {
     required int expectedTotalCents,
+    String? rewardRedemptionId,
   }) async {
     _userId;
     late final FunctionResponse response;
@@ -239,6 +241,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
           ],
           'delivery_address': deliveryAddress.trim(),
           'expected_total_cents': expectedTotalCents,
+          'reward_redemption_id': ?rewardRedemptionId,
         },
       );
     } on FunctionException catch (error) {
@@ -345,8 +348,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
   }
 
   static const _orderColumns =
-      'order_id,customer_id,total_amount,order_status,created_at,delivery_address,'
-      'checkout_id,shipped_at,completed_at,'
+      '*,'
       'order_item(order_item_id,order_id,product_id,quantity,price,subtotal,product_snapshot,'
       'marketplace_product(product_name,grade,capacity,warranty_months)),'
       'payment(payment_id,order_id,payment_method,amount,payment_status,paid_at,transaction_ref)';

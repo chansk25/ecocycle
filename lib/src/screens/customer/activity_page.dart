@@ -1,3 +1,4 @@
+import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -396,7 +397,7 @@ class _ActivityPageState extends State<ActivityPage> {
       );
     }
     if (!snapshot.hasData) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppLoadingIndicator());
     }
     final rows = snapshot.data!;
     if (rows.isEmpty) {
@@ -459,7 +460,7 @@ class _ActivityPageState extends State<ActivityPage> {
         );
       }
       if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
+        return const Center(child: AppLoadingIndicator());
       }
       if (snapshot.data!.isEmpty) {
         return _EmptyActivity(
