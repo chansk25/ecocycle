@@ -2,13 +2,17 @@ import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/appraisal_data.dart';
+import '../../models/screen_photo_check.dart';
 import '../../services/appraisal_store.dart';
+import '../../services/screen_photo_analyzer.dart';
+import '../../widgets/appraisal_photo_guidance.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
@@ -20,11 +24,15 @@ class AppraisalPage extends StatefulWidget {
     this.active = true,
     this.store,
     this.onContinue,
+    this.photoAnalyzer,
+    this.choosePhoto,
   });
 
   final bool active;
   final AppraisalStore? store;
   final ValueChanged<AppraisalRecord>? onContinue;
+  final ScreenPhotoAnalyzer? photoAnalyzer;
+  final Future<Uint8List?> Function()? choosePhoto;
 
   @override
   State<AppraisalPage> createState() => _AppraisalPageState();
@@ -49,6 +57,14 @@ class _AppraisalPageState extends State<AppraisalPage> {
   AppraisalRecord? _result;
   AppraisalSubmission? _pendingSubmission;
   Uint8List? _photo;
+  ScreenPhotoResult? _photoResult;
+  String? _originalScreenAnswer;
+  int _photoRevision = 0;
+  int _photoPickRevision = 0;
+  int _draftRevision = 0;
+  bool _analyzingPhoto = false;
+  bool _frontPhotoConfirmed = false;
+  bool _confirmingPhoto = false;
   String? _catalogMessage;
   String? _message;
   bool _loadingBrands = false;
@@ -81,6 +97,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
 
   @override
   void dispose() {
+    _photoRevision++;
     _searchDebounce?.cancel();
     _modelSearch.dispose();
     super.dispose();
@@ -162,6 +179,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     _modelSearch.clear();
     setState(() {
       _category = category;
+      _clearPhoto();
       _brand = null;
       _model = null;
       _device = null;
@@ -235,6 +253,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     _modelSearch.clear();
     setState(() {
       _brand = selected;
+      _clearPhoto();
       _model = null;
       _device = null;
       _result = null;
@@ -326,6 +345,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
 
   void _changeModel() {
     setState(() {
+      _clearPhoto();
       _model = null;
       _device = null;
       _variants = [];
@@ -337,6 +357,28 @@ class _AppraisalPageState extends State<AppraisalPage> {
   }
 
   Future<void> _pickPhoto() async {
+    if (_photoBusy || _submitting) return;
+    final request = ++_photoPickRevision;
+    final draft = _draftRevision;
+    bool isCurrentPick() =>
+        mounted &&
+        _step == 1 &&
+        request == _photoPickRevision &&
+        draft == _draftRevision;
+    if (widget.choosePhoto case final choose?) {
+      setState(() => _photoBusy = true);
+      try {
+        final bytes = await choose();
+        if (bytes != null && isCurrentPick()) _acceptPhoto(bytes);
+      } catch (error) {
+        if (isCurrentPick()) {
+          setState(() => _message = appraisalErrorMessage(error));
+        }
+      } finally {
+        if (mounted) setState(() => _photoBusy = false);
+      }
+      return;
+    }
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       showDragHandle: true,
@@ -361,34 +403,32 @@ class _AppraisalPageState extends State<AppraisalPage> {
         ),
       ),
     );
-    if (source == null || !mounted) return;
+    if (source == null || !isCurrentPick()) return;
     setState(() => _photoBusy = true);
     try {
       final picked = await ImagePicker().pickImage(
         source: source,
+        // Native resizing also converts HEIC on supported Android devices.
+        // Keep the bounded decode, but leave picker quality at its maximum;
+        // the preparer below controls the final JPEG quality.
         maxWidth: 1600,
         maxHeight: 1600,
-        imageQuality: 85,
       );
       if (picked == null) return;
+      if (await picked.length() > 12 * 1024 * 1024) {
+        throw const AppraisalException('Choose a photo smaller than 12 MB.');
+      }
       final original = await picked.readAsBytes();
       if (original.lengthInBytes > 12 * 1024 * 1024) {
         throw const AppraisalException('Choose a photo smaller than 12 MB.');
       }
-      final decoded = img.decodeImage(original);
-      if (decoded == null) {
-        throw const AppraisalException('This photo could not be opened.');
-      }
-      final resized = decoded.width > 1280
-          ? img.copyResize(decoded, width: 1280)
-          : decoded;
-      final jpeg = Uint8List.fromList(img.encodeJpg(resized, quality: 78));
+      final jpeg = await compute(prepareAppraisalScreenPhoto, original);
       if (jpeg.lengthInBytes > 4194304) {
         throw const AppraisalException('Choose a smaller device photo.');
       }
-      if (mounted) setState(() => _photo = jpeg);
+      if (isCurrentPick()) _acceptPhoto(jpeg);
     } catch (error) {
-      if (mounted) {
+      if (isCurrentPick()) {
         setState(
           () => _message = error is PlatformException
               ? 'Photo access is unavailable. Check device permissions.'
@@ -400,7 +440,136 @@ class _AppraisalPageState extends State<AppraisalPage> {
     }
   }
 
+  void _clearPhoto() {
+    _photoPickRevision++;
+    _draftRevision++;
+    _photoRevision++;
+    _photo = null;
+    _photoResult = null;
+    _originalScreenAnswer = null;
+    _frontPhotoConfirmed = false;
+    _analyzingPhoto = false;
+  }
+
+  void _acceptPhoto(Uint8List jpeg) {
+    setState(() {
+      _clearPhoto();
+      _photo = jpeg;
+    });
+  }
+
+  void _viewPhoto() {
+    final photo = _photo;
+    if (photo == null) return;
+    showEcoDialog<void>(
+      context: context,
+      builder: (_) => EcoDialog(
+        title: const Text('Screen photo'),
+        scrollable: true,
+        content: SizedBox(
+          width: 480,
+          height: MediaQuery.sizeOf(context).height * .55,
+          child: InteractiveViewer(
+            minScale: 1,
+            maxScale: 5,
+            child: Image.memory(photo, fit: BoxFit.contain),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _checkPhoto() async {
+    final photo = _photo;
+    if (photo == null || !_frontPhotoConfirmed || _analyzingPhoto) return;
+    final revision = ++_photoRevision;
+    final originalAnswer = _answers['screen'];
+    setState(() {
+      _analyzingPhoto = true;
+      _photoResult = null;
+    });
+    try {
+      final result = await (widget.photoAnalyzer ?? createScreenPhotoAnalyzer())
+          .analyze(photo, category: _category);
+      if (!mounted || revision != _photoRevision) return;
+      setState(() {
+        _photoResult = result;
+        _originalScreenAnswer = originalAnswer;
+      });
+    } catch (_) {
+      if (mounted && revision == _photoRevision) {
+        setState(
+          () => _message =
+              'The photo check could not finish. '
+              'Retry or continue with your questionnaire answers.',
+        );
+      }
+    } finally {
+      if (mounted && revision == _photoRevision) {
+        setState(() => _analyzingPhoto = false);
+      }
+    }
+  }
+
+  Future<String?> _confirmPhotoAnswer() async {
+    final result = _photoResult;
+    final screen = _answers['screen']!;
+    if (result == null) return 'not_needed';
+    final consistency = result.consistencyWith(screen);
+    final changed =
+        _originalScreenAnswer != null && _originalScreenAnswer != screen;
+    if (consistency == 'consistent' || consistency == 'not_applicable') {
+      return changed ? 'changed_answer' : 'not_needed';
+    }
+    return showEcoDialog<String>(
+      context: context,
+      builder: (dialogContext) => EcoDialog(
+        title: Text(
+          consistency == 'possible_mismatch'
+              ? 'Check your screen answer'
+              : 'Continue with your answers?',
+        ),
+        scrollable: true,
+        content: Text(
+          '${result.reason}\n\nYour answer: '
+          '${_screenLabel(screen)}. The estimate uses your confirmed answers; '
+          'the collector will inspect the device before the final price.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              changed
+                  ? 'changed_answer'
+                  : consistency == 'possible_mismatch'
+                  ? 'kept_answer'
+                  : 'acknowledged',
+            ),
+            child: const Text('Keep my answer and estimate'),
+          ),
+          if (result.prediction == 'cracked' && screen != 'cracked')
+            OutlinedButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, 'change_to_cracked'),
+              child: const Text('Change screen answer to Cracked'),
+            ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Back to answers / retake'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _submit() async {
+    if (_step != 1 ||
+        _submitting ||
+        _photoBusy ||
+        _analyzingPhoto ||
+        _confirmingPhoto) {
+      return;
+    }
     final device = _device;
     if (device == null) {
       setState(() => _message = 'Select a brand, model and variant first.');
@@ -409,6 +578,32 @@ class _AppraisalPageState extends State<AppraisalPage> {
     if (_answers.length < 7 || !_issuesAnswered) {
       setState(() => _message = 'Complete all eight condition questions.');
       return;
+    }
+    final draftRevision = _draftRevision;
+    final photo = _photo;
+    // Navigation and input replacement cancel this estimate attempt, even if
+    // the customer returns to the same step before an awaited operation ends.
+    bool isCurrentDraft() =>
+        mounted &&
+        _step == 1 &&
+        _draftRevision == draftRevision &&
+        identical(_device, device) &&
+        identical(_photo, photo);
+    setState(() => _confirmingPhoto = true);
+    String? photoDecision;
+    try {
+      if (_photo != null && _frontPhotoConfirmed && _photoResult == null) {
+        await _checkPhoto();
+        if (!isCurrentDraft()) return;
+      }
+      photoDecision = await _confirmPhotoAnswer();
+    } finally {
+      if (mounted) setState(() => _confirmingPhoto = false);
+    }
+    if (!isCurrentDraft() || photoDecision == null) return;
+    if (photoDecision == 'change_to_cracked') {
+      setState(() => _answers['screen'] = 'cracked');
+      photoDecision = 'changed_answer';
     }
     setState(() {
       _submitting = true;
@@ -428,23 +623,40 @@ class _AppraisalPageState extends State<AppraisalPage> {
           issues: _issues.toList()..sort(),
         ),
         photoJpeg: _photo,
+        imageCheck: _photoResult == null
+            ? null
+            : AppraisalImageCheck(
+                result: _photoResult!,
+                declaredScreenCondition:
+                    _originalScreenAnswer ?? _answers['screen']!,
+                confirmedScreenCondition: _answers['screen']!,
+                userDecision: photoDecision,
+              ),
       );
       final record = await store.preview(submission);
-      if (!mounted) return;
+      if (!isCurrentDraft()) return;
       setState(() {
         _result = record;
         _pendingSubmission = submission;
         _step = 2;
       });
     } catch (error) {
-      if (mounted) setState(() => _message = appraisalErrorMessage(error));
+      if (isCurrentDraft()) {
+        setState(() => _message = appraisalErrorMessage(error));
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
   Future<void> _continueToPickup() async {
-    if (_submitting || widget.onContinue == null) return;
+    if (_step != 2 ||
+        _quoteNavigationBusy ||
+        widget.onContinue == null ||
+        _result?.hasEstimate != true ||
+        _result?.finalPrice != null) {
+      return;
+    }
     final pending = _pendingSubmission;
     if (pending == null) {
       final saved = _result;
@@ -471,7 +683,40 @@ class _AppraisalPageState extends State<AppraisalPage> {
     }
   }
 
+  bool get _quoteNavigationBusy =>
+      _submitting ||
+      _photoBusy ||
+      _analyzingPhoto ||
+      _confirmingPhoto ||
+      _refreshingHistory;
+
+  bool _canGoBackToStep(int target) {
+    if (target < 0 || target >= _step) return false;
+    // Condition work is read-only and can be cancelled by navigating away.
+    // A persisted quote is never an editable draft, even if answers remain in
+    // memory after Continue. Saving must finish before any quote navigation.
+    return _step == 1 ||
+        (_step == 2 && _pendingSubmission != null && !_quoteNavigationBusy);
+  }
+
+  void _goBackToStep(int target) {
+    if (!_canGoBackToStep(target)) return;
+    setState(() {
+      _draftRevision++;
+      _photoPickRevision++;
+      _photoRevision++;
+      _analyzingPhoto = false;
+      // Keep the declared answers and photo evidence. Only a fresh estimate
+      // can create the next submission; the old quote cannot be saved later.
+      _result = null;
+      _pendingSubmission = null;
+      _message = null;
+      _step = target;
+    });
+  }
+
   void _startAnother() {
+    if (_quoteNavigationBusy) return;
     _modelVersion++;
     _searchDebounce?.cancel();
     _modelSearch.clear();
@@ -484,7 +729,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _variants = [];
       _result = null;
       _pendingSubmission = null;
-      _photo = null;
+      _clearPhoto();
       _answers.clear();
       _issues.clear();
       _issuesAnswered = false;
@@ -507,7 +752,14 @@ class _AppraisalPageState extends State<AppraisalPage> {
         ),
       ),
       const SizedBox(height: 20),
-      _ProgressHeader(step: _step),
+      _ProgressHeader(
+        step: _step,
+        backSteps: {
+          for (var index = 0; index < _step; index++)
+            if (_canGoBackToStep(index)) index,
+        },
+        onBack: _goBackToStep,
+      ),
       const SizedBox(height: 24),
       if (_step == 0) ..._deviceStep(),
       if (_step == 1) ..._conditionStep(),
@@ -642,6 +894,9 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   label: Text(variant.capacity),
                   selected: _device?.referenceId == variant.referenceId,
                   onSelected: (_) => setState(() {
+                    if (_device?.referenceId != variant.referenceId) {
+                      _draftRevision++;
+                    }
                     _device = variant;
                     _result = null;
                     _pendingSubmission = null;
@@ -750,7 +1005,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       children: [
         IconButton(
           tooltip: 'Back to device',
-          onPressed: () => setState(() => _step = 0),
+          onPressed: () => _goBackToStep(0),
           icon: const Icon(AppIcons.arrowLeft),
         ),
         const SizedBox(width: 4),
@@ -890,9 +1145,10 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     const SizedBox(height: 28),
     const _SectionHeader(
-      title: 'Device photo',
-      subtitle: 'Optional; helps with the later inspection.',
+      title: 'Screen photo check',
+      subtitle: 'Optional. Compare visible cracks with your screen answer.',
     ),
+    const AppraisalPhotoGuide(),
     const SizedBox(height: 10),
     Row(
       children: [
@@ -914,17 +1170,113 @@ class _AppraisalPageState extends State<AppraisalPage> {
           child: OutlinedButton.icon(
             onPressed: _photoBusy || _submitting ? null : _pickPhoto,
             icon: const Icon(AppIcons.cameraPlus, size: 18),
-            label: Text(_photoBusy ? 'Preparing...' : 'Add photo'),
+            label: Text(
+              _photoBusy
+                  ? 'Preparing...'
+                  : _photo == null
+                  ? 'Add photo'
+                  : 'Replace photo',
+            ),
           ),
         ),
         if (_photo != null)
           IconButton(
             tooltip: 'Remove photo',
-            onPressed: _submitting ? null : () => setState(() => _photo = null),
+            onPressed: _submitting ? null : () => setState(_clearPhoto),
             icon: const Icon(AppIcons.close),
           ),
       ],
     ),
+    if (_photo != null) ...[
+      const SizedBox(height: 12),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: Semantics(
+          button: true,
+          label: 'View screen photo. Pinch to zoom.',
+          child: InkWell(
+            onTap: _viewPhoto,
+            child: Image.memory(_photo!, height: 200, fit: BoxFit.contain),
+          ),
+        ),
+      ),
+      TextButton.icon(
+        onPressed: _viewPhoto,
+        icon: const Icon(Icons.zoom_in),
+        label: const Text('View photo · pinch to zoom'),
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text(
+          'This photo shows the full front screen of this phone.',
+        ),
+        value: _frontPhotoConfirmed,
+        onChanged: _submitting || _analyzingPhoto
+            ? null
+            : (value) => setState(() {
+                _frontPhotoConfirmed = value ?? false;
+                _photoResult = null;
+                _originalScreenAnswer = null;
+                _photoRevision++;
+              }),
+      ),
+      OutlinedButton.icon(
+        key: const Key('check-screen-photo'),
+        onPressed: !_frontPhotoConfirmed || _analyzingPhoto || _submitting
+            ? null
+            : _checkPhoto,
+        icon: _analyzingPhoto
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.image_search),
+        label: Text(
+          _analyzingPhoto ? 'Checking on this device...' : 'Check screen photo',
+        ),
+      ),
+      if (_photoResult case final result?) ...[
+        const SizedBox(height: 12),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                result.title,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              if (result.confidence != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Experimental check · visible cracks only',
+                  style: TextStyle(fontSize: 12, color: context.colors.muted),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(result.reason),
+              if (_answers['screen'] case final screen?) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Your answer: ${_screenLabel(screen)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(switch (result.consistencyWith(screen)) {
+                  'consistent' =>
+                    'The photo and answer appear consistent for obvious cracks.',
+                  'possible_mismatch' =>
+                    'Possible mismatch. Review the screen answer or retake the photo.',
+                  'not_applicable' =>
+                    'A photo cannot verify display or touch functionality.',
+                  _ => 'Your answers will be used for a provisional estimate.',
+                }),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ],
     if (_message != null) ...[
       const SizedBox(height: 14),
       Text(_message!, style: TextStyle(color: context.colors.red)),
@@ -932,7 +1284,10 @@ class _AppraisalPageState extends State<AppraisalPage> {
     const SizedBox(height: 20),
     FilledButton.icon(
       key: const Key('get-buyback-estimate'),
-      onPressed: _submitting ? null : _submit,
+      onPressed:
+          _submitting || _photoBusy || _analyzingPhoto || _confirmingPhoto
+          ? null
+          : _submit,
       icon: _submitting
           ? SizedBox(
               width: 18,
@@ -958,6 +1313,8 @@ class _AppraisalPageState extends State<AppraisalPage> {
     children: [
       Divider(height: 30, color: context.colors.line),
       _FieldLabel(number, title),
+      if (keyName == 'screen') const ScreenConditionGuide(),
+      if (keyName == 'body') const BodyConditionGuide(),
       const SizedBox(height: 10),
       Wrap(
         spacing: 8,
@@ -977,6 +1334,21 @@ class _AppraisalPageState extends State<AppraisalPage> {
   );
 
   List<Widget> _quoteStep() => [
+    if (_pendingSubmission != null)
+      OutlinedButton.icon(
+        key: const Key('back-to-condition'),
+        onPressed: _canGoBackToStep(1) ? () => _goBackToStep(1) : null,
+        icon: const Icon(AppIcons.arrowLeft),
+        label: const Text('Back to condition'),
+      )
+    else
+      OutlinedButton.icon(
+        key: const Key('back-to-estimates'),
+        onPressed: _quoteNavigationBusy ? null : _startAnother,
+        icon: const Icon(AppIcons.arrowLeft),
+        label: const Text('Back to estimates'),
+      ),
+    const SizedBox(height: 12),
     Row(
       children: [
         Expanded(
@@ -989,7 +1361,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
         if (_pendingSubmission == null)
           IconButton(
             tooltip: 'Refresh quote',
-            onPressed: _refreshingHistory ? null : _refreshHistory,
+            onPressed: _quoteNavigationBusy ? null : _refreshHistory,
             icon: _refreshingHistory
                 ? const SizedBox(
                     width: 20,
@@ -1002,6 +1374,24 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     const SizedBox(height: 12),
     _EstimateResult(record: _result!),
+    if (_pendingSubmission == null) ...[
+      const SizedBox(height: 12),
+      Text(
+        'This estimate is saved. To change condition answers, start a separate '
+        'appraisal with "Appraise another device".',
+        style: TextStyle(color: context.colors.muted, height: 1.4),
+      ),
+    ],
+    if (_pendingSubmission != null) ...[
+      const SizedBox(height: 12),
+      Text(
+        _pendingSubmission!.imageCheck == null
+            ? 'Photo not verified. This estimate is based on your answers.'
+            : '${_pendingSubmission!.imageCheck!.result.title}. '
+                  'The estimate uses your confirmed answers. Final price follows inspection.',
+        style: TextStyle(color: context.colors.muted),
+      ),
+    ],
     if (_result!.adjustments.isNotEmpty) ...[
       const SizedBox(height: 6),
       _PriceBreakdown(record: _result!),
@@ -1044,7 +1434,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
         _result!.finalPrice == null) ...[
       FilledButton.icon(
         key: const Key('continue-booking'),
-        onPressed: _submitting ? null : _continueToPickup,
+        onPressed: _quoteNavigationBusy ? null : _continueToPickup,
         icon: _submitting
             ? const SizedBox(
                 width: 18,
@@ -1063,66 +1453,130 @@ class _AppraisalPageState extends State<AppraisalPage> {
       const SizedBox(height: 10),
     ],
     OutlinedButton.icon(
-      onPressed: _submitting ? null : _startAnother,
+      onPressed: _quoteNavigationBusy ? null : _startAnother,
       icon: const Icon(AppIcons.refresh),
       label: const Text('Appraise another device'),
     ),
   ];
 }
 
+@visibleForTesting
+Uint8List prepareAppraisalScreenPhoto(Uint8List original) {
+  final decoded = img.decodeImage(original);
+  if (decoded == null) {
+    throw const AppraisalException('This photo could not be opened.');
+  }
+  final oriented = img.bakeOrientation(decoded);
+  final resized = oriented.width > 1280 || oriented.height > 1280
+      ? img.copyResize(
+          oriented,
+          width: oriented.width >= oriented.height ? 1280 : null,
+          height: oriented.height > oriented.width ? 1280 : null,
+          interpolation: img.Interpolation.linear,
+        )
+      : oriented;
+  // Strip source metadata (including GPS) from the appraisal copy.
+  resized.exif.clear();
+  return Uint8List.fromList(img.encodeJpg(resized, quality: 85));
+}
+
+String _screenLabel(String value) => switch (value) {
+  'flawless' => 'Flawless',
+  'minor_scratches' => 'Light scratches',
+  'heavy_scratches' => 'Heavy scratches',
+  'cracked' => 'Cracked',
+  'not_working' => 'Not working',
+  _ => value,
+};
+
 class _ProgressHeader extends StatelessWidget {
-  const _ProgressHeader({required this.step});
+  const _ProgressHeader({
+    required this.step,
+    required this.backSteps,
+    required this.onBack,
+  });
   final int step;
+  final Set<int> backSteps;
+  final ValueChanged<int> onBack;
 
   @override
   Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       for (var index = 0; index < 3; index++) ...[
         if (index > 0)
-          Expanded(
+          SizedBox(
+            width: 16,
             child: Container(
               height: 2,
-              margin: const EdgeInsets.only(bottom: 17),
-              color: step >= index ? AppColors.green : context.colors.line,
+              margin: const EdgeInsets.only(top: 23),
+              color: step >= index ? context.colors.green : context.colors.line,
             ),
           ),
-        Column(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: step >= index ? AppColors.green : context.colors.panel,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: step >= index ? AppColors.green : context.colors.line,
-                ),
-              ),
-              child: step > index
-                  ? const Icon(AppIcons.check, size: 18, color: Colors.white)
-                  : Text(
-                      '${index + 1}',
+        Expanded(
+          child: Semantics(
+            label:
+                'Step ${index + 1}: ${const ['Device', 'Condition', 'Quote'][index]}',
+            selected: step == index,
+            button: backSteps.contains(index),
+            onTap: backSteps.contains(index) ? () => onBack(index) : null,
+            excludeSemantics: true,
+            child: InkWell(
+              key: Key('appraisal-step-$index'),
+              onTap: backSteps.contains(index) ? () => onBack(index) : null,
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: step >= index
+                            ? context.colors.green
+                            : context.colors.panel,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: step >= index
+                              ? context.colors.green
+                              : context.colors.line,
+                        ),
+                      ),
+                      child: step > index
+                          ? Icon(
+                              AppIcons.check,
+                              size: 18,
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            )
+                          : Text(
+                              '${index + 1}',
+                              style: TextStyle(
+                                color: step == index
+                                    ? Theme.of(context).colorScheme.onPrimary
+                                    : context.colors.muted,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      const ['Device', 'Condition', 'Quote'][index],
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: step == index
-                            ? Colors.white
+                        color: step >= index
+                            ? context.colors.ink
                             : context.colors.muted,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              const ['Device', 'Condition', 'Quote'][index],
-              style: TextStyle(
-                color: step >= index
-                    ? context.colors.ink
-                    : context.colors.muted,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
         ),
       ],
     ],

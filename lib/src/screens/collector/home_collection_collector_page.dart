@@ -24,6 +24,7 @@ import '../../services/road_routing_service.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/appraisal_evidence_button.dart';
 import '../../widgets/eco_map.dart';
 import '../../widgets/road_route_map.dart';
 import '../shared/notification_center.dart';
@@ -1154,18 +1155,26 @@ class _HomeCollectionCollectorPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Icon(AppIcons.shieldCheck, color: context.colors.green),
-                    const SizedBox(width: 9),
-                    const Expanded(
-                      child: Text(
-                        'Current handover',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(AppIcons.shieldCheck, color: context.colors.green),
+                        const SizedBox(width: 9),
+                        const Flexible(
+                          child: Text(
+                            'Current handover',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                     StatusBadge(
                       collectionStatusLabel(
@@ -1440,33 +1449,30 @@ class _CollectorJobCard extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      job.deviceName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    job.deviceName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      job.reference,
-                      style: TextStyle(
-                        color: context.colors.muted,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    job.reference,
+                    style: TextStyle(color: context.colors.muted, fontSize: 11),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
               StatusBadge(
                 collectionStatusLabel(job.taskStatus ?? job.bookingStatus),
                 color: job.bookingStatus == 'completed'
@@ -1486,15 +1492,27 @@ class _CollectorJobCard extends StatelessWidget {
                 _TaskProgress(status: job.taskStatus ?? 'assigned'),
                 const SizedBox(height: 14),
               ],
-              Row(
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(AppIcons.user, color: context.colors.muted, size: 17),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      job.customerName,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        AppIcons.user,
+                        color: context.colors.muted,
+                        size: 17,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          job.customerName,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
                   ),
                   Text(
                     job.pickupTime,
@@ -1507,18 +1525,10 @@ class _CollectorJobCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(AppIcons.mapPin, color: context.colors.muted, size: 17),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      job.pickupAddress,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
+              InfoRow(
+                stacked: true,
+                label: 'Address',
+                value: job.pickupAddress,
               ),
               const SizedBox(height: 10),
               Row(
@@ -1580,7 +1590,11 @@ class _CollectorJobCard extends StatelessWidget {
                   value: 'Verified · ${job.deviceSerial ?? ''}'.trim(),
                 ),
               if (job.payout case final payout?)
-                InfoRow(label: 'Payout', value: payoutSummary(payout)),
+                InfoRow(
+                  stacked: true,
+                  label: 'Payout',
+                  value: payoutSummary(payout),
+                ),
               const SizedBox(height: 14),
               if (startsOn != null) ...[
                 SizedBox(
@@ -1689,6 +1703,7 @@ class _CollectorJobCard extends StatelessWidget {
                     label: const Text('View proof'),
                   ),
                 ),
+              AppraisalEvidenceButton(itemId: job.itemId),
             ],
           ),
         ),

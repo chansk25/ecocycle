@@ -48,6 +48,8 @@ dependencies:
   pdf: ^3.11.3
   zxing2: ^0.2.4
   shared_preferences: ^2.5.3
+  tflite_flutter: 0.12.1
+  crypto: 3.0.7
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +74,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/marketplace/
+    - assets/models/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

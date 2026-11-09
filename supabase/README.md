@@ -578,6 +578,47 @@ https://compasia.my/pages/terms-conditions-integrated-trade-in .
 The dictionary mapping and new attributes are documented in
 `data_dictionary_contract.md`.
 
+## Mobile appraisal image consistency
+
+For an existing installation, run `appraisal_image_check.sql` in Supabase SQL
+Editor after `appraisal_answers_fix.sql` and `home_collection_setup.sql`, with
+the later security/workflow patches above already installed. Run only the new
+file; do not rerun older setup files. This migration is safe to re-run and needs
+no Edge Function, model upload or secret. It adds a staff photo-read policy while
+preserving the existing customer Storage policies.
+
+It adds `appraisal_image_check` and the atomic
+`create_customer_appraisal_with_image_check` RPC. The RPC accepts every existing
+V2 argument unchanged, followed by `p_image_check jsonb default null`, and returns
+the appraisal UUID. The full signature, all 13 table fields, JSON validation
+limits and access rules are in the dictionary's **Mobile appraisal image
+consistency (2026-11-06)** section.
+
+The app calls it only on **Continue to pickup** when image evidence exists.
+Preview/inference does not save rows. SQL-null evidence works with or without a photo; non-null
+evidence requires the original RPC's valid `p_image_path` and a claimed SHA-256
+of those actual JPEG bytes. Evidence JSON cannot supply its own photo path or
+IDs. Invalid evidence rolls back the item and appraisal as well as the check.
+
+The prediction, confidence, hash, model version and consistency result are
+**client-reported, not server-verified**. Pricing still uses the existing RPC's
+customer-confirmed answers only. Clients can read checks under owner/admin/
+assigned-Collector RLS but cannot write the table directly.
+
+Staff can tap **Customer photo & check** on an admin/Collector job card or the
+on-site inspection page. The separate viewer calls the read-only
+`staff_appraisal_evidence(p_item_id uuid)` RPC, then requests a 60-second signed
+photo URL. Only active admins and assigned active Collectors can use the staff
+API. Older appraisals still show their existing photo/saved answer when available;
+missing checks/photos are handled without creating evidence or running inference.
+
+Local checks (no cloud writes):
+
+```powershell
+node tool/qa/appraisal_image_check_test.mjs
+flutter test --no-pub test/appraisal_evidence_test.dart
+```
+
 ## Precise collector tracking and verified arrival
 
 Run `precise_tracking_setup.sql` after every file above (including

@@ -708,3 +708,118 @@ Older snapshots contain no photo, so the displayed photo follows the current
 linked listing; displaying a photo does not freeze or rewrite the snapshot.
 Profile Rewards reads the existing `profiles.reward_points` value. Earning and
 redemption remain placeholders, with no balance writes or new reward schema.
+
+## Mobile appraisal image consistency (2026-11-06)
+
+`appraisal_image_check.sql` adds `Appraisal_Image_Check` (implementation:
+`public.appraisal_image_check`). All original section 4.2.2 attributes and
+existing implementation attributes remain unchanged, including every
+`e_waste_item` and `price_appraisal` field. This is separate from the original
+Smart Bin `ai_recognition` entity; none of its attributes are replaced.
+
+ERD/class diagram: Price_Appraisal 1-to-0..1 Appraisal_Image_Check. Each check
+belongs to exactly one appraisal; `UNIQUE(appraisal_id)` prevents duplicates.
+Deleting an appraisal cascades to its check. No historical rows are backfilled.
+
+| Attribute | Type / constraint | Purpose |
+| --- | --- | --- |
+| `check_id` | UUID PK, NOT NULL, default `gen_random_uuid()` | Server-generated evidence identifier. |
+| `appraisal_id` | UUID NOT NULL UNIQUE FK `price_appraisal.appraisal_id`, ON DELETE CASCADE | Appraisal returned by the original save RPC. |
+| `photo_path` | text NOT NULL | Private `ecocycle-appraisals` object path taken only from `p_image_path`; original RPC validates the caller's path and Storage object. |
+| `prediction` | text NOT NULL | Client-reported `cracked`, `no_obvious_crack` or `inconclusive`; not server-verified inference. |
+| `confidence` | double precision, nullable, 0-1 inclusive | Client-reported model confidence; omitted or JSON-null input becomes SQL NULL. |
+| `model_version` | text NOT NULL, 1-100 characters, not blank after trimming spaces | Client-reported on-device model version; not verified or allowlisted by the server. |
+| `image_sha256` | text NOT NULL, exactly 64 ASCII hex characters (either case) | Client-claimed SHA-256 of the actual uploaded JPEG bytes, not the original/pre-conversion image or path. Server checks format only, not the bytes or model execution. |
+| `declared_screen_condition` | text NOT NULL | Initial customer answer before the image advisory: `flawless`, `minor_scratches`, `heavy_scratches`, `cracked` or `not_working`. |
+| `confirmed_screen_condition` | text NOT NULL, same five screen values | Final customer answer; wrapper requires exact equality with `p_screen_condition`, which the existing RPC uses for pricing. |
+| `consistency_status` | text NOT NULL | Client-reported `consistent`, `possible_mismatch`, `inconclusive` or `not_applicable`; advisory, not a server finding. |
+| `user_decision` | text NOT NULL | Client-reported `acknowledged`, `kept_answer`, `changed_answer` or `not_needed`. |
+| `reason` | text NOT NULL, 0-500 characters | Client-reported advisory explanation; an empty string is allowed. |
+| `created_at` | timestamptz NOT NULL, default `now()` | Server transaction time of persistence. |
+
+New RPC (returns the existing appraisal UUID, not `check_id`):
+
+```sql
+public.create_customer_appraisal_with_image_check(
+  p_reference_id integer,
+  p_unlocked boolean,
+  p_screen_condition text,
+  p_body_condition text,
+  p_battery text,
+  p_biometric_ok boolean,
+  p_core_functions_ok boolean,
+  p_cameras_ok boolean,
+  p_issues text[],
+  p_image_path text default null,
+  p_image_check jsonb default null
+) returns uuid
+```
+
+The first ten arguments, their order/types and photo default match the latest
+`public.create_customer_appraisal_v2` in `appraisal_all_estimates.sql`, with
+`appraisal_answers_fix.sql` retaining the individual answers in its private
+implementation. The new wrapper passes all ten unchanged to that public RPC,
+then validates/inserts the evidence in the same transaction. Any evidence
+failure rolls back both the item and appraisal. The original RPC remains
+unchanged; catalog, pricing, customer status and Storage checks stay there.
+The wrapper also explicitly checks the authenticated active customer through
+`auth.uid()` and `current_app_role()` before calling it, including when evidence
+is null. Its public entry point is SECURITY INVOKER, with a guarded private
+SECURITY DEFINER implementation and exact 11-argument authenticated grants.
+
+`p_image_check` is SQL NULL or an object whose `jsonb::text` representation is
+at most 4096 bytes. It accepts only the nine client fields above (`prediction`
+through `reason`); all except `confidence` are required JSON strings. No JSON
+`photo_path`, ID or timestamp can override server values. JSON null (as the
+whole payload), missing required fields, wrong types, unknown keys, invalid
+enums/ranges/lengths or a different confirmed answer reject the entire save.
+A non-null object requires an uploaded photo; SQL NULL still creates a normal
+appraisal with or without a photo and adds no evidence row.
+
+Integration contract: preview and on-device inference remain transient. Invoke
+this save RPC only when the customer taps **Continue**; the SQL endpoint cannot
+attest a UI tap. There is no separate evidence-create/update RPC. The server
+does not infer consistency, verify the hash/model or price from the prediction,
+confidence, status or reason. A changed customer answer is priced solely through
+the existing `p_screen_condition` path.
+
+RLS permits SELECT only for the active customer owner, active admins and the
+active Collector assigned through Appraisal -> Item -> Booking -> Pickup_Task
+-> Collector, matching the existing staff-job relationship (including assigned
+historical tasks). A private permission helper resolves that relationship without
+granting collectors general access to appraisal/customer tables. Public/anon
+have no access; authenticated clients have no direct INSERT/UPDATE/DELETE grants
+or policies. Original customer Storage policies are unchanged; the additional
+staff photo-read policy is described below.
+
+### Staff evidence viewer
+
+The same migration adds read-only
+`public.staff_appraisal_evidence(p_item_id uuid) returns jsonb`. Its guarded
+SECURITY DEFINER join admits only an active admin or active Collector assigned
+to a booking for that item, using the same historical-task scope as staff jobs.
+Customer/anonymous callers and unassigned/inactive staff cannot use this RPC.
+The latest appraisal is selected by `appraised_at DESC, appraisal_id DESC`.
+The response contains `item_id`, nullable `appraisal_id`, nullable `photo_path`,
+nullable `declared_screen_condition`, nullable `confirmed_screen_condition`,
+and nullable `image_check` (all 13 stored check attributes). These are projections
+of existing data, not new attributes. An admin requesting a missing item receives
+SQL NULL. Legacy items can return their existing `e_waste_item.image_url` and
+saved screen answer without a check; the initial answer/model result are not
+invented. If a check exists, its bound `photo_path` takes precedence.
+
+The additive `Staff read linked appraisal photos` SELECT policy on
+`storage.objects` allows active admins and assigned active Collectors to read
+linked item/check photos in the private `ecocycle-appraisals` bucket. All original
+customer upload/read/delete policies, including their original admin allowance,
+are preserved. No staff upload/update/delete policy is added. The service creates
+a 60-second signed URL using the authenticated Storage API; reassignment or
+deactivation prevents new staff authorizations, while an already minted URL can
+remain usable until it expires.
+
+`AppraisalEvidenceButton(itemId: ...)` reads only after tapping, from the admin
+job card, Collector job card or on-site inspection page. Its separate service
+does not change collection models/stores or perform inference. Missing checks,
+legacy answers, missing photos and read errors have distinct display states.
+Displayed results are labelled client-reported/advisory, and model confidence is
+explicitly not measured accuracy. This viewer adds no persistence attributes.

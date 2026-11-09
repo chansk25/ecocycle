@@ -12,6 +12,7 @@ import '../../services/pickup_exception_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/appraisal_evidence_button.dart';
 
 class HomeCollectionAdminPage extends StatefulWidget {
   const HomeCollectionAdminPage({super.key, this.store, this.exceptionStore});
@@ -507,6 +508,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     ),
                   if (job.exceptionCustomerNote?.isNotEmpty == true)
                     InfoRow(
+                      stacked: true,
                       label: 'Customer response',
                       value: job.exceptionCustomerNote!,
                     ),
@@ -554,6 +556,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     ),
                   if (job.exceptionAdminNote?.isNotEmpty == true)
                     InfoRow(
+                      stacked: true,
                       label: 'Admin note',
                       value: job.exceptionAdminNote!,
                     ),
@@ -1121,16 +1124,14 @@ class _AdminJobCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Text(
-                job.deviceName,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+            Text(
+              job.deviceName,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
             ),
             StatusBadge(
               collectionStatusLabel(job.bookingStatus),
@@ -1165,6 +1166,7 @@ class _AdminJobCard extends StatelessWidget {
           ),
         if (job.collectorName != null)
           InfoRow(label: 'Collector', value: job.collectorName!),
+        AppraisalEvidenceButton(itemId: job.itemId),
         if (job.startedAt != null)
           InfoRow(label: 'Started', value: formatDayTime(job.startedAt!)),
         if (job.completedAt != null)
@@ -1211,6 +1213,7 @@ class _AdminJobCard extends StatelessWidget {
           ),
         if (job.payout case final payout?)
           InfoRow(
+            stacked: true,
             label: 'Payout',
             value: [
               payout.method == PayoutMethod.cash
@@ -1226,6 +1229,7 @@ class _AdminJobCard extends StatelessWidget {
           ),
         if (job.wipeConsent case final wipe?)
           InfoRow(
+            stacked: true,
             label: 'Data wipe',
             value: wipe.statusLabel(
               deviceCollected: job.bookingStatus == 'completed',

@@ -1,0 +1,58 @@
+/// Advisory, client-reported image evidence. Never an input to pricing rules.
+class ScreenPhotoResult {
+  const ScreenPhotoResult({
+    required this.prediction,
+    required this.modelVersion,
+    required this.imageSha256,
+    required this.reason,
+    this.confidence,
+  });
+
+  final String prediction;
+  final String modelVersion;
+  final String imageSha256;
+  final String reason;
+  final double? confidence;
+
+  String consistencyWith(String screen) {
+    if (prediction == 'inconclusive') return 'inconclusive';
+    // A photo cannot establish whether the display/touch electronics work.
+    if (screen == 'not_working') return 'not_applicable';
+    final declaredCracked = screen == 'cracked';
+    return declaredCracked == (prediction == 'cracked')
+        ? 'consistent'
+        : 'possible_mismatch';
+  }
+
+  String get title => switch (prediction) {
+    'cracked' => 'Possible visible screen cracks',
+    'no_obvious_crack' => 'No obvious crack detected',
+    _ => 'Photo check inconclusive',
+  };
+}
+
+class AppraisalImageCheck {
+  const AppraisalImageCheck({
+    required this.result,
+    required this.declaredScreenCondition,
+    required this.confirmedScreenCondition,
+    required this.userDecision,
+  });
+
+  final ScreenPhotoResult result;
+  final String declaredScreenCondition;
+  final String confirmedScreenCondition;
+  final String userDecision;
+
+  Map<String, dynamic> toJson() => {
+    'prediction': result.prediction,
+    'confidence': result.confidence,
+    'model_version': result.modelVersion,
+    'image_sha256': result.imageSha256,
+    'reason': result.reason,
+    'declared_screen_condition': declaredScreenCondition,
+    'confirmed_screen_condition': confirmedScreenCondition,
+    'consistency_status': result.consistencyWith(declaredScreenCondition),
+    'user_decision': userDecision,
+  };
+}

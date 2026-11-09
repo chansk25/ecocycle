@@ -75,16 +75,9 @@ class BookingConfirmationPage extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        'Booking reference',
-                        style: TextStyle(color: context.colors.muted),
-                      ),
-                    ),
-                    Text(
-                      reference,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
+                      child: InfoRow(
+                        label: 'Booking reference',
+                        value: reference,
                       ),
                     ),
                     IconButton(
@@ -114,6 +107,7 @@ class BookingConfirmationPage extends StatelessWidget {
                 ),
                 InfoRow(stacked: true, label: 'Address', value: pickupAddress),
                 InfoRow(
+                  stacked: true,
                   label: 'Payout',
                   value: switch (payout.method) {
                     PayoutMethod.cash => payout.method.label,
@@ -124,6 +118,7 @@ class BookingConfirmationPage extends StatelessWidget {
                   },
                 ),
                 InfoRow(
+                  stacked: true,
                   label: 'Data wipe',
                   value: certificateRequested
                       ? 'Consent given · certificate requested'

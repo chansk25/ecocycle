@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'screen_photo_check.dart';
 
 class AppraisalCatalogItem {
   const AppraisalCatalogItem({
@@ -57,11 +58,13 @@ class AppraisalSubmission {
     required this.device,
     required this.answers,
     this.photoJpeg,
+    this.imageCheck,
   });
 
   final AppraisalCatalogItem device;
   final AppraisalAnswers answers;
   final Uint8List? photoJpeg;
+  final AppraisalImageCheck? imageCheck;
 }
 
 class AppraisalRecord {

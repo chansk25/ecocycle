@@ -659,8 +659,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Start journey & navigate'));
-    await tapAfterNotice(tester, find.text('Start journey & navigate'));
+    final start = find.text('Start journey & navigate');
+    await tester.scrollUntilVisible(
+      start,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(start.hitTestable(), findsOneWidget);
+    await tapAfterNotice(tester, start);
     await tester.pumpAndSettle();
     expect(store.calls, contains('advance:en_route'));
     expect(tracking.published, [taskId]);
@@ -729,6 +736,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  for (final (status, actionLabel, expectedCall) in [
+    ('assigned', 'Start journey', 'advance:en_route'),
+    ('en_route', 'Mark arrival', 'arrive:gps'),
+  ]) {
+    testWidgets('small-phone $actionLabel stays ahead of appraisal evidence', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final store = FakeCollectionStore(jobWithStatus(status));
+      final position = FakePositionSource();
+      final tracking = FakeTrackingStore();
+      addTearDown(position.updatesController.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeCollectionCollectorPage(
+              view: 0,
+              store: store,
+              trackingStore: tracking,
+              positionSource: position,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final action = find.text(actionLabel);
+      final evidence = find.text('Customer photo & check');
+      expect(action, findsOneWidget);
+      expect(evidence, findsOneWidget);
+      // Optional evidence must not push the primary pickup action down.
+      expect(
+        tester.getRect(action).bottom,
+        lessThan(tester.getRect(evidence).top),
+      );
+      // On short screens, scrolling is a real part of the user interaction.
+      // Pump the new viewport before checking hit testing and tapping.
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      expect(action.hitTestable(), findsOneWidget);
+      await tapAfterNotice(tester, action);
+      await tester.pumpAndSettle();
+
+      expect(store.calls, [expectedCall]);
+      if (status == 'assigned') {
+        expect(tracking.published, [taskId]);
+      } else {
+        expect(store.arrivalPositions.single?.accuracyMeters, 8);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('collector navigation opens the five designed work views', (
     tester,
@@ -814,8 +879,15 @@ void main() {
     expect(find.text('Start journey'), findsNothing);
     expect(find.text('Start journey & navigate'), findsNothing);
     // Debug builds keep a demo start; the server checks its demo switch.
-    await tester.ensureVisible(find.text('Demo: start today'));
-    await tapAfterNotice(tester, find.text('Demo: start today'));
+    final demo = find.text('Demo: start today');
+    await tester.scrollUntilVisible(
+      demo,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(demo.hitTestable(), findsOneWidget);
+    await tapAfterNotice(tester, demo);
     await tester.pumpAndSettle();
     expect(store.calls, contains('advance:en_route:demo'));
   });
