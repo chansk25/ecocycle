@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AppraisalFixture {
   final requests = <http.Request>[];
+  int failedRecordReads = 0;
   static const ownerId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   static const quoteId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
@@ -72,7 +73,8 @@ class AppraisalFixture {
               ];
       } else if (path.startsWith('/storage/v1/object/ecocycle-appraisals/')) {
         body = {'Key': path.substring('/storage/v1/object/'.length)};
-      } else if (path.endsWith('/create_customer_appraisal_v2')) {
+      } else if (path.endsWith('/create_customer_appraisal_v2') ||
+          path.endsWith('/create_customer_appraisal_with_image_check')) {
         body = quoteId;
       } else if (path.endsWith('/preview_customer_appraisal_v2')) {
         body = {
@@ -84,6 +86,18 @@ class AppraisalFixture {
           'calculation_breakdown': {'factor': 0.85},
         };
       } else if (path.endsWith('/price_appraisal')) {
+        if (failedRecordReads > 0) {
+          failedRecordReads--;
+          return http.Response(
+            jsonEncode({
+              'code': 'QA_READ_FAILURE',
+              'message': 'Simulated read failure after a committed create.',
+            }),
+            400,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         body = {
           'appraisal_id': quoteId,
           'estimated_price': 893,

@@ -10,6 +10,7 @@ import '../../services/onsite_collection_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/appraisal_evidence_button.dart';
 
 class OnsiteInspectionPage extends StatefulWidget {
   const OnsiteInspectionPage({
@@ -138,6 +139,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           'Customer estimate: RM ${widget.job.estimatedPrice?.toStringAsFixed(2) ?? '—'}',
           style: TextStyle(color: context.colors.muted),
         ),
+        AppraisalEvidenceButton(itemId: widget.job.itemId),
         const SizedBox(height: 18),
         Form(
           key: _formKey,

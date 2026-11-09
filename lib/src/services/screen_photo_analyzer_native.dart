@@ -1,0 +1,166 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:tflite_flutter/tflite_flutter.dart';
+
+import '../models/screen_photo_check.dart';
+import 'screen_photo_analyzer.dart';
+
+ScreenPhotoAnalyzer createAnalyzer() => _MobileScreenPhotoAnalyzer();
+
+class _MobileScreenPhotoAnalyzer implements ScreenPhotoAnalyzer {
+  @override
+  Future<ScreenPhotoResult> analyze(
+    Uint8List jpeg, {
+    required String category,
+  }) async {
+    final hash = sha256.convert(jpeg).toString();
+    ScreenPhotoResult unavailable(String reason) => ScreenPhotoResult(
+      prediction: 'inconclusive',
+      modelVersion: 'unavailable',
+      imageSha256: hash,
+      reason: reason,
+    );
+    if (!Platform.isAndroid) {
+      return unavailable(
+        'Screen photo checks are available in the Android app. '
+        'The estimate will use your answers.',
+      );
+    }
+    if (category != 'Smartphone') {
+      return unavailable(
+        'This model has only been evaluated on phones. '
+        'Tablet condition will use your answers.',
+      );
+    }
+    try {
+      final metadata =
+          jsonDecode(
+                await rootBundle.loadString(
+                  'assets/models/screen_damage_metadata.json',
+                ),
+              )
+              as Map<String, dynamic>;
+      final model = await rootBundle.load('assets/models/screen_damage.tflite');
+      return await compute(_inferPhoto, (
+        jpeg,
+        model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes),
+        metadata,
+      ));
+    } catch (_) {
+      return unavailable(
+        'The photo check could not finish. Retake the photo or '
+        'continue with an estimate based on your answers.',
+      );
+    }
+  }
+}
+
+// Decoding and inference stay off the UI isolate. The interpreter is owned and
+// closed in this isolate, including failures. No image is sent to an AI API.
+ScreenPhotoResult _inferPhoto(
+  (Uint8List, Uint8List, Map<String, dynamic>) job,
+) {
+  final (jpeg, model, metadata) = job;
+  final hash = sha256.convert(jpeg).toString();
+  final version = metadata['model_version'] as String;
+  if (metadata['model_sha256'] case final String expectedHash) {
+    if (sha256.convert(model).toString() != expectedHash) {
+      throw StateError('Screen model metadata does not match the model.');
+    }
+  }
+  ScreenPhotoResult result(String prediction, String reason, [double? score]) =>
+      ScreenPhotoResult(
+        prediction: prediction,
+        confidence: score,
+        modelVersion: version,
+        imageSha256: hash,
+        reason: reason,
+      );
+  final source = img.decodeImage(jpeg);
+  if (source == null || source.width < 256 || source.height < 256) {
+    return result(
+      'inconclusive',
+      'Use a clear front photo at least 256 pixels '
+          'on each side. Keep the entire screen in the frame.',
+    );
+  }
+  final sized = img.copyResize(
+    img.bakeOrientation(source),
+    width: 224,
+    height: 224,
+    interpolation: img.Interpolation.linear,
+  );
+  var sum = 0.0;
+  var sumSquares = 0.0;
+  var clipped = 0;
+  final input = Float32List(224 * 224 * 3);
+  var offset = 0;
+  for (final pixel in sized) {
+    input[offset++] = pixel.r.toDouble();
+    input[offset++] = pixel.g.toDouble();
+    input[offset++] = pixel.b.toDouble();
+    final gray = (pixel.r + pixel.g + pixel.b) / 3;
+    sum += gray;
+    sumSquares += gray * gray;
+    if (gray > 248 || gray < 7) clipped++;
+  }
+  const count = 224 * 224;
+  final variance = sumSquares / count - (sum / count) * (sum / count);
+  if (variance < 100 || clipped / count > 0.92) {
+    return result(
+      'inconclusive',
+      'The photo has too little visible detail. '
+          'Try even lighting and avoid glare or a very dark image.',
+    );
+  }
+  final labels = (metadata['labels'] as List).cast<String>();
+  final thresholds = metadata['thresholds'] as Map<String, dynamic>;
+  final interpreter = Interpreter.fromBuffer(
+    model,
+    options: InterpreterOptions()..threads = 2,
+  );
+  try {
+    final output = [List<double>.filled(labels.length, 0)];
+    interpreter.run(input.buffer, output);
+    final probabilities = output.single;
+    if (probabilities.any((p) => !p.isFinite || p < -0.00001 || p > 1.00001)) {
+      return result(
+        'inconclusive',
+        'The photo check returned an invalid result. '
+            'Please retry or continue with your answers.',
+      );
+    }
+    var best = 0;
+    for (var i = 1; i < probabilities.length; i++) {
+      if (probabilities[i] > probabilities[best]) best = i;
+    }
+    final prediction = labels[best];
+    final score = probabilities[best].clamp(0.0, 1.0);
+    if (!score.isFinite ||
+        prediction == 'not_screen' ||
+        score < ((thresholds[prediction] as num?)?.toDouble() ?? 1)) {
+      return result(
+        'inconclusive',
+        'This experimental check cannot confirm the screen condition from this '
+            'photo. Retake a clear front view or continue with your answers.',
+        score.isFinite ? score : null,
+      );
+    }
+    return result(
+      prediction,
+      prediction == 'cracked'
+          ? 'The photo may show screen cracks. Reflections or a cracked screen '
+                'protector can look similar. Please check your answer.'
+          : 'No obvious crack was detected in this photo. This does not confirm '
+                'the absence of damage or that the display works.',
+      score,
+    );
+  } finally {
+    interpreter.close();
+  }
+}

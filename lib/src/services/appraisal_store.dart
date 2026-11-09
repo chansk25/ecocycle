@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import 'package:crypto/crypto.dart';
 
 import '../models/appraisal_data.dart';
 import 'error_messages.dart';
@@ -26,6 +27,11 @@ class SupabaseAppraisalStore implements AppraisalStore {
 
   final SupabaseClient _client;
   final Map<(String, String), Future<List<String>>> _modelCatalogs = {};
+  // A successful create followed by a failed read must not create a second
+  // appraisal on retry. Weak keys do not keep discarded photos/drafts alive.
+  final _committedSubmissions = Expando<(String, String)>(
+    'committed appraisal submissions',
+  );
 
   static const _recordColumns =
       'appraisal_id,item_id,estimated_price,final_price,appraisal_status,appraised_at,'
@@ -143,7 +149,23 @@ class SupabaseAppraisalStore implements AppraisalStore {
       throw const AppraisalException('Please log in again.');
     }
     final photo = submission.photoJpeg;
+    final check = submission.imageCheck;
+    if (check != null &&
+        (photo == null ||
+            check.result.imageSha256 != sha256.convert(photo).toString() ||
+            check.confirmedScreenCondition !=
+                submission.answers.screenCondition)) {
+      throw const AppraisalException(
+        'The photo or screen answer changed. '
+        'Please check the photo again before continuing.',
+      );
+    }
+    final committed = _committedSubmissions[submission];
+    if (committed != null && committed.$1 == userId) {
+      return _readSavedAppraisal(committed.$2);
+    }
     String? path;
+    var createConfirmed = false;
     if (photo != null) {
       if (photo.lengthInBytes > 4194304 ||
           photo.lengthInBytes < 4 ||
@@ -169,17 +191,21 @@ class SupabaseAppraisalStore implements AppraisalStore {
             );
       }
       final id = await _client.rpc(
-        'create_customer_appraisal_v2',
-        params: {..._quoteParams(submission), 'p_image_path': path},
+        check == null
+            ? 'create_customer_appraisal_v2'
+            : 'create_customer_appraisal_with_image_check',
+        params: {
+          ..._quoteParams(submission),
+          'p_image_path': path,
+          if (check != null) 'p_image_check': check.toJson(),
+        },
       );
-      final row = await _client
-          .from('price_appraisal')
-          .select(_recordColumns)
-          .eq('appraisal_id', id as String)
-          .single();
-      return AppraisalRecord.fromMap(row);
+      final appraisalId = id as String;
+      createConfirmed = true;
+      _committedSubmissions[submission] = (userId, appraisalId);
+      return await _readSavedAppraisal(appraisalId);
     } catch (_) {
-      if (path != null) {
+      if (path != null && !createConfirmed) {
         // Keep the image if the RPC committed but the follow-up read failed.
         try {
           final saved = await _client
@@ -194,6 +220,15 @@ class SupabaseAppraisalStore implements AppraisalStore {
       }
       rethrow;
     }
+  }
+
+  Future<AppraisalRecord> _readSavedAppraisal(String id) async {
+    final row = await _client
+        .from('price_appraisal')
+        .select(_recordColumns)
+        .eq('appraisal_id', id)
+        .single();
+    return AppraisalRecord.fromMap(row);
   }
 
   @override
@@ -222,6 +257,11 @@ String appraisalErrorMessage(Object error) {
   }
   if (error is PostgrestException) {
     if (error.code == 'PGRST202') {
+      if (error.message.contains(
+        'create_customer_appraisal_with_image_check',
+      )) {
+        return setupMessage('Photo checks', 'appraisal_image_check.sql');
+      }
       return error.message.contains('preview_customer_appraisal_v2')
           ? setupMessage('Price preview', 'appraisal_preview.sql')
           : setupMessage('Price estimates', 'appraisal_v2.sql');

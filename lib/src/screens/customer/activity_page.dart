@@ -574,30 +574,31 @@ class _BookingCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    booking.deviceName ?? 'Device pickup',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  booking.deviceName ?? 'Device pickup',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    booking.reference,
-                    style: TextStyle(
-                      color: context.colors.muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  booking.reference,
+                  style: TextStyle(
+                    color: context.colors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             StatusBadge(
               _statusName(booking.bookingStatus),
@@ -611,7 +612,7 @@ class _BookingCard extends StatelessWidget {
           '${booking.pickupDate.day}/${booking.pickupDate.month}/${booking.pickupDate.year} · ${booking.pickupTime.replaceAll('-', ' - ')}',
         ),
         const SizedBox(height: 6),
-        _DetailLine(AppIcons.mapPin, booking.pickupAddress),
+        InfoRow(stacked: true, label: 'Address', value: booking.pickupAddress),
         if (booking.estimatedPrice != null) ...[
           const SizedBox(height: 6),
           _DetailLine(
@@ -628,18 +629,20 @@ class _BookingCard extends StatelessWidget {
         ],
         if (booking.payout case final payout?) ...[
           const SizedBox(height: 6),
-          _DetailLine(
-            AppIcons.wallet,
-            payout.paid
+          InfoRow(
+            stacked: true,
+            label: 'Payout',
+            value: payout.paid
                 ? 'Paid ${formatRm(payout.amount ?? 0)} · ${payout.destination} · ${payout.payoutRef}'
                 : '${payout.destination} · ${payoutStatusLabel(payout.status)}',
           ),
         ],
         if (booking.wipeConsent case final wipe?) ...[
           const SizedBox(height: 6),
-          _DetailLine(
-            AppIcons.shieldCheck,
-            wipe.statusLabel(
+          InfoRow(
+            stacked: true,
+            label: 'Data wipe',
+            value: wipe.statusLabel(
               deviceCollected: booking.bookingStatus == 'completed',
             ),
           ),
@@ -712,7 +715,10 @@ class _BookingCard extends StatelessWidget {
         ],
         if (onCancel != null || onReschedule != null) ...[
           const Divider(height: 24),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 8,
             children: [
               if (onReschedule != null)
                 TextButton.icon(
@@ -720,7 +726,6 @@ class _BookingCard extends StatelessWidget {
                   icon: const Icon(AppIcons.calendarEdit),
                   label: const Text('Reschedule'),
                 ),
-              const Spacer(),
               if (onCancel != null)
                 TextButton(
                   onPressed: busy ? null : onCancel,
