@@ -1,3 +1,6 @@
+import 'package:ecocycle/src/services/smart_bin_road_distances.dart';
+import 'support/road_distance_fixtures.dart';
+import 'package:ecocycle/src/screens/customer/smart_bin_details_page.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -40,10 +43,14 @@ SmartBinRecord bin(int n, {String status = 'normal', int fill = 25}) =>
     );
 
 void main() {
+  late FixtureRoadDistances routeSource;
+  late SmartBinRoadDistances roadDistances;
   late StreamController<List<SmartBinRecord>> updates;
   late SmartBinRefreshController refresh;
   var loads = 0;
   setUp(() {
+    routeSource = FixtureRoadDistances();
+    roadDistances = SmartBinRoadDistances(source: routeSource);
     updates = StreamController<List<SmartBinRecord>>.broadcast();
     refresh = SmartBinRefreshController();
     loads = 0;
@@ -60,6 +67,9 @@ void main() {
     double textScale = 1,
     ValueChanged<String>? onDispose,
     LatLng? pickupPoint,
+    String? requestedBinId,
+    int requestVersion = 0,
+    bool nearbyRequested = false,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -70,6 +80,7 @@ void main() {
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: SmartBinExplorer(
+                roadDistances: roadDistances,
                 loadBins:
                     source ??
                     () {
@@ -80,6 +91,9 @@ void main() {
                 tileProvider: _OfflineTiles(),
                 onDispose: onDispose,
                 pickupPoint: pickupPoint,
+                requestedBinId: requestedBinId,
+                requestVersion: requestVersion,
+                nearbyRequested: nearbyRequested,
               ),
             ),
           ),
@@ -90,9 +104,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  EcoMap map(WidgetTester tester) => tester.widget<EcoMap>(find.byType(EcoMap));
+  EcoMap map(WidgetTester tester) =>
+      tester.widget<EcoMap>(find.byType(EcoMap, skipOffstage: false));
   List<String> shown(WidgetTester tester) => tester
-      .widgetList<SmartBinLocationCard>(find.byType(SmartBinLocationCard))
+      .widgetList<SmartBinLocationCard>(
+        find.byType(SmartBinLocationCard, skipOffstage: false),
+      )
       .map((card) => card.bin.id)
       .toList();
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -120,6 +137,270 @@ void main() {
   }
 
   testWidgets(
+    'Nearby sorts by driving km and leaves unreachable bins last without re-fetching',
+    (tester) async {
+      routeSource.overrides[routeSource.key(bin(1).point)] = 20;
+      routeSource.overrides[routeSource.key(bin(3).point)] = null;
+      routeSource.overrides[routeSource.key(bin(5).point)] = 1;
+      await open(tester, [bin(1), bin(3), bin(5)], pickupPoint: bin(5).point);
+      await nearby(tester);
+      expect(shown(tester), ['5', '1', '3']);
+      expect(find.text('Route unavailable'), findsOneWidget);
+      expect(find.text('20.0 km away'), findsOneWidget);
+      updates.add([bin(1, fill: 60), bin(3), bin(5)]);
+      await tester.pumpAndSettle();
+      expect(routeSource.calls, 1);
+      expect(shown(tester), ['5', '1', '3']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'details opened during routing receive the finished road distance',
+    (tester) async {
+      routeSource.pending = Completer<List<double?>>();
+      await open(tester, [bin(1)], pickupPoint: bin(5).point);
+      final ecoMap = map(tester);
+      ecoMap.onPinTap!(ecoMap.pins.single);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('smart-bin-details-distance')),
+            )
+            .data,
+        'Calculating route...',
+      );
+      routeSource.pending!.complete([7.3]);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('smart-bin-details-distance')),
+            )
+            .data,
+        '7.3 km away',
+      );
+      expect(routeSource.calls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'View bins clears old filters and selects Nearby only for a new request',
+    (tester) async {
+      Stream<List<SmartBinRecord>> source() => updates.stream;
+      final bins = [bin(1), bin(3, status: 'offline'), bin(5)];
+      await open(tester, bins, source: source, pickupPoint: bin(5).point);
+      await search(tester, 'hall 1');
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Normal'));
+      await open(
+        tester,
+        bins,
+        source: source,
+        pickupPoint: bin(5).point,
+        nearbyRequested: true,
+        requestVersion: 1,
+      );
+      expect(shown(tester), ['5', '3', '1']);
+      expect(
+        tester
+            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
+            .selected,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+            .selected,
+        isTrue,
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(map(tester).selectedPinIndex, isNull);
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      await nearby(tester);
+      expect(shown(tester), ['1', '3', '5']);
+      await open(
+        tester,
+        bins,
+        source: source,
+        pickupPoint: bin(5).point,
+        nearbyRequested: true,
+        requestVersion: 1,
+      );
+      expect(shown(tester), ['1', '3', '5']);
+      await open(
+        tester,
+        bins,
+        source: source,
+        pickupPoint: bin(5).point,
+        nearbyRequested: true,
+        requestVersion: 2,
+      );
+      expect(shown(tester), ['5', '3', '1']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'View bins waits for a valid profile pin without inventing distances',
+    (tester) async {
+      Stream<List<SmartBinRecord>> source() => updates.stream;
+      final bins = [bin(1), bin(3), bin(5)];
+      await open(
+        tester,
+        bins,
+        source: source,
+        nearbyRequested: true,
+        requestVersion: 1,
+      );
+      expect(
+        tester
+            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
+            .onSelected,
+        isNull,
+      );
+      expect(shown(tester), ['1', '3', '5']);
+      expect(find.text('Distance unavailable'), findsNWidgets(3));
+      await open(
+        tester,
+        bins,
+        source: source,
+        pickupPoint: bin(5).point,
+        nearbyRequested: true,
+        requestVersion: 1,
+      );
+      expect(shown(tester), ['5', '3', '1']);
+      expect(
+        tester
+            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
+            .selected,
+        isTrue,
+      );
+      await open(
+        tester,
+        bins,
+        source: source,
+        pickupPoint: bin(5).point,
+        requestedBinId: '3',
+        requestVersion: 2,
+      );
+      centredOn(tester, bin(3));
+      expect(map(tester).selectedPinIndex, 1);
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Home bin requests reveal the map and do not reopen on background updates',
+    (tester) async {
+      Stream<List<SmartBinRecord>> source() => updates.stream;
+      final bins = [bin(1), bin(2), bin(3, status: 'offline')];
+      await open(
+        tester,
+        bins,
+        source: source,
+        requestedBinId: '2',
+        requestVersion: 1,
+      );
+      centredOn(tester, bin(2));
+      expect(map(tester).selectedPinIndex, 1);
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      expect(
+        tester.getRect(find.byType(EcoMap, skipOffstage: false)).top,
+        greaterThanOrEqualTo(0),
+      );
+      final controller = map(tester).mapController!;
+      controller.move(const LatLng(2.4, 102.7), 12);
+      updates.add([bin(1), bin(2, fill: 50), bin(3, status: 'offline')]);
+      await tester.pumpAndSettle();
+      expect(controller.camera.center, const LatLng(2.4, 102.7));
+      await search(tester, 'hall 1');
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Normal'));
+      await open(
+        tester,
+        bins,
+        source: source,
+        requestedBinId: '3',
+        requestVersion: 2,
+      );
+      expect(shown(tester), ['1', '2', '3']);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
+            .selected,
+        isTrue,
+      );
+      centredOn(tester, bin(3));
+      expect(map(tester).selectedPinIndex, 2);
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      controller.move(const LatLng(2.4, 102.7), 12);
+      await open(
+        tester,
+        bins,
+        source: source,
+        requestedBinId: '3',
+        requestVersion: 3,
+      );
+      centredOn(tester, bin(3));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Home request waits for the real snapshot and reveals an off-page bin',
+    (tester) async {
+      await open(tester, [], requestedBinId: '15', requestVersion: 1);
+      expect(map(tester).pins, isEmpty);
+      expect(
+        find.textContaining('The selected bin is not currently listed'),
+        findsOneWidget,
+      );
+      updates.add(List.generate(20, (i) => bin(i + 1)));
+      await tester.pumpAndSettle();
+      centredOn(tester, bin(15));
+      expect(map(tester).selectedPinIndex, 14);
+      expect(shown(tester), contains('15'));
+      expect(
+        find.textContaining('The selected bin is not currently listed'),
+        findsNothing,
+      );
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('choosing another bin cancels a pending missing Home request', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      [bin(1), bin(2)],
+      requestedBinId: '3',
+      requestVersion: 1,
+    );
+    expect(map(tester).pins.length, 2);
+    await tap(tester, find.byKey(const ValueKey('bin-result-2')));
+    updates.add([bin(1), bin(2), bin(3)]);
+    await tester.pumpAndSettle();
+    centredOn(tester, bin(2));
+    expect(map(tester).selectedPinIndex, 1);
+    expect(
+      find.textContaining('The selected bin is not currently listed'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
     'Nearby follows status filters, sorts nearest first and combines with status and search',
     (tester) async {
       await open(tester, [
@@ -129,7 +410,7 @@ void main() {
       ], pickupPoint: bin(5).point);
       expect(shown(tester), ['1', '3', '5']);
       final control = find.byKey(const ValueKey('bin-nearby'));
-      final lastFilter = find.widgetWithText(ChoiceChip, 'Unavailable/full');
+      final lastFilter = find.widgetWithText(ChoiceChip, 'Unavailable/Full');
       final sortPosition = tester.getTopLeft(control);
       final filterPosition = tester.getTopLeft(lastFilter);
       expect(
@@ -266,7 +547,9 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.byType(TextField)).dy,
-        greaterThan(tester.getBottomLeft(find.byType(EcoMap)).dy),
+        greaterThan(
+          tester.getBottomLeft(find.byType(EcoMap, skipOffstage: false)).dy,
+        ),
       );
       expect(shown(tester), ['1', '2', '3']);
       expect(map(tester).pins.length, 3);
@@ -274,7 +557,9 @@ void main() {
       expect(find.text('Sort bins'), findsNothing);
       expect(find.text('Distance range'), findsNothing);
       final card = tester
-          .widgetList<SmartBinLocationCard>(find.byType(SmartBinLocationCard))
+          .widgetList<SmartBinLocationCard>(
+            find.byType(SmartBinLocationCard, skipOffstage: false),
+          )
           .first;
       expect(
         card.distanceKm,
@@ -340,7 +625,7 @@ void main() {
   });
 
   testWidgets(
-    'list selection focuses marker; map selection retains details popup',
+    'list selection focuses marker; map selection opens the details page',
     (tester) async {
       await open(tester, [bin(1), bin(2), bin(3)]);
       expect(find.text('View on map'), findsNothing);
@@ -352,31 +637,45 @@ void main() {
         findsOneWidget,
       );
       await tap(tester, find.byKey(const ValueKey('eco-map-pin-1')));
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(SmartBinDetailsPage), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(SmartBinDetailsPage),
           matching: find.text('Community Hall 2'),
         ),
         findsOneWidget,
       );
-      await tap(tester, find.text('Close'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(map(tester).selectedPinIndex, 1);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('bin popup Dispose forwards its bin and closes the popup', (
+  testWidgets('details page Dispose forwards its bin and returns to the map', (
     tester,
   ) async {
     String? requested;
-    await open(tester, [bin(1), bin(2)], onDispose: (id) => requested = id);
+    await open(
+      tester,
+      [bin(1), bin(2)],
+      pickupPoint: bin(1).point,
+      onDispose: (id) => requested = id,
+    );
     final ecoMap = map(tester);
     ecoMap.onPinTap!(ecoMap.pins[1]);
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('smart-bin-details-distance')),
+          )
+          .data,
+      '1.6 km away',
+    );
     await tap(tester, find.widgetWithText(FilledButton, 'Dispose'));
     expect(requested, '2');
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(SmartBinDetailsPage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -402,17 +701,18 @@ void main() {
         expect(map(tester).selectedPinIndex, 0);
         centredOn(tester, record);
       }
-      await tap(tester, find.byTooltip('Bin details'));
-      expect(find.byType(AlertDialog), findsOneWidget);
+      await tap(tester, find.byTooltip('Smart Bin details'));
+      expect(find.byType(SmartBinDetailsPage), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(SmartBinDetailsPage),
           matching: find.textContaining(record.address),
         ),
         findsOneWidget,
       );
       expect(find.text('Get directions'), findsOneWidget);
-      await tap(tester, find.text('Close'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await search(tester, 'community hall 1');
       expect(shown(tester), [
         '1',
@@ -434,7 +734,7 @@ void main() {
       expect(shown(tester), ['2']);
       expect(map(tester).pins.single.title, 'Community Hall 2');
       centredOn(tester, bin(2));
-      await tap(tester, find.widgetWithText(ChoiceChip, 'Unavailable/full'));
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Unavailable/Full'));
       expect(shown(tester), ['3', '4']);
       expect(map(tester).pins.map((pin) => pin.title).toList(), [
         'Community Hall 3',
@@ -510,8 +810,12 @@ void main() {
       centredOn(tester, bin(23));
       expect(map(tester).selectedPinIndex, 22);
       expect(shown(tester).length, 23);
-      expect(find.byKey(const ValueKey('bin-result-23')), findsOneWidget);
-      await tap(tester, find.text('Close'));
+      expect(
+        find.byKey(const ValueKey('bin-result-23'), skipOffstage: false),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );
@@ -537,8 +841,12 @@ void main() {
     ecoMap.onPinTap!(ecoMap.pins[index]);
     await tester.pumpAndSettle();
     expect(map(tester).selectedPinIndex, index);
-    expect(find.text('On map: SB-002 · Same hall'), findsOneWidget);
-    await tap(tester, find.text('Close'));
+    expect(
+      find.text('On map: SB-002 · Same hall', skipOffstage: false),
+      findsOneWidget,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

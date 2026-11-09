@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/screens/customer/smart_bin_details_page.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/app_widgets.dart';
@@ -118,7 +119,11 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
-                child: SmartBinLocationCard(bin: bin),
+                child: SmartBinLocationCard(
+                  bin: bin,
+                  showDistance: true,
+                  distanceKm: .5,
+                ),
               ),
             ),
           ),
@@ -132,9 +137,19 @@ void main() {
           tester.getTopLeft(find.text(bin.binCode)).dy,
           greaterThan(tester.getBottomLeft(find.text(bin.locationName)).dy),
         );
+        final badge = find.widgetWithText(StatusBadge, label);
+        final distance = find.text('0.5 km away');
         expect(
-          tester.getTopLeft(find.text(label)).dx,
-          greaterThan(tester.getTopRight(find.text(bin.locationName)).dx),
+          tester.getCenter(badge).dy,
+          closeTo(tester.getCenter(distance).dy, .01),
+        );
+        expect(
+          tester.getTopLeft(badge).dx,
+          greaterThan(tester.getTopRight(distance).dx),
+        );
+        expect(
+          tester.getRect(badge).right,
+          closeTo(tester.getRect(find.byType(LayoutBuilder)).right, .01),
         );
         if (status == 'offline' || status == 'maintenance') {
           expect(find.text('Fill level'), findsNothing);
@@ -166,13 +181,15 @@ void main() {
     'full',
   ]) {
     testWidgets(
-      '$status map details use the shared dialog and hide unavailable fill',
+      '$status map details use the dedicated page and hide unavailable fill',
       (tester) async {
         final record = SmartBinRecord(
           id: 'test',
           binCode: 'SB-JHR-001',
           name: 'SB-JHR-001',
-          locationName: 'Tarumt Johor',
+          locationName: status == 'normal'
+              ? 'TAR UMT Johor Branch Campus Community E-Waste Collection Point'
+              : 'Tarumt Johor',
           latitude: 2.5,
           longitude: 102.8,
           fillLevel: status == 'full'
@@ -190,7 +207,11 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => TextButton(
-                  onPressed: () => showSmartBinMapDetails(context, record),
+                  onPressed: () => showSmartBinMapDetails(
+                    context,
+                    record,
+                    distanceKm: status == 'normal' ? 1.6 : null,
+                  ),
                   child: const Text('Open bin'),
                 ),
               ),
@@ -199,8 +220,21 @@ void main() {
         );
         await tester.tap(find.text('Open bin'));
         await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsOneWidget);
-        expect(find.text('Tarumt Johor'), findsOneWidget);
+        expect(find.byType(SmartBinDetailsPage), findsOneWidget);
+        expect(find.text('Smart Bin details'), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('smart-bin-details-distance')),
+              )
+              .data,
+          status == 'normal' ? '1.6 km away' : 'Route unavailable',
+        );
+        expect(
+          tester.widget<Text>(find.text(record.locationName)).maxLines,
+          isNull,
+        );
+        expect(find.text(record.locationName), findsOneWidget);
         expect(find.textContaining('SB-JHR-001'), findsOneWidget);
         final unavailable = status == 'offline' || status == 'maintenance';
         expect(find.text('Status'), findsNothing);
@@ -211,7 +245,28 @@ void main() {
         );
         expect(
           tester.getTopLeft(statusBadge).dx,
-          greaterThan(tester.getTopRight(find.text('Tarumt Johor')).dx),
+          greaterThan(
+            tester
+                .getTopRight(
+                  find.byKey(const ValueKey('smart-bin-details-distance')),
+                )
+                .dx,
+          ),
+        );
+        expect(
+          tester.getCenter(statusBadge).dy,
+          closeTo(
+            tester
+                .getCenter(
+                  find.byKey(const ValueKey('smart-bin-details-distance')),
+                )
+                .dy,
+            .01,
+          ),
+        );
+        expect(
+          tester.getTopLeft(statusBadge).dy,
+          greaterThan(tester.getBottomLeft(find.text(record.locationName)).dy),
         );
         expect(
           find.text('Fill level'),
@@ -232,7 +287,8 @@ void main() {
         }
         expect(pin.subtitle.contains('%'), !unavailable);
         expect(pin.subtitle.contains('% full'), isFalse);
-        expect(find.widgetWithText(OutlinedButton, 'Close'), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(BackButton), findsOneWidget);
         final directions = find.widgetWithText(FilledButton, 'Get directions');
         final address = find.byKey(const ValueKey('smart-bin-address-card'));
         final directionAlignment = find
@@ -267,11 +323,28 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           tester.getTopLeft(statusBadge).dx,
-          greaterThan(tester.getTopRight(find.text('Tarumt Johor')).dx),
+          greaterThan(
+            tester
+                .getTopRight(
+                  find.byKey(const ValueKey('smart-bin-details-distance')),
+                )
+                .dx,
+          ),
         );
         expect(
-          tester.getTopLeft(statusBadge).dx,
-          greaterThan(tester.getTopRight(find.text('SB-JHR-001')).dx),
+          tester.getCenter(statusBadge).dy,
+          closeTo(
+            tester
+                .getCenter(
+                  find.byKey(const ValueKey('smart-bin-details-distance')),
+                )
+                .dy,
+            .01,
+          ),
+        );
+        expect(
+          tester.getTopLeft(statusBadge).dy,
+          greaterThan(tester.getBottomLeft(find.text(record.locationName)).dy),
         );
         await tester.ensureVisible(directions);
         await tester.pumpAndSettle();
@@ -281,9 +354,9 @@ void main() {
           tester.getTopRight(directions).dx,
           closeTo(tester.getTopRight(directionAlignment).dx, .01),
         );
-        await tester.tap(find.text('Close'));
+        await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(SmartBinDetailsPage), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

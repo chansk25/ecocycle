@@ -13,13 +13,13 @@ import '../../services/reward_voucher_store.dart';
 import '../../services/smart_bin_disposal_controller.dart';
 import '../../services/smart_bin_disposal_store.dart';
 import '../../services/smart_bin_distance.dart';
+import '../../services/smart_bin_road_distances.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_widgets.dart';
-import '../../widgets/realtime_sections.dart'
-    show SmartBinLocationCard, showSmartBinMapDetails;
+import '../../widgets/realtime_sections.dart' show SmartBinLocationCard;
 import 'dispose_page.dart' show DisposalDetailPage;
 import 'redeem_rewards_page.dart';
 
@@ -28,20 +28,24 @@ class SmartBinHomePage extends StatefulWidget {
     super.key,
     required this.onNavigate,
     required this.account,
-    this.onDispose,
+    this.onOpenBin,
+    this.onViewNearbyBins,
     this.active = true,
     this.disposalStore,
     this.rewardStore,
     this.voucherStore,
+    this.roadDistances,
   });
 
   final ValueChanged<int> onNavigate;
-  final ValueChanged<String>? onDispose;
+  final ValueChanged<String>? onOpenBin;
+  final VoidCallback? onViewNearbyBins;
   final Future<AccountDetails> account;
   final bool active;
   final SmartBinDisposalStore? disposalStore;
   final RewardStore? rewardStore;
   final RewardVoucherStore? voucherStore;
+  final SmartBinRoadDistances? roadDistances;
 
   @override
   State<SmartBinHomePage> createState() => _SmartBinHomePageState();
@@ -52,6 +56,9 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
   SmartBinDisposalController? _disposals;
   RewardController? _rewards;
   late final Listenable _updates;
+  final _ownedRoadDistances = SmartBinRoadDistances();
+  SmartBinRoadDistances get _roads =>
+      widget.roadDistances ?? _ownedRoadDistances;
   bool _foreground = true, _routeOpen = false, _active = false;
 
   @override
@@ -157,6 +164,7 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
     WidgetsBinding.instance.removeObserver(this);
     _disposals?.dispose();
     _rewards?.dispose();
+    _ownedRoadDistances.clear();
     super.dispose();
   }
 
@@ -370,12 +378,14 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
             SectionTitle(
               title: 'Nearby Smart Bins',
               action: TextButton(
-                onPressed: () => widget.onNavigate(1),
+                onPressed:
+                    widget.onViewNearbyBins ?? () => widget.onNavigate(1),
                 child: const Text('View bins'),
               ),
             ),
             const SizedBox(height: 10),
             _NearbySmartBins(
+              roadDistances: _roads,
               account: widget.account,
               owner: owner,
               bins: bins,
@@ -384,7 +394,7 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                   _disposals == null || _disposals?.readError != null,
               onProfile: () => widget.onNavigate(4),
               onRetry: () => widget.onNavigate(0),
-              onDispose: widget.onDispose,
+              onOpenBin: widget.onOpenBin ?? (_) => widget.onNavigate(1),
             ),
             const SizedBox(height: 22),
             SectionTitle(
@@ -478,14 +488,16 @@ class _NearbySmartBins extends StatelessWidget {
     required this.binsUnavailable,
     required this.onProfile,
     required this.onRetry,
-    this.onDispose,
+    required this.onOpenBin,
+    required this.roadDistances,
   });
+  final SmartBinRoadDistances roadDistances;
   final Future<AccountDetails> account;
   final String? owner;
   final List<DisposalBin> bins;
   final bool loading, binsUnavailable;
   final VoidCallback onProfile, onRetry;
-  final ValueChanged<String>? onDispose;
+  final ValueChanged<String> onOpenBin;
 
   Widget _message(String message, {String? action, VoidCallback? onTap}) =>
       SurfaceCard(
@@ -548,50 +560,113 @@ class _NearbySmartBins extends StatelessWidget {
         );
       }
       final origin = LatLng(customer.pickupLat!, customer.pickupLng!);
-      final ranked = <({DisposalBin bin, double distance})>[];
-      for (final bin in bins) {
-        final distance = smartBinDistanceKm(
-          origin,
-          bin.location.latitude,
-          bin.location.longitude,
-        );
-        if (distance != null) ranked.add((bin: bin, distance: distance));
-      }
-      ranked.sort((a, b) {
-        final distance = a.distance.compareTo(b.distance);
-        if (distance != 0) return distance;
-        final code = a.bin.binCode.compareTo(b.bin.binCode);
-        return code != 0 ? code : a.bin.binId.compareTo(b.bin.binId);
-      });
-      if (ranked.isEmpty) {
-        return _message(
-          'No Smart Bins with a valid map location are available.',
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Nearest bins to your saved pickup address. Distances are straight-line estimates.',
-            style: TextStyle(color: context.colors.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 10),
-          for (final result in ranked.take(3))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _HomeBinCard(
-                key: ValueKey('home-nearby-bin-${result.bin.binId}'),
-                bin: result.bin,
-                distanceKm: result.distance,
-                onDispose: onDispose == null
-                    ? null
-                    : () => onDispose!(result.bin.binId),
-              ),
-            ),
-        ],
+      return _RoadNearbyBins(
+        key: ValueKey(owner),
+        origin: origin,
+        bins: bins,
+        cache: roadDistances,
+        onOpenBin: onOpenBin,
       );
     },
   );
+}
+
+class _RoadNearbyBins extends StatefulWidget {
+  const _RoadNearbyBins({
+    super.key,
+    required this.origin,
+    required this.bins,
+    required this.cache,
+    required this.onOpenBin,
+  });
+  final LatLng origin;
+  final List<DisposalBin> bins;
+  final SmartBinRoadDistances cache;
+  final ValueChanged<String> onOpenBin;
+  @override
+  State<_RoadNearbyBins> createState() => _RoadNearbyBinsState();
+}
+
+class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
+  late SmartBinRoadDistanceController _roads;
+  @override
+  void initState() {
+    super.initState();
+    _create();
+    _update();
+  }
+
+  void _create() {
+    _roads = SmartBinRoadDistanceController(widget.cache)
+      ..addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _update() => _roads.update(widget.origin, {
+    for (final bin in widget.bins)
+      bin.binId: LatLng(bin.location.latitude, bin.location.longitude),
+  });
+  @override
+  void didUpdateWidget(_RoadNearbyBins old) {
+    super.didUpdateWidget(old);
+    if (old.cache != widget.cache) {
+      _roads.dispose();
+      _create();
+    }
+    _update();
+  }
+
+  @override
+  void dispose() {
+    _roads.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ranked =
+        widget.bins.where((b) => _roads.values[b.binId] != null).toList()
+          ..sort((a, b) {
+            final distance = _roads.values[a.binId]!.compareTo(
+              _roads.values[b.binId]!,
+            );
+            if (distance != 0) return distance;
+            final code = a.binCode.compareTo(b.binCode);
+            return code != 0 ? code : a.binId.compareTo(b.binId);
+          });
+    if (ranked.isEmpty) {
+      return SurfaceCard(
+        child: Text(
+          _roads.loading
+              ? 'Calculating driving distances from your saved pickup address...'
+              : 'Road routes are unavailable. View bins to browse all locations.',
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Nearest bins by driving distance from your saved pickup address.',
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        for (final bin in ranked.take(3))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _HomeBinCard(
+              key: ValueKey('home-nearby-bin-${bin.binId}'),
+              bin: bin,
+              distanceKm: _roads.values[bin.binId]!,
+              onTap: () => widget.onOpenBin(bin.binId),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _HomeBinCard extends StatelessWidget {
@@ -599,11 +674,11 @@ class _HomeBinCard extends StatelessWidget {
     super.key,
     required this.bin,
     required this.distanceKm,
-    this.onDispose,
+    required this.onTap,
   });
   final DisposalBin bin;
   final double distanceKm;
-  final VoidCallback? onDispose;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -627,8 +702,7 @@ class _HomeBinCard extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () =>
-              showSmartBinMapDetails(context, record, onDispose: onDispose),
+          onTap: onTap,
           child: SmartBinLocationCard(
             bin: record,
             showDistance: true,

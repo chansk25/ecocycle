@@ -1,3 +1,5 @@
+import 'package:ecocycle/src/services/smart_bin_road_distances.dart';
+import 'support/road_distance_fixtures.dart';
 import 'dart:async';
 
 import 'package:ecocycle/src/models/reward_data.dart';
@@ -9,7 +11,7 @@ import 'package:ecocycle/src/screens/customer/smart_bin_home_page.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/realtime_sections.dart';
-import 'package:ecocycle/src/widgets/smart_bin_details_dialog.dart';
+import 'package:ecocycle/src/screens/customer/smart_bin_details_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -48,20 +50,26 @@ AccountDetails _profile(
 }
 
 void main() {
+  late FixtureRoadDistances routeSource;
+  late SmartBinRoadDistances roadDistances;
   late _HomeDisposals disposals;
   late MemoryRewardStore rewards;
   late MemoryVoucherStore vouchers;
   late List<int> destinations;
-  String? disposeBin;
+  String? openedBin;
+  var nearbyViews = 0;
   final now = DateTime.utc(2026, 11, 6, 12);
 
   setUp(() {
+    routeSource = FixtureRoadDistances();
+    roadDistances = SmartBinRoadDistances(source: routeSource);
     disposals = _HomeDisposals(now);
     rewards = MemoryRewardStore()..userId = 'auth-user';
     rewards.account = RewardAccount.fromMap(walletRow(points: 137));
     vouchers = MemoryVoucherStore(rewards);
     destinations = [];
-    disposeBin = null;
+    openedBin = null;
+    nearbyViews = 0;
   });
   tearDown(() async {
     await disposals.close();
@@ -98,13 +106,15 @@ void main() {
                 }),
               );
               return SmartBinHomePage(
+                roadDistances: roadDistances,
                 account: account,
                 active: active,
                 disposalStore: disposals,
                 rewardStore: rewards,
                 voucherStore: vouchers,
                 onNavigate: destinations.add,
-                onDispose: (id) => disposeBin = id,
+                onOpenBin: (id) => openedBin = id,
+                onViewNearbyBins: () => nearbyViews++,
               );
             },
           ),
@@ -127,6 +137,73 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Home shows the nearest road routes rather than geometric proximity',
+    (tester) async {
+      disposals.items = [
+        for (var i = 1; i <= 4; i++)
+          DisposalBin.fromMap({
+            ...binRow(now),
+            'bin_id': 'road-$i',
+            'bin_code': 'SB-$i',
+            'bin_location': {
+              ...binRow(now)['bin_location'] as Map,
+              'location_name': 'Road Hall $i',
+              'latitude': 2.5 + i * .01,
+              'longitude': 102.8,
+            },
+          }),
+      ];
+      for (var i = 1; i <= 4; i++) {
+        routeSource.overrides[routeSource.key(LatLng(2.5 + i * .01, 102.8))] = [
+          12.0,
+          8.0,
+          3.0,
+          1.0,
+        ][i - 1];
+      }
+      await open(tester, pickupPoint: const LatLng(2.5, 102.8));
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('home-nearby-bin-road-4')),
+        180,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Road Hall 1'), findsNothing);
+      expect(find.text('1.0 km away'), findsOneWidget);
+      expect(find.text('3.0 km away'), findsOneWidget);
+      expect(find.text('8.0 km away'), findsOneWidget);
+      expect(routeSource.calls, 1);
+      expect(find.textContaining('straight-line'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('unavailable road routes never become guessed nearby bins', (
+    tester,
+  ) async {
+    routeSource.error = StateError('offline');
+    await open(tester);
+    await tap(tester, find.text('View bins'));
+    expect(find.textContaining('Road routes are unavailable'), findsOneWidget);
+    expect(find.textContaining('km away'), findsNothing);
+    expect(find.byType(SmartBinLocationCard), findsNothing);
+    expect(routeSource.calls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'View bins requests nearby browsing rather than selecting a bin',
+    (tester) async {
+      await open(tester);
+      await tap(tester, find.text('View bins'));
+      expect(nearbyViews, 1);
+      expect(openedBin, isNull);
+      expect(destinations, isEmpty);
+      expect(disposals.createCount, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'home uses real profile, wallet and bin monitoring with working shortcuts',
@@ -161,9 +238,8 @@ void main() {
       await tap(tester, find.text('Rewards'));
       expect(destinations, [1, 2, 3]);
       await tap(tester, find.byType(SmartBinLocationCard));
-      expect(find.byType(SmartBinDetailsDialog), findsOneWidget);
-      await tap(tester, find.widgetWithText(FilledButton, 'Dispose'));
-      expect(disposeBin, binId);
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      expect(openedBin, binId);
       expect(disposals.createCount, 0);
       expect(disposals.cancelCount, 0);
       expect(tester.takeException(), isNull);
@@ -262,9 +338,8 @@ void main() {
           matching: find.byType(SmartBinLocationCard),
         ),
       );
-      expect(find.byType(SmartBinDetailsDialog), findsOneWidget);
-      await tap(tester, find.widgetWithText(FilledButton, 'Dispose'));
-      expect(disposeBin, 'middle');
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      expect(openedBin, 'middle');
       expect(disposals.createCount, 0);
       expect(tester.takeException(), isNull);
     },
@@ -516,8 +591,8 @@ void main() {
       );
       final sharedCard = find.byType(SmartBinLocationCard);
       await tap(tester, sharedCard);
-      await tap(tester, find.widgetWithText(FilledButton, 'Dispose'));
-      expect(disposeBin, binId);
+      expect(find.byType(SmartBinDetailsPage), findsNothing);
+      expect(openedBin, binId);
       expect(tester.takeException(), isNull);
     },
   );

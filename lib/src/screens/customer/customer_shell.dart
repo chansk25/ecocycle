@@ -14,6 +14,7 @@ import '../../services/notification_store.dart';
 import '../../services/reward_store.dart';
 import '../../services/smart_bin_disposal_store.dart';
 import '../../services/smart_bin_distance.dart';
+import '../../services/smart_bin_road_distances.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
@@ -42,6 +43,7 @@ class CustomerShell extends StatefulWidget {
     this.notificationStore,
     this.disposalStore,
     this.rewardStore,
+    this.roadDistances,
   });
 
   final Subsystem subsystem;
@@ -50,12 +52,22 @@ class CustomerShell extends StatefulWidget {
   final NotificationStore? notificationStore;
   final SmartBinDisposalStore? disposalStore;
   final RewardStore? rewardStore;
+  final SmartBinRoadDistances? roadDistances;
 
   @override
   State<CustomerShell> createState() => _CustomerShellState();
 }
 
 class _CustomerShellState extends State<CustomerShell> {
+  final _ownedRoadDistances = SmartBinRoadDistances();
+  SmartBinRoadDistances get _roads =>
+      widget.roadDistances ?? _ownedRoadDistances;
+  @override
+  void dispose() {
+    _ownedRoadDistances.clear();
+    super.dispose();
+  }
+
   int index = 0;
   AppraisalRecord? _quoteForBooking;
   int _quoteRequestVersion = 0;
@@ -64,6 +76,9 @@ class _CustomerShellState extends State<CustomerShell> {
   int _homeVisits = 0;
   String? _disposalBinId;
   int _disposalRequestVersion = 0;
+  String? _mapBinId;
+  int _mapRequestVersion = 0;
+  bool _mapNearby = false;
   late Future<AccountDetails> _account;
   final _marketNavigator = GlobalKey<NavigatorState>();
   bool _marketHandlesBack = false;
@@ -205,15 +220,21 @@ class _CustomerShellState extends State<CustomerShell> {
 
     return [
       SmartBinHomePage(
+        roadDistances: _roads,
         onNavigate: _setIndex,
-        onDispose: _disposeAtBin,
+        onOpenBin: _showBinOnMap,
+        onViewNearbyBins: _showNearbyBins,
         account: _account,
         active: index == 0,
         disposalStore: widget.disposalStore,
         rewardStore: widget.rewardStore,
       ),
       SmartBinsPage(
+        roadDistances: _roads,
         onDispose: _disposeAtBin,
+        requestedBinId: _mapBinId,
+        requestVersion: _mapRequestVersion,
+        nearbyRequested: _mapNearby,
         account: _account,
         identityStore: widget.disposalStore,
       ),
@@ -250,6 +271,24 @@ class _CustomerShellState extends State<CustomerShell> {
       _disposalBinId = binId;
       _disposalRequestVersion++;
       index = 2;
+    });
+  }
+
+  void _showBinOnMap(String binId) {
+    setState(() {
+      _mapNearby = false;
+      _mapBinId = binId;
+      _mapRequestVersion++;
+      index = 1;
+    });
+  }
+
+  void _showNearbyBins() {
+    setState(() {
+      _mapBinId = null;
+      _mapNearby = true;
+      _mapRequestVersion++;
+      index = 1;
     });
   }
 
@@ -430,10 +469,18 @@ class SmartBinsPage extends StatefulWidget {
     this.onDispose,
     this.account,
     this.identityStore,
+    this.requestedBinId,
+    this.requestVersion = 0,
+    this.nearbyRequested = false,
+    this.roadDistances,
   });
   final ValueChanged<String>? onDispose;
   final Future<AccountDetails>? account;
   final SmartBinDisposalStore? identityStore;
+  final String? requestedBinId;
+  final int requestVersion;
+  final bool nearbyRequested;
+  final SmartBinRoadDistances? roadDistances;
 
   @override
   State<SmartBinsPage> createState() => _SmartBinsPageState();
@@ -489,9 +536,13 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
             ? LatLng(customer!.pickupLat!, customer.pickupLng!)
             : null;
         return SmartBinExplorer(
+          roadDistances: widget.roadDistances,
           refreshController: _refresh,
           onDispose: widget.onDispose,
           pickupPoint: point,
+          requestedBinId: widget.requestedBinId,
+          requestVersion: widget.requestVersion,
+          nearbyRequested: widget.nearbyRequested,
         );
       },
     ),

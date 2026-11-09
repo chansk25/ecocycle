@@ -1,3 +1,5 @@
+import 'package:ecocycle/src/services/smart_bin_road_distances.dart';
+import 'support/road_distance_fixtures.dart';
 import 'package:ecocycle/src/app.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/models/account_data.dart';
@@ -57,6 +59,7 @@ Future<FakeAuthService> _openService(
   reward.MemoryRewardStore? rewardStore,
   AccountDetails? account,
 }) async {
+  final roads = SmartBinRoadDistances(source: FixtureRoadDistances());
   final auth = FakeAuthService();
   auth.profile = auth.makeProfile();
   await tester.pumpWidget(
@@ -72,6 +75,7 @@ Future<FakeAuthService> _openService(
                   MaterialPageRoute<void>(
                     builder: (_) => CustomerShell(
                       subsystem: subsystem,
+                      roadDistances: roads,
                       disposalStore: disposalStore,
                       rewardStore: rewardStore,
                       accountStore: MemoryAccountStore(
@@ -95,6 +99,89 @@ Future<FakeAuthService> _openService(
 }
 
 void main() {
+  testWidgets('Home View bins opens the Bins tab with a fresh Nearby request', (
+    tester,
+  ) async {
+    final disposals = disposal.MemoryDisposalStore(DateTime.now().toUtc())
+      ..userId = 'user';
+    final rewards = reward.MemoryRewardStore()..userId = 'user';
+    addTearDown(disposals.close);
+    addTearDown(rewards.close);
+    await _openService(
+      tester,
+      subsystem: Subsystem.smartBin,
+      disposalStore: disposals,
+      rewardStore: rewards,
+    );
+    for (var version = 1; version <= 2; version++) {
+      await tester.scrollUntilVisible(find.text('View bins'), 180);
+      await _settle(tester);
+      await tester.tap(find.text('View bins'));
+      await _settle(tester);
+      expect(find.byType(SmartBinsPage).hitTestable(), findsOneWidget);
+      final explorer = tester.widget<SmartBinExplorer>(
+        find.byType(SmartBinExplorer),
+      );
+      expect(explorer.nearbyRequested, isTrue);
+      expect(explorer.requestedBinId, isNull);
+      expect(explorer.requestVersion, version);
+      expect(find.byType(AlertDialog), findsNothing);
+      await _systemBack(tester);
+    }
+    expect(disposals.createCount, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Home nearby cards request the Bins map without replacing disposal state',
+    (tester) async {
+      final disposals = disposal.MemoryDisposalStore(DateTime.now().toUtc())
+        ..userId = 'user';
+      final rewards = reward.MemoryRewardStore()..userId = 'user';
+      addTearDown(disposals.close);
+      addTearDown(rewards.close);
+      await _openService(
+        tester,
+        subsystem: Subsystem.smartBin,
+        disposalStore: disposals,
+        rewardStore: rewards,
+      );
+      final home = tester.widget<SmartBinHomePage>(
+        find.byType(SmartBinHomePage),
+      );
+      final disposalState = tester.state(
+        find.byType(DisposePage, skipOffstage: false),
+      );
+      final explorerState = tester.state(
+        find.byType(SmartBinExplorer, skipOffstage: false),
+      );
+      for (var version = 1; version <= 2; version++) {
+        home.onOpenBin!(disposal.binId);
+        await _settle(tester);
+        expect(find.byType(SmartBinsPage).hitTestable(), findsOneWidget);
+        final explorer = tester.widget<SmartBinExplorer>(
+          find.byType(SmartBinExplorer),
+        );
+        expect(explorer.requestedBinId, disposal.binId);
+        expect(explorer.requestVersion, version);
+        expect(
+          tester.state(find.byType(SmartBinExplorer)),
+          same(explorerState),
+        );
+        expect(
+          tester.state(find.byType(DisposePage, skipOffstage: false)),
+          same(disposalState),
+        );
+        expect(find.byType(AlertDialog), findsNothing);
+        await _systemBack(tester);
+        expect(find.byType(SmartBinHomePage).hitTestable(), findsOneWidget);
+      }
+      expect(disposals.createCount, 0);
+      expect(disposals.cancelCount, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Smart Bin profile shortcut opens the existing shared reward wallet',
     (tester) async {

@@ -8,11 +8,10 @@ import '../services/eco_repository.dart';
 import '../services/smart_bin_distance.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
-import 'app_notice.dart';
 import 'eco_map.dart';
 import 'smart_bin_status.dart';
 import 'smart_bin_refresh_controller.dart';
-import 'smart_bin_details_dialog.dart';
+import '../screens/customer/smart_bin_details_page.dart';
 
 class SmartBinRealtimeMap extends StatefulWidget {
   const SmartBinRealtimeMap({
@@ -129,12 +128,19 @@ Future<void> showSmartBinMapDetails(
   SmartBinRecord bin, {
   Widget Function(SmartBinRecord)? navigationBuilder,
   VoidCallback? onDispose,
-}) => showEcoDialog<void>(
-  context: context,
-  builder: (context) => SmartBinDetailsDialog(
-    bin: bin,
-    navigationBuilder: navigationBuilder,
-    onDispose: onDispose,
+  double? distanceKm,
+  String distanceMessage = 'Route unavailable',
+  Future<double?>? distanceFuture,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute<void>(
+    builder: (_) => SmartBinDetailsPage(
+      bin: bin,
+      navigationBuilder: navigationBuilder,
+      onDispose: onDispose,
+      distanceKm: distanceKm,
+      distanceMessage: distanceMessage,
+      distanceFuture: distanceFuture,
+    ),
   ),
 );
 
@@ -389,7 +395,7 @@ enum _BinFilter {
   all('All'),
   normal('Normal'),
   almostFull('Almost full'),
-  unavailable('Unavailable/full');
+  unavailable('Unavailable/Full');
 
   const _BinFilter(this.label);
   final String label;
@@ -402,10 +408,12 @@ class SmartBinLocationCard extends StatelessWidget {
     required this.bin,
     this.distanceKm,
     this.showDistance = false,
+    this.distanceMessage = 'Distance unavailable',
   });
   final SmartBinRecord bin;
   final double? distanceKm;
   final bool showDistance;
+  final String distanceMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -468,53 +476,33 @@ class SmartBinLocationCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      height: titleHeight,
-                      child: Tooltip(
-                        message: bin.locationName,
-                        child: Text(
-                          bin.locationName,
-                          style: titleStyle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    SizedBox(
-                      height: codeHeight,
-                      child: Tooltip(
-                        message: bin.binCode,
-                        child: Text(
-                          bin.binCode,
-                          style: codeStyle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: Align(
-                  alignment: Alignment.topRight,
+                child: SizedBox(
+                  height: titleHeight,
                   child: Tooltip(
-                    message: smartBinStatusLabel(bin.status),
-                    child: StatusBadge(
-                      smartBinStatusLabel(bin.status),
-                      color: bin.color,
+                    message: bin.locationName,
+                    child: Text(
+                      bin.locationName,
+                      style: titleStyle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: codeHeight,
+            child: Tooltip(
+              message: bin.binCode,
+              child: Text(
+                bin.binCode,
+                style: codeStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           SizedBox(
@@ -532,32 +520,51 @@ class SmartBinLocationCard extends StatelessWidget {
               ),
             ),
           ),
-          if (showDistance) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              height: codeHeight < 18 ? 18 : codeHeight,
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.near_me_outlined,
-                    size: 16,
-                    color: context.colors.green,
-                  ),
-                  const SizedBox(width: 6),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                if (showDistance)
                   Expanded(
-                    child: Text(
-                      distanceKm == null
-                          ? 'Distance unavailable'
-                          : '${formatSmartBinDistance(distanceKm!)} away',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: codeStyle,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.near_me_outlined,
+                          size: 16,
+                          color: context.colors.green,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            distanceKm == null
+                                ? distanceMessage
+                                : '${formatSmartBinDistance(distanceKm!)} away',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: codeStyle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  const Spacer(),
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * .6,
+                  ),
+                  child: Tooltip(
+                    message: smartBinStatusLabel(bin.status),
+                    child: StatusBadge(
+                      smartBinStatusLabel(bin.status),
+                      color: bin.color,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
           const SizedBox(height: 12),
           Container(
             height: fillRowHeight + 34,

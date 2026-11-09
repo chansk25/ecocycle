@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import '../models/app_models.dart';
 import '../services/eco_repository.dart';
 import '../services/smart_bin_distance.dart';
+import '../services/smart_bin_road_distances.dart';
 import '../theme/app_theme.dart';
 import 'app_loading_indicator.dart';
 import 'eco_map.dart';
@@ -22,6 +23,10 @@ class SmartBinExplorer extends StatefulWidget {
     this.tileProvider,
     this.onDispose,
     this.pickupPoint,
+    this.requestedBinId,
+    this.requestVersion = 0,
+    this.nearbyRequested = false,
+    this.roadDistances,
   });
   final Stream<List<SmartBinRecord>> Function()? loadBins;
   final SmartBinRefreshController? refreshController;
@@ -29,6 +34,10 @@ class SmartBinExplorer extends StatefulWidget {
   final TileProvider? tileProvider;
   final ValueChanged<String>? onDispose;
   final LatLng? pickupPoint;
+  final String? requestedBinId;
+  final int requestVersion;
+  final bool nearbyRequested;
+  final SmartBinRoadDistances? roadDistances;
   @override
   State<SmartBinExplorer> createState() => _SmartBinExplorerState();
 }
@@ -37,13 +46,22 @@ enum _Filter {
   all('All'),
   normal('Normal'),
   almostFull('Almost full'),
-  unavailable('Unavailable/full');
+  unavailable('Unavailable/Full');
 
   const _Filter(this.label);
   final String label;
 }
 
 class _SmartBinExplorerState extends State<SmartBinExplorer> {
+  final _ownedRoadDistances = SmartBinRoadDistances();
+  late SmartBinRoadDistanceController _roads;
+  void _roadChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _updateRoads() => _roads.update(widget.pickupPoint, {
+    for (final bin in _bins) bin.id: bin.point,
+  });
   final _search = TextEditingController();
   final _map = MapController();
   final _mapKey = GlobalKey();
@@ -52,9 +70,10 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
   Completer<void>? _reloadDone;
   List<SmartBinRecord> _bins = [];
   String _query = '';
-  String? _selectedId, _error;
+  String? _selectedId, _error, _pendingBinId;
   _Filter _filter = _Filter.all;
   bool _nearby = false;
+  bool _pendingNearby = false;
   bool get _hasPickupPoint => validMapCoordinates(
     widget.pickupPoint?.latitude,
     widget.pickupPoint?.longitude,
@@ -65,7 +84,12 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
   @override
   void initState() {
     super.initState();
+    _roads = SmartBinRoadDistanceController(
+      widget.roadDistances ?? _ownedRoadDistances,
+    )..addListener(_roadChanged);
     widget.refreshController?.register(_reload);
+    _pendingBinId = widget.requestedBinId;
+    _pendingNearby = widget.nearbyRequested;
     _subscribe();
   }
 
@@ -77,7 +101,21 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
       widget.refreshController?.register(_reload);
     }
     if (old.loadBins != widget.loadBins) _reload();
+    if (old.roadDistances != widget.roadDistances) {
+      _roads.dispose();
+      _roads = SmartBinRoadDistanceController(
+        widget.roadDistances ?? _ownedRoadDistances,
+      )..addListener(_roadChanged);
+    }
+    _updateRoads();
     if (!_hasPickupPoint) _nearby = false;
+    if (old.requestedBinId != widget.requestedBinId ||
+        old.requestVersion != widget.requestVersion ||
+        old.nearbyRequested != widget.nearbyRequested) {
+      _pendingBinId = widget.requestedBinId;
+      _pendingNearby = widget.nearbyRequested;
+    }
+    _consumeMapRequest();
   }
 
   @override
@@ -89,6 +127,8 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     widget.refreshController?.unregister(_reload);
     _search.dispose();
     _map.dispose();
+    _roads.dispose();
+    _ownedRoadDistances.clear();
     super.dispose();
   }
 
@@ -137,8 +177,10 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             _bins = List.of(bins);
             _loading = false;
             _error = null;
+            _updateRoads();
             _reconcileSelection();
           });
+          _consumeMapRequest();
           _finishReload();
           _queueCamera();
         },
@@ -174,16 +216,9 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
 
   List<SmartBinRecord> get _matchesSorted {
     final matches = _bins.where(_matches).toList();
-    final distances = !_nearby || !_hasPickupPoint
-        ? <String, double?>{}
-        : {
-            for (final bin in matches)
-              bin.id: smartBinDistanceKm(
-                widget.pickupPoint,
-                bin.latitude,
-                bin.longitude,
-              ),
-          };
+    final distances = _nearby && _hasPickupPoint
+        ? _roads.values
+        : <String, double?>{};
     return matches..sort((a, b) {
       if (distances.isNotEmpty) {
         final da = distances[a.id], db = distances[b.id];
@@ -213,6 +248,8 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
 
   void _changeSearch(String value) {
     setState(() {
+      _pendingBinId = null;
+      _pendingNearby = false;
       _query = value.trim().toLowerCase();
       _limit = 10;
       _selectedId = null;
@@ -225,6 +262,8 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
   void _clear({bool all = false}) {
     _search.clear();
     setState(() {
+      _pendingBinId = null;
+      _pendingNearby = false;
       _query = '';
       if (all) _filter = _Filter.all;
       _limit = 10;
@@ -237,6 +276,8 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
 
   void _changeFilter(_Filter filter) {
     setState(() {
+      _pendingBinId = null;
+      _pendingNearby = false;
       _filter = filter;
       _limit = 10;
       _selectedId = null;
@@ -246,8 +287,46 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     _queueCamera();
   }
 
-  void _select(SmartBinRecord bin, {bool scrollToMap = false}) {
+  void _consumeMapRequest() {
+    if (_pendingNearby) {
+      // The profile map pin may arrive after the tab-navigation request.
+      if (!_hasPickupPoint) return;
+      setState(() {
+        _pendingNearby = false;
+        _pendingBinId = null;
+        _search.clear();
+        _query = '';
+        _filter = _Filter.all;
+        _nearby = true;
+        _selectedId = null;
+        _limit = 10;
+        _focusVersion++;
+      });
+      _queueCamera();
+      _scrollToMap();
+      return;
+    }
+    if (_pendingBinId == null) return;
+    final bin = _bins.where((b) => b.id == _pendingBinId).firstOrNull;
+    // Home and Bins load independently. Wait for the real bin snapshot rather
+    // than fabricating a marker when the Bins page has not received it yet.
+    if (bin == null) return;
+    _select(bin, scrollToMap: true, reveal: true);
+  }
+
+  void _select(
+    SmartBinRecord bin, {
+    bool scrollToMap = false,
+    bool reveal = false,
+  }) {
     setState(() {
+      _pendingBinId = null;
+      _pendingNearby = false;
+      if (reveal && !_matches(bin)) {
+        _search.clear();
+        _query = '';
+        _filter = _Filter.all;
+      }
       _selectedId = bin.id;
       _focusVersion++;
       final index = _matchesSorted.indexWhere((b) => b.id == bin.id);
@@ -255,17 +334,21 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     });
     _queueCamera();
     if (scrollToMap) {
-      FocusScope.of(context).unfocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _mapKey.currentContext != null) {
-          Scrollable.ensureVisible(
-            _mapKey.currentContext!,
-            duration: const Duration(milliseconds: 300),
-            alignment: 0.1,
-          );
-        }
-      });
+      _scrollToMap();
     }
+  }
+
+  void _scrollToMap() {
+    FocusScope.of(context).unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _mapKey.currentContext != null) {
+        Scrollable.ensureVisible(
+          _mapKey.currentContext!,
+          duration: const Duration(milliseconds: 300),
+          alignment: 0.1,
+        );
+      }
+    });
   }
 
   void _queueCamera() {
@@ -307,6 +390,17 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     showSmartBinMapDetails(
       context,
       bin,
+      distanceKm: _roads.values[bin.id],
+      distanceFuture: !_hasPickupPoint
+          ? null
+          : (widget.roadDistances ?? _ownedRoadDistances)
+                .load(widget.pickupPoint!, {bin.id: bin.point})
+                .then((values) => values[bin.id]),
+      distanceMessage: !_hasPickupPoint
+          ? 'Distance unavailable'
+          : _roads.loading
+          ? 'Calculating route...'
+          : 'Route unavailable',
       onDispose: widget.onDispose == null
           ? null
           : () => widget.onDispose!(bin.id),
@@ -323,6 +417,13 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_pendingBinId != null && !_loading && _error == null)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'The selected bin is not currently listed. Refresh or choose another bin.',
+            ),
+          ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -390,7 +491,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Bin details',
+                    tooltip: 'Smart Bin details',
                     onPressed: () => _openDetails(selected),
                     icon: const Icon(Icons.info_outline),
                   ),
@@ -467,7 +568,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
         Text(
           widget.pickupPoint == null
               ? 'Save a map location in your profile pickup address to see distances.'
-              : 'Straight-line distances from your saved pickup address.',
+              : 'Driving distances from your saved pickup address.',
           style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         const SizedBox(height: 8),
@@ -506,11 +607,12 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                     child: SmartBinLocationCard(
                       bin: bin,
                       showDistance: true,
-                      distanceKm: smartBinDistanceKm(
-                        widget.pickupPoint,
-                        bin.latitude,
-                        bin.longitude,
-                      ),
+                      distanceKm: _roads.values[bin.id],
+                      distanceMessage: !_hasPickupPoint
+                          ? 'Distance unavailable'
+                          : _roads.loading
+                          ? 'Calculating route...'
+                          : 'Route unavailable',
                     ),
                   ),
                 ),

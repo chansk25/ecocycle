@@ -166,7 +166,7 @@ void main() {
     expect(shown(tester), ['1']);
     await tap(tester, find.widgetWithText(ChoiceChip, 'Almost full'));
     expect(shown(tester), ['2']);
-    await tap(tester, find.widgetWithText(ChoiceChip, 'Unavailable/full'));
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Unavailable/Full'));
     expect(shown(tester), ['3', '4', '5', '6']);
     await tester.enterText(find.byType(TextField), 'hall 3');
     await tester.pumpAndSettle();
@@ -181,7 +181,7 @@ void main() {
     expect(
       tester
           .widget<ChoiceChip>(
-            find.widgetWithText(ChoiceChip, 'Unavailable/full'),
+            find.widgetWithText(ChoiceChip, 'Unavailable/Full'),
           )
           .selected,
       isTrue,

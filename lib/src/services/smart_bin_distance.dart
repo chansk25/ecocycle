@@ -10,7 +10,8 @@ bool validMapCoordinates(double? latitude, double? longitude) =>
     longitude >= -180 &&
     longitude <= 180;
 
-/// Straight-line kilometres; no road routing or device location is involved.
+/// Geodesic utility only. Customer distance displays and Nearby ranking use
+/// SmartBinRoadDistances (driving routes), never this straight-line calculation.
 double? smartBinDistanceKm(LatLng? origin, double latitude, double longitude) {
   if (origin == null ||
       !validMapCoordinates(origin.latitude, origin.longitude) ||

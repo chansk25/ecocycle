@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/screens/customer/smart_bin_details_page.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/screens/customer/smart_bin_navigation_page.dart';
 import 'package:ecocycle/src/models/pickup_tracking_data.dart';
@@ -91,7 +92,7 @@ void main() {
       await tester.tap(find.text('Close preview'));
       await tester.pumpAndSettle();
       expect(find.byType(SmartBinNavigationPage), findsNothing);
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(SmartBinDetailsPage), findsOneWidget);
       expect(find.text('Get directions'), findsOneWidget);
       expect(gps.changes.hasListener, isFalse);
       expect(tester.takeException(), isNull);
@@ -100,7 +101,7 @@ void main() {
   );
 
   testWidgets(
-    'narrow dialog can start navigation and denied GPS stays inside ecoCycle',
+    'narrow details page can start navigation and denied GPS stays inside ecoCycle',
     (tester) async {
       tester.view.physicalSize = const Size(320, 700);
       tester.view.devicePixelRatio = 1;
