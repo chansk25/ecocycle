@@ -9,10 +9,39 @@ class MarketplaceProductImage extends StatelessWidget {
     super.key,
     required this.product,
     this.height,
+    this.fit = BoxFit.cover,
   });
 
   final MarketplaceProduct product;
   final double? height;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) => MarketplaceImage(
+    imageUrl: product.imageUrl,
+    imageAsset: product.imageAsset,
+    category: product.category,
+    height: height,
+    fit: fit,
+  );
+}
+
+/// Shared rendering for current listings and purchased order items.
+class MarketplaceImage extends StatelessWidget {
+  const MarketplaceImage({
+    super.key,
+    this.imageUrl,
+    this.imageAsset = '',
+    this.category = 'Smartphone',
+    this.height,
+    this.fit = BoxFit.cover,
+  });
+
+  final String? imageUrl;
+  final String imageAsset;
+  final String category;
+  final double? height;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
@@ -21,22 +50,27 @@ class MarketplaceProductImage extends StatelessWidget {
       color: context.colors.greenSoft,
       alignment: Alignment.center,
       child: Icon(
-        product.category == 'Tablet' ? AppIcons.tablet : AppIcons.mobileSolid,
+        category == 'Tablet' ? AppIcons.tablet : AppIcons.mobileSolid,
         color: context.colors.green,
         size: 48,
       ),
     );
-    if (product.imageUrl case final String url when url.isNotEmpty) {
+    Widget assetOrPlaceholder() => imageAsset.isNotEmpty
+        ? Image.asset(
+            imageAsset,
+            height: height,
+            fit: fit,
+            errorBuilder: (_, _, _) => placeholder,
+          )
+        : placeholder;
+    if (imageUrl case final String url when url.isNotEmpty) {
       return Image.network(
         url,
         height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => placeholder,
+        fit: fit,
+        errorBuilder: (_, _, _) => assetOrPlaceholder(),
       );
     }
-    if (product.imageAsset.isNotEmpty) {
-      return Image.asset(product.imageAsset, height: height, fit: BoxFit.cover);
-    }
-    return placeholder;
+    return assetOrPlaceholder();
   }
 }

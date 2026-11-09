@@ -853,3 +853,29 @@ and survives application restarts. No Supabase table, profile attribute, SQL
 migration or report section 4.2.2 entity change is required. All existing
 business attributes remain unchanged. Preference synchronisation across
 different devices is not part of this change.
+
+## Marketplace relisting (2026-11-05)
+
+`marketplace_relist_20261105.sql` adds no table or column. The editor loads the
+existing `marketplace_product` and `refurbishment_record` values, including the
+stored photo path. Eligible archived inventory reuses the same product and
+refurbishment IDs after refund/receipt/inspection checks; historical orders and
+`order_item.product_snapshot` remain unchanged. Relisting updates the existing
+`listed_at` timestamp and records `marketplace.relisted` in the existing audit log.
+All Project 1 section 4.2.2 attributes are retained.
+
+## Customer order photos and profile shortcuts (2026-11-05)
+
+No table, column, policy or migration is added. Order queries also read the
+existing linked `marketplace_product.image_path` and `category`, including
+products purchased by the current customer under the existing order-owner RLS
+policy. Dart `MarketplaceOrderItem.imagePath` and `category` project those fields;
+`imageUrl` is derived from the public `ecocycle-marketplace` bucket and
+`imageAsset` resolves the existing bundled demo photo by product ID.
+Historical name, grade, capacity and warranty still use `product_snapshot`.
+Older snapshots contain no photo, so the displayed photo follows the current
+linked listing; displaying a photo does not freeze or rewrite the snapshot.
+The profile shortcut reads the existing `profiles.reward_points` compatibility
+value. The Smart Bin profile opens the existing shared reward wallet; the Home
+Collection profile keeps its current placeholder until that subsystem integrates
+the shared module. The shortcut adds no balance writes or new reward schema.

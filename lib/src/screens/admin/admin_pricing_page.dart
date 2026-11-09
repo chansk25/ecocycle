@@ -394,7 +394,12 @@ class _FactorDialogState extends State<_FactorDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text('${widget.rule.question}: ${widget.rule.answer}'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -419,10 +424,6 @@ class _FactorDialogState extends State<_FactorDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('save-factor'),
         onPressed: _save,
@@ -464,7 +465,12 @@ class _ReferenceDialogState extends State<_ReferenceDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text(widget.reference.name),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -491,10 +497,6 @@ class _ReferenceDialogState extends State<_ReferenceDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('save-reference'),
         onPressed: _save,

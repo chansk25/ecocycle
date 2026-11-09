@@ -58,6 +58,59 @@ Future<_Store> _start(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'Long notification lists are lazy and pull refresh keeps the header fixed',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = await _start(tester);
+      final rows = List.generate(400, (i) => _notice('notice-$i'));
+      store.watches.single.add(rows);
+      await tester.pumpAndSettle();
+      final titlePosition = tester.getTopLeft(find.text('Notification Center'));
+      final builtTitles = tester
+          .widgetList<Text>(find.byType(Text))
+          .where((t) => t.data?.startsWith('notice-') == true)
+          .length;
+      expect(builtTitles, lessThan(20));
+      final list = find.byKey(const PageStorageKey('notification-list'));
+      await tester.drag(list, const Offset(0, 360));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(
+        tester.getTopLeft(find.text('Notification Center')),
+        titlePosition,
+      );
+      expect(store.watches, hasLength(2));
+      store.watches.last.add(rows);
+      await tester.pumpAndSettle();
+      final scrollable = find.descendant(
+        of: list,
+        matching: find.byType(Scrollable),
+      );
+      final position = tester.state<ScrollableState>(scrollable).position;
+      expect(position.pixels, 0);
+      await tester.fling(list, const Offset(0, -900), 1200);
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(0));
+      final offset = position.pixels;
+      await tester.tap(find.byTooltip('Refresh notifications'));
+      await tester.pump();
+      store.watches.last.add(rows);
+      await tester.pumpAndSettle();
+      expect(position.pixels, offset);
+      expect(
+        tester.getTopLeft(find.text('Notification Center')),
+        titlePosition,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'Refresh waits for fresh data, preserves filter/read state, then stays live',
     (tester) async {
       final store = await _start(tester);

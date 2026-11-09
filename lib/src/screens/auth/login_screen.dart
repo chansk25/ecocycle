@@ -26,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   bool _staff = false;
   bool _loading = false;
+  int _editingRevision = 0;
   String? _error;
   String? _unconfirmedEmail;
 
@@ -89,7 +90,16 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       });
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          // Chrome may retain an inactive autofill editor after a visible
+          // password was disabled during sign-in. Renew only the native
+          // editors on failure; AuthField still owns visibility and focus,
+          // and these controllers retain the entered credentials.
+          if (_error != null) _editingRevision++;
+        });
+      }
     }
   }
 
@@ -163,6 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               AuthField(
                 label: 'Email address',
+                editingRevision: _editingRevision,
                 hint: 'name@example.com',
                 controller: _email,
                 icon: AppIcons.envelope,
@@ -178,6 +189,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 18),
               AuthField(
                 label: 'Password',
+                editingRevision: _editingRevision,
                 controller: _password,
                 icon: AppIcons.lock,
                 password: true,
@@ -337,9 +349,7 @@ class _LoginModeToggle extends StatelessWidget {
       style: TextButton.styleFrom(
         minimumSize: const Size.fromHeight(44),
         padding: EdgeInsets.zero,
-        foregroundColor: staff == value
-            ? Colors.white
-            : context.colors.ink,
+        foregroundColor: staff == value ? Colors.white : context.colors.ink,
         disabledForegroundColor: context.colors.muted,
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
           fontSize: 14,

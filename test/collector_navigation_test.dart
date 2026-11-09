@@ -277,7 +277,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Demo arrival'), findsOneWidget);
     expect(arrivalCalls, 0);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.byTooltip('Close dialog'));
     await tester.pumpAndSettle();
     expect(arrivalCalls, 0);
 

@@ -9,6 +9,7 @@ import '../../app_routes.dart';
 import '../../models/account_data.dart';
 import '../../models/app_models.dart';
 import '../../services/account_store.dart';
+import '../../services/marketplace_store.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -17,6 +18,7 @@ import '../../widgets/app_widgets.dart';
 import '../auth/auth_navigation.dart';
 import 'profile_edit_screens.dart';
 import 'profile_photo_editor.dart';
+import 'my_orders_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({
@@ -25,12 +27,16 @@ class ProfilePage extends StatefulWidget {
     this.active = true,
     this.store,
     this.onAccountUpdated,
+    this.marketplaceStore,
+    this.onViewRewards,
   });
 
   final Subsystem subsystem;
   final bool active;
   final AccountStore? store;
   final ValueChanged<AccountDetails>? onAccountUpdated;
+  final MarketplaceStore? marketplaceStore;
+  final VoidCallback? onViewRewards;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -102,27 +108,30 @@ class _ProfilePageState extends State<ProfilePage> {
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(AppIcons.images),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(sheetContext, _PhotoAction.gallery),
-            ),
-            ListTile(
-              leading: const Icon(AppIcons.camera),
-              title: const Text('Take photo'),
-              onTap: () => Navigator.pop(sheetContext, _PhotoAction.camera),
-            ),
-            if (details.user.avatarPath != null)
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const EcoSheetHeader('Profile photo'),
               ListTile(
-                leading: Icon(AppIcons.trash, color: context.colors.red),
-                title: const Text('Remove photo'),
-                onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
+                leading: const Icon(AppIcons.images),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.pop(sheetContext, _PhotoAction.gallery),
               ),
-            const SizedBox(height: 10),
-          ],
+              ListTile(
+                leading: const Icon(AppIcons.camera),
+                title: const Text('Take photo'),
+                onTap: () => Navigator.pop(sheetContext, _PhotoAction.camera),
+              ),
+              if (details.user.avatarPath != null)
+                ListTile(
+                  leading: Icon(AppIcons.trash, color: context.colors.red),
+                  title: const Text('Remove photo'),
+                  onTap: () => Navigator.pop(sheetContext, _PhotoAction.remove),
+                ),
+              const SizedBox(height: 10),
+            ],
+          ),
         ),
       ),
     );
@@ -289,6 +298,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   onEditAddress: () => _editAddress(snapshot.data!),
                   onEditPhoto: () => _changePhoto(snapshot.data!),
                   photoBusy: _photoBusy,
+                  onViewRewards: widget.onViewRewards,
+                  onViewOrders: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          MyOrdersPage(store: widget.marketplaceStore),
+                    ),
+                  ),
                 ),
               ],
             );
@@ -352,7 +368,12 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context, false),
+      child: const Text('Keep account'),
+    ),
     title: const Text('Delete your account?'),
     content: SingleChildScrollView(
       child: Column(
@@ -382,10 +403,6 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('Keep account'),
-      ),
       FilledButton(
         key: const Key('confirm-delete-account'),
         style: FilledButton.styleFrom(
@@ -410,6 +427,8 @@ class _ProfileContent extends StatelessWidget {
     required this.onEditAddress,
     required this.onEditPhoto,
     required this.photoBusy,
+    required this.onViewOrders,
+    this.onViewRewards,
   });
 
   final AccountDetails details;
@@ -417,6 +436,8 @@ class _ProfileContent extends StatelessWidget {
   final VoidCallback onEditAddress;
   final VoidCallback onEditPhoto;
   final bool photoBusy;
+  final VoidCallback onViewOrders;
+  final VoidCallback? onViewRewards;
 
   @override
   Widget build(BuildContext context) {
@@ -505,6 +526,12 @@ class _ProfileContent extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _AccountShortcuts(
+          points: user.rewardPoints,
+          onViewOrders: onViewOrders,
+          onViewRewards: onViewRewards,
+        ),
         const SizedBox(height: 24),
         _SectionHeading(
           title: 'Personal details',
@@ -578,6 +605,121 @@ class _ProfileContent extends StatelessWidget {
     return '${local.day.toString().padLeft(2, '0')}/'
         '${local.month.toString().padLeft(2, '0')}/${local.year}';
   }
+}
+
+class _AccountShortcuts extends StatelessWidget {
+  const _AccountShortcuts({
+    required this.points,
+    required this.onViewOrders,
+    this.onViewRewards,
+  });
+
+  final int points;
+  final VoidCallback onViewOrders;
+  final VoidCallback? onViewRewards;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: _AccountShortcut(
+            key: const Key('profile-orders'),
+            icon: AppIcons.package,
+            title: 'My orders',
+            value: 'View purchases',
+            caption: 'Track & return',
+            onTap: onViewOrders,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _AccountShortcut(
+            key: const Key('profile-rewards'),
+            icon: AppIcons.gift,
+            title: 'Rewards',
+            value: '$points points',
+            caption: onViewRewards == null ? 'Coming soon' : 'View wallet',
+            onTap:
+                onViewRewards ??
+                () => AppNotice.show(
+                  context,
+                  'Reward earning and redemption are coming soon. Your current balance is $points points.',
+                ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _AccountShortcut extends StatelessWidget {
+  const _AccountShortcut({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.caption,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final String caption;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.colors.panel,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      side: BorderSide(color: context.colors.lineSoft),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SoftIcon(icon: icon, color: context.colors.green, size: 40),
+                const Spacer(),
+                Icon(
+                  AppIcons.chevronRight,
+                  size: 20,
+                  color: context.colors.muted,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              value,
+              style: TextStyle(
+                color: context.colors.green,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              caption,
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _ProfileField extends StatelessWidget {

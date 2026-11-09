@@ -65,17 +65,17 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
     } else {
       final confirmed = await showEcoDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => EcoDialog(
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Review again'),
+          ),
           title: const Text('Confirm no collection?'),
           content: const Text(
             'This booking will close without a sale or a final buyback price. '
             'No fee will be charged. You may book a new pickup afterwards.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Review again'),
-            ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text('Confirm cancellation'),
@@ -97,7 +97,12 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
     return showEcoDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
+        builder: (context, update) => EcoDialog(
+          form: true,
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Back'),
+          ),
           title: Text(title),
           content: SingleChildScrollView(
             child: Column(
@@ -117,10 +122,6 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Back'),
-            ),
             FilledButton(
               onPressed: note.length < 10
                   ? null

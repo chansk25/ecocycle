@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -30,6 +31,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
   late Future<List<RefurbishmentCandidate>> _candidates;
   int _tab = 0;
   String _inventoryFilter = 'all';
+  String? _openingItemId;
 
   @override
   void initState() {
@@ -48,10 +50,28 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
     MarketplaceProduct? product,
     RefurbishmentCandidate? candidate,
   }) async {
+    if (_openingItemId != null) return;
+    MarketplaceListingDraft? draft;
+    if (candidate != null) {
+      setState(() => _openingItemId = candidate.itemId);
+      try {
+        draft = await store.loadListingDraft(candidate.itemId);
+      } catch (error) {
+        if (mounted) _message(marketplaceErrorMessage(error));
+        return;
+      } finally {
+        if (mounted) setState(() => _openingItemId = null);
+      }
+      if (!mounted) return;
+    }
     final saved = await showEcoDialog<bool>(
       context: context,
-      builder: (_) =>
-          _ListingEditor(store: store, product: product, candidate: candidate),
+      builder: (_) => _ListingEditor(
+        store: store,
+        product: product,
+        candidate: candidate,
+        draft: draft,
+      ),
     );
     if (saved == true && mounted) {
       _message(product == null ? 'Product published.' : 'Listing updated.');
@@ -300,8 +320,18 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                         SizedBox(
                           width: 104,
                           child: FilledButton.icon(
-                            onPressed: () => _edit(candidate: candidate),
-                            icon: const Icon(AppIcons.plus),
+                            onPressed: _openingItemId != null
+                                ? null
+                                : () => _edit(candidate: candidate),
+                            icon: _openingItemId == candidate.itemId
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(AppIcons.plus),
                             label: const Text('List'),
                           ),
                         ),
@@ -319,40 +349,52 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
 }
 
 class _ListingEditor extends StatefulWidget {
-  const _ListingEditor({required this.store, this.product, this.candidate});
+  const _ListingEditor({
+    required this.store,
+    this.product,
+    this.candidate,
+    this.draft,
+  });
   final MarketplaceStore store;
   final MarketplaceProduct? product;
   final RefurbishmentCandidate? candidate;
+  final MarketplaceListingDraft? draft;
 
   @override
   State<_ListingEditor> createState() => _ListingEditorState();
 }
 
 class _ListingEditorState extends State<_ListingEditor> {
+  MarketplaceProduct? get _original => widget.product ?? widget.draft?.product;
   late final _name = TextEditingController(
-    text: widget.product?.productName ?? widget.candidate?.deviceName ?? '',
+    text: _original?.productName ?? widget.candidate?.deviceName ?? '',
   );
   late final _price = TextEditingController(
-    text: widget.product?.price.toStringAsFixed(2) ?? '',
+    text: _original?.price.toStringAsFixed(2) ?? '',
   );
   late final _diagnostics = TextEditingController(
-    text: widget.product?.diagnostics ?? '',
+    text: _original?.diagnostics ?? '',
   );
   late final _warranty = TextEditingController(
-    text: '${widget.product?.warrantyMonths ?? 3}',
+    text: '${_original?.warrantyMonths ?? 3}',
   );
-  final _conditionAfter = TextEditingController();
-  final _repairNote = TextEditingController();
-  final _cost = TextEditingController();
+  late final _conditionAfter = TextEditingController(
+    text: widget.draft?.conditionAfter ?? '',
+  );
+  late final _repairNote = TextEditingController(
+    text: widget.draft?.repairNote ?? '',
+  );
+  late final _cost = TextEditingController(
+    text: widget.draft?.refurbishmentCost.toStringAsFixed(2) ?? '',
+  );
   late final _battery = TextEditingController(
-    text:
-        widget.product?.batteryHealth == null ||
-            widget.product!.batteryHealth == 0
+    text: _original?.batteryHealth == null || _original!.batteryHealth == 0
         ? ''
-        : '${widget.product!.batteryHealth}',
+        : '${_original!.batteryHealth}',
   );
-  late String _grade = widget.product?.grade ?? 'B';
+  late String _grade = _original?.grade ?? 'B';
   Uint8List? _photo;
+  bool _pickingPhoto = false;
   bool _archived = false;
   bool _saving = false;
   String? _error;
@@ -381,15 +423,35 @@ class _ListingEditorState extends State<_ListingEditor> {
   }
 
   Future<void> _pickPhoto() async {
-    final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (!mounted) return;
-    if (photo != null) setState(() => _photo = null);
-    if (photo == null) return;
-    final bytes = await photo.readAsBytes();
-    if (mounted) setState(() => _photo = bytes);
+    if (_saving || _pickingPhoto) return;
+    setState(() => _pickingPhoto = true);
+    try {
+      final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (photo == null || !mounted) return;
+      final bytes = await photo.readAsBytes();
+      // Check before replacing a good preview; cancelling or selecting a bad
+      // file must not discard the current listing photo or an earlier choice.
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 720);
+      codec.dispose();
+      if (mounted) {
+        setState(() {
+          _photo = bytes;
+          _error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not open this photo. Choose a valid image.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
   }
 
   Future<void> _save() async {
+    if (_saving || _pickingPhoto) return;
     final price = double.tryParse(_price.text);
     final cost = double.tryParse(_cost.text);
     final warranty = int.tryParse(_warranty.text);
@@ -407,7 +469,7 @@ class _ListingEditorState extends State<_ListingEditor> {
         (_battery.text.trim().isNotEmpty && battery == null) ||
         (battery != null && (battery < 0 || battery > 100)) ||
         (creating &&
-            (_photo == null ||
+            ((_photo == null && !_hasExistingPhoto) ||
                 cost == null ||
                 cost < 0 ||
                 _conditionAfter.text.trim().length < 10 ||
@@ -424,7 +486,7 @@ class _ListingEditorState extends State<_ListingEditor> {
     });
     try {
       final imagePath = _photo == null
-          ? null
+          ? _original?.imagePath
           : await widget.store.uploadPhoto(_photo!);
       if (creating) {
         await widget.store.publish(
@@ -462,8 +524,19 @@ class _ListingEditorState extends State<_ListingEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.product == null ? 'Refurbish and list' : 'Edit listing'),
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: _saving ? null : () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
+    title: Text(
+      widget.product != null
+          ? 'Edit listing'
+          : widget.draft != null
+          ? 'Review and relist'
+          : 'Refurbish and list',
+    ),
     content: SizedBox(
       width: 560,
       child: SingleChildScrollView(
@@ -471,6 +544,14 @@ class _ListingEditorState extends State<_ListingEditor> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _photoSection(),
+            const SizedBox(height: 20),
+            if (widget.draft != null) ...[
+              const Text(
+                'Previous listing details and photo restored. Update only what changed.',
+              ),
+              const SizedBox(height: 16),
+            ],
             if (widget.candidate != null) ...[
               Text(
                 'Before: ${widget.candidate!.conditionBefore}',
@@ -511,36 +592,6 @@ class _ListingEditorState extends State<_ListingEditor> {
               onChanged: (value) => setState(() => _grade = value ?? 'B'),
             ),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : _pickPhoto,
-              icon: const Icon(AppIcons.cameraPlus),
-              label: Text(
-                _photo == null
-                    ? widget.product?.imagePath == null
-                          ? 'Add product photo'
-                          : 'Replace photo'
-                    : 'Photo selected',
-              ),
-            ),
-            if (_photo != null) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-                child: Image.memory(
-                  _photo!,
-                  height: 130,
-                  width: 130,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ] else if (widget.product?.imageUrl != null) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 130,
-                width: 130,
-                child: MarketplaceProductImage(product: widget.product!),
-              ),
-            ],
             if (widget.product != null)
               SwitchListTile(
                 title: const Text('Archive listing'),
@@ -560,12 +611,8 @@ class _ListingEditorState extends State<_ListingEditor> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: _saving ? null : () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton.icon(
-        onPressed: _saving ? null : _save,
+        onPressed: _saving || _pickingPhoto ? null : _save,
         icon: _saving
             ? const SizedBox(
                 width: 16,
@@ -577,6 +624,114 @@ class _ListingEditorState extends State<_ListingEditor> {
       ),
     ],
   );
+
+  bool get _hasExistingPhoto =>
+      _original != null &&
+      (_original!.imageAsset.isNotEmpty ||
+          (_original!.imageUrl?.isNotEmpty ?? false) ||
+          (_original!.imagePath?.isNotEmpty ?? false));
+
+  Widget _photoImage() => _photo != null
+      ? Image.memory(_photo!, fit: BoxFit.contain)
+      : MarketplaceProductImage(product: _original!, fit: BoxFit.contain);
+
+  void _viewPhoto() => showEcoDialog<void>(
+    context: context,
+    builder: (_) => EcoDialog(
+      title: const Text('Product photo'),
+      content: SizedBox(
+        width: 720,
+        height: 440,
+        child: InteractiveViewer(child: _photoImage()),
+      ),
+    ),
+  );
+
+  Widget _photoSection() {
+    final hasPhoto = _photo != null || _hasExistingPhoto;
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _photo != null
+                      ? 'New photo preview'
+                      : 'Current product photo',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (hasPhoto)
+                IconButton(
+                  tooltip: 'View product photo',
+                  onPressed: _viewPhoto,
+                  icon: const Icon(Icons.zoom_in),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            child: Material(
+              color: context.colors.field,
+              child: InkWell(
+                key: const Key('listing-photo-preview'),
+                onTap: hasPhoto ? _viewPhoto : null,
+                child: SizedBox(
+                  height: hasPhoto ? 200 : 120,
+                  child: hasPhoto
+                      ? _photoImage()
+                      : Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.cameraPlus,
+                                color: context.colors.muted,
+                                size: 30,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'No product photo yet',
+                                style: TextStyle(color: context.colors.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _saving || _pickingPhoto ? null : _pickPhoto,
+            icon: const Icon(AppIcons.cameraPlus),
+            label: Text(
+              _pickingPhoto
+                  ? 'Opening photo...'
+                  : hasPhoto
+                  ? 'Replace photo'
+                  : 'Add product photo',
+            ),
+          ),
+          if (_photo != null)
+            TextButton(
+              onPressed: _saving || _pickingPhoto
+                  ? null
+                  : () => setState(() => _photo = null),
+              child: Text(
+                _hasExistingPhoto
+                    ? 'Keep current photo'
+                    : 'Remove selected photo',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _field(
     TextEditingController controller,
@@ -681,17 +836,17 @@ class _AdminMarketplaceOrdersPageState
     // Order status only moves forward, so confirm before changing it.
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Mark order as delivered?'),
         content: Text(
           '${orderRef(order.orderId)} cannot be moved back after this. '
           'The customer has 7 days from now to request a return.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Mark delivered'),
@@ -758,17 +913,17 @@ class _AdminMarketplaceOrdersPageState
   Future<void> _receive(MarketplaceOrder order) async {
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Record all devices received?'),
         content: Text(
           'Confirm every device in ${orderRef(order.orderId)} is physically back. '
           'Inspection is required before any device can be relisted.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             key: const Key('confirm-return-received'),
             onPressed: () => Navigator.pop(ctx, true),
@@ -816,7 +971,11 @@ class _AdminMarketplaceOrdersPageState
     final request = order.returnRequest!;
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Refund through Stripe?'),
         content: Text(
           '${formatRm(order.payment?.amount ?? order.totalAmount)} goes back '
@@ -824,10 +983,6 @@ class _AdminMarketplaceOrdersPageState
           'withdrawn from the marketplace for inspection.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             key: const Key('confirm-stripe-refund'),
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -1301,7 +1456,12 @@ class _ShipDialogState extends State<_ShipDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text('Ship ${orderRef(widget.order.orderId)}'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -1346,10 +1506,6 @@ class _ShipDialogState extends State<_ShipDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-ship'),
         onPressed: _save,
@@ -1389,7 +1545,12 @@ class _DecisionDialogState extends State<_DecisionDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text(
       widget.approve
           ? 'Approve ${widget.request.typeLabel.toLowerCase()}?'
@@ -1421,10 +1582,6 @@ class _DecisionDialogState extends State<_DecisionDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-decision'),
         style: widget.approve
@@ -1467,7 +1624,12 @@ class _ManualRefundDialogState extends State<_ManualRefundDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: const Text('Record a Stripe Dashboard refund'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -1490,10 +1652,6 @@ class _ManualRefundDialogState extends State<_ManualRefundDialog> {
       ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-manual-refund'),
         onPressed: _save,
@@ -1567,7 +1725,12 @@ class _MarketplaceNoteDialogState extends State<_MarketplaceNoteDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     title: Text(widget.title),
     content: SizedBox(
       width: 440,
@@ -1600,10 +1763,6 @@ class _MarketplaceNoteDialogState extends State<_MarketplaceNoteDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
       FilledButton(
         key: const Key('confirm-marketplace-action'),
         onPressed: _note.text.trim().length < 10

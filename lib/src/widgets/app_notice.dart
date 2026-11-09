@@ -1,6 +1,162 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
+/// Lightweight pickers use the same top-right close control as compact dialogs.
+class EcoSheetHeader extends StatelessWidget {
+  const EcoSheetHeader(this.title, {super.key, this.subtitle});
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 0, 8, 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle!,
+                    style: TextStyle(color: context.colors.muted, fontSize: 13),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: 'Close dialog',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.close, size: 22),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Shared dialog layout: forms keep primary actions above a red Cancel button;
+/// compact confirmations put their original dismiss action in the title bar.
+class EcoDialog extends StatelessWidget {
+  const EcoDialog({
+    super.key,
+    this.title,
+    this.content,
+    this.actions = const [],
+    this.cancelAction,
+    this.form = false,
+    this.scrollable = false,
+    this.icon,
+    this.insetPadding = const EdgeInsets.symmetric(
+      horizontal: 24,
+      vertical: 24,
+    ),
+  });
+
+  final Widget? title;
+  final Widget? content;
+  final List<Widget> actions;
+  final ButtonStyleButton? cancelAction;
+  final bool form;
+  final bool scrollable;
+  final Widget? icon;
+  final EdgeInsets insetPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = cancelAction == null || cancelAction!.onPressed != null;
+    final dismiss = cancelAction == null
+        ? () {
+            Navigator.of(context).maybePop();
+          }
+        : cancelAction!.onPressed;
+    return PopScope(
+      canPop: enabled,
+      child: AlertDialog(
+        insetPadding: insetPadding,
+        scrollable: scrollable,
+        titlePadding: EdgeInsets.fromLTRB(24, 16, form ? 24 : 12, 12),
+        title: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: title ?? const SizedBox.shrink(),
+              ),
+            ),
+            if (!form) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                key: const Key('dialog-close'),
+                tooltip: 'Close dialog',
+                onPressed: dismiss,
+                icon: const Icon(Icons.close, size: 22),
+              ),
+            ],
+          ],
+        ),
+        content: icon == null
+            ? content
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(child: icon),
+                  const SizedBox(height: 16),
+                  ?content,
+                ],
+              ),
+        actions: actions.isEmpty && !form
+            ? null
+            : [
+                SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < actions.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        actions[i],
+                      ],
+                      if (form) ...[
+                        if (actions.isNotEmpty) const SizedBox(height: 10),
+                        OutlinedButton(
+                          key: const Key('dialog-cancel'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: context.colors.red,
+                            side: BorderSide(color: context.colors.red),
+                            backgroundColor: context.colors.red.withValues(
+                              alpha: .06,
+                            ),
+                          ),
+                          onPressed: dismiss,
+                          child: const Text('Cancel'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+      ),
+    );
+  }
+}
+
 enum NoticeKind { info, success, error }
 
 /// All transient messages use the same accessible dialog surface as confirmations.
@@ -103,7 +259,7 @@ class _Notice extends StatelessWidget {
       ),
       NoticeKind.info => (Icons.info_outline, context.colors.blue, 'EcoCycle'),
     };
-    return AlertDialog(
+    return EcoDialog(
       key: const Key('app-notice'),
       scrollable: true,
       icon: CircleAvatar(

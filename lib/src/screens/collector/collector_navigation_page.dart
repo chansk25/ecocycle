@@ -258,17 +258,17 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
     if (widget.onMarkArrival == null || _arriving || _taskClosed) return;
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Cancel'),
+        ),
         title: const Text('Demo arrival'),
         content: const Text(
           'This skips the GPS distance check and marks this pickup as arrived '
           'in Supabase. Use only for a demo.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Mark arrived'),

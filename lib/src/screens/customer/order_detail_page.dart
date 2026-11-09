@@ -12,6 +12,7 @@ import '../../services/receipt_pdf.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/order_item_thumbnail.dart';
 
 /// Project 1 Figure 4.26: a marketplace purchase, its delivery and any
 /// cancellation or return request (Figure 4.27).
@@ -105,11 +106,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SoftIcon(
-                    icon: AppIcons.mobile,
-                    color: AppColors.green,
-                    size: 52,
-                  ),
+                  OrderItemThumbnail(item: item, size: 84),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -132,6 +129,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                                 : '${item.warrantyMonths}-month warranty',
                           ].join(' · '),
                           style: TextStyle(color: context.colors.muted),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Qty ${item.quantity}',
+                          style: TextStyle(
+                            color: context.colors.muted,
+                            fontSize: 12,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -443,7 +448,12 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
     final reasons = returnReasons.entries.where(
       (entry) => !cancel || const {'changed_mind', 'other'}.contains(entry.key),
     );
-    return AlertDialog(
+    return EcoDialog(
+      form: true,
+      cancelAction: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Keep order'),
+      ),
       title: Text(cancel ? 'Cancel this order?' : 'Request a return'),
       content: SingleChildScrollView(
         child: Column(
@@ -488,10 +498,6 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Keep order'),
-        ),
         FilledButton(
           key: const Key('send-return'),
           onPressed: _send,

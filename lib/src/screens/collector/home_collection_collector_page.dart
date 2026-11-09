@@ -424,17 +424,17 @@ class _HomeCollectionCollectorPageState
     if (payout == null || taskId == null) return;
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Not yet'),
+        ),
         title: const Text('Record cash payment?'),
         content: Text(
           'Confirm you handed ${formatRm(payout.amount ?? 0)} in cash to '
           '${job.customerName}. The customer is notified.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Not yet'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Cash paid'),
@@ -507,24 +507,26 @@ class _HomeCollectionCollectorPageState
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ListTile(
-              title: Text('Pickup proof photo'),
-              subtitle: Text('Photograph the device during inspection.'),
-            ),
-            ListTile(
-              leading: const Icon(AppIcons.camera),
-              title: const Text('Take photo'),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(AppIcons.images),
-              title: const Text('Choose photo'),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const EcoSheetHeader(
+                'Pickup proof photo',
+                subtitle: 'Photograph the device during inspection.',
+              ),
+              ListTile(
+                leading: const Icon(AppIcons.camera),
+                title: const Text('Take photo'),
+                onTap: () => Navigator.pop(context, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(AppIcons.images),
+                title: const Text('Choose photo'),
+                onTap: () => Navigator.pop(context, ImageSource.gallery),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -573,7 +575,12 @@ class _HomeCollectionCollectorPageState
       final result = await showEcoDialog<(String, String, bool)>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
+          builder: (context, update) => EcoDialog(
+            form: true,
+            cancelAction: TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
             title: const Text('Work details'),
             content: SizedBox(
               width: 360,
@@ -613,10 +620,6 @@ class _HomeCollectionCollectorPageState
               ),
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
               FilledButton(
                 onPressed: () {
                   if (vehicle.text.trim().length < 2 ||
@@ -663,19 +666,18 @@ class _HomeCollectionCollectorPageState
       if (!mounted) return;
       await showEcoDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => EcoDialog(
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
           title: const Text('Pickup proof'),
           content: Image.network(
             url,
             width: 400,
             errorBuilder: (_, _, _) => const Text('Photo could not be loaded.'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
+          actions: [],
         ),
       );
     } catch (error) {

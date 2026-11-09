@@ -52,17 +52,17 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     if (accept) {
       final confirm = await showEcoDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => EcoDialog(
+          cancelAction: TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Review again'),
+          ),
           title: const Text('Accept final buyback offer?'),
           content: const Text(
             'Confirm only after checking the inspection report, price and '
             'device handover with the collector. This records the final price.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Review again'),
-            ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text('Accept offer'),
@@ -462,7 +462,12 @@ class _DeclineReasonDialogState extends State<_DeclineReasonDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Keep reviewing'),
+    ),
     title: const Text('Decline this offer?'),
     content: SingleChildScrollView(
       child: Column(
@@ -484,10 +489,6 @@ class _DeclineReasonDialogState extends State<_DeclineReasonDialog> {
       ),
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Keep reviewing'),
-      ),
       FilledButton(
         onPressed: () {
           if (_controller.text.trim().length < 10) {

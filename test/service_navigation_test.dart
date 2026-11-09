@@ -5,6 +5,7 @@ import 'package:ecocycle/src/screens/customer/profile_page.dart';
 import 'package:ecocycle/src/widgets/smart_bin_explorer.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
+import 'package:ecocycle/src/screens/customer/my_orders_page.dart';
 import 'package:ecocycle/src/screens/customer/profile_edit_screens.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/services/marketplace_store.dart';
@@ -94,6 +95,35 @@ Future<FakeAuthService> _openService(
 }
 
 void main() {
+  testWidgets(
+    'Smart Bin profile shortcut opens the existing shared reward wallet',
+    (tester) async {
+      final disposals = disposal.MemoryDisposalStore(DateTime.now().toUtc())
+        ..userId = 'user';
+      final rewards = reward.MemoryRewardStore()..userId = 'user';
+      addTearDown(disposals.close);
+      addTearDown(rewards.close);
+      await _openService(
+        tester,
+        subsystem: Subsystem.smartBin,
+        disposalStore: disposals,
+        rewardStore: rewards,
+      );
+      await tester.tap(find.text('Me'));
+      await _settle(tester);
+      expect(find.text('View wallet').hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const Key('profile-rewards')));
+      await _settle(tester);
+      expect(find.byType(RewardsPage).hitTestable(), findsOneWidget);
+      expect(find.text('Reward Wallet').hitTestable(), findsOneWidget);
+      expect(
+        find.textContaining('Reward earning and redemption are coming soon'),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'bin distances use own profile point, update on edits and clear on account changes',
     (tester) async {
@@ -234,10 +264,22 @@ void main() {
   testWidgets(
     'Profile detail and profile tab go back internally before service selector',
     (tester) async {
-      final auth = await _openService(tester);
+      final auth = await _openService(tester, market: FakeMarketplaceStore());
       await tester.tap(find.text('Me'));
       await _settle(tester);
-      await tester.ensureVisible(find.text('Edit').first);
+      await tester.tap(find.byKey(const Key('profile-orders')));
+      await _settle(tester);
+      expect(find.byType(MyOrdersPage), findsOneWidget);
+      await _systemBack(tester);
+      expect(find.byType(MyOrdersPage), findsNothing);
+      expect(find.text('My account'), findsOneWidget);
+      // The new shortcuts push personal details down; scroll the edit action
+      // away from the bottom navigation before tapping it.
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Edit').first),
+        alignment: 0.4,
+      );
+      await _settle(tester);
       await tester.tap(find.text('Edit').first);
       await _settle(tester);
       expect(find.byType(EditPersonalDetailsScreen), findsOneWidget);

@@ -32,6 +32,41 @@ class FakeAdminMarketStore implements MarketplaceStore {
   ReturnRequest? request;
   final calls = <String>[];
   List<MarketplaceProduct> listings = [listing];
+  MarketplaceListingDraft? draft;
+  Map<String, Object?>? published;
+
+  @override
+  Future<MarketplaceListingDraft?> loadListingDraft(String itemId) async =>
+      draft;
+
+  @override
+  Future<void> publish({
+    required String itemId,
+    required String conditionAfter,
+    required String repairNote,
+    required double refurbishmentCost,
+    required String productName,
+    required double price,
+    required String grade,
+    required int? batteryHealth,
+    required String diagnostics,
+    required int warrantyMonths,
+    String? imagePath,
+  }) async {
+    published = {
+      'itemId': itemId,
+      'conditionAfter': conditionAfter,
+      'repairNote': repairNote,
+      'cost': refurbishmentCost,
+      'name': productName,
+      'price': price,
+      'grade': grade,
+      'battery': batteryHealth,
+      'diagnostics': diagnostics,
+      'warranty': warrantyMonths,
+      'image': imagePath,
+    };
+  }
 
   @override
   Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async =>
@@ -313,6 +348,85 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Complete all required fields'), findsOneWidget);
   });
+
+  testWidgets(
+    'Relisting restores every editable field and reuses the original photo',
+    (tester) async {
+      final product = MarketplaceProduct.fromMap({
+        'product_id': 'returned-product',
+        'item_id': 'item-2',
+        'refurbishment_id': 'existing-refurb',
+        'product_name': 'Original listing name',
+        'price': 599,
+        'product_status': 'archived',
+        'stock_quantity': 1,
+        'category': 'Phone',
+        'brand': 'Samsung',
+        'grade': 'C',
+        'capacity': '128GB',
+        'warranty_months': 6,
+        'battery_health_pct': 84,
+        'diagnostics': 'Original diagnostics summary',
+        'image_path': 'another-admin/existing.jpg',
+        'return_state': 'passed',
+      });
+      final store = FakeAdminMarketStore()
+        ..draft = MarketplaceListingDraft(
+          product: product,
+          conditionAfter: 'Original restored condition',
+          repairNote: 'Original repair work and notes',
+          refurbishmentCost: 75.50,
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(body: AdminMarketplacePage(store: store)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapAfterNotice(tester, find.text('Ready to refurbish'));
+      await tester.pumpAndSettle();
+      await tapAfterNotice(tester, find.text('List'));
+      await tester.pumpAndSettle();
+      expect(find.text('Review and relist'), findsOneWidget);
+      final expected = [
+        'Original restored condition',
+        'Original repair work and notes',
+        '75.50',
+        'Original listing name',
+        '599.00',
+        'Original diagnostics summary',
+        '6',
+        '84',
+      ];
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .toList();
+      expect(fields.map((field) => field.controller!.text), expected);
+      expect(find.text('Replace photo'), findsOneWidget);
+      // Changing only the price must leave all remaining fields/photo untouched.
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Resale price (RM)'),
+        '649',
+      );
+      await tapAfterNotice(tester, find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(store.published, {
+        'itemId': 'item-2',
+        'conditionAfter': expected[0],
+        'repairNote': expected[1],
+        'cost': 75.50,
+        'name': expected[3],
+        'price': 649,
+        'grade': 'C',
+        'battery': 84,
+        'diagnostics': expected[5],
+        'warranty': 6,
+        'image': 'another-admin/existing.jpg',
+      });
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Paid order ships with a courier and tracking number', (
     tester,

@@ -24,17 +24,32 @@ async function reserve(user=buyer) { await actor(null,'service_role'); return rp
 async function pay(checkout) { await actor(null,'service_role'); await rpc('marketplace_attach_stripe_session',{p_checkout_id:checkout,p_session_id:`cs_${checkout}`}); return rpc('marketplace_complete_checkout',{p_checkout_id:checkout,p_session_id:`cs_${checkout}`,p_amount_cents:80000,p_currency:'myr',p_transaction_ref:`pi_${checkout}`}); }
 async function prepare(id,checkout) { await actor(null,'service_role'); return rpc('marketplace_prepare_refund',{p_return_id:id,p_admin_user_id:admin,p_payment_intent:`pi_${checkout}`}); }
 async function apply(id,checkout,status='succeeded',overrides={}) { await actor(null,'service_role'); return rpc('marketplace_apply_refund',{p_return_id:id,p_refund_id:`re_${id}`,p_payment_intent:`pi_${checkout}`,p_amount_cents:80000,p_currency:'myr',p_status:status,...overrides}); }
-async function relist() { await actor(admin,'authenticated'); return rpc('admin_update_marketplace_product',{p_product_id:product,p_product_name:'Updated resale device',p_price:800,p_diagnostics:'All diagnostic checks passed',p_warranty_months:6,p_image_path:null,p_grade:'B',p_battery_health_pct:90,p_archive:false}); }
+async function relist() {
+  await actor(admin,'authenticated');
+  const p=await one('select * from marketplace_product where product_id=$1',[product]);
+  const r=await one('select * from refurbishment_record where refurbishment_id=$1',[p.refurbishment_id]);
+  const result=await rpc('admin_publish_marketplace_product',{
+    p_item_id:p.item_id,p_condition_after:'Reviewed condition after return',
+    p_repair_note:'Repair and diagnostic checks completed',p_refurbishment_cost:r.refurbishment_cost,
+    p_product_name:'Updated resale device',p_price:800,p_diagnostics:'All diagnostic checks passed',
+    p_warranty_months:6,p_image_path:p.image_path,p_grade:'B',p_battery_health_pct:90});
+  assert.equal(result,product); // no duplicate device/refurbishment or new product ID
+  const updated=await one('select * from marketplace_product where product_id=$1',[product]);
+  assert.equal(updated.refurbishment_id,p.refurbishment_id);
+  assert.equal(updated.image_path,p.image_path);
+  return result;
+}
 try {
   await db.exec(await readFile(new URL('bootstrap.sql',import.meta.url),'utf8'));
   const original = await readFile(new URL('database_test.mjs',import.meta.url),'utf8');
   const migrationNames = [...original.split('const migrations = [')[1].split('];')[0].matchAll(/'([^']+\.sql)'/g)].map(m=>m[1]);
   // Parent security migration is optional while parallel work is in progress.
-  for(const name of [...migrationNames,'feedback_security_20261102.sql','marketplace_feedback_20261102.sql']) {
+  for(const name of [...migrationNames,'feedback_security_20261102.sql','marketplace_feedback_20261102.sql','marketplace_relist_20261105.sql']) {
     await db.exec(await readFile(new URL(`supabase/${name}`,root),'utf8'));
   }
   await test('migration is rerunnable and all Project 1 marketplace attributes remain',async()=> {
     await db.exec(await readFile(new URL('supabase/marketplace_feedback_20261102.sql',root),'utf8'));
+    await db.exec(await readFile(new URL('supabase/marketplace_relist_20261105.sql',root),'utf8'));
     const contract=await readFile(new URL('supabase/data_dictionary_contract.md',root),'utf8');
     for(const [,table,attrs] of contract.matchAll(/^\| (marketplace_product|refurbishment_record|orders|order_item|payment) \| (.+) \|$/gm)) {
       for(const column of attrs.split(', ')) assert.ok(await one('select 1 from information_schema.columns where table_schema=\'public\' and table_name=$1 and column_name=$2',[table,column]));
@@ -48,6 +63,8 @@ try {
   const item=(await one("insert into e_waste_item(customer_id,category,brand,model,condition_status,capacity,reference_id) values($1,'Smartphone','QA','Phone','used','128GB',(select min(reference_id) from appraisal_price_reference)) returning item_id",[customer])).item_id;
   const refurb=(await one("insert into refurbishment_record(item_id,admin_id,condition_before,condition_after,repair_note,refurbishment_cost,refurbishment_status) values($1,$2,'used','tested','tested',10,'listed') returning refurbishment_id",[item,adminId])).refurbishment_id;
   product=(await one("insert into marketplace_product(item_id,refurbishment_id,product_name,price,category,brand,model,capacity,grade,diagnostics,warranty_months) values($1,$2,'Original device',800,'Smartphone','QA','Phone','128GB','A','All diagnostic checks passed',3) returning product_id",[item,refurb])).product_id;
+  await q("insert into storage.objects(bucket_id,name) values('ecocycle-marketplace',$1)",[`${other}/original.jpg`]);
+  await q('update marketplace_product set image_path=$1 where product_id=$2',[`${other}/original.jpg`,product]);
   await test('inactive profile cannot reserve; customer cannot call server refund RPC',async()=> {
     await q("update profiles set status='inactive' where id=$1",[buyer]);
     await assert.rejects(()=>reserve(),/Active customer/);
@@ -83,6 +100,8 @@ try {
   });
   await test('successful cancellation refund releases inventory and resale keeps old snapshot',async()=> {
     await apply(ret,co);
+    await actor(admin,'authenticated');
+    assert.ok((await q('select * from admin_marketplace_candidates()')).some(c=>c.item_id===item));
     await relist();
     secondCo=await reserve(other); secondOrder=await pay(secondCo);
     await actor();

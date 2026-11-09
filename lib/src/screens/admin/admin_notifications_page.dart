@@ -77,7 +77,11 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
     if (!mounted) return;
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Keep editing'),
+        ),
         title: const Text('Send this notice?'),
         content: Text(
           count == null || count < 0
@@ -86,10 +90,6 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
                     'in their notification center.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep editing'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Send notice'),
@@ -121,17 +121,17 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
   Future<void> _delete(Announcement notice) async {
     final confirmed = await showEcoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => EcoDialog(
+        cancelAction: TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Keep'),
+        ),
         title: const Text('Delete this notice?'),
         content: Text(
           '"${notice.title}" is removed from all ${notice.recipientCount} '
           'recipients\' notification centers.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep'),
-          ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: context.colors.red,
