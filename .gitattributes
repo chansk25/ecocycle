@@ -1,0 +1,4 @@
+# Flutter regenerates these plugin lists with LF line endings on every platform.
+# Keep Windows checkouts consistent to avoid changes caused only by line endings.
+/linux/flutter/generated_plugins.cmake text eol=lf
+/windows/flutter/generated_plugins.cmake text eol=lf
