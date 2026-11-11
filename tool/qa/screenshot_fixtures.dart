@@ -161,7 +161,10 @@ class ShotBookingStore implements BookingStore {
   }
 
   @override
-  Future<List<SlotAvailability>> slotAvailability(DateTime date) async => slots;
+  Future<List<SlotAvailability>> slotAvailability(
+    DateTime date, {
+    LatLng? pickupPoint,
+  }) async => slots;
 
   @override
   Future<void> refreshHandoverCode(String bookingId) async =>

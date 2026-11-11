@@ -19,6 +19,8 @@ import '../auth/auth_navigation.dart';
 import 'profile_edit_screens.dart';
 import 'profile_photo_editor.dart';
 import 'my_orders_page.dart';
+import 'rewards_page.dart';
+import '../../services/reward_store.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({
@@ -29,6 +31,7 @@ class ProfilePage extends StatefulWidget {
     this.onAccountUpdated,
     this.marketplaceStore,
     this.onViewRewards,
+    this.rewardStore,
   });
 
   final Subsystem subsystem;
@@ -37,6 +40,7 @@ class ProfilePage extends StatefulWidget {
   final ValueChanged<AccountDetails>? onAccountUpdated;
   final MarketplaceStore? marketplaceStore;
   final VoidCallback? onViewRewards;
+  final RewardStore? rewardStore;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -71,6 +75,22 @@ class _ProfilePageState extends State<ProfilePage> {
   void _refresh() => setState(() {
     _details = store.load();
   });
+
+  Future<void> _openRewards() async {
+    if (widget.onViewRewards != null) {
+      widget.onViewRewards!();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Rewards')),
+          body: RewardsPage(store: widget.rewardStore),
+        ),
+      ),
+    );
+    if (mounted) _refresh();
+  }
 
   Future<void> _editDetails(AccountDetails details) async {
     final updated = await Navigator.of(context).push<AccountDetails>(
@@ -298,7 +318,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   onEditAddress: () => _editAddress(snapshot.data!),
                   onEditPhoto: () => _changePhoto(snapshot.data!),
                   photoBusy: _photoBusy,
-                  onViewRewards: widget.onViewRewards,
+                  onViewRewards: _openRewards,
                   onViewOrders: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) =>

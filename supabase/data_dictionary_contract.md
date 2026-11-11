@@ -1,5 +1,120 @@
 # Project 1 section 4.2.2 data contract
 
+## Collector planning phases 1, 2 and 4 — 10 November 2026
+
+Implementation: `collector_planning_20261110.sql`; optional daily execution:
+`collector_planning_cron_20261110.sql`. These are local deployment files; cloud
+installation is a separate step. No phase-3 leave/change-request entity is added.
+
+Rechecked Project 1 §4.2.2: all five original Collector attributes, eight
+Booking_Appointment attributes and seven Pickup_Task attributes remain.
+`collector.assigned_area` remains the original descriptive work-area attribute;
+structured service coverage is an addition, not a replacement. `user.password_hash`
+continues to map only to Supabase Auth. Shared Reward schema/role guards remain intact.
+
+### New entity: Collection_Service_Area (`public.collection_service_area`)
+
+| Attribute | SQL type | Constraint / default | Description |
+|---|---|---|---|
+| service_area_id | uuid | PK; generated | Stable service-area identifier. |
+| name | text | Required; unique; trimmed length 1–100 | Administrator-defined area name. |
+| latitude | double precision | Required; −90 to 90 | Coverage centre latitude. |
+| longitude | double precision | Required; −180 to 180 | Coverage centre longitude. |
+| radius_km | numeric(6,2) | Required; 0.10–100.00 | Coverage radius in kilometres, measured by great-circle distance. |
+| is_active | boolean | Required; true | Enables matching for new pickup locations. |
+| created_by | uuid | Nullable FK → profiles.id | Creating administrator. |
+| updated_by | uuid | Nullable FK → profiles.id | Most recent editing administrator. |
+| created_at | timestamptz | Required; now() | Creation timestamp. |
+| updated_at | timestamptz | Required; now(); set on edit | Latest edit timestamp. |
+
+An active area containing the pickup map point is selected by the nearest centre,
+then UUID for ties. Overlapping coverage does not combine staff from multiple areas.
+Names do not substitute for map coordinates. Area boundary/deactivation changes are
+blocked while future working slots or matching open bookings depend on the area.
+
+### New entity: Collector_Schedule_Template (`public.collector_schedule_template`)
+
+| Attribute | SQL type | Constraint / default | Description |
+|---|---|---|---|
+| template_id | uuid | PK; generated | Weekly-template identifier. |
+| collector_id | uuid | Required; UNIQUE FK → collector.collector_id | One saved weekly template per collector. |
+| service_area_id | uuid | Required FK → collection_service_area.service_area_id | Area for newly generated working slots. |
+| weekly_slots | jsonb | Required object; validated by write RPC | Seven ISO weekday keys `1`–`7`, each containing an array of working slot strings; empty array means off. |
+| effective_from | date | Required | First date covered by the template. |
+| effective_to | date | Nullable; >= effective_from | Last covered date; NULL means no fixed end. |
+| is_active | boolean | Required; true | Allows template publication/generation. |
+| auto_extend | boolean | Required; false | Opt-in generation of missing dates through the next 30 days. |
+| created_by | uuid | Nullable FK → profiles.id | Creating administrator. |
+| updated_by | uuid | Nullable FK → profiles.id | Latest approving/editing administrator. |
+| created_at | timestamptz | Required; now() | Creation timestamp. |
+| updated_at | timestamptz | Required; now(); set on edit | Latest template edit timestamp. |
+| last_generated_at | timestamptz | Nullable | Latest successful automatic-extension check, including checks with zero new dates. |
+| last_generation_error | text | Nullable; writer stores at most 500 characters | Latest extension failure; cleared after success or template save. |
+
+Valid slots: `09:00-11:00`, `11:00-13:00`, `14:00-16:00`, `16:00-18:00`,
+interpreted in Asia/Kuala_Lumpur. Template save does not rewrite published days.
+A weekly example is `{"1":["09:00-11:00","11:00-13:00"],"2":[],"3":[],"4":[],"5":[],"6":[],"7":[]}`.
+
+### Additional attributes on existing entities
+
+| Entity | Attribute | SQL type / constraint | Description |
+|---|---|---|---|
+| collector_schedule | service_area_id | Nullable uuid FK → collection_service_area | Published slot coverage; legacy rows remain NULL until explicitly mapped. |
+| collector_schedule | template_id | Nullable uuid FK → collector_schedule_template | Source template for template-generated rows; NULL for manual/copy/legacy rows. |
+| collector_schedule | schedule_source | Required text; default `legacy`; `legacy/manual/template/copy` | Provenance of the latest slot publication. Automatic generation uses `template`. |
+| booking_appointment | service_area_id | Nullable uuid FK → collection_service_area | Server-matched area at booking creation/rescheduling; legacy rows may remain NULL. |
+
+Original schedule, booking, consent, payout, inspection and task attributes remain.
+Dart `CollectionServiceArea.id` maps `service_area_id`; `CollectorWeeklyTemplate.id`
+maps `template_id`; entry `source` maps `schedule_source`. The newly represented
+schedule audit properties map existing `created_by`, `updated_by`, `created_at`,
+`updated_at` columns; these four columns are not new database additions.
+
+### Publication, capacity and permissions
+
+The UI requests an authenticated server preview before publication. Preview rows,
+`days_to_publish`, `can_publish` and `preview_token` are transient RPC results, not
+stored attributes. The server recomputes the preview before publication. Any
+conflict/stale token rejects the batch without partial changes. Timetable, assignment
+and booking writes use the existing transaction-scoped timetable lock. Published
+rows remain unique by collector/date/slot: one collector supplies one booking place
+per two-hour slot. A future slot does not depend on the current Available switch;
+same-day dispatch still requires Available.
+
+Capacity depends on an active collector account with vehicle/work-area details and
+published working slots in the matched area. No-service, outside-area and full-slot
+responses disable booking. Legacy booking coordinates contribute to the matched area
+count when a stored area is absent; global capacity also remains protected. An
+assigned legacy slot can be labelled with the matching area without changing the
+assignment; moving an assigned slot to a different area or off duty requires
+reassignment. No coordinates/areas are guessed or backfilled during migration.
+
+Fill-only publication preserves any existing date, including explicit off days.
+Replace mode retains booking/capacity guards. Daily automatic extension runs only
+for active opted-in templates, from tomorrow to today + 30, within template dates.
+Manual days, partial days and off days are preserved. Changing a template affects
+future missing dates; changing existing dates requires previewed replace mode.
+
+New tables have RLS enabled and no direct application read/write grants. Guarded
+admin RPCs manage areas/templates/publication. Collectors read only their own
+published timetable; customer slot queries expose availability, not staff identities.
+`area_name`, `day_tasks`, `previous_stop_km` and `recommended` are computed response
+fields, not stored attributes. Recommendation ranks eligible staff by fewer daily
+assignments, then shorter distance from the previous booked stop when available.
+Distance is straight-line, not road travel time or route optimization. Admin approval
+and the final server conflict check remain mandatory.
+
+### Profile integration with the existing shared Reward wallet
+
+Home Collection Profile → Rewards opens the teammate's existing `RewardsPage`.
+Profile uses `profiles.reward_points`, maintained by the existing Reward balance
+projection; wallet uses `get_reward_wallet` → `reward_account.total_points`.
+Returning from the wallet or re-entering/refreshing Profile reloads the projection.
+Smart Bin retains the existing Rewards-tab navigation. No separate reward balance,
+new reward column, automatic earning rule, voucher schema or reward migration is
+introduced by this change. Existing earning/redemption rules remain authoritative.
+
+
 ## Lifetime earned points and accepted-item guidance — 6 November 2026
 
 Rechecked both supplied PDFs, section 4.2.2 (Smart Bin report PDF p.95 and

@@ -178,11 +178,17 @@ class _ActivityPageState extends State<ActivityPage> {
     var availability = const <String, SlotAvailability>{};
     try {
       availability = {
-        for (final row in await bookingStore.slotAvailability(date))
+        for (final row in await bookingStore.slotAvailability(
+          date,
+          pickupPoint: booking.pickupPoint,
+        ))
           row.slot: row,
       };
     } catch (_) {
-      // Availability is advisory; the server checks capacity again.
+      if (mounted) {
+        _showMessage('Unable to check service availability. Please try again.');
+      }
+      return;
     }
     if (!mounted) return;
     final slot = await showModalBottomSheet<String>(
@@ -198,11 +204,13 @@ class _ActivityPageState extends State<ActivityPage> {
                 final current =
                     value == booking.pickupTime &&
                     DateUtils.isSameDay(date, booking.pickupDate);
-                final full = !current && (availability[value]?.full ?? false);
+                final full = !current && (availability[value]?.full ?? true);
                 return ListTile(
                   enabled: !full,
                   title: Text(value.replaceAll('-', ' - ')),
-                  subtitle: full ? const Text('Fully booked') : null,
+                  subtitle: full
+                      ? Text(availability[value]?.reason ?? 'Fully booked')
+                      : null,
                   trailing: value == booking.pickupTime
                       ? Icon(AppIcons.check, color: context.colors.green)
                       : null,

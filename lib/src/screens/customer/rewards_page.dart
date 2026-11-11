@@ -675,6 +675,7 @@ class _WalletSummary extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       foregroundColor: context.colors.ink,
                       textStyle: const TextStyle(
+                        fontFamily: 'Roboto',
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
                       ),

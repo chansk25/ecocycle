@@ -301,12 +301,16 @@ class SlotAvailability {
     required this.capacity,
     required this.booked,
     required this.available,
+    this.reason,
+    this.areaName,
+    this.serviceAreaId,
   });
 
   final String slot;
   final int capacity;
   final int booked;
   final int available;
+  final String? reason, areaName, serviceAreaId;
 
   bool get full => available <= 0;
 
@@ -316,6 +320,9 @@ class SlotAvailability {
         capacity: (row['capacity'] as num).toInt(),
         booked: (row['booked'] as num).toInt(),
         available: (row['available'] as num).toInt(),
+        reason: row['reason'] as String?,
+        areaName: row['area_name'] as String?,
+        serviceAreaId: row['service_area_id'] as String?,
       );
 }
 
