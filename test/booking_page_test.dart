@@ -114,10 +114,23 @@ class _MemoryAppraisalStore implements AppraisalStore {
 }
 
 class _MemoryBookingStore implements BookingStore {
-  _MemoryBookingStore({this.bookings = const [], this.slots = const []});
+  _MemoryBookingStore({this.bookings = const [], List<SlotAvailability>? slots})
+    : slots =
+          slots ??
+          [
+            for (final slot in pickupSlots)
+              SlotAvailability(
+                slot: slot,
+                capacity: 1,
+                booked: 0,
+                available: 1,
+              ),
+          ];
 
   final List<BookingAppointment> bookings;
   final List<SlotAvailability> slots;
+  Object? availabilityError;
+  LatLng? availabilityPoint;
   String? itemId;
   String? address;
   LatLng? point;
@@ -154,7 +167,14 @@ class _MemoryBookingStore implements BookingStore {
   }
 
   @override
-  Future<List<SlotAvailability>> slotAvailability(DateTime date) async => slots;
+  Future<List<SlotAvailability>> slotAvailability(
+    DateTime date, {
+    LatLng? pickupPoint,
+  }) async {
+    availabilityPoint = pickupPoint;
+    if (availabilityError != null) throw availabilityError!;
+    return slots;
+  }
 
   @override
   Future<void> refreshHandoverCode(String bookingId) async =>
@@ -285,6 +305,59 @@ void main() {
       expect(selected, [2]);
       expect(find.text('Market'), findsOneWidget);
       expect(find.text('Activity'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Area lookup failure disables slots and retry uses the saved map point',
+    (t) async {
+      t.view.physicalSize = const Size(360, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final store = _MemoryBookingStore()
+        ..availabilityError = Exception('Offline');
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: BookingPage(
+              active: true,
+              requestedQuote: makeQuote(),
+              accountStore: _MemoryAccountStore(),
+              appraisalStore: _MemoryAppraisalStore(),
+              bookingStore: store,
+              onBooked: (_) {},
+              onOpenProfile: () {},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await tapVisible(t, find.byKey(const Key('booking-date')));
+      await tapAfterNotice(t, find.text('OK'));
+      await t.pumpAndSettle();
+      await tapVisible(t, find.text('Preferred time slot'));
+      expect(store.availabilityPoint, const LatLng(2.5149, 102.8158));
+      expect(
+        t
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, '09:00 - 11:00'),
+            )
+            .onSelected,
+        isNull,
+      );
+      store.availabilityError = null;
+      await tapVisible(t, find.text('Retry availability'));
+      expect(
+        t
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, '09:00 - 11:00'),
+            )
+            .onSelected,
+        isNotNull,
+      );
+      expect(t.takeException(), isNull);
     },
   );
 

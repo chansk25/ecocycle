@@ -27,7 +27,7 @@ class SupabaseCollectorScheduleStore implements CollectorScheduleStore {
   }) async => CollectorTimetable.fromMap(
     Map<String, dynamic>.from(
       await client.rpc(
-            'collector_timetable',
+            'collector_timetable_planned',
             params: {
               'p_from': scheduleDate(from),
               'p_to': scheduleDate(to),

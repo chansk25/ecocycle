@@ -259,7 +259,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       child: Row(
                         children: [
                           Icon(
-                            option.eligible
+                            option.recommended
+                                ? Icons.star_outline
+                                : option.eligible
                                 ? Icons.check_circle_outline
                                 : Icons.block,
                             size: 19,
@@ -269,8 +271,27 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              '${option.collector.name} · ${option.reason ?? "Scheduled and available"}',
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${option.collector.name} · ${option.recommended ? "Recommended" : option.reason ?? "Scheduled and available"}',
+                                  style: TextStyle(
+                                    fontWeight: option.recommended
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                                if (option.eligible)
+                                  Text(
+                                    '${option.areaName ?? option.collector.assignedArea} · ${option.dayTasks} ${option.dayTasks == 1 ? "pickup" : "pickups"} on this date'
+                                    '${option.previousStopKm == null ? "" : " · ${option.previousStopKm!.toStringAsFixed(1)} km from previous stop"}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: context.colors.muted,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ],
@@ -289,7 +310,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                           DropdownMenuItem(
                             value: option.collector.collectorId,
                             child: Text(
-                              '${option.collector.name} · ${option.collector.assignedArea}',
+                              '${option.recommended ? "Recommended · " : ""}${option.collector.name} · ${option.areaName ?? option.collector.assignedArea}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -299,7 +320,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                   ],
                   const SizedBox(height: 12),
                   Text(
-                    'Check the pickup address against the service area. Future assignments use the planned timetable; today also requires Available.',
+                    'Eligible collectors match the pickup area and time slot. Recommendations prefer fewer tasks, then a nearer previous stop. Distances are straight-line hints; check travel time. Admin confirms the assignment. Today also requires Available.',
                     style: TextStyle(fontSize: 12, color: context.colors.muted),
                   ),
                 ],

@@ -23,8 +23,10 @@ class BookingAppointment {
     this.payout,
     this.wipeConsent,
     this.handover,
+    this.serviceAreaId,
   });
 
+  final String? serviceAreaId;
   final String bookingId;
   final String customerId;
   final String itemId;
@@ -70,6 +72,7 @@ class BookingAppointment {
     HandoverStatus? handover,
   }) => BookingAppointment(
     bookingId: row['booking_id'] as String,
+    serviceAreaId: row['service_area_id'] as String?,
     customerId: row['customer_id'] as String,
     itemId: row['item_id'] as String,
     pickupAddress: row['pickup_address'] as String,

@@ -35,7 +35,10 @@ abstract class BookingStore {
   Stream<List<BookingAppointment>> watch();
 
   /// Free places in each pickup slot on [date].
-  Future<List<SlotAvailability>> slotAvailability(DateTime date);
+  Future<List<SlotAvailability>> slotAvailability(
+    DateTime date, {
+    LatLng? pickupPoint,
+  });
 
   /// Replaces the handover code, e.g. after the collector typed it wrong.
   Future<void> refreshHandoverCode(String bookingId);
@@ -85,12 +88,19 @@ class SupabaseBookingStore implements BookingStore {
   }
 
   @override
-  Future<List<SlotAvailability>> slotAvailability(DateTime date) async {
+  Future<List<SlotAvailability>> slotAvailability(
+    DateTime date, {
+    LatLng? pickupPoint,
+  }) async {
     _userId;
     final rows =
         await _client.rpc(
-              'pickup_slot_availability',
-              params: {'p_date': _dateOnly(date)},
+              'pickup_slot_availability_at',
+              params: {
+                'p_date': _dateOnly(date),
+                'p_lat': pickupPoint?.latitude,
+                'p_lng': pickupPoint?.longitude,
+              },
             )
             as List<dynamic>? ??
         const [];

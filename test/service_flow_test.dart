@@ -129,8 +129,10 @@ class _BookingStore implements BookingStore {
       refreshed.add(bookingId);
 
   @override
-  Future<List<SlotAvailability>> slotAvailability(DateTime date) async =>
-      const [];
+  Future<List<SlotAvailability>> slotAvailability(
+    DateTime date, {
+    LatLng? pickupPoint,
+  }) async => const [];
 
   @override
   Future<void> cancel(String bookingId) async {}

@@ -1,3 +1,4 @@
+import '../../models/collector_schedule.dart' show kualaLumpurToday;
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
@@ -149,6 +150,8 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   String? _bank;
   Map<String, SlotAvailability> _slots = const {};
   bool _loadingSlots = false;
+  String? _slotsError;
+  int _slotRequest = 0;
 
   bool get _quoteExpired => quoteExpired(widget.quote.appraisedAt);
 
@@ -199,20 +202,23 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     } catch (error) {
       if (mounted) setState(() => _accountError = accountErrorMessage(error));
     } finally {
-      if (mounted) setState(() => _loadingAccount = false);
+      if (mounted) {
+        setState(() => _loadingAccount = false);
+        if (_date != null) await _loadSlots(_date!);
+      }
     }
   }
 
   Future<void> _pickDate() async {
     final tomorrow = DateUtils.dateOnly(
-      DateTime.now().add(const Duration(days: 1)),
+      kualaLumpurToday().add(const Duration(days: 1)),
     );
     final date = await showDatePicker(
       context: context,
       initialDate: _date ?? tomorrow,
       firstDate: tomorrow,
       lastDate: DateUtils.dateOnly(
-        DateTime.now().add(const Duration(days: 30)),
+        kualaLumpurToday().add(const Duration(days: 30)),
       ),
       helpText: 'Preferred pickup date',
     );
@@ -223,21 +229,29 @@ class _AppointmentFormState extends State<_AppointmentForm> {
 
   /// Availability is advisory: the server checks capacity again on booking.
   Future<void> _loadSlots(DateTime date) async {
+    final request = ++_slotRequest;
+    final point = _pickupPoint;
     setState(() {
       _loadingSlots = true;
       _slots = const {};
+      _slot = null;
+      _slotsError = null;
     });
     try {
-      final rows = await store.slotAvailability(date);
-      if (!mounted || _date != date) return;
-      setState(() {
-        _slots = {for (final row in rows) row.slot: row};
-        if (_slots[_slot]?.full ?? false) _slot = null;
-      });
-    } catch (_) {
-      // Without availability every slot stays selectable.
+      final rows = await store.slotAvailability(date, pickupPoint: point);
+      if (!mounted || request != _slotRequest || _date != date) return;
+      setState(() => _slots = {for (final row in rows) row.slot: row});
+    } catch (error) {
+      if (mounted && request == _slotRequest) {
+        setState(
+          () => _slotsError =
+              'Unable to check service in this area. Refresh availability and try again.',
+        );
+      }
     } finally {
-      if (mounted) setState(() => _loadingSlots = false);
+      if (mounted && request == _slotRequest) {
+        setState(() => _loadingSlots = false);
+      }
     }
   }
 
@@ -268,6 +282,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           selection.suggestedAddress,
         );
       });
+      if (_date != null) await _loadSlots(_date!);
       final warning = selection.lookupWarning;
       if (warning != null) _showMessage(warning);
     }
@@ -587,24 +602,41 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       ),
       const SizedBox(height: 8),
       if (_loadingSlots) const Center(child: AppLoadingIndicator()),
+      if (_slotsError != null) ...[
+        Text(_slotsError!, style: TextStyle(color: context.colors.red)),
+        TextButton.icon(
+          onPressed: _date == null ? null : () => _loadSlots(_date!),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Retry availability'),
+        ),
+      ],
+      if (_slots.values.firstOrNull?.areaName != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Service area: ${_slots.values.first.areaName}',
+            style: TextStyle(color: context.colors.green),
+          ),
+        ),
       Wrap(
         spacing: 8,
         runSpacing: 4,
         children: [
           for (final slot in pickupSlots)
             ChoiceChip(
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
+              label: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
                 children: [
                   Text(slot.replaceAll('-', ' - ')),
                   if (_slots[slot] case final availability?) ...[
-                    const SizedBox(width: 6),
                     Text(
-                      availability.capacity == 0
-                          ? 'No service'
-                          : availability.full
-                          ? 'Full'
-                          : '${availability.available} left',
+                      availability.reason ??
+                          (availability.capacity == 0
+                              ? 'No service'
+                              : availability.full
+                              ? 'Full'
+                              : '${availability.available} left'),
                       style: TextStyle(
                         fontSize: 11,
                         color: availability.full
@@ -616,7 +648,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
                 ],
               ),
               selected: _slot == slot,
-              onSelected: _slots[slot]?.full ?? false
+              onSelected: _loadingSlots || (_slots[slot]?.full ?? true)
                   ? null
                   : (_) => setState(() => _slot = slot),
             ),
@@ -886,48 +918,45 @@ class _ConsentTile extends StatelessWidget {
 
 class _StepBanner extends StatelessWidget {
   const _StepBanner();
-
   @override
   Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Icon(AppIcons.checkCircleSolid, color: context.colors.green, size: 20),
-      const SizedBox(width: 6),
-      const Text(
-        'Device',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-      ),
-      const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      Icon(AppIcons.checkCircleSolid, color: context.colors.green, size: 20),
-      const SizedBox(width: 6),
-      const Text(
-        'Condition',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-      ),
-      const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      Icon(AppIcons.checkCircleSolid, color: context.colors.green, size: 20),
-      const SizedBox(width: 6),
-      const Text(
-        'Quote',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-      ),
-      const Expanded(child: Divider(indent: 8, endIndent: 8)),
-      CircleAvatar(
-        radius: 11,
-        backgroundColor: AppColors.green,
-        child: Text(
-          '4',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.w900,
+      for (final step in ['Device', 'Condition', 'Quote', 'Pickup'])
+        Expanded(
+          child: Column(
+            children: [
+              if (step != 'Pickup')
+                Icon(
+                  AppIcons.checkCircleSolid,
+                  color: context.colors.green,
+                  size: 22,
+                )
+              else
+                CircleAvatar(
+                  radius: 11,
+                  backgroundColor: context.colors.green,
+                  child: Text(
+                    '4',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onPrimary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Text(
+                step,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
         ),
-      ),
-      const SizedBox(width: 6),
-      const Text(
-        'Pickup',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
-      ),
     ],
   );
 }
