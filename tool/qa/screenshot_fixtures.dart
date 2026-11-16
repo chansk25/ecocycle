@@ -261,6 +261,8 @@ class ShotNotificationStore implements NotificationStore {
 }
 
 class ShotOnsiteStore implements OnsiteCollectionStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   CollectionReview review = const CollectionReview(
     bookingId: 'booking-1',
     bookingStatus: 'awaiting_customer',

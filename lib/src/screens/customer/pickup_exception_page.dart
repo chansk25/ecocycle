@@ -12,6 +12,7 @@ import '../../services/pickup_exception_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/collection_rating.dart';
 import 'pickup_map_picker.dart';
 
 class PickupExceptionPage extends StatefulWidget {
@@ -369,6 +370,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
                 labelText: 'Comments (optional)',
               ),
             ),
+            const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -380,17 +382,23 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
           ] else
             SurfaceCard(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  InfoRow(
+                  CollectionRating(
                     label: 'Process rating',
-                    value: '${visit.processRating}/5',
+                    value: visit.processRating,
                   ),
-                  InfoRow(
+                  const Divider(height: 20),
+                  CollectionRating(
                     label: 'Collector rating',
-                    value: '${visit.collectorRating}/5',
+                    value: visit.collectorRating,
                   ),
                   if (visit.ratingComment?.isNotEmpty == true)
-                    Text(visit.ratingComment!),
+                    InfoRow(
+                      label: 'Your comments',
+                      value: visit.ratingComment!,
+                      stacked: true,
+                    ),
                 ],
               ),
             ),
@@ -400,27 +408,11 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
   );
 
   Widget _rating(String label, int value, ValueChanged<int> onChange) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-            Row(
-              children: [
-                for (var score = 1; score <= 5; score++)
-                  IconButton(
-                    tooltip: '$label: $score stars',
-                    onPressed: () => onChange(score),
-                    icon: Icon(
-                      score <= value ? AppIcons.starSolid : AppIcons.star,
-                      color: context.colors.amber,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
+      CollectionRating(
+        label: label,
+        value: value,
+        onChanged: onChange,
+        enabled: !_busy,
       );
 }
 

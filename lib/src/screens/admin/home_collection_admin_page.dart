@@ -1,3 +1,4 @@
+import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -413,7 +414,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       labelText: 'Inspected price (RM)',
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   TextField(
                     controller: note,
                     maxLines: 2,
@@ -603,7 +604,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       ],
                       onChanged: (value) => update(() => finding = value!),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     TextField(
                       maxLength: 1000,
                       maxLines: 3,
@@ -1202,6 +1203,8 @@ class _AdminJobCard extends StatelessWidget {
             label: 'On-site offer',
             value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
           ),
+        if (job.inspectionStatus != null)
+          InspectionReviewButton(bookingId: job.bookingId),
         if (job.inspectionReport?.isNotEmpty == true)
           InfoRow(
             stacked: true,

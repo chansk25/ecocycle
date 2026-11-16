@@ -1002,3 +1002,12 @@ All eight other Edge Functions and existing Marketplace function bodies/order
 contents are unchanged. No offers, deductions or payment sessions were generated.
 See [deployment evidence and remaining checks](reward_voucher_deployment_20261105.md).
 The voucher catalogue is empty until an administrator reviews and publishes offers.
+
+## On-site appraisal and photo review — 16 November 2026
+
+The [implementation and operating guide](onsite_appraisal.md) covers the new
+Collector recommendation, saved coefficient snapshots, physical photo verification
+and read-only staff review. Run `onsite_appraisal_20261116.sql` last and use the
+updated app. No additional Edge deployment or secret is required. The owner
+reported applying this SQL successfully; see the current QA report for the
+separate scope of hosted verification.

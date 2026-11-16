@@ -701,7 +701,7 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
                 ),
                 onChanged: (_) => setState(clearPreview),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: busy || collectorId == null ? null : preview,
                 icon: const Icon(Icons.preview_outlined),
@@ -926,7 +926,7 @@ class _AreaEditorState extends State<_AreaEditor> {
                 validator: (v) =>
                     v!.trim().isEmpty ? 'Enter an area name' : null,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: pick,
                 icon: const Icon(Icons.map_outlined),

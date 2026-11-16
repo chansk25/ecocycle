@@ -25,6 +25,7 @@ import 'typography_screenshots_test.dart' as harness;
 import 'design_screenshots_test.dart' as fonts;
 
 final output = Directory(
+  Platform.environment['ECOCYCLE_QA_SCREENSHOT_DIR'] ??
   '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/collector-planning-2026-11-10/screenshots',
 );
 Future<void> snap(WidgetTester t, String name) async {

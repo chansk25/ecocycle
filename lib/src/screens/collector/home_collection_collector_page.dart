@@ -1,3 +1,4 @@
+import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -595,6 +596,7 @@ class _HomeCollectionCollectorPageState
                       labelText: 'Vehicle number',
                     ),
                   ),
+                  const SizedBox(height: 20),
                   TextField(
                     controller: area,
                     maxLength: 100,
@@ -602,6 +604,7 @@ class _HomeCollectionCollectorPageState
                       labelText: 'Assigned area',
                     ),
                   ),
+                  const SizedBox(height: 16),
                   SwitchListTile.adaptive(
                     title: const Text('Available for assignment'),
                     contentPadding: EdgeInsets.zero,
@@ -1268,6 +1271,11 @@ class _HomeCollectionCollectorPageState
                       value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
                     ),
                   if (job.inspectionReport != null) Text(job.inspectionReport!),
+                  if (job.inspectionStatus != null)
+                    InspectionReviewButton(
+                      bookingId: job.bookingId,
+                      store: onsiteStore,
+                    ),
                 ],
               ),
             ),
@@ -1566,6 +1574,10 @@ class _CollectorJobCard extends StatelessWidget {
                 InfoRow(
                   label: 'Final price',
                   value: 'RM ${job.finalPrice!.toStringAsFixed(2)}',
+                ),
+              if (job.inspectionStatus != null)
+                InspectionReviewButton(
+                  bookingId: job.bookingId,
                 ),
               if (job.proposedPrice != null && job.finalPrice == null)
                 InfoRow(

@@ -503,7 +503,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('18 Jalan Maju, Segamat'), findsOneWidget);
-    await tester.ensureVisible(find.text('Start journey'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Start journey')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     await tapAfterNotice(tester, find.text('Start journey'));
     await tester.pumpAndSettle();
     await tester.pump();
@@ -549,7 +553,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Start journey'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Start journey')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     await tapAfterNotice(tester, find.text('Start journey'));
     await tester.pumpAndSettle();
     expect(tracking.samples, hasLength(1));
@@ -598,7 +606,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Mark arrival'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Mark arrival')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     await tapAfterNotice(tester, find.text('Mark arrival'));
     await tester.pumpAndSettle();
     expect(store.calls, ['arrive:gps']);
@@ -626,7 +638,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Start journey'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Start journey')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     await tapAfterNotice(tester, find.text('Start journey'));
     await tester.pump();
     expect(store.calls, isEmpty);

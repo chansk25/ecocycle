@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeOnsiteStore implements OnsiteCollectionStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   CollectionReview review = const CollectionReview(
     bookingId: 'booking-1',
     bookingStatus: 'awaiting_customer',

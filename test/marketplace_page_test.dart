@@ -418,7 +418,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('market-add-cart')));
     await dismissNotice(tester);
     await tester.scrollUntilVisible(
-      find.byTooltip('Open cart'),
+      find.byTooltip('Open cart').hitTestable(),
       -180,
       scrollable: find.byType(Scrollable).first,
     );
@@ -459,7 +459,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('market-add-cart')));
     await dismissNotice(tester);
     await tester.scrollUntilVisible(
-      find.byTooltip('Open cart'),
+      find.byTooltip('Open cart').hitTestable(),
       -180,
       scrollable: find.byType(Scrollable).first,
     );
@@ -487,7 +487,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('market-add-cart')));
     await dismissNotice(tester);
     await tester.scrollUntilVisible(
-      find.byTooltip('Open cart'),
+      find.byTooltip('Open cart').hitTestable(),
       -180,
       scrollable: find.byType(Scrollable).first,
     );
@@ -522,7 +522,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('market-add-cart')));
     await dismissNotice(tester);
     await tester.scrollUntilVisible(
-      find.byTooltip('Open cart'),
+      find.byTooltip('Open cart').hitTestable(),
       -180,
       scrollable: find.byType(Scrollable).first,
     );
@@ -645,7 +645,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('market-add-cart')));
     await dismissNotice(tester);
     await tester.scrollUntilVisible(
-      find.byTooltip('Open cart'),
+      find.byTooltip('Open cart').hitTestable(),
       -180,
       scrollable: find.byType(Scrollable).first,
     );

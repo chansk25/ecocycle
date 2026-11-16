@@ -1,10 +1,25 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import 'package:crypto/crypto.dart';
 
 import '../models/onsite_collection_data.dart';
+import '../models/inspection_pricing_data.dart';
 import 'home_collection_store.dart';
+import 'error_messages.dart';
+
+String inspectionErrorMessage(Object error) => isMissingDatabaseSetup(error)
+    ? setupMessage(
+        'On-site price and photo checks',
+        'onsite_appraisal_20261116.sql',
+      )
+    : collectionErrorMessage(error);
 
 abstract class OnsiteCollectionStore {
+  Future<InspectionPricePreview> previewInspection(
+    String taskId,
+    Map<String, dynamic> answers,
+  );
+  Future<CollectionReview?> loadStaffReview(String bookingId);
   Future<void> submitInspection(OnsiteInspectionSubmission submission);
   Future<CollectionReview?> loadReview(String bookingId);
   Future<void> respond(
@@ -31,6 +46,33 @@ class SupabaseOnsiteCollectionStore implements OnsiteCollectionStore {
       (throw const CollectionException('Please log in again.'));
 
   @override
+  Future<InspectionPricePreview> previewInspection(
+    String taskId,
+    Map<String, dynamic> answers,
+  ) async {
+    _userId;
+    final result = await _client.rpc(
+      'collector_preview_inspection',
+      params: {'p_pickup_task_id': taskId, 'p_condition_answers': answers},
+    );
+    return InspectionPricePreview.fromMap(
+      Map<String, dynamic>.from(result as Map),
+    );
+  }
+
+  @override
+  Future<CollectionReview?> loadStaffReview(String bookingId) async {
+    _userId;
+    final result = await _client.rpc(
+      'staff_inspection_review',
+      params: {'p_booking_id': bookingId},
+    );
+    return result == null
+        ? null
+        : CollectionReview.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
+  @override
   Future<void> submitInspection(OnsiteInspectionSubmission submission) async {
     final userId = _userId;
     if (submission.report.trim().length < 20 ||
@@ -42,6 +84,17 @@ class SupabaseOnsiteCollectionStore implements OnsiteCollectionStore {
         submission.proofJpeg.lengthInBytes > 4194304) {
       throw const CollectionException('Complete the report, price and photo.');
     }
+    final check = submission.imageCheck;
+    if (submission.previewToken?.isNotEmpty != true ||
+        check == null ||
+        check.result.imageSha256 !=
+            sha256.convert(submission.proofJpeg).toString() ||
+        check.confirmedScreen != submission.answers.screenCondition ||
+        (check.needsExplanation && check.resolutionNote.trim().length < 10)) {
+      throw const CollectionException(
+        'Refresh the suggested price and complete the current photo check.',
+      );
+    }
     final path = '$userId/${submission.taskId}/${const Uuid().v4()}.jpg';
     await _client.storage
         .from('ecocycle-pickup-proofs')
@@ -52,7 +105,7 @@ class SupabaseOnsiteCollectionStore implements OnsiteCollectionStore {
         );
     try {
       await _client.rpc(
-        'collector_submit_inspection',
+        'collector_submit_inspection_v2',
         params: {
           'p_pickup_task_id': submission.taskId,
           'p_condition_answers': submission.conditionAnswers,
@@ -60,13 +113,20 @@ class SupabaseOnsiteCollectionStore implements OnsiteCollectionStore {
           'p_inspection_report': submission.report.trim(),
           'p_proposed_price': submission.proposedPrice,
           'p_proof_image_url': path,
+          'p_preview_token': submission.previewToken,
+          'p_price_adjustment_reason': submission.priceAdjustmentReason?.trim(),
+          'p_image_check': check.toJson(),
         },
       );
-    } catch (_) {
-      try {
-        await _client.storage.from('ecocycle-pickup-proofs').remove([path]);
-      } catch (_) {
-        // Preserve the original database error.
+    } catch (error) {
+      // A transport failure may occur after commit. Never delete a possibly
+      // linked proof merely because the response did not reach this device.
+      if (error is PostgrestException) {
+        try {
+          await _client.storage.from('ecocycle-pickup-proofs').remove([path]);
+        } catch (_) {
+          // Preserve the original database error.
+        }
       }
       rethrow;
     }

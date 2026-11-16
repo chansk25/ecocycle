@@ -60,9 +60,11 @@ try {
   if (!results.some(r => r.status === 'FAIL')) {
     await test('Project 1 section 4.2.2 required columns preserved', async () => {
       const contract=await readFile(path.join(root,'supabase/data_dictionary_contract.md'),'utf8');
-      const table=contract.split('## Current Supabase mapping')[0];
+      const table=contract.split('## Original baseline')[1]?.split('## Current Supabase mapping')[0];
+      assert.ok(table, 'Original baseline dictionary section must exist');
       const excluded=new Set(['reward_account','reward_transaction','bin_location','smart_bin','qr_code_session','disposal_record','ai_recognition']);
       const required=[...table.matchAll(/^\| ([a-z_]+) \| (.+) \|$/gm)].filter(([,entity])=>!excluded.has(entity));
+      assert.ok(required.length >= 10, 'Do not silently skip the original entity table');
       const missing=[];
       const userMap={user_id:['public','profiles','id'],full_name:['public','profiles','display_name'],email:['public','profiles','email'],password_hash:['auth','users','encrypted_password'],phone_no:['public','profiles','phone'],address:['public','profiles','address'],user_type:['public','profiles','role'],status:['public','profiles','status'],created_at:['public','profiles','created_at']};
       for(const [,entity,attributes] of required) {

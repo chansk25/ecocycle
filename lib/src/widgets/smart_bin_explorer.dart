@@ -534,7 +534,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           ),
           onChanged: _changeSearch,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           runSpacing: 6,

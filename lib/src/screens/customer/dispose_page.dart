@@ -541,35 +541,7 @@ class _BinInfoRow extends StatelessWidget {
   final String label, value;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        flex: 2,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: context.colors.muted,
-            fontSize: 12,
-            height: 1.4,
-          ),
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        flex: 3,
-        child: Text(
-          value,
-          textAlign: TextAlign.right,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            height: 1.4,
-          ),
-        ),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => InfoRow(label: label, value: value);
 }
 
 class _DisposalSteps extends StatelessWidget {

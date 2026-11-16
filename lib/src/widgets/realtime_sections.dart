@@ -270,7 +270,7 @@ class _SmartBinRealtimeListState extends State<SmartBinRealtimeList>
             _visibleLimit = 10;
           }),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           runSpacing: 6,

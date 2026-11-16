@@ -777,6 +777,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
             ),
             validator: _accountNameError,
           ),
+          const SizedBox(height: 20),
           TextFormField(
             key: const Key('payout-account'),
             controller: _accountRef,
@@ -786,16 +787,17 @@ class _AppointmentFormState extends State<_AppointmentForm> {
             decoration: InputDecoration(
               labelText: _payoutMethod == PayoutMethod.bankTransfer
                   ? 'Bank account number'
-                  : 'DuitNow ID (mobile, NRIC or business number)',
+                  : 'DuitNow ID',
               helperText: _payoutMethod == PayoutMethod.bankTransfer
                   ? '6-20 digits. Use your bank account number, not a card number.'
-                  : '6-20 letters or digits. Use the ID registered with DuitNow.',
+                  : 'Registered mobile, NRIC or business ID. Use 6-20 letters or digits.',
               helperMaxLines: 3,
               errorMaxLines: 3,
               prefixIcon: const Icon(AppIcons.idCard),
             ),
             validator: _accountRefError,
           ),
+          const SizedBox(height: 16),
           Text(
             'Only EcoCycle administrators can see these details. Collectors '
             'never see them.',
