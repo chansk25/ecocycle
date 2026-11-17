@@ -14,12 +14,20 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/appraisal_evidence_button.dart';
+import '../shared/buyback_payment_page.dart';
+import '../../services/buyback_payment_store.dart';
 
 class HomeCollectionAdminPage extends StatefulWidget {
-  const HomeCollectionAdminPage({super.key, this.store, this.exceptionStore});
+  const HomeCollectionAdminPage({
+    super.key,
+    this.store,
+    this.exceptionStore,
+    this.payoutStore,
+  });
 
   final HomeCollectionStore? store;
   final PickupExceptionStore? exceptionStore;
+  final BuybackPaymentStore? payoutStore;
 
   @override
   State<HomeCollectionAdminPage> createState() =>
@@ -66,7 +74,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
 
   Future<void> _refresh() async {
     if (_feed.loading) return;
-    setState(() => _collectors = store.loadCollectors());
+    setState(() {
+      _collectors = store.loadCollectors();
+    });
     await _feed.refresh();
     if (mounted && _feed.error == null) setState(_needsRefresh.clear);
   }
@@ -115,18 +125,17 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _markPayoutPaid(CollectionJob job) async {
-    final reference = await showEcoDialog<String>(
-      context: context,
-      builder: (_) => _PayoutReferenceDialog(job: job),
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => BuybackPaymentPage(
+          bookingId: job.bookingId,
+          admin: true,
+          store: widget.payoutStore,
+        ),
+      ),
     );
-    if (reference != null && mounted) {
-      await _run(
-        job.bookingId,
-        () => store.markPayoutPaid(job.bookingId, reference),
-        progress: 'Recording payout…',
-        success: 'Payout recorded.',
-      );
-    }
+    if (mounted) await _refresh();
   }
 
   Future<void> _startDataWipe(CollectionJob job) async {
@@ -1204,7 +1213,13 @@ class _AdminJobCard extends StatelessWidget {
             value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
           ),
         if (job.inspectionStatus != null)
-          InspectionReviewButton(bookingId: job.bookingId),
+          InspectionReviewButton(
+            bookingId: job.bookingId,
+            canApprovePrice: true,
+            label: job.inspectionStatus == 'pending_admin'
+                ? 'Review price adjustment'
+                : null,
+          ),
         if (job.inspectionReport?.isNotEmpty == true)
           InfoRow(
             stacked: true,
@@ -1397,84 +1412,3 @@ class _StatePanel extends StatelessWidget {
 
 /// Owns its text controller, so it is disposed only after the dialog's
 /// closing animation has finished.
-class _PayoutReferenceDialog extends StatefulWidget {
-  const _PayoutReferenceDialog({required this.job});
-
-  final CollectionJob job;
-
-  @override
-  State<_PayoutReferenceDialog> createState() => _PayoutReferenceDialogState();
-}
-
-class _PayoutReferenceDialogState extends State<_PayoutReferenceDialog> {
-  final _reference = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _reference.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final text = _reference.text.trim();
-    if (text.length < 4) {
-      setState(() => _error = 'Enter the transfer reference.');
-      return;
-    }
-    Navigator.pop(context, text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final job = widget.job;
-    final payout = job.payout!;
-    return EcoDialog(
-      form: true,
-      cancelAction: TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      title: const Text('Record payout'),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Send ${formatRm(payout.amount ?? 0)} to '
-              '${payout.accountName ?? job.customerName}.',
-            ),
-            const SizedBox(height: 8),
-            InfoRow(label: 'Method', value: payout.method.label),
-            if (payout.bankName != null)
-              InfoRow(label: 'Bank', value: payout.bankName!),
-            if (payout.accountRef != null)
-              InfoRow(
-                label: payout.method == PayoutMethod.duitnow
-                    ? 'DuitNow ID'
-                    : 'Account number',
-                value: payout.accountRef!,
-              ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _reference,
-              maxLength: 60,
-              decoration: const InputDecoration(
-                labelText: 'Transfer reference',
-                helperText: 'As shown in your banking app',
-              ),
-            ),
-            // Shown inline: a snackbar would sit behind the dialog.
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: context.colors.red)),
-          ],
-        ),
-      ),
-      actions: [
-        FilledButton(onPressed: _save, child: const Text('Mark as paid')),
-      ],
-    );
-  }
-}

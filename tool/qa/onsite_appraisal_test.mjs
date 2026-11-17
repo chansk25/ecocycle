@@ -64,6 +64,8 @@ try {
   const columns=await q("select table_name,column_name,data_type from information_schema.columns where table_schema='public'");
   const migration=await readFile(new URL('supabase/onsite_appraisal_20261116.sql',root),'utf8');
   await db.exec(migration);await db.exec(migration);
+  const approvalMigration=await readFile(new URL('supabase/collection_price_approval_20261116.sql',root),'utf8');
+  await db.exec(approvalMigration);await db.exec(approvalMigration);
   const after=await q("select table_name,column_name,data_type from information_schema.columns where table_schema='public'");
   for(const col of columns) assert.ok(after.some(x=>JSON.stringify(x)===JSON.stringify(col)));
   console.log('PASS migration applies twice with all latest modules; every existing column retained');passed++;
@@ -178,15 +180,58 @@ try {
     await rejects(()=>rpc('collector_submit_inspection',old),/Update EcoCycle/);
     await rpc('collector_submit_inspection_v2',s);await rejects(()=>rpc('collector_submit_inspection_v2',s),/no longer ready/);
   });
-  await test('characterization: outsize manual adjustment currently has no business ceiling',async()=>{
-    const f=await fixture();
-    await rpc('collector_submit_inspection_v2',await submission(f,{price:1000000,
-      adjustment:'Synthetic QA only: characterize the missing commercial approval limit.'}));
-    await actor();
-    assert.equal(+(await scalar('select proposed_price from pickup_inspection where pickup_task_id=$1',[f.task])),1000000);
-    console.log('AUDIT FINDING: RM 1,000,000 offer accepted against RM 1,000 recommendation; no money moved; transaction rolled back.');
+  await test('manual adjustment boundaries use BOTH 10 percent and RM100 in either direction',async()=>{
+    for(const [price,status] of [[900,'pending_customer'],[1100,'pending_customer'],[899.99,'pending_admin'],[1100.01,'pending_admin']]) {
+      await actor();await db.exec('savepoint boundary');
+      const f=await fixture(); await rpc('collector_submit_inspection_v2',await submission(f,{price,adjustment:'Documented physical inspection findings.'}));
+      assert.equal((await rpc('staff_inspection_review',{p_booking_id:f.booking})).offer_status,status);
+      await actor();await db.exec('rollback to boundary;release boundary');
+    }
+    await actor();await q('update appraisal_price_reference set trade_in_reference_rm=2000 where reference_id=$1',[reference]);
+    const f=await fixture();await rpc('collector_submit_inspection_v2',await submission(f,{price:2100.01,adjustment:'Documented physical inspection findings.'}));
+    assert.equal((await rpc('staff_inspection_review',{p_booking_id:f.booking})).offer_status,'pending_admin');
   });
-  console.log(`${passed} tests passed (includes one documented business-gap characterization)`);
+  await test('large rule-based change from original customer estimate does not need approval',async()=>{
+    const f=await fixture();const a={...answers,screen_condition:'cracked'};
+    await rpc('collector_submit_inspection_v2',await submission(f,{a,check:image(a,{prediction:'cracked'})}));
+    const r=await rpc('staff_inspection_review',{p_booking_id:f.booking});assert.equal(+r.recommended_price,620);assert.equal(r.offer_status,'pending_customer');
+  });
+  await test('outsize price is held; customer, another collector and anonymous cannot approve or accept',async()=>{
+    const f=await fixture();await rpc('collector_submit_inspection_v2',await submission(f,{price:1000000,adjustment:'Manual amount intentionally outside the policy.'}));
+    const args={p_booking_id:f.booking,p_expected_version:1,p_approve:true};
+    for(const id of [ids.customer,ids.collector,ids.otherCollector]) {await actor(id);await rejects(()=>rpc('admin_review_inspection_price',args),/administrator/);}
+    await actor(ids.customer);await rejects(()=>rpc('customer_respond_inspection',{p_booking_id:f.booking,p_accept:true}),/ready|awaiting|offer/i);
+    await actor(null,'anon');await rejects(()=>rpc('admin_review_inspection_price',args),/permission denied/);
+    await actor();assert.equal(await scalar('select final_price from price_appraisal where appraisal_id=$1',[f.appraisal]),null);
+    assert.equal(await scalar('select booking_status from booking_appointment where booking_id=$1',[f.booking]),'arrived');
+    assert.equal(await scalar("select count(*)::int from notification where related_id=$1 and event_key='offer_ready'",[f.booking]),0);
+    await rejects(()=>q("update pickup_inspection set offer_status='accepted' where pickup_task_id=$1",[f.task]),/approval/);
+  });
+  await test('administrator approval unlocks customer decision once; stale version/duplicate denied',async()=>{
+    const f=await fixture();await rpc('collector_submit_inspection_v2',await submission(f,{price:1200,adjustment:'A documented accessory increases the price.'}));
+    await actor(ids.admin);await rejects(()=>rpc('admin_review_inspection_price',{p_booking_id:f.booking,p_expected_version:2,p_approve:true}),/changed/);
+    const args={p_booking_id:f.booking,p_expected_version:1,p_approve:true};await rpc('admin_review_inspection_price',args);
+    await rejects(()=>rpc('admin_review_inspection_price',args),/changed/);
+    await actor(ids.customer);const r=await rpc('customer_collection_review',{p_booking_id:f.booking});assert.equal(r.price_review_status,'approved');assert.equal(r.offer_status,'pending_customer');
+    await rpc('customer_respond_inspection',{p_booking_id:f.booking,p_accept:true});
+    await actor();assert.equal(+(await scalar('select final_price from price_appraisal where appraisal_id=$1',[f.appraisal])),1200);
+    assert.equal(await scalar("select count(*)::int from notification where related_id=$1 and event_key='offer_ready'",[f.booking]),1);
+  });
+  await test('rejection needs reason; revision preserves evidence and invalidates old approval',async()=>{
+    const f=await fixture();await rpc('collector_submit_inspection_v2',await submission(f,{price:1200,adjustment:'Documented physical inspection findings.'}));
+    await actor(ids.admin);const args={p_booking_id:f.booking,p_expected_version:1,p_approve:false};
+    await rejects(()=>rpc('admin_review_inspection_price',args),/correction/);
+    await rpc('admin_review_inspection_price',{...args,p_note:'Please correct the accessory valuation.'});
+    await actor(ids.otherCollector);await rejects(()=>rpc('collector_revise_inspection_price',{p_booking_id:f.booking,p_expected_version:1,p_proposed_price:1150,p_reason:'Accessory value corrected after review.'}),/revision/);
+    await actor(ids.collector);await rpc('collector_revise_inspection_price',{p_booking_id:f.booking,p_expected_version:1,p_proposed_price:1150,p_reason:'Accessory value corrected after review.'});
+    let r=await rpc('staff_inspection_review',{p_booking_id:f.booking});assert.equal(r.quote_version,2);assert.equal(r.offer_status,'pending_admin');assert.equal(r.proof_image_url,f.photo);assert.deepEqual(r.condition_answers,answers);
+    await actor(ids.admin);await rejects(()=>rpc('admin_review_inspection_price',{...args,p_approve:true}),/changed/);
+    await rpc('admin_review_inspection_price',{...args,p_expected_version:2,p_note:'Use the recommendation without accessories.'});
+    await actor(ids.collector);await rpc('collector_revise_inspection_price',{p_booking_id:f.booking,p_expected_version:2,p_proposed_price:1000,p_reason:'Using the recommendation after checking again.'});
+    r=await rpc('staff_inspection_review',{p_booking_id:f.booking});assert.equal(r.quote_version,3);assert.equal(r.offer_status,'pending_customer');assert.equal(r.price_review_status,'not_required');
+    await actor();assert.equal(await scalar('select jsonb_array_length(price_review_history) from pickup_inspection where pickup_task_id=$1',[f.task]),5);
+    assert.equal(await scalar('select count(*)::int from inspection_image_check where pickup_task_id=$1',[f.task]),1);
+  });
+  console.log(`${passed} tests passed`);
 } catch(error) {console.error('FAIL',error.message,error.code??'',error.detail??'',error.where??'');process.exitCode=1;}
 finally {await db.close();}
-

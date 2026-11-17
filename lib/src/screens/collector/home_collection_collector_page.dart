@@ -94,6 +94,10 @@ class _HomeCollectionCollectorPageState
   Stream<List<CollectionJob>>? _jobs;
   Future<CollectorAccount?>? _profile;
   String? _busyId;
+  int _journeyGeneration = 0;
+  bool _waitingForLocation = false;
+  String? _journeyProgress;
+  final _journeyProgressKey = GlobalKey();
   String? _sharingTaskId;
   String? _selectedRouteBookingId;
   PositionSample? _lastPosition;
@@ -122,6 +126,12 @@ class _HomeCollectionCollectorPageState
     _refresh();
   }
 
+  @override
+  void didUpdateWidget(HomeCollectionCollectorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.view != widget.view) _jobs = store.watchJobs();
+  }
+
   void _refresh() {
     setState(() {
       _jobs = store.watchJobs();
@@ -133,6 +143,7 @@ class _HomeCollectionCollectorPageState
 
   @override
   void dispose() {
+    _journeyGeneration++;
     final taskId = _sharingTaskId;
     final subscription = _positionSubscription;
     unawaited(
@@ -297,52 +308,112 @@ class _HomeCollectionCollectorPageState
     }
   }
 
+  void _cancelLocationWait() {
+    if (!_waitingForLocation) return;
+    setState(() {
+      _journeyGeneration++;
+      _busyId = null;
+      _waitingForLocation = false;
+      _journeyProgress = null;
+    });
+  }
+
   Future<bool> _advance(
     CollectionJob job,
     String next, {
     bool demo = false,
   }) async {
     final taskId = job.pickupTaskId;
-    if (taskId == null) return false;
-    if (next == 'arrived') {
-      final PositionSample position;
-      try {
-        position = await positionSource.current();
-      } catch (error) {
-        if (mounted) _message(_positionError(error));
-        return false;
+    if (taskId == null || _busyId != null) return false;
+    final generation = ++_journeyGeneration;
+    setState(() {
+      _busyId = taskId;
+      _waitingForLocation = true;
+      _journeyProgress =
+          'Getting your location… Allow location access when prompted.';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final progressContext = _journeyProgressKey.currentContext;
+      if (mounted && progressContext != null) {
+        Scrollable.ensureVisible(
+          progressContext,
+          alignment: .2,
+          duration: const Duration(milliseconds: 250),
+        );
       }
-      return _markArrival(job, position);
-    }
-    PositionSample? firstPosition;
-    if (next == 'en_route') {
-      try {
-        firstPosition = await positionSource.current();
-      } catch (error) {
-        if (mounted) _message(_positionError(error));
-        return false;
-      }
-      if (!mounted) return false;
-    }
-    setState(() => _busyId = taskId);
+    });
+    bool requestSent = false;
     try {
-      await store.advancePickup(taskId, next, demo: demo);
-      if (next == 'en_route') {
-        try {
-          await _startSharing(taskId, initial: firstPosition);
-        } catch (error) {
-          if (mounted) {
-            _message('Journey started, but ${_positionError(error)}');
-          }
-        }
+      final position = await positionSource.current().timeout(
+        const Duration(seconds: 30),
+      );
+      if (!mounted || generation != _journeyGeneration) return false;
+      setState(() {
+        _waitingForLocation = false;
+        _journeyProgress = next == 'en_route'
+            ? 'Starting journey…'
+            : 'Confirming arrival…';
+      });
+      requestSent = true;
+      if (next == 'arrived') {
+        return await _markArrival(job, position);
+      }
+      await store
+          .advancePickup(taskId, next, demo: demo)
+          .timeout(const Duration(seconds: 20));
+      if (!mounted || generation != _journeyGeneration) return false;
+      try {
+        await _startSharing(
+          taskId,
+          initial: position,
+        ).timeout(const Duration(seconds: 15));
+      } catch (error) {
+        if (mounted) _message('Journey started, but ${_positionError(error)}');
       }
       if (mounted) _refresh();
       return true;
     } catch (error) {
-      if (mounted) _message(collectionErrorMessage(error));
+      if (!mounted || generation != _journeyGeneration) return false;
+      if (requestSent) {
+        setState(() => _journeyProgress = 'Checking the saved journey status…');
+        try {
+          final jobs = await store.loadJobs().timeout(
+            const Duration(seconds: 10),
+          );
+          final matches = jobs.where((j) => j.pickupTaskId == taskId);
+          if (matches.isNotEmpty &&
+              matches.first.taskStatus != job.taskStatus) {
+            _refresh();
+            _message(
+              'The pickup status was saved. The task list has been refreshed; open it to continue.',
+            );
+            return false;
+          }
+        } catch (_) {
+          // Never guess that a timed-out write failed or send it again here.
+        }
+        if (mounted) {
+          _refresh();
+          _message(
+            'Could not confirm the latest pickup status. Refresh before trying again. ${collectionErrorMessage(error)}',
+          );
+        }
+      } else {
+        _message(
+          error is TimeoutException
+              ? 'Location timed out. Check device Location and app/browser permissions, then try again.'
+              : _positionError(error),
+        );
+      }
       return false;
     } finally {
-      if (mounted) setState(() => _busyId = null);
+      if (mounted && generation == _journeyGeneration) {
+        setState(() {
+          _busyId = null;
+          _waitingForLocation = false;
+          _journeyProgress = null;
+        });
+      }
     }
   }
 
@@ -376,6 +447,7 @@ class _HomeCollectionCollectorPageState
   }
 
   Future<void> _navigateTo(CollectionJob job, {bool demoStart = false}) async {
+    if (_busyId != null) return;
     if (job.pickupPoint == null || job.pickupTaskId == null) {
       _message(
         'This pickup has no confirmed map point. Ask the customer to update it.',
@@ -481,8 +553,24 @@ class _HomeCollectionCollectorPageState
       ),
     );
     if (submitted == true && mounted) {
-      if (_sharingTaskId == job.pickupTaskId) await _stopLocalSharing();
-      _message('Inspection sent. Waiting for the customer\'s decision.');
+      var message =
+          'Inspection saved. Refresh the task to check its next step.';
+      try {
+        if (_sharingTaskId == job.pickupTaskId) await _stopLocalSharing();
+        final review = await onsiteStore
+            .loadStaffReview(job.bookingId)
+            .timeout(const Duration(seconds: 10));
+        if (review != null) {
+          message = review.offerStatus == 'pending_admin'
+              ? 'Inspection saved. The price adjustment needs administrator approval.'
+              : 'Inspection sent. Waiting for the customer decision.';
+        }
+      } catch (_) {
+        // Submission already succeeded. A failed follow-up read must not imply
+        // that the report/photo needs to be submitted a second time.
+      }
+      if (!mounted) return;
+      _message(message);
       _refresh();
     }
   }
@@ -737,6 +825,35 @@ class _HomeCollectionCollectorPageState
         ),
       ),
       const SizedBox(height: 18),
+      SizedBox(
+        child: _journeyProgress == null
+            ? const SizedBox.shrink()
+            : SurfaceCard(
+                key: _journeyProgressKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(_journeyProgress!)),
+                      ],
+                    ),
+                    if (_waitingForLocation)
+                      TextButton(
+                        onPressed: _cancelLocationWait,
+                        child: const Text('Cancel location wait'),
+                      ),
+                  ],
+                ),
+              ),
+      ),
+      const SizedBox(height: 16),
       switch (widget.view) {
         1 => _routeView(),
         2 => _verifyView(),
@@ -792,7 +909,9 @@ class _HomeCollectionCollectorPageState
           for (final job in jobs) ...[
             _CollectorJobCard(
               job: job,
-              busy: _busyId == job.pickupTaskId,
+              onsiteStore: widget.onsiteStore,
+              onRefresh: _refresh,
+              busy: _busyId != null,
               startsOn:
                   job.taskStatus == 'assigned' &&
                       job.startsLaterThan(DateTime.now())
@@ -805,10 +924,11 @@ class _HomeCollectionCollectorPageState
                   ? () => _markCashPaid(job)
                   : null,
               onAdvance:
-                  const {
-                    'awaiting_customer',
-                    'exception_review',
-                  }.contains(job.taskStatus)
+                  job.inspectionStatus != null ||
+                      const {
+                        'awaiting_customer',
+                        'exception_review',
+                      }.contains(job.taskStatus)
                   ? null
                   : job.taskStatus == 'arrived'
                   ? () => _inspect(job)
@@ -820,7 +940,8 @@ class _HomeCollectionCollectorPageState
                   ? null
                   : () => _viewProof(job.proofImageUrl!),
               sharing: _sharingTaskId == job.pickupTaskId,
-              onReportException: job.taskStatus == 'arrived'
+              onReportException:
+                  job.taskStatus == 'arrived' && job.inspectionStatus == null
                   ? () => _reportException(job)
                   : null,
               onNavigate:
@@ -933,7 +1054,7 @@ class _HomeCollectionCollectorPageState
                   return SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: early || _busyId == mapJob.pickupTaskId
+                      onPressed: early || _busyId != null
                           ? null
                           : () => _navigateTo(mapJob),
                       icon: const Icon(AppIcons.navigation),
@@ -1231,7 +1352,7 @@ class _HomeCollectionCollectorPageState
             deviceSerial: _verifiedHere[job.pickupTaskId]?.deviceSerial,
           ),
           const SizedBox(height: 14),
-          if (job.taskStatus == 'arrived')
+          if (job.taskStatus == 'arrived' && job.inspectionStatus == null)
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -1243,7 +1364,7 @@ class _HomeCollectionCollectorPageState
                 label: const Text('Start device check'),
               ),
             ),
-          if (job.taskStatus == 'arrived') ...[
+          if (job.taskStatus == 'arrived' && job.inspectionStatus == null) ...[
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
@@ -1256,6 +1377,17 @@ class _HomeCollectionCollectorPageState
               ),
             ),
           ],
+          if (job.inspectionStatus == 'pending_admin' ||
+              job.inspectionStatus == 'revision_required')
+            InspectionReviewButton(
+              bookingId: job.bookingId,
+              store: onsiteStore,
+              canRevisePrice: true,
+              onClosed: _refresh,
+              label: job.inspectionStatus == 'pending_admin'
+                  ? 'Price awaiting administrator approval'
+                  : 'Revise inspected price',
+            ),
           if (job.taskStatus == 'awaiting_customer')
             SurfaceCard(
               child: Column(
@@ -1273,6 +1405,10 @@ class _HomeCollectionCollectorPageState
                   if (job.inspectionReport != null) Text(job.inspectionReport!),
                   if (job.inspectionStatus != null)
                     InspectionReviewButton(
+                      canRevisePrice: true,
+                      label: job.inspectionStatus == 'revision_required'
+                          ? 'Revise inspected price'
+                          : null,
                       bookingId: job.bookingId,
                       store: onsiteStore,
                     ),
@@ -1434,8 +1570,12 @@ class _CollectorJobCard extends StatelessWidget {
     this.startsOn,
     this.onDemoStart,
     this.onMarkCashPaid,
+    this.onsiteStore,
+    this.onRefresh,
   });
   final CollectionJob job;
+  final OnsiteCollectionStore? onsiteStore;
+  final VoidCallback? onRefresh;
   final bool busy;
   final VoidCallback? onAdvance;
   final bool sharing;
@@ -1577,6 +1717,14 @@ class _CollectorJobCard extends StatelessWidget {
                 ),
               if (job.inspectionStatus != null)
                 InspectionReviewButton(
+                  canRevisePrice: true,
+                  store: onsiteStore,
+                  onClosed: onRefresh,
+                  label: job.inspectionStatus == 'revision_required'
+                      ? 'Revise inspected price'
+                      : job.inspectionStatus == 'pending_admin'
+                      ? 'Price awaiting administrator approval'
+                      : null,
                   bookingId: job.bookingId,
                 ),
               if (job.proposedPrice != null && job.finalPrice == null)

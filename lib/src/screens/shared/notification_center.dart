@@ -11,6 +11,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
+import 'buyback_payment_page.dart';
 
 /// Bell with an unread count. Opens the notification center.
 class NotificationBell extends StatefulWidget {
@@ -334,7 +335,26 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                               child: _NotificationCard(
                                 notification: row,
                                 unread: _isUnread(row),
-                                onTap: () => _markRead(row),
+                                onTap: () async {
+                                  await _markRead(row);
+                                  if (mounted &&
+                                      row.relatedType == 'booking' &&
+                                      row.relatedId != null &&
+                                      [
+                                        'payout_paid',
+                                        'payout_issue_resolved',
+                                      ].contains(row.eventKey)) {
+                                    if (!context.mounted) return;
+                                    await Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => BuybackPaymentPage(
+                                          bookingId: row.relatedId!,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
                               ),
                             );
                           },

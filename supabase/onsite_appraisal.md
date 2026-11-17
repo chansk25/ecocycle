@@ -2,7 +2,7 @@
 
 ## Apply
 
-Run `onsite_appraisal_20261116.sql` LAST in the existing project's SQL Editor,
+Run `onsite_appraisal_20261116.sql` in the existing project's SQL Editor,
 after the existing collection, security, timetable/planning and
 `appraisal_image_check.sql` updates. It is transactional and rerunnable.
 Do not rerun the legacy `schema.sql`. Update the app together with this migration:
@@ -10,6 +10,11 @@ the old inspection submit RPC deliberately refuses submissions that omit the
 new reconciliation fields. No Edge Function, API key, new Storage bucket or
 new model download is needed. The owner reported successful execution on
 16 November; authenticated hosted verification is recorded separately in QA.
+Then apply `collection_price_approval_20261116.sql` LAST. Both files and the
+FYP Segamat schedule were applied to the hosted project on 16 November 2026.
+Do not rerun the older file by itself, as it would replace the approval-aware
+submit function. The FYP configuration uses `segamat_demo_service_20261116.sql`
+and the existing `collector_planning_cron_20261110.sql`.
 
 ## Operation
 
@@ -30,11 +35,20 @@ new model download is needed. The owner reported successful execution on
 6. **Send offer** confirms then atomically saves the report, suggested price,
    final offer, price basis, adjustment explanation and photo check. The server
    recomputes the price and rejects stale previews. The customer sees the offer,
-   changed conditions, evidence and explanation in **Collection review**.
+   changed conditions, evidence and explanation in **Collection review** once
+   the offer is eligible. A manual change beyond either 10% of the on-site
+   recommendation or RM100 instead uses **Submit for admin approval**.
+   Admin opens Home Collection > Active > Review price adjustment, checks the
+   report/photo/reason, and approves or returns with a correction. Collector
+   opens Revise inspected price, edits the amount/reason and resubmits. Saved
+   checks/photo stay intact. Each revision gets a new version; old approvals
+   cannot be applied to a newer amount. The customer sees a waiting message
+   until approval, with no acceptance or rating action.
 7. Only customer acceptance records the final appraisal price. Decline, payout,
    certificate, refurbishment and rating rules keep their existing workflow.
-   Administrator/assigned Collector use **Inspection, price & photo** for a
-   read-only review; customer actions are not exposed to staff.
+   Administrator/assigned Collector use **Inspection, price & photo** to view
+   the record and their own approval/revision controls when applicable;
+   customer acceptance actions are not exposed to staff.
 
 ## Historical data and limits
 

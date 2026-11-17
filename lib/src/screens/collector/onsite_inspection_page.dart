@@ -39,6 +39,9 @@ class OnsiteInspectionPage extends StatefulWidget {
 
 class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   final _formKey = GlobalKey<FormState>();
+  final _issuesKey = GlobalKey();
+  final _previewKey = GlobalKey();
+  final _photoKey = GlobalKey();
   final _answers = <String, String>{};
   final _issues = <String>{};
   final _report = TextEditingController();
@@ -199,17 +202,66 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         (price - _preview!.recommendedPrice).abs() > .001;
   }
 
+  bool get _requiresApproval {
+    final price = double.tryParse(_price.text.trim());
+    final recommended = _preview?.recommendedPrice;
+    if (price == null || recommended == null) return false;
+    final difference = ((price * 100).round() - (recommended * 100).round())
+        .abs();
+    return difference > 10000 || difference * 10 > (recommended * 100).round();
+  }
+
+  Future<void> _validationMessage(
+    String text,
+    BuildContext? fieldContext,
+  ) async {
+    await AppNotice.show(context, text, kind: NoticeKind.error);
+    if (!mounted || fieldContext == null || !fieldContext.mounted) return;
+    await Scrollable.ensureVisible(
+      fieldContext,
+      alignment: .15,
+      duration: const Duration(milliseconds: 300),
+    );
+  }
+
   Future<void> _submit() async {
     if (_busy || _checkingPhoto || _loadingPreview) return;
-    if (!_formKey.currentState!.validate() ||
-        _answers.length != 8 ||
-        !_issuesAnswered ||
-        _proof == null ||
-        _preview == null ||
-        _photoCheck == null) {
-      AppNotice.show(
-        context,
-        'Complete every check, refresh the suggested price and add an on-site screen photo.',
+    final invalid = _formKey.currentState!.validateGranularly();
+    // Missing condition answers come before the preview/price that depends on them.
+    if (_answers.length != 8) {
+      if (invalid.isNotEmpty) {
+        await _validationMessage(
+          invalid.first.errorText!,
+          invalid.first.context,
+        );
+      }
+      return;
+    }
+    if (!_issuesAnswered) {
+      await _validationMessage(
+        'Select any other issues, or choose None.',
+        _issuesKey.currentContext,
+      );
+      return;
+    }
+    if (_preview == null) {
+      await _validationMessage(
+        _previewError ?? 'Refresh the suggested price before submitting.',
+        _previewKey.currentContext,
+      );
+      return;
+    }
+    if (invalid.isNotEmpty) {
+      await _validationMessage(
+        invalid.first.errorText ?? 'Check this field.',
+        invalid.first.context,
+      );
+      return;
+    }
+    if (_proof == null || _photoCheck == null) {
+      await _validationMessage(
+        'Add a clear on-site screen photo and complete its check.',
+        _photoKey.currentContext,
       );
       return;
     }
@@ -222,16 +274,24 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           onPressed: () => Navigator.pop(dialogContext, false),
           child: const Text('Review'),
         ),
-        title: const Text('Send inspected offer?'),
+        title: Text(
+          _requiresApproval
+              ? 'Submit for price approval?'
+              : 'Send inspected offer?',
+        ),
         content: Text(
-          'Offer RM ${price.toStringAsFixed(2)} to the customer. '
-          'The booking stays open until the customer accepts or declines. '
-          'Do not take the device before acceptance.',
+          _requiresApproval
+              ? 'RM ${price.toStringAsFixed(2)} differs from the on-site recommendation by more than 10% or RM 100. An administrator must approve it before the customer can decide.'
+              : 'Offer RM ${price.toStringAsFixed(2)} to the customer. '
+                    'The booking stays open until the customer accepts or declines. '
+                    'Do not take the device before acceptance.',
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Send offer'),
+            child: Text(
+              _requiresApproval ? 'Submit for approval' : 'Send offer',
+            ),
           ),
         ],
       ),
@@ -370,8 +430,9 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                   },
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Other issues',
+                  key: _issuesKey,
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 7),
@@ -415,7 +476,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                   ],
                 ),
                 const SizedBox(height: 22),
-                _pricePreview(),
+                KeyedSubtree(key: _previewKey, child: _pricePreview()),
                 const SizedBox(height: 20),
                 const Text(
                   'Inspection report',
@@ -436,7 +497,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                     alignLabelWithHint: true,
                   ),
                   validator: (value) => (value?.trim().length ?? 0) < 20
-                      ? 'Write at least 20 characters.'
+                      ? 'Inspection findings: write at least 20 characters.'
                       : null,
                 ),
                 const SizedBox(height: 20),
@@ -472,6 +533,12 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                         : null;
                   },
                 ),
+                if (_requiresApproval) ...[
+                  const SizedBox(height: 16),
+                  const Text(
+                    'This adjustment needs administrator approval before the customer can accept. Normal changes must stay within both 10% and RM 100 of the on-site suggestion.',
+                  ),
+                ],
                 if (_priceAdjusted) ...[
                   const SizedBox(height: 20),
                   TextFormField(
@@ -488,7 +555,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                     ),
                     validator: (v) =>
                         _priceAdjusted && (v?.trim().length ?? 0) < 10
-                        ? 'Write at least 10 characters.'
+                        ? 'Price adjustment: explain in at least 10 characters.'
                         : null,
                   ),
                   TextButton(
@@ -502,7 +569,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                   ),
                 ],
                 const SizedBox(height: 18),
-                const AppraisalPhotoGuide(),
+                AppraisalPhotoGuide(key: _photoKey),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: _busy || _checkingPhoto || _preview == null
@@ -554,7 +621,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                             'Check the screen in person and explain what you found. Retake an unclear photo if possible.',
                       ),
                       validator: (v) => (v?.trim().length ?? 0) < 10
-                          ? 'Write at least 10 characters.'
+                          ? 'Physical screen check: explain in at least 10 characters.'
                           : null,
                     ),
                   ],
@@ -568,7 +635,11 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                         : _submit,
                     icon: const Icon(AppIcons.send),
                     label: Text(
-                      _busy ? 'Sending...' : 'Send offer to customer',
+                      _busy
+                          ? 'Sending...'
+                          : _requiresApproval
+                          ? 'Submit for admin approval'
+                          : 'Send offer to customer',
                     ),
                   ),
                 ),
@@ -613,7 +684,8 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         });
         _schedulePreview();
       },
-      validator: (value) => value == null ? 'Required' : null,
+      validator: (value) =>
+          value == null ? 'Select ${title.toLowerCase()}.' : null,
     ),
   );
 

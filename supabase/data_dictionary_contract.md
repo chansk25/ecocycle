@@ -1,5 +1,131 @@
 # Project 1 section 4.2.2 data contract
 
+## Collector invitations and buyback receipts — 17 November 2026
+
+Additive migration `collector_accounts_buyback_20261117.sql`. Checked the existing
+§4.2.2 mappings for User, Collector, Booking_Appointment and Pickup_Task and the
+Buyback_Payout extension below. No original attribute is removed or renamed.
+Passwords remain exclusively in Supabase Auth; neither the administrator form
+nor public tables store passwords or activation codes.
+
+**New entity: Collector_Invitation** (one per normalized email):
+
+| Attribute | Type / constraint | Meaning |
+|---|---|---|
+| invitation_id | uuid PK | Invitation identifier. |
+| email | text unique, lowercase | Invited address; existing accounts require explicit Users & Roles handling. |
+| user_id | nullable uuid unique FK profiles.id | Auth/profile identity provisioned by the server. |
+| display_name, phone | text not null | Staff name and contact details. |
+| vehicle_no, assigned_area | nullable text | Initial work details; area is descriptive, not the geographic schedule boundary. |
+| invited_by | uuid FK profiles.id | Administrator authorizing creation. |
+| delivery_status | text: pending/sent/failed/delivery_unknown | SMTP delivery outcome; sent means accepted by SMTP, not inbox confirmation. |
+| created_at, dispatch_started_at, last_sent_at | timestamptz; last two nullable | Creation, resend throttle and last successful SMTP acceptance. |
+| activated_at | nullable timestamptz | Collector verified the email code and set a password. |
+| attempt_count | integer default 0 | Invitation dispatch attempts. |
+| last_error | nullable text | Safe error text, no credentials or OTPs. |
+
+Existing **User.status → profiles.status** adds `invited` for these accounts.
+Invited profiles are excluded from scheduled capacity and assignment until
+activation. New Collectors start unavailable and need working details and
+published shifts. Existing Collector accounts remain unchanged. The server
+also checks pending invitations in current_app_role; normal role/status edits
+cannot enable an unactivated invitation. Auth app_metadata stores the server's
+collector_invitation_id as a provisioning recovery marker, never a signup role.
+
+**Additional Buyback_Payout attributes:**
+
+| Attribute | Type / default | Meaning |
+|---|---|---|
+| transferred_at | nullable timestamptz | Administrator-entered actual bank transfer time. paid_at remains server recording time. |
+| proof_path | nullable text | Immutable bank proof in private ecocycle-payout-proofs; admin-only read. |
+| receipt_snapshot | nullable jsonb | Frozen receipt number, booking/device/customer, accepted amount, method, masked account, transaction reference and timestamps. Historical paid rows receive a snapshot at migration; unknown transfer time stays NULL. |
+| received_at | nullable timestamptz | Optional customer's acknowledgement; does not alter paid status. |
+| issue_status | text default none: none/open/resolved | Payment support case state. |
+| issue_note, issue_reported_at | nullable text / timestamptz | Customer's current issue and report time. |
+| resolution_note, resolved_at, resolved_by | nullable text / timestamptz / uuid FK profiles.id | Administrator's resolution. |
+| payout_events | jsonb default [] | Append-only guarded history of transfer, failures, issues and resolutions. |
+
+Existing payout statuses stay awaiting_offer/pending/paid/cancelled. Collection
+completion, recorded payment and customer receipt acknowledgement are separate.
+No bank verification or automatic payout API is implied. Pending transfers
+require proof, actual transfer time and a reference before recording. The old
+admin_mark_payout_paid endpoint refuses incomplete legacy requests. Cash still
+uses the assigned Collector's existing guarded payment endpoint and receives a
+receipt automatically. Failed attempts do not produce success mail or receipts.
+Unresolved payment issues also block account deletion, deactivation and role
+changes through the existing open-work checks, even when payout_status is paid.
+
+Storage adds private **ecocycle-payout-proofs**, 5 MB JPEG/PNG/PDF objects; the
+current mobile/web upload UI accepts JPEG/PNG. Only active administrators may
+insert/read; no client update/delete policy. Receipt PDF downloads use the
+existing user's private ecocycle-documents/receipts folder. Receipt numbers use
+BR plus the full payout UUID, avoiding short-reference collisions.
+
+RPCs: reserve_collector_invitation/provision_invited_collector/
+activate_invited_collector (service-only), buyback_payout_details (role and
+ownership guarded), admin_record_buyback_transfer, admin_note_buyback_failure,
+customer_buyback_response and admin_resolve_buyback_issue. New notification
+events: admin_payout_issue and payout_issue_resolved. Existing payout_paid now
+opens the receipt in the app and includes its PDF in the business email worker.
+No old notifications are resent by the migration.
+
+New Edge Function: collector-account; update notification-email. Existing
+business SMTP secrets are reused. COLLECTOR_ACTIVATION_URL is optional for a
+published HTTPS activation page; otherwise ecocycle://activate-collector opens
+the mobile form, with Staff → Activate collector account as the email-code
+fallback. Activation verifies an Auth OTP in an isolated session and returns
+no token to the administrator. The public activation operation never grants
+administrator roles.
+
+## Manual inspection price approval — 16 November 2026
+
+Additive migration: `collection_price_approval_20261116.sql`, after
+`onsite_appraisal_20261116.sql`. Rechecked the extracted Project 1 §4.2.2
+Price_Appraisal, Collector and Pickup_Task attributes; none are removed or
+renamed. The original final_price remains NULL until customer acceptance.
+
+Additional attributes on **Pickup_Inspection**:
+
+| Attribute | SQL type / default | Meaning |
+|---|---|---|
+| price_review_status | text NOT NULL, not_required | not_required, pending, approved or rejected. Preserves the approval outcome after customer response. Historical offers default to not_required. |
+| quote_version | integer NOT NULL, 1; >0 | Incremented on a returned price revision. Admin and Collector mutations must supply the current version. |
+| price_reviewed_by | uuid nullable, FK profiles.id | Active administrator who reviewed this version. Cleared on resubmission; historical decisions remain in history. |
+| price_reviewed_at | timestamptz nullable | Server time of approval or return. |
+| price_review_note | text nullable | Administrator feedback, maximum 1000 characters; rejection requires trimmed 10–1000. |
+| price_review_history | jsonb NOT NULL, [] | Append-only through guarded RPCs: action, version, actor, time, amounts/reason or review note. Submission records both policy limits. No client write grant. |
+
+The existing `offer_status` adds **pending_admin** and **revision_required**.
+Existing pending_customer/accepted/declined remain. Approval compares the
+absolute manual difference from `recommended_price`: direct submission is
+allowed only when difference <=10% **and** <=RM100. Changes caused by the
+inspection answers themselves do not trigger this manual-price gate.
+
+While approval/revision is outstanding, booking/task remain arrived; the
+customer cannot accept, complete collection or trigger payout. Approval changes
+them to awaiting_customer. Revision changes price/reason only and preserves
+condition answers, report, snapshot and photo evidence.
+
+RPCs: `admin_review_inspection_price(uuid,integer,boolean,text)` and
+`collector_revise_inspection_price(uuid,integer,numeric,text)`. Both serialize on
+booking/task/inspection locks, verify role/state/version, and prevent stale or
+duplicate actions. The existing customer response still verifies ownership,
+awaiting_customer and pending_customer. A database trigger additionally blocks
+pending/rejected approvals becoming acceptable offers. Original submit and
+review RPC signatures remain unchanged; review adds status/version/note/time.
+
+Notification settings add admin_price_review, collector_price_review and
+customer_price_review; they use the existing notification/email pipeline.
+Audit events add inspection.price_submitted/approved/rejected. No new Storage
+bucket, secret, Edge Function or public table is required.
+
+FYP data configuration `segamat_demo_service_20261116.sql` uses the existing
+service-area, weekly-template and schedule entities. It adds **no columns**.
+Coverage is a 10 km circle around the saved college map point, explicitly named
+Segamat town & surroundings (FYP), not a district-boundary claim. Two Collectors
+can share an area, with separate templates and one capacity unit per published
+working Collector/slot. The second account is not automatically created.
+
 ## On-site appraisal and photo review — 16 November 2026
 
 Additive migration: `onsite_appraisal_20261116.sql`. All original attributes and
@@ -37,7 +163,8 @@ active, arrived Collector and a verified handover. It returns suggested price,
 original answers, immutable new-estimate price basis and an ephemeral preview
 checksum. `collector_submit_inspection_v2(uuid,jsonb,integer,text,numeric,text,text,text,jsonb)`
 locks task/booking, recalculates/validates the preview and saves all inspection,
-price and image-check fields atomically, before setting awaiting_customer.
+price and image-check fields atomically. With the subsequent approval migration,
+only within-policy or administrator-approved prices set awaiting_customer.
 The old six-argument submit function refuses submissions requiring an app update.
 `staff_inspection_review(uuid)` admits an active admin or assigned active Collector.
 `customer_collection_review(uuid)` admits only the active owning customer. Both
@@ -1159,3 +1286,19 @@ does not change collection models/stores or perform inference. Missing checks,
 legacy answers, missing photos and read errors have distinct display states.
 Displayed results are labelled client-reported/advisory, and model confidence is
 explicitly not measured accuracy. This viewer adds no persistence attributes.
+
+## PDF document assets (2026-11-17)
+
+`pdf_document_assets_20261117.sql` adds the public Storage bucket
+`ecocycle-document-assets` for OFL document fonts and their licenses only.
+The bucket permits `font/ttf` and `text/plain`, up to 12 MiB per object.
+No authenticated customer/staff upload or modification policy is added.
+Existing public business entities and attributes are unchanged. PDF layouts
+use existing payout receipt snapshots, order/payment fields, wipe timestamps,
+device details and handover serials; no new personal information is stored.
+
+`notification-email` reads versioned font paths from this project's Storage,
+verifies the SHA-256 manifest and caches bytes for the worker lifetime. Flutter
+bundles the same fonts for offline document generation. Generated receipts,
+bank information, customer details and certificates must never be uploaded to
+this public assets bucket. Existing document/proof buckets remain private.

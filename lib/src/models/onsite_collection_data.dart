@@ -68,6 +68,9 @@ class CollectionReview {
     this.originalAnswers = const {},
     this.priceAdjustmentReason,
     this.imageCheck,
+    this.priceReviewStatus = 'not_required',
+    this.quoteVersion = 1,
+    this.priceReviewNote,
   });
 
   final String bookingId;
@@ -92,6 +95,11 @@ class CollectionReview {
   final Map<String, dynamic> originalAnswers;
   final String? priceAdjustmentReason;
   final Map<String, dynamic>? imageCheck;
+  final String priceReviewStatus;
+  final int quoteVersion;
+  final String? priceReviewNote;
+  bool get awaitingPriceApproval =>
+      offerStatus == 'pending_admin' || offerStatus == 'revision_required';
 
   factory CollectionReview.fromMap(Map<String, dynamic> row) =>
       CollectionReview(
@@ -108,6 +116,10 @@ class CollectionReview {
         proposedPrice: (row['proposed_price'] as num).toDouble(),
         proofImageUrl: row['proof_image_url'] as String? ?? '',
         offerStatus: row['offer_status'] as String,
+        priceReviewStatus:
+            row['price_review_status'] as String? ?? 'not_required',
+        quoteVersion: (row['quote_version'] as num?)?.toInt() ?? 1,
+        priceReviewNote: row['price_review_note'] as String?,
         declineReason: row['decline_reason'] as String?,
         processRating: (row['process_rating'] as num?)?.toInt(),
         collectorRating: (row['collector_rating'] as num?)?.toInt(),

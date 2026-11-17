@@ -1,5 +1,6 @@
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
+import '../shared/buyback_payment_page.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,6 +10,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/collection_rating.dart';
+import '../../widgets/inspection_price_actions.dart';
 import '../../widgets/inspection_pricing_summary.dart';
 import '../../widgets/appraisal_evidence_button.dart';
 
@@ -18,11 +20,15 @@ class CollectionReviewPage extends StatefulWidget {
     required this.bookingId,
     this.store,
     this.staffView = false,
+    this.canApprovePrice = false,
+    this.canRevisePrice = false,
   });
 
   final String bookingId;
   final OnsiteCollectionStore? store;
   final bool staffView;
+  final bool canApprovePrice;
+  final bool canRevisePrice;
 
   @override
   State<CollectionReviewPage> createState() => _CollectionReviewPageState();
@@ -200,6 +206,24 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
 
   Widget _content(CollectionReview review) {
     final pending = review.offerStatus == 'pending_customer';
+    final priceWaiting = review.awaitingPriceApproval;
+    if (priceWaiting && !widget.staffView) {
+      return AppPage(
+        maxWidth: 540,
+        children: [
+          ScreenTitle(
+            title: review.deviceName,
+            subtitle: 'Inspection price under review',
+          ),
+          const SizedBox(height: 16),
+          const SurfaceCard(
+            child: Text(
+              'EcoCycle is confirming the inspected offer. We will notify you when it is ready to accept or decline. Please keep your device until you have accepted the final price.',
+            ),
+          ),
+        ],
+      );
+    }
     return AppPage(
       maxWidth: 540,
       children: [
@@ -210,6 +234,22 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               : 'On-site inspection record',
         ),
         const SizedBox(height: 15),
+        if (review.offerStatus == 'accepted') ...[
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => BuybackPaymentPage(
+                  bookingId: widget.bookingId,
+                  readOnly: widget.staffView,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('Payment progress & receipt'),
+          ),
+          const SizedBox(height: 16),
+        ],
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,6 +268,10 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                     ? widget.staffView
                           ? 'Awaiting customer decision'
                           : 'Awaiting your decision'
+                    : priceWaiting
+                    ? (review.offerStatus == 'pending_admin'
+                          ? 'Awaiting administrator approval'
+                          : 'Price revision requested')
                     : review.offerStatus == 'accepted'
                     ? 'Accepted final price'
                     : 'Offer declined',
@@ -252,6 +296,16 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
           ),
         ),
         const SizedBox(height: 16),
+        if (priceWaiting && store is InspectionPriceReviewStore) ...[
+          InspectionPriceActions(
+            review: review,
+            store: store as InspectionPriceReviewStore,
+            admin: widget.canApprovePrice,
+            collector: widget.canRevisePrice,
+            onChanged: _refresh,
+          ),
+          const SizedBox(height: 16),
+        ],
         if (review.recommendedPrice case final recommended?) ...[
           InspectionPricingSummary(
             price: recommended,
@@ -369,7 +423,10 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               label: const Text('Decline offer'),
             ),
           ),
-        ] else if (!pending &&
+        ] else if (const {
+              'accepted',
+              'declined',
+            }.contains(review.offerStatus) &&
             review.processRating == null &&
             !widget.staffView) ...[
           const Text(

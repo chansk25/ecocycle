@@ -3,7 +3,7 @@ import nodemailer from "npm:nodemailer@10.3.1";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { publishableKey, secretKey } from "../_shared/api_keys.ts";
-import { certificatePdf, classifyMailError, emailContent } from "./content.ts";
+import { buybackReceiptPdf, certificatePdf, classifyMailError, emailContent } from "./content.ts";
 
 const headers = {
   "Access-Control-Allow-Origin": "*",
@@ -61,16 +61,30 @@ Deno.serve(async (request) => {
     let smtpStarted = false;
     try {
       const attachments = [];
+      if (row.event_key === "payout_paid" && row.related_type === "booking") {
+        const { data: payout, error } = await db.from("buyback_payout")
+          .select("customer_id,payout_status,receipt_snapshot").eq("booking_id", row.related_id).single();
+        const { data: customer } = await db.from("customer").select("user_id").eq("customer_id", payout?.customer_id ?? "").maybeSingle();
+        if (error || payout?.payout_status !== "paid" || !payout.receipt_snapshot || customer?.user_id !== row.recipient_id) throw new Error("Payout receipt unavailable.");
+        const pdf = await buybackReceiptPdf(payout.receipt_snapshot);
+        attachments.push({ filename: `EcoCycle-${payout.receipt_snapshot.receipt_number}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" });
+      }
       if (row.event_key === "wipe_certificate" && row.related_type === "booking") {
         const { data: wipe, error: wipeError } = await db.from("data_wipe_consent")
-          .select("wipe_started_at,wipe_completed_at,certified_at").eq("booking_id", row.related_id).single();
+          .select("wipe_started_at,wipe_completed_at,certified_at,consented_at").eq("booking_id", row.related_id).single();
         const { data: booking, error: bookingError } = await db.from("booking_appointment")
-          .select("customer_id,booking_status").eq("booking_id", row.related_id).single();
+          .select("customer_id,booking_status,item_id").eq("booking_id", row.related_id).single();
         const { data: customer } = await db.from("customer").select("user_id").eq("customer_id", booking?.customer_id ?? "").maybeSingle();
         if (wipeError || bookingError || !wipe?.certified_at || !wipe.wipe_completed_at || !wipe.wipe_started_at || booking?.booking_status !== "completed" || customer?.user_id !== row.recipient_id) {
           throw new Error("Certificate unavailable.");
         }
-        const pdf = await certificatePdf({ bookingId: row.related_id, startedAt: wipe.wipe_started_at, completedAt: wipe.wipe_completed_at, certifiedAt: wipe.certified_at });
+        const [{ data: device }, { data: handover }] = await Promise.all([
+          db.from("e_waste_item").select("brand,model,capacity").eq("item_id", booking.item_id).maybeSingle(),
+          db.from("pickup_handover").select("device_serial").eq("booking_id", row.related_id).maybeSingle(),
+        ]);
+        const pdf = await certificatePdf({ bookingId: row.related_id, startedAt: wipe.wipe_started_at, completedAt: wipe.wipe_completed_at, certifiedAt: wipe.certified_at,
+          consentedAt: wipe.consented_at, deviceName: device ? [device.brand, device.model, device.capacity].filter(Boolean).join(" ") : undefined,
+          serial: handover?.device_serial ?? undefined });
         attachments.push({ filename: `EcoCycle-Wipe-${row.related_id}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" });
       }
       smtpStarted = true;
@@ -84,7 +98,7 @@ Deno.serve(async (request) => {
       providerId = info.messageId;
     } catch (error) {
       outcome = smtpStarted ? classifyMailError(error) : "failed";
-      safeError = !smtpStarted ? "Certificate preparation failed; check completed wipe and recipient records."
+      safeError = !smtpStarted ? "Document preparation failed; check completed payout/wipe and recipient records."
         : outcome === "delivery_unknown" ? "SMTP confirmation was lost. Check Gmail Sent before manually retrying."
         : "SMTP rejected the message or connection. Check Gmail App Password, sender and recipient settings.";
     }

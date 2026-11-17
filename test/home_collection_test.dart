@@ -1,3 +1,4 @@
+import 'buyback_accounts_test.dart' as payment_qa;
 import 'support/notice_helpers.dart';
 import 'dart:async';
 import 'package:ecocycle/src/models/collector_schedule.dart';
@@ -852,7 +853,12 @@ void main() {
     });
     final store = FakeCollectionStore(jobWithStatus('pending'));
     await tester.pumpWidget(
-      MaterialApp(home: AdminShell(collectionStore: store)),
+      MaterialApp(
+        home: AdminShell(
+          collectionStore: store,
+          collectorAccountStore: payment_qa.MemoryCollectorAccounts(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Operations Dashboard'), findsOneWidget);
@@ -1030,7 +1036,7 @@ void main() {
     expect(find.text('Mark payout paid'), findsNothing);
   });
 
-  testWidgets('admin records a transfer payout and issues a wipe certificate', (
+  testWidgets('admin opens transfer management and issues a wipe certificate', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
@@ -1054,7 +1060,12 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: HomeCollectionAdminPage(store: store)),
+        home: Scaffold(
+          body: HomeCollectionAdminPage(
+            store: store,
+            payoutStore: payment_qa.MemoryPayoutStore(),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1069,15 +1080,11 @@ void main() {
     await tester.ensureVisible(find.text('Mark payout paid'));
     await tapAfterNotice(tester, find.text('Mark payout paid'));
     await tester.pumpAndSettle();
-    expect(find.text('0123456789'), findsWidgets);
-    await tapAfterNotice(tester, find.text('Mark as paid'));
+    expect(find.text('Buyback payment'), findsOneWidget);
+    expect(find.text('Record successful transfer'), findsOneWidget);
+    expect(store.calls.where((c) => c.startsWith('payout:')), isEmpty);
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Enter the transfer reference.'), findsOneWidget);
-    await enterAfterNotice(tester, find.byType(TextField).last, 'DN-77881');
-    await tapAfterNotice(tester, find.text('Mark as paid'));
-    await tester.pumpAndSettle();
-    expect(store.calls, contains('payout:DN-77881'));
-
     expect(find.text('Complete wipe & issue certificate'), findsNothing);
     await tester.ensureVisible(find.text('Start data wipe'));
     await tapAfterNotice(tester, find.text('Start data wipe'));

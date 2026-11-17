@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+    <key>FlutterDeepLinkingEnabled</key>
+    <false/>
+    <key>CFBundleURLTypes</key>
+    <array><dict><key>CFBundleURLSchemes</key><array><string>ecocycle</string></array></dict></array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo for the EcoCycle profile.</string>
 	<key>NSCameraUsageDescription</key>

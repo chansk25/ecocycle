@@ -14,6 +14,14 @@ String inspectionErrorMessage(Object error) => isMissingDatabaseSetup(error)
       )
     : collectionErrorMessage(error);
 
+String inspectionPriceReviewErrorMessage(Object error) =>
+    isMissingDatabaseSetup(error)
+    ? setupMessage(
+        'Inspection price approval',
+        'collection_price_approval_20261116.sql',
+      )
+    : collectionErrorMessage(error);
+
 abstract class OnsiteCollectionStore {
   Future<InspectionPricePreview> previewInspection(
     String taskId,
@@ -36,10 +44,62 @@ abstract class OnsiteCollectionStore {
   Future<String> signedProofUrl(String path);
 }
 
-class SupabaseOnsiteCollectionStore implements OnsiteCollectionStore {
+abstract interface class InspectionPriceReviewStore {
+  Future<void> reviewPrice(
+    String bookingId,
+    int version, {
+    required bool approve,
+    String? note,
+  });
+  Future<void> revisePrice(
+    String bookingId,
+    int version,
+    double price,
+    String reason,
+  );
+}
+
+class SupabaseOnsiteCollectionStore
+    implements OnsiteCollectionStore, InspectionPriceReviewStore {
   const SupabaseOnsiteCollectionStore(this._client);
 
   final SupabaseClient _client;
+
+  @override
+  Future<void> reviewPrice(
+    String bookingId,
+    int version, {
+    required bool approve,
+    String? note,
+  }) async {
+    await _client.rpc(
+      'admin_review_inspection_price',
+      params: {
+        'p_booking_id': bookingId,
+        'p_expected_version': version,
+        'p_approve': approve,
+        'p_note': note?.trim(),
+      },
+    );
+  }
+
+  @override
+  Future<void> revisePrice(
+    String bookingId,
+    int version,
+    double price,
+    String reason,
+  ) async {
+    await _client.rpc(
+      'collector_revise_inspection_price',
+      params: {
+        'p_booking_id': bookingId,
+        'p_expected_version': version,
+        'p_proposed_price': price,
+        'p_reason': reason.trim(),
+      },
+    );
+  }
 
   String get _userId =>
       _client.auth.currentUser?.id ??

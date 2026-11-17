@@ -101,9 +101,14 @@ void main() {
           await tester.ensureVisible(report);
           await tester.enterText(report, 'Too short');
           await tester.pumpAndSettle();
-          expect(find.text('Write at least 20 characters.'), findsOneWidget);
+          expect(
+            find.text('Inspection findings: write at least 20 characters.'),
+            findsOneWidget,
+          );
           final errorBottom = tester
-              .getBottomLeft(find.text('Write at least 20 characters.'))
+              .getBottomLeft(
+                find.text('Inspection findings: write at least 20 characters.'),
+              )
               .dy;
           final priceLabelTop = tester
               .getTopLeft(find.text('Final buyback offer (RM)'))
@@ -114,14 +119,23 @@ void main() {
             'The screen has visible cracks along the lower right edge.',
           );
           await tester.pumpAndSettle();
-          expect(find.text('Write at least 20 characters.'), findsNothing);
+          expect(
+            find.text('Inspection findings: write at least 20 characters.'),
+            findsNothing,
+          );
           await tester.ensureVisible(price);
           await tester.enterText(price, '0');
           await tester.pumpAndSettle();
-          expect(find.text('Enter an amount above RM 0, with up to 2 decimals.'), findsOneWidget);
+          expect(
+            find.text('Enter an amount above RM 0, with up to 2 decimals.'),
+            findsOneWidget,
+          );
           await tester.enterText(price, '380');
           await tester.pumpAndSettle();
-          expect(find.text('Enter an amount above RM 0, with up to 2 decimals.'), findsNothing);
+          expect(
+            find.text('Enter an amount above RM 0, with up to 2 decimals.'),
+            findsNothing,
+          );
           expect(store.submissions, 0);
           expect(tester.takeException(), isNull);
         },

@@ -9,21 +9,34 @@ class InspectionReviewButton extends StatelessWidget {
     super.key,
     required this.bookingId,
     this.store,
+    this.canApprovePrice = false,
+    this.canRevisePrice = false,
+    this.onClosed,
+    this.label,
   });
   final String bookingId;
+  final bool canApprovePrice;
+  final bool canRevisePrice;
+  final VoidCallback? onClosed;
+  final String? label;
   final OnsiteCollectionStore? store;
   @override
   Widget build(BuildContext context) => TextButton.icon(
-    onPressed: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CollectionReviewPage(
-          bookingId: bookingId,
-          store: store,
-          staffView: true,
+    onPressed: () async {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CollectionReviewPage(
+            bookingId: bookingId,
+            store: store,
+            staffView: true,
+            canApprovePrice: canApprovePrice,
+            canRevisePrice: canRevisePrice,
+          ),
         ),
-      ),
-    ),
+      );
+      onClosed?.call();
+    },
     icon: const Icon(AppIcons.clipboard),
-    label: const Text('Inspection, price & photo'),
+    label: Text(label ?? 'Inspection, price & photo'),
   );
 }

@@ -82,6 +82,8 @@ class AdminUser {
   String get roleLabel => isOwner ? 'Owner admin' : accountRoles[role] ?? role;
   String get statusLabel => isDeleted
       ? 'Deleted'
+      : status == 'invited'
+      ? 'Pending activation'
       : isActive
       ? 'Active'
       : 'Inactive';

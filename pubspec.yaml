@@ -38,6 +38,7 @@ dependencies:
   geolocator: ^14.0.3
   latlong2: ^0.10.1
   supabase_flutter: ^2.17.2
+  app_links: ^7.2.1
   image_picker: ^1.2.4
   crop_your_image: ^2.0.1
   image: ^4.10.1
@@ -75,6 +76,7 @@ flutter:
   assets:
     - assets/marketplace/
     - assets/models/
+    - supabase/functions/_shared/pdf/fonts/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

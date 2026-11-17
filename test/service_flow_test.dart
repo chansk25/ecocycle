@@ -539,7 +539,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Paid RM 700.00 · DuitNow transfer · •••• 6789 · DN-1'),
+      find.text(
+        'Payment recorded RM 700.00 · DuitNow transfer · •••• 6789 · DN-1',
+      ),
       findsOneWidget,
     );
     expect(find.text('Handover verified · Serial SN12345'), findsOneWidget);

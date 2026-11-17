@@ -226,7 +226,14 @@ void main() {
       await inspectionTap(tester, find.text('Send offer to customer'));
       expect(store.submissions, isEmpty);
       await dismissNotice(tester);
-      expect(find.text('Write at least 10 characters.'), findsNWidgets(2));
+      expect(
+        find.text('Price adjustment: explain in at least 10 characters.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Physical screen check: explain in at least 10 characters.'),
+        findsOneWidget,
+      );
       await tester.enterText(
         find.byKey(const Key('inspection-adjustment-reason')),
         'Connector damage requires an additional repair.',
