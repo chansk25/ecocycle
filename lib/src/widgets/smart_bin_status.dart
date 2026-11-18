@@ -1,8 +1,8 @@
-/// Customer-facing wording only; never changes stored operating states.
+/// Four-state display vocabulary. Legacy values safely display Unavailable.
 String smartBinStatusLabel(String status) => switch (status) {
   'normal' => 'Normal',
   'almost_full' => 'Almost full',
   'full' => 'Full',
-  'offline' || 'maintenance' => 'Unavailable',
+  'unavailable' || 'offline' || 'maintenance' => 'Unavailable',
   _ => 'Unavailable',
 };

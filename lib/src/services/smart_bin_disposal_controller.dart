@@ -106,7 +106,9 @@ class SmartBinDisposalController extends ChangeNotifier {
         _payload = null;
       }
       countdown.value = remainingSeconds;
-      if (session?.labelAt(now) != _lastSessionLabel) _publish();
+      if (session?.labelAt(now) != _lastSessionLabel) {
+        _publish();
+      }
       // Recovery for missed Realtime events and bin monitoring. This is a
       // data read, not a user-visible reload or a new QR session.
       if (++_ticks % 10 == 0) unawaited(refresh(background: true));
@@ -151,11 +153,11 @@ class SmartBinDisposalController extends ChangeNotifier {
     binSelectionNotice = null;
     if (store.userId == null) return true;
     if (session?.usableAt(now) == true || operationOpen) {
-      if (session!.binId != id) {
+      if (session!.binCode != id) {
         binSelectionNotice =
             'You already have a disposal session at another bin. Finish or cancel that session before selecting a different bin.';
       }
-    } else if (bins.any((bin) => bin.binId == id)) {
+    } else if (bins.any((bin) => bin.binCode == id)) {
       selectedBinId = id;
       _actionError = null;
     } else {
@@ -183,7 +185,9 @@ class SmartBinDisposalController extends ChangeNotifier {
       );
       if (!_valid(version, owner)) return;
       bins = availableBins;
-      if (!bins.any((bin) => bin.binId == selectedBinId)) selectedBinId = null;
+      if (!bins.any((bin) => bin.binCode == selectedBinId)) {
+        selectedBinId = null;
+      }
       final snapshot = await store
           .load(limit: _limit)
           .timeout(const Duration(seconds: 15));
@@ -196,8 +200,8 @@ class SmartBinDisposalController extends ChangeNotifier {
       records = snapshot.records;
       hasMore = snapshot.hasMore;
       if (session?.usableAt(now) == true || operationOpen) {
-        selectedBinId = bins.any((bin) => bin.binId == session!.binId)
-            ? session!.binId
+        selectedBinId = bins.any((bin) => bin.binCode == session!.binCode)
+            ? session!.binCode
             : null;
       }
       readError = null;
@@ -341,7 +345,7 @@ class SmartBinDisposalController extends ChangeNotifier {
       (
         s.qrSessionId,
         s.customerId,
-        s.binId,
+        s.binCode,
         s.sessionStatus,
         s.expiredAt,
         s.createdAt,
@@ -354,24 +358,21 @@ class SmartBinDisposalController extends ChangeNotifier {
       ),
     for (final b in bins)
       (
-        b.binId,
-        b.locationId,
+        b.binCode,
         b.binCode,
         b.fillLevel,
         b.status,
         b.lastUpdated,
-        b.location.locationId,
         b.location.locationName,
         b.location.address,
         b.location.latitude,
         b.location.longitude,
-        b.location.operatingStatus,
       ),
     for (final r in records)
       (
         r.disposalId,
         r.customerId,
-        r.binId,
+        r.binCode,
         r.qrSessionId,
         r.itemType,
         r.disposalStatus,

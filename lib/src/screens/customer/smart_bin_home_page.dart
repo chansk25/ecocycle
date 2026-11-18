@@ -9,6 +9,7 @@ import '../../models/app_models.dart';
 import '../../models/smart_bin_disposal_data.dart';
 import '../../services/reward_controller.dart';
 import '../../services/reward_store.dart';
+import '../../services/notification_store.dart';
 import '../../services/reward_voucher_store.dart';
 import '../../services/smart_bin_disposal_controller.dart';
 import '../../services/smart_bin_disposal_store.dart';
@@ -22,6 +23,7 @@ import '../../widgets/app_widgets.dart';
 import '../../widgets/realtime_sections.dart' show SmartBinLocationCard;
 import 'dispose_page.dart' show DisposalDetailPage;
 import 'redeem_rewards_page.dart';
+import '../shared/notification_center.dart';
 
 class SmartBinHomePage extends StatefulWidget {
   const SmartBinHomePage({
@@ -35,6 +37,7 @@ class SmartBinHomePage extends StatefulWidget {
     this.rewardStore,
     this.voucherStore,
     this.roadDistances,
+    this.notificationStore,
   });
 
   final ValueChanged<int> onNavigate;
@@ -46,6 +49,7 @@ class SmartBinHomePage extends StatefulWidget {
   final RewardStore? rewardStore;
   final RewardVoucherStore? voucherStore;
   final SmartBinRoadDistances? roadDistances;
+  final NotificationStore? notificationStore;
 
   @override
   State<SmartBinHomePage> createState() => _SmartBinHomePageState();
@@ -227,6 +231,10 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
+                          ),
+                          NotificationBell(
+                            store: widget.notificationStore,
+                            color: Colors.white,
                           ),
                           IconButton(
                             tooltip: 'Refresh home',
@@ -607,7 +615,7 @@ class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
 
   void _update() => _roads.update(widget.origin, {
     for (final bin in widget.bins)
-      bin.binId: LatLng(bin.location.latitude, bin.location.longitude),
+      bin.binCode: LatLng(bin.location.latitude, bin.location.longitude),
   });
   @override
   void didUpdateWidget(_RoadNearbyBins old) {
@@ -628,14 +636,14 @@ class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
   @override
   Widget build(BuildContext context) {
     final ranked =
-        widget.bins.where((b) => _roads.values[b.binId] != null).toList()
+        widget.bins.where((b) => _roads.values[b.binCode] != null).toList()
           ..sort((a, b) {
-            final distance = _roads.values[a.binId]!.compareTo(
-              _roads.values[b.binId]!,
+            final distance = _roads.values[a.binCode]!.compareTo(
+              _roads.values[b.binCode]!,
             );
             if (distance != 0) return distance;
             final code = a.binCode.compareTo(b.binCode);
-            return code != 0 ? code : a.binId.compareTo(b.binId);
+            return code != 0 ? code : a.binCode.compareTo(b.binCode);
           });
     if (ranked.isEmpty) {
       return SurfaceCard(
@@ -658,10 +666,10 @@ class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: _HomeBinCard(
-              key: ValueKey('home-nearby-bin-${bin.binId}'),
+              key: ValueKey('home-nearby-bin-${bin.binCode}'),
               bin: bin,
-              distanceKm: _roads.values[bin.binId]!,
-              onTap: () => widget.onOpenBin(bin.binId),
+              distanceKm: _roads.values[bin.binCode]!,
+              onTap: () => widget.onOpenBin(bin.binCode),
             ),
           ),
       ],
@@ -685,7 +693,7 @@ class _HomeBinCard extends StatelessWidget {
     // Adapt the existing snapshot for the same presentation used on Bins.
     // Battery data is not supplied here or displayed by this card.
     final record = SmartBinRecord(
-      id: bin.binId,
+      id: bin.binCode,
       binCode: bin.binCode,
       name: bin.binCode,
       locationName: bin.location.locationName,
@@ -693,7 +701,8 @@ class _HomeBinCard extends StatelessWidget {
       latitude: bin.location.latitude,
       longitude: bin.location.longitude,
       fillLevel: bin.fillLevel.toInt(),
-      status: bin.location.operatingStatus == 'active' ? bin.status : 'offline',
+      status: bin.status,
+      lastUpdated: bin.lastUpdated,
       sensorBattery: 0,
     );
     return Semantics(

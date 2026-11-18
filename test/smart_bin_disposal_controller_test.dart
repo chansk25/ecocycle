@@ -26,15 +26,45 @@ void main() {
     await tester.pumpWidget(_ControllerHost(controller));
     controller.start();
     await tester.pump();
-    controller.selectBin(binId);
+    controller.selectBin(binCode);
   }
+
+  testWidgets(
+    'old bin updates do not change saved status or reset an active QR',
+    (tester) async {
+      await ready(tester);
+      controller.bins = [
+        DisposalBin.fromMap({
+          ...binRow(clock),
+          'last_updated': clock
+              .subtract(const Duration(minutes: 4))
+              .toIso8601String(),
+        }),
+      ];
+      await controller.create();
+      final originalSession = controller.session;
+      final originalPayload = controller.qrPayload;
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      clock = clock.add(const Duration(seconds: 61));
+      await tester.pump(const Duration(seconds: 1));
+      expect(controller.bins.single.status, 'normal');
+      expect(controller.selectedBinId, binCode);
+      expect(identical(controller.session, originalSession), isTrue);
+      expect(controller.qrPayload, originalPayload);
+      expect(controller.remainingSeconds, greaterThan(0));
+      expect(notifications, 0);
+      await tester.pump(const Duration(seconds: 1));
+      expect(notifications, 0);
+    },
+  );
 
   testWidgets('navigation selection waits for the authenticated snapshot', (
     tester,
   ) async {
     store.loading = Completer<DisposalSnapshot>();
     await tester.pumpWidget(_ControllerHost(controller));
-    controller.requestBin(binId);
+    controller.requestBin(binCode);
     controller.start();
     await tester.pump();
     expect(controller.selectedBinId, isNull);
@@ -47,7 +77,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(controller.selectedBinId, binId);
+    expect(controller.selectedBinId, binCode);
     expect(controller.binSelectionNotice, isNull);
     expect(store.createCount, 0);
     expect(store.records, isEmpty);
@@ -60,13 +90,13 @@ void main() {
       await controller.create();
       final sessionId = controller.session!.qrSessionId;
       controller.requestBin('other-bin');
-      expect(controller.selectedBinId, binId);
+      expect(controller.selectedBinId, binCode);
       expect(controller.session!.qrSessionId, sessionId);
       expect(controller.qrPayload, qrPayload);
       expect(controller.binSelectionNotice, contains('another bin'));
       expect(store.createCount, 1);
       expect(store.cancelCount, 0);
-      controller.requestBin(binId);
+      controller.requestBin(binCode);
       expect(controller.binSelectionNotice, isNull);
       expect(controller.qrPayload, qrPayload);
     },
@@ -77,7 +107,7 @@ void main() {
   ) async {
     await ready(tester);
     controller.requestBin('missing-bin');
-    expect(controller.selectedBinId, binId);
+    expect(controller.selectedBinId, binCode);
     expect(controller.binSelectionNotice, contains('could not be selected'));
     expect(store.createCount, 0);
   });
@@ -158,7 +188,7 @@ void main() {
     await controller.create();
     controller.setActive(false);
     expect(controller.qrPayload, isNull);
-    store.loadError = TimeoutException('offline');
+    store.loadError = TimeoutException('unavailable');
     controller.setActive(true);
     expect(controller.qrPayload, isNull);
     await tester.pump();
@@ -276,7 +306,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(store.loads, loads + 1);
     expect(controller.loading, isFalse);
-    expect(controller.selectedBinId, binId);
+    expect(controller.selectedBinId, binCode);
     expect(notifications, 0);
     store.loading!.complete(
       const DisposalSnapshot(
@@ -288,7 +318,7 @@ void main() {
     );
     await tester.pump();
     expect(notifications, 0);
-    expect(controller.selectedBinId, binId);
+    expect(controller.selectedBinId, binCode);
   });
 
   testWidgets(
@@ -305,7 +335,7 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
       expect(controller.countdown.value, lessThan(initialSeconds));
       expect(controller.qrPayload, qrPayload);
-      expect(controller.selectedBinId, binId);
+      expect(controller.selectedBinId, binCode);
       expect(notifications, 0);
       clock = clock.add(const Duration(seconds: 111));
       await tester.pump(const Duration(seconds: 1));
@@ -336,7 +366,7 @@ void main() {
     await read;
     expect(controller.session!.sessionStatus, 'active');
     expect(controller.qrPayload, qrPayload);
-    expect(controller.selectedBinId, binId);
+    expect(controller.selectedBinId, binCode);
   });
 
   testWidgets('a read begun before suspension cannot restore a consumed QR', (
@@ -398,7 +428,7 @@ void main() {
     expect(controller.session!.sessionStatus, 'used');
     expect(controller.currentDisposal!.statusLabel, 'Pending verification');
     expect(controller.qrPayload, isNull);
-    expect(controller.selectedBinId, binId);
+    expect(controller.selectedBinId, binCode);
   });
 
   testWidgets(

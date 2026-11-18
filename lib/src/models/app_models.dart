@@ -153,6 +153,7 @@ class SmartBinRecord {
     required this.fillLevel,
     required this.status,
     required this.sensorBattery,
+    this.lastUpdated,
   });
 
   final String id;
@@ -165,13 +166,17 @@ class SmartBinRecord {
   final int fillLevel;
   final String status;
   final int sensorBattery;
+  final DateTime? lastUpdated;
 
   double get fillRatio => fillLevel / 100;
 
   Color get color {
     return switch (status) {
       'almost_full' => const Color(0xFFFFB84D),
-      'full' || 'maintenance' || 'offline' => const Color(0xFFD95757),
+      'full' ||
+      'unavailable' ||
+      'maintenance' ||
+      'offline' => const Color(0xFFD95757),
       _ => const Color(0xFF0F8F68),
     };
   }
@@ -180,9 +185,8 @@ class SmartBinRecord {
     return switch (status) {
       'almost_full' => 'Almost full',
       'full' => 'Full',
-      'maintenance' => 'Maintenance',
-      'offline' => 'Offline',
-      _ => 'Available',
+      'normal' => 'Normal',
+      _ => 'Unavailable',
     };
   }
 
@@ -220,6 +224,9 @@ class SmartBinRecord {
       fillLevel: (map['fill_level'] as num).toInt(),
       status: map['status'] as String,
       sensorBattery: (map['sensor_battery'] as num?)?.toInt() ?? 0,
+      lastUpdated: map['last_updated'] == null
+          ? null
+          : DateTime.parse(map['last_updated'] as String),
     );
   }
 }

@@ -410,7 +410,7 @@ void main() {
     expect(find.textContaining('12 people'), findsOneWidget);
     await tapAfterNotice(
       tester,
-      find.widgetWithText(FilledButton, 'Send notice').last,
+      find.widgetWithText(FilledButton, 'Confirm send').last,
     );
     await tester.pumpAndSettle();
     expect(store.sent, [
@@ -419,7 +419,10 @@ void main() {
 
     await tapAfterNotice(tester, find.byTooltip('Delete notice'));
     await tester.pumpAndSettle();
-    await tapAfterNotice(tester, find.widgetWithText(FilledButton, 'Delete'));
+    await tapAfterNotice(
+      tester,
+      find.widgetWithText(FilledButton, 'Confirm delete'),
+    );
     await tester.pumpAndSettle();
     expect(store.deleted, ['a1']);
 

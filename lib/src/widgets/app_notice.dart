@@ -171,11 +171,19 @@ class AppNotice {
     NoticeKind kind = NoticeKind.info,
     String? actionLabel,
     VoidCallback? onAction,
+    bool? centerMessage,
   }) async {
     if (!context.mounted) return;
     final navigator = Navigator.of(context, rootNavigator: true);
     final existing = _open[navigator];
-    final data = _NoticeData(message, title, kind, actionLabel, onAction);
+    final data = _NoticeData(
+      message,
+      title,
+      kind,
+      actionLabel,
+      onAction,
+      centerMessage ?? kind != NoticeKind.info,
+    );
     if (existing != null) {
       existing.value = data;
       return;
@@ -232,12 +240,14 @@ class _NoticeData {
     this.kind,
     this.actionLabel,
     this.onAction,
+    this.centerMessage,
   );
   final String message;
   final String? title;
   final NoticeKind kind;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool centerMessage;
 }
 
 class _Notice extends StatelessWidget {
@@ -250,7 +260,7 @@ class _Notice extends StatelessWidget {
       NoticeKind.success => (
         Icons.check_circle_outline,
         context.colors.green,
-        'All done',
+        'Successful!',
       ),
       NoticeKind.error => (
         Icons.error_outline,
@@ -268,7 +278,13 @@ class _Notice extends StatelessWidget {
         child: Icon(icon, color: context.colors.tone(color), size: 30),
       ),
       title: Text(data.title ?? title),
-      content: Semantics(liveRegion: true, child: Text(data.message)),
+      content: Semantics(
+        liveRegion: true,
+        child: Text(
+          data.message,
+          textAlign: data.centerMessage ? TextAlign.center : null,
+        ),
+      ),
       actions: [
         if (data.onAction != null)
           TextButton(

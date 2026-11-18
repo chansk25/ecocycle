@@ -115,7 +115,7 @@ void main() {
             greaterThan(tester.getTopRight(label).dx),
           );
         }
-        expect(find.text('Monitoring updated'), findsOneWidget);
+        expect(find.text('Last bin update'), findsOneWidget);
         expect(store.createCount, 0);
         expect(find.byType(QrCodeView), findsNothing);
         expect(tester.takeException(), isNull);
@@ -126,14 +126,14 @@ void main() {
   testWidgets(
     'opening Dispose for a bin preselects it without generating a QR',
     (tester) async {
-      await open(tester, requestedBinId: binId);
+      await open(tester, requestedBinId: binCode);
       expect(
         tester
             .widget<DropdownButtonFormField<String>>(
               find.byType(DropdownButtonFormField<String>),
             )
             .initialValue,
-        binId,
+        binCode,
       );
       expect(
         find.byKey(const ValueKey('disposal-bin-metrics')),
@@ -149,7 +149,7 @@ void main() {
   testWidgets(
     'accepted-item guidance lists report categories without starting a session',
     (tester) async {
-      await open(tester, requestedBinId: binId);
+      await open(tester, requestedBinId: binCode);
       final action = find.widgetWithText(TextButton, 'Accepted items');
       await tester.ensureVisible(action);
       await tester.tap(action);
@@ -172,7 +172,7 @@ void main() {
               find.byType(DropdownButtonFormField<String>),
             )
             .initialValue,
-        binId,
+        binCode,
       );
       expect(tester.takeException(), isNull);
     },
@@ -230,9 +230,101 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel QR'));
     await tester.pumpAndSettle();
+    expect(store.cancelCount, 0);
+    expect(find.text('Cancel QR code?'), findsOneWidget);
+    await tester.tap(find.text('Confirm cancellation'));
+    await tester.pumpAndSettle();
     expect(find.byType(QrCodeView), findsNothing);
     expect(find.text('QR cancelled'), findsWidgets);
     expect(store.cancelCount, 1);
+  });
+
+  for (final replace in [false, true]) {
+    testWidgets(
+      'declining QR ${replace ? 'refresh' : 'cancellation'} preserves the active code',
+      (tester) async {
+        await open(tester);
+        await selectAndCreate(tester);
+        final label = replace ? 'Refresh QR' : 'Cancel QR';
+        await tester.scrollUntilVisible(find.text(label).hitTestable(), 160);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(store.createCount, 1);
+        expect(store.cancelCount, 0);
+        await tester.tap(find.text('Cancel').last);
+        await tester.pumpAndSettle();
+        expect(store.createCount, 1);
+        expect(store.cancelCount, 0);
+        expect(
+          tester.widget<QrCodeView>(find.byType(QrCodeView)).data,
+          qrPayload,
+        );
+      },
+    );
+  }
+  testWidgets(
+    'refreshing an active QR sends one create only after confirmation',
+    (tester) async {
+      await open(tester);
+      await selectAndCreate(tester);
+      await tester.scrollUntilVisible(
+        find.text('Refresh QR').hitTestable(),
+        160,
+      );
+      await tester.tap(find.text('Refresh QR'));
+      await tester.pumpAndSettle();
+      expect(store.createCount, 1);
+      await tester.tap(find.text('Confirm refresh'));
+      await tester.pumpAndSettle();
+      expect(store.createCount, 2);
+      expect(store.cancelCount, 0);
+    },
+  );
+  testWidgets('QR confirmation cannot act on a changed session', (
+    tester,
+  ) async {
+    await open(tester);
+    await selectAndCreate(tester);
+    await tester.scrollUntilVisible(find.text('Cancel QR').hitTestable(), 160);
+    await tester.tap(find.text('Cancel QR'));
+    await tester.pumpAndSettle();
+    store.session = DisposalQrSession.fromMap({
+      ...sessionRow(store.time),
+      'qr_session_id': 'another-session',
+    });
+    store.events.add(null);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Confirm cancellation'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(store.cancelCount, 0);
+    expect(find.textContaining('no longer available'), findsOneWidget);
+  });
+  testWidgets('sign-out disables a pending QR confirmation without a write', (
+    tester,
+  ) async {
+    await open(tester);
+    await selectAndCreate(tester);
+    await tester.scrollUntilVisible(find.text('Cancel QR').hitTestable(), 160);
+    await tester.tap(find.text('Cancel QR'));
+    await tester.pumpAndSettle();
+    store.signOut();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Confirm cancellation'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(store.cancelCount, 0);
   });
 
   testWidgets('steps occupy equal thirds of the content width', (tester) async {
@@ -455,7 +547,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final status in ['offline', 'full', 'maintenance']) {
+  for (final status in ['unavailable', 'full']) {
     testWidgets(
       '$status bin checks eligibility on Generate and preserves selection',
       (tester) async {
@@ -464,7 +556,7 @@ void main() {
         store.createError = const PostgrestException(
           message: 'Bin unavailable or monitoring is stale.',
         );
-        if (status == 'offline') {
+        if (status == 'unavailable') {
           tester.view.physicalSize = const Size(320, 740);
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.resetPhysicalSize);
@@ -472,8 +564,8 @@ void main() {
         }
         await open(
           tester,
-          theme: status == 'offline' ? AppTheme.dark : AppTheme.light,
-          textScale: status == 'offline' ? 1.4 : 1,
+          theme: status == 'unavailable' ? AppTheme.dark : AppTheme.light,
+          textScale: status == 'unavailable' ? 1.4 : 1,
         );
         await tester.tap(find.byType(DropdownButtonFormField<String>));
         await tester.pumpAndSettle();
@@ -521,7 +613,7 @@ void main() {
                 find.byType(DropdownButtonFormField<String>),
               )
               .initialValue,
-          binId,
+          binCode,
         );
         expect(tester.takeException(), isNull);
       },

@@ -26,10 +26,23 @@ abstract class NotificationStore {
   Future<void> setSetting(String eventKey, bool enabled);
 }
 
-class SupabaseNotificationStore implements NotificationStore {
+/// Optional identity events for stores backed by an authenticated session.
+abstract class NotificationAccountSource {
+  String? get notificationUserId;
+  Stream<String?> get notificationAccountChanges;
+}
+
+class SupabaseNotificationStore
+    implements NotificationStore, NotificationAccountSource {
   const SupabaseNotificationStore(this._client);
 
   final SupabaseClient _client;
+
+  @override
+  String? get notificationUserId => _client.auth.currentUser?.id;
+  @override
+  Stream<String?> get notificationAccountChanges =>
+      _client.auth.onAuthStateChange.map((_) => notificationUserId).distinct();
 
   String get _userId =>
       _client.auth.currentUser?.id ??
@@ -64,6 +77,12 @@ class SupabaseNotificationStore implements NotificationStore {
   Future<void> syncReminders() async {
     _userId;
     await _client.rpc('sync_my_notifications');
+    try {
+      await _client.rpc('sync_smart_bin_notifications');
+    } on PostgrestException catch (e) {
+      // Existing collection notifications remain usable during the SQL rollout.
+      if (!['PGRST202', '42883'].contains(e.code)) rethrow;
+    }
   }
 
   @override

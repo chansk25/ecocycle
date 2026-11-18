@@ -19,7 +19,10 @@ class RewardOffer {
           : DateTime.parse(m['available_to'] as String),
       terms = m['terms'] as String,
       createdBy = m['created_by'] as String,
-      createdAt = DateTime.parse(m['created_at'] as String);
+      createdAt = DateTime.parse(m['created_at'] as String),
+      deletedAt = m['deleted_at'] == null
+          ? null
+          : DateTime.parse(m['deleted_at'] as String);
   final String offerId, offerKey, title, rewardKind, terms, createdBy;
   final int version,
       pointsCost,
@@ -30,7 +33,27 @@ class RewardOffer {
   final int? stockLimit;
   final bool isActive;
   final DateTime availableFrom, createdAt;
-  final DateTime? availableTo;
+  final DateTime? availableTo, deletedAt;
+  Map<String, dynamic> toMap() => {
+    'offer_id': offerId,
+    'offer_key': offerKey,
+    'version': version,
+    'title': title,
+    'reward_kind': rewardKind,
+    'points_cost': pointsCost,
+    'discount_cents': discountCents,
+    'minimum_spend_cents': minimumSpendCents,
+    'validity_days': validityDays,
+    'stock_limit': stockLimit,
+    'redeemed_count': redeemedCount,
+    'is_active': isActive,
+    'available_from': availableFrom.toUtc().toIso8601String(),
+    'available_to': availableTo?.toUtc().toIso8601String(),
+    'terms': terms,
+    'created_by': createdBy,
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'deleted_at': deletedAt?.toUtc().toIso8601String(),
+  };
   bool get inStock => stockLimit == null || redeemedCount < stockLimit!;
 }
 

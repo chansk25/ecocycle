@@ -66,6 +66,8 @@ class MemoryRewardStore implements RewardStore {
   int loads = 0;
   String? requestedSource, requestedType, cursor;
   final createdRules = <Map<String, dynamic>>[];
+  final editedRules = <(RewardRule, Map<String, dynamic>)>[];
+  final deletedRules = <RewardRule>[];
   final stateChanges = <(String, bool)>[];
   void switchAccount(String? id) {
     userId = id;
@@ -136,6 +138,32 @@ class MemoryRewardStore implements RewardStore {
   @override
   Future<void> setRuleActive(String ruleId, bool active) async {
     stateChanges.add((ruleId, active));
+  }
+
+  @override
+  Future<void> saveRule(
+    Map<String, dynamic> rule, {
+    RewardRule? existing,
+  }) async {
+    if (failure != null) throw failure!;
+    if (existing == null) {
+      createdRules.add(rule);
+    } else {
+      editedRules.add((existing, rule));
+    }
+  }
+
+  @override
+  Future<void> changeRuleState(RewardRule rule, bool active) async {
+    if (failure != null) throw failure!;
+    stateChanges.add((rule.ruleId, active));
+  }
+
+  @override
+  Future<void> deleteRule(RewardRule rule) async {
+    if (failure != null) throw failure!;
+    deletedRules.add(rule);
+    ruleData = ruleData.where((r) => r.ruleKey != rule.ruleKey).toList();
   }
 
   Future<void> close() => auth.close();

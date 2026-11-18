@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
 import 'package:ecocycle/src/services/smart_bin_disposal_store.dart';
 
-const binId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const binCode = 'SB-JHR-001';
 const sessionId = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
 const customerId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 const disposalId = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
@@ -12,7 +12,7 @@ final qrPayload = 'ecocycle:disposal:v1:$sessionId:${'a' * 64}';
 Map<String, dynamic> sessionRow(DateTime now, {String status = 'active'}) => {
   'qr_session_id': sessionId,
   'customer_id': customerId,
-  'bin_id': binId,
+  'bin_code': binCode,
   'session_status': status,
   'created_at': now.toIso8601String(),
   'expired_at': now.add(const Duration(minutes: 2)).toIso8601String(),
@@ -27,7 +27,7 @@ Map<String, dynamic> sessionRow(DateTime now, {String status = 'active'}) => {
 Map<String, dynamic> disposalRow(DateTime now) => {
   'disposal_id': disposalId,
   'customer_id': customerId,
-  'bin_id': binId,
+  'bin_code': binCode,
   'qr_session_id': sessionId,
   'item_type': 'unclassified',
   'disposal_status': 'pending',
@@ -38,20 +38,14 @@ Map<String, dynamic> disposalRow(DateTime now) => {
 };
 
 Map<String, dynamic> binRow(DateTime now) => {
-  'bin_id': binId,
-  'location_id': 'location',
-  'bin_code': 'SB-JHR-001',
+  'bin_code': binCode,
   'fill_level': 40,
   'status': 'normal',
   'last_updated': now.toIso8601String(),
-  'bin_location': {
-    'location_id': 'location',
-    'location_name': 'Community Hall',
-    'address': '18 Jalan Maju',
-    'latitude': 2.5,
-    'longitude': 102.8,
-    'operating_status': 'active',
-  },
+  'location_name': 'Community Hall',
+  'address': '18 Jalan Maju',
+  'latitude': 2.5,
+  'longitude': 102.8,
 };
 
 class MemoryDisposalStore implements SmartBinDisposalStore {

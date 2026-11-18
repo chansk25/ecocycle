@@ -13,7 +13,18 @@ abstract class RewardVoucherStore {
   Future<String> redeem(String offerId);
 }
 
-class SupabaseRewardVoucherStore implements RewardVoucherStore {
+abstract class AdminRewardOfferStore {
+  String? get userId;
+  Stream<String?> get accountChanges;
+  Future<RewardPage<RewardOffer>> offers({String? after});
+  Future<void> createOffer(Map<String, dynamic> offer);
+  Future<void> editOffer(RewardOffer offer, Map<String, dynamic> data);
+  Future<void> publishOffer(RewardOffer offer, bool active);
+  Future<void> deleteOffer(RewardOffer offer);
+}
+
+class SupabaseRewardVoucherStore
+    implements RewardVoucherStore, AdminRewardOfferStore {
   SupabaseRewardVoucherStore(this.client);
   final SupabaseClient client;
   @override
@@ -81,14 +92,34 @@ class SupabaseRewardVoucherStore implements RewardVoucherStore {
     return id;
   }
 
+  @override
   Future<void> createOffer(Map<String, dynamic> offer) async {
-    await _rpc('admin_create_reward_offer', {'p_offer': offer});
+    await _rpc('admin_save_reward_offer', {'p_offer': offer});
   }
 
-  Future<void> publishOffer(String id, bool active) async {
-    await _rpc('admin_publish_reward_offer', {
-      'p_offer_id': id,
+  @override
+  Future<void> publishOffer(RewardOffer offer, bool active) async {
+    await _rpc('admin_change_reward_offer_state', {
+      'p_offer_id': offer.offerId,
       'p_active': active,
+      'p_expected': offer.toMap(),
+    });
+  }
+
+  @override
+  Future<void> editOffer(RewardOffer offer, Map<String, dynamic> data) async {
+    await _rpc('admin_save_reward_offer', {
+      'p_offer': data,
+      'p_offer_id': offer.offerId,
+      'p_expected': offer.toMap(),
+    });
+  }
+
+  @override
+  Future<void> deleteOffer(RewardOffer offer) async {
+    await _rpc('admin_delete_reward_offer', {
+      'p_offer_id': offer.offerId,
+      'p_expected': offer.toMap(),
     });
   }
 }

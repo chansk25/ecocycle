@@ -17,6 +17,9 @@ abstract class RewardStore {
   Future<RewardPage<RewardRule>> rules({RewardRule? before});
   Future<void> createRule(Map<String, dynamic> rule);
   Future<void> setRuleActive(String ruleId, bool active);
+  Future<void> saveRule(Map<String, dynamic> rule, {RewardRule? existing});
+  Future<void> changeRuleState(RewardRule rule, bool active);
+  Future<void> deleteRule(RewardRule rule);
 }
 
 class SupabaseRewardStore implements RewardStore {
@@ -79,7 +82,7 @@ class SupabaseRewardStore implements RewardStore {
   );
   @override
   Future<RewardPage<RewardRule>> rules({RewardRule? before}) async => _page(
-    await _rpc('get_reward_rules', {
+    await _rpc('admin_list_reward_rules', {
           'p_before': before?.createdAt.toUtc().toIso8601String(),
           'p_before_id': before?.ruleId,
           'p_limit': 20,
@@ -97,6 +100,35 @@ class SupabaseRewardStore implements RewardStore {
     await _rpc('admin_set_reward_rule_active', {
       'p_rule_id': ruleId,
       'p_active': active,
+    });
+  }
+
+  @override
+  Future<void> saveRule(
+    Map<String, dynamic> rule, {
+    RewardRule? existing,
+  }) async {
+    await _rpc('admin_save_reward_rule', {
+      'p_rule': rule,
+      'p_rule_id': existing?.ruleId,
+      'p_expected': existing?.toMap(),
+    });
+  }
+
+  @override
+  Future<void> changeRuleState(RewardRule rule, bool active) async {
+    await _rpc('admin_change_reward_rule_state', {
+      'p_rule_id': rule.ruleId,
+      'p_active': active,
+      'p_expected': rule.toMap(),
+    });
+  }
+
+  @override
+  Future<void> deleteRule(RewardRule rule) async {
+    await _rpc('admin_delete_reward_rule', {
+      'p_rule_id': rule.ruleId,
+      'p_expected': rule.toMap(),
     });
   }
 
@@ -132,6 +164,15 @@ String rewardErrorMessage(Object error) {
     }
     if (error.message.contains('overlaps')) {
       return 'Another active rule already covers this category and period.';
+    }
+    if (error.message.contains('Use a new rule key')) {
+      return 'This rule was deleted. Use a different rule key for a new rule.';
+    }
+    if (error.code == '40001') {
+      return 'This rule changed. Refresh the page and try again.';
+    }
+    if (error.message.contains('rule key already exists')) {
+      return 'This rule already exists. Use Edit rule to change it.';
     }
     if (error.message.contains('Administrator required')) {
       return 'An active administrator account is required.';

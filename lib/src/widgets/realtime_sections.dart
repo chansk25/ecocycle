@@ -249,7 +249,7 @@ class _SmartBinRealtimeListState extends State<SmartBinRealtimeList>
         TextField(
           controller: _search,
           decoration: InputDecoration(
-            labelText: 'Search bin code, location or address',
+            labelText: 'Search bin code, location name or address',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _search.text.isEmpty
                 ? null

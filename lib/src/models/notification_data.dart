@@ -10,11 +10,15 @@ class AppNotification {
     this.relatedType,
     this.relatedId,
     this.readAt,
+    this.relatedCode,
+    this.recipientId,
+    this.announcementId,
+    this.dedupeKey,
   });
 
   final String id;
 
-  /// `collection`, `market`, `reward` or `announcement`.
+  /// `collection`, `market`, `reward`, `smart_bin` or `announcement`.
   final String category;
   final String eventKey;
   final String title;
@@ -24,6 +28,7 @@ class AppNotification {
   final String? relatedType;
   final String? relatedId;
   final DateTime? readAt;
+  final String? relatedCode, recipientId, announcementId, dedupeKey;
 
   bool get unread => readAt == null;
 
@@ -40,6 +45,10 @@ class AppNotification {
     readAt: row['read_at'] == null
         ? null
         : DateTime.parse(row['read_at'] as String).toLocal(),
+    relatedCode: row['related_code'] as String?,
+    recipientId: row['recipient_id'] as String?,
+    announcementId: row['announcement_id'] as String?,
+    dedupeKey: row['dedupe_key'] as String?,
   );
 }
 

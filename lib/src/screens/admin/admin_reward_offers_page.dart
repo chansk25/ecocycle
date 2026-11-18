@@ -6,25 +6,31 @@ import '../../services/reward_store.dart';
 import '../../services/reward_voucher_store.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/app_notice.dart';
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_loading_indicator.dart';
+import '../../theme/app_theme.dart';
 
 class AdminRewardOffersPage extends StatefulWidget {
-  const AdminRewardOffersPage({super.key});
+  const AdminRewardOffersPage({super.key, this.embedded = false, this.store});
+  final bool embedded;
+  final AdminRewardOfferStore? store;
   @override
-  State<AdminRewardOffersPage> createState() => _AdminRewardOffersPageState();
+  State<AdminRewardOffersPage> createState() => AdminRewardOffersPageState();
 }
 
-class _AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
-  late final SupabaseRewardVoucherStore store;
+class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
+  late final AdminRewardOfferStore store;
   late final StreamSubscription<String?> auth;
   List<RewardOffer> rows = [];
-  bool loading = false, more = false;
+  bool loading = false, more = false, dialogOpen = false;
+  bool get busy => loading || dialogOpen;
   String? error, owner;
   int epoch = 0;
   @override
   void initState() {
     super.initState();
-    store = SupabaseRewardVoucherStore(Supabase.instance.client);
+    store =
+        widget.store ?? SupabaseRewardVoucherStore(Supabase.instance.client);
     owner = store.userId;
     auth = store.accountChanges.listen((id) {
       if (id == owner) return;
@@ -34,6 +40,7 @@ class _AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
         rows = [];
         more = false;
         loading = false;
+        dialogOpen = false;
       });
       load();
     });
@@ -48,7 +55,7 @@ class _AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
   }
 
   Future<void> load({bool next = false}) async {
-    if (loading) return;
+    if (busy) return;
     final request = ++epoch;
     setState(() {
       loading = true;
@@ -69,166 +76,420 @@ class _AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
     if (mounted && request == epoch) setState(() => loading = false);
   }
 
-  Future<void> create() async {
-    final request = epoch;
-    final data = await showEcoDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => const _OfferDialog(),
-    );
-    if (data == null || !mounted || request != epoch) return;
-    setState(() => loading = true);
-    try {
-      await store.createOffer(data);
-      if (mounted && request == epoch) {
-        setState(() => loading = false);
-        await load();
+  String failureMessage(Object e) {
+    if (e is PostgrestException) {
+      if (e.code == '40001') {
+        return 'This voucher changed. Refresh the page and try again.';
       }
-    } catch (e) {
-      if (mounted && request == epoch) {
-        setState(() {
-          loading = false;
-          error = rewardErrorMessage(e);
-        });
+      if (['22023', '23514', '23502', '22003'].contains(e.code)) {
+        if (e.message.contains('offer key') ||
+            e.message.contains('Stock limit')) {
+          return e.message;
+        }
+        return 'Check the voucher details and try again.';
       }
     }
+    return rewardErrorMessage(e);
   }
 
-  Future<void> publish(RewardOffer offer) async {
+  Future<void> perform(String action, Future<void> Function() mutation) async {
+    final requestOwner = owner;
     final request = epoch;
-    final yes = await showEcoDialog<bool>(
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    String? failure;
+    try {
+      await mutation();
+    } catch (e) {
+      failure = failureMessage(e);
+    }
+    if (!mounted || request != epoch || requestOwner != store.userId) return;
+    setState(() {
+      loading = false;
+      error = failure;
+    });
+    final expectedEpoch = failure == null ? epoch + 1 : epoch;
+    if (failure == null) await load();
+    if (!mounted || requestOwner != store.userId || epoch != expectedEpoch) {
+      return;
+    }
+    final past = switch (action) {
+      'create' => 'created',
+      'edit' => 'updated',
+      'delete' => 'deleted',
+      'publish' => 'published',
+      _ => 'deactivated',
+    };
+    final failureTitle = switch (action) {
+      'create' => 'creation',
+      'edit' => 'update',
+      'delete' => 'deletion',
+      'publish' => 'publishing',
+      _ => 'deactivation',
+    };
+    await AppNotice.show(
+      context,
+      failure ?? 'Voucher $past.',
+      title: failure == null
+          ? 'Voucher $past successfully!'
+          : 'Voucher $failureTitle unsuccessful',
+      kind: failure == null ? NoticeKind.success : NoticeKind.error,
+    );
+  }
+
+  Future<void> edit([RewardOffer? offer]) async {
+    if (busy) return;
+    final request = epoch;
+    setState(() => dialogOpen = true);
+    final data = await showEcoDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          offer.isActive
-              ? 'Stop offering this voucher?'
-              : 'Publish this voucher?',
-        ),
-        content: Text(
-          '${offer.title}\n${offer.pointsCost} points · RM ${(offer.discountCents / 100).toStringAsFixed(2)} discount\nMinimum spend RM ${(offer.minimumSpendCents / 100).toStringAsFixed(2)} · ${offer.validityDays} days\nIssued vouchers keep their original terms.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm'),
+      builder: (_) => _OfferDialog(
+        offer: offer,
+        changes: store.accountChanges,
+        canEdit: () => mounted && request == epoch && owner == store.userId,
+      ),
+    );
+    if (!mounted) return;
+    setState(() => dialogOpen = false);
+    if (data == null || request != epoch || owner != store.userId) return;
+    if (data['_action'] == 'state' && offer != null) {
+      await publish(offer, discardChanges: data['_discard_changes'] == true);
+      return;
+    }
+    if (offer != null && offer.isActive) {
+      final yes = await showEcoConfirmation(
+        context: context,
+        title: 'Save voucher changes?',
+        target: offer.title,
+        message:
+            'Changes apply to future redemptions. Existing customer vouchers keep their original terms.',
+        confirmLabel: 'Confirm changes',
+        canConfirm: () =>
+            mounted && request == epoch && owner == store.userId && !busy,
+      );
+      if (yes != true ||
+          !mounted ||
+          request != epoch ||
+          owner != store.userId) {
+        return;
+      }
+    }
+    await perform(
+      offer == null ? 'create' : 'edit',
+      () => offer == null
+          ? store.createOffer(data)
+          : store.editOffer(offer, data),
+    );
+  }
+
+  Future<void> publish(RewardOffer offer, {bool discardChanges = false}) async {
+    if (busy) return;
+    final request = epoch;
+    final yes = await showEcoConfirmation(
+      context: context,
+      title: offer.isActive ? 'Deactivate voucher?' : 'Publish voucher?',
+      target: offer.title,
+      subtitle:
+          '${offer.pointsCost} points · RM ${(offer.discountCents / 100).toStringAsFixed(2)} discount',
+      message:
+          '${offer.isActive ? 'Stop new redemptions? Existing customer vouchers stay valid.' : 'Make this voucher available for customers to redeem?'}${discardChanges ? '\nUnsaved changes will be discarded.' : ''}',
+      confirmLabel: offer.isActive
+          ? 'Confirm deactivation'
+          : 'Confirm publishing',
+      destructive: offer.isActive,
+      canConfirm: () =>
+          mounted && request == epoch && owner == store.userId && !busy,
+    );
+    if (yes != true || !mounted || request != epoch || owner != store.userId) {
+      return;
+    }
+    await perform(
+      offer.isActive ? 'deactivate' : 'publish',
+      () => store.publishOffer(offer, !offer.isActive),
+    );
+  }
+
+  Future<void> delete(RewardOffer offer) async {
+    if (busy) return;
+    final request = epoch;
+    final yes = await showEcoConfirmation(
+      context: context,
+      title: 'Delete voucher?',
+      target: offer.title,
+      subtitle:
+          '${offer.pointsCost} points · RM ${(offer.discountCents / 100).toStringAsFixed(2)} discount',
+      message:
+          'Remove this voucher from the catalogue? Existing customer vouchers and redemption history stay unchanged.',
+      confirmLabel: 'Confirm delete',
+      destructive: true,
+      canConfirm: () =>
+          mounted && request == epoch && owner == store.userId && !busy,
+    );
+    if (yes != true || !mounted || request != epoch || owner != store.userId) {
+      return;
+    }
+    await perform('delete', () => store.deleteOffer(offer));
+  }
+
+  Widget offerActions(RewardOffer offer) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        tooltip: 'Edit voucher',
+        onPressed: busy ? null : () => edit(offer),
+        icon: const Icon(Icons.edit_outlined, size: 22),
+      ),
+      PopupMenuButton<String>(
+        tooltip: 'More voucher actions',
+        enabled: !busy,
+        icon: const Icon(Icons.more_vert),
+        onSelected: (_) => delete(offer),
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'delete',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.delete_outline, color: context.colors.red, size: 20),
+                const SizedBox(width: 10),
+                Text(
+                  'Delete voucher',
+                  style: TextStyle(color: context.colors.red),
+                ),
+              ],
+            ),
           ),
         ],
       ),
-    );
-    if (yes != true || !mounted || request != epoch) return;
-    setState(() => loading = true);
-    try {
-      await store.publishOffer(offer.offerId, !offer.isActive);
-      if (mounted && request == epoch) {
-        setState(() => loading = false);
-        await load();
-      }
-    } catch (e) {
-      if (mounted && request == epoch) {
-        setState(() {
-          loading = false;
-          error = rewardErrorMessage(e);
-        });
-      }
-    }
-  }
+    ],
+  );
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Voucher catalogue')),
-    body: AppPage(
-      maxWidth: 800,
-      children: [
-        ScreenTitle(
-          title: 'Voucher catalogue',
-          subtitle: 'Published versions keep their original terms',
-          trailing: IconButton(
-            tooltip: 'Refresh offers',
-            onPressed: loading ? null : load,
-            icon: loading
-                ? const AppLoadingIndicator()
-                : const Icon(Icons.refresh),
-          ),
-        ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: loading ? null : create,
-          icon: const Icon(Icons.add),
-          label: const Text('Create inactive offer'),
-        ),
-        if (error != null)
-          Text(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        if (rows.isEmpty && !loading && error == null)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('No voucher offers configured.'),
-          ),
-        for (final o in rows)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${o.title} · v${o.version}',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    '${o.pointsCost} points · Minimum RM ${(o.minimumSpendCents / 100).toStringAsFixed(2)} · ${o.validityDays} days',
-                  ),
-                  Text(
-                    '${o.isActive ? 'Published' : 'Inactive'} · Redeemed ${o.redeemedCount}${o.stockLimit == null ? '' : ' / ${o.stockLimit}'}',
-                  ),
-                  Text(o.terms),
-                  TextButton(
-                    onPressed: loading ? null : () => publish(o),
-                    child: Text(o.isActive ? 'Deactivate' : 'Publish'),
-                  ),
-                ],
-              ),
+  Widget _header(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final createButton = FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+        onPressed: busy ? null : () => edit(),
+        icon: const Icon(Icons.add, size: 19),
+        label: const Text('Create voucher'),
+      );
+      final titleRow = Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Voucher catalogue',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
           ),
-        if (more)
-          TextButton(
-            onPressed: loading ? null : () => load(next: true),
-            child: const Text('More offers'),
+          if (constraints.maxWidth >= 560) ...[
+            createButton,
+            const SizedBox(width: 8),
+          ],
+          IconButton(
+            tooltip: 'Refresh offers',
+            onPressed: busy ? null : load,
+            icon: loading
+                ? const AppLoadingIndicator(size: 20)
+                : const Icon(Icons.refresh),
           ),
-      ],
-    ),
+        ],
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          titleRow,
+          if (constraints.maxWidth < 560) ...[
+            const SizedBox(height: 10),
+            Align(alignment: Alignment.centerLeft, child: createButton),
+          ],
+        ],
+      );
+    },
   );
+
+  List<Widget> _content(BuildContext context) => [
+    _header(context),
+    if (error != null)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(error!, style: TextStyle(color: context.colors.red)),
+      ),
+    if (rows.isEmpty && !loading && error == null)
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 18),
+        child: Text('No vouchers configured yet.'),
+      ),
+    for (final offer in rows)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: SurfaceCard(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final title = Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.local_offer_outlined,
+                        color: context.colors.green,
+                        size: 23,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          offer.title,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                  final status = PartBadge(
+                    label: offer.isActive ? 'Published' : 'Inactive',
+                    color: offer.isActive ? AppColors.green : AppColors.muted,
+                  );
+                  if (constraints.maxWidth < 420 ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.2) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            status,
+                            const Spacer(),
+                            offerActions(offer),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        title,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: title),
+                      const SizedBox(width: 10),
+                      status,
+                      const SizedBox(width: 8),
+                      offerActions(offer),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '${offer.pointsCost} points · RM ${(offer.discountCents / 100).toStringAsFixed(2)} discount',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: context.colors.green,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Minimum order RM ${(offer.minimumSpendCents / 100).toStringAsFixed(2)} · Valid for ${offer.validityDays} days',
+                style: TextStyle(fontSize: 13, color: context.colors.muted),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Redeemed ${offer.redeemedCount}${offer.stockLimit == null ? ' · Unlimited stock' : ' of ${offer.stockLimit}'}',
+                style: TextStyle(fontSize: 13, color: context.colors.muted),
+              ),
+              const SizedBox(height: 4),
+              Material(
+                type: MaterialType.transparency,
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 12),
+                  title: Text(
+                    'Terms',
+                    style: TextStyle(fontSize: 13, color: context.colors.muted),
+                  ),
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(offer.terms),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    if (more)
+      TextButton(
+        onPressed: loading ? null : () => load(next: true),
+        child: const Text('More vouchers'),
+      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => widget.embedded
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _content(context),
+        )
+      : Scaffold(
+          appBar: AppBar(title: const Text('Voucher catalogue')),
+          body: AppPage(maxWidth: 800, children: _content(context)),
+        );
 }
 
 class _OfferDialog extends StatefulWidget {
-  const _OfferDialog();
+  const _OfferDialog({
+    this.offer,
+    required this.canEdit,
+    required this.changes,
+  });
+  final RewardOffer? offer;
+  final bool Function() canEdit;
+  final Stream<String?> changes;
   @override
   State<_OfferDialog> createState() => _OfferDialogState();
 }
 
 class _OfferDialogState extends State<_OfferDialog> {
   final form = GlobalKey<FormState>();
-  final fields = {
-    for (final e in {
-      'offer_key': 'marketplace_rm5',
-      'title': 'RM5 Marketplace voucher',
-      'points_cost': '500',
-      'discount_cents': '500',
-      'minimum_spend_cents': '700',
-      'validity_days': '30',
-      'stock_limit': '',
-      'terms':
-          'One voucher per order. No cash change. Unpaid cancellations release the voucher. A verified full refund restores it only within its original validity. Points are not refunded.',
-    }.entries)
-      e.key: TextEditingController(text: e.value),
-  };
+  late final Map<String, TextEditingController> fields;
+  late final Map<String, String> initialFields;
+  StreamSubscription<String?>? auth;
+  @override
+  void initState() {
+    super.initState();
+    fields = {
+      for (final e in {
+        'offer_key': widget.offer?.offerKey ?? 'marketplace_rm5',
+        'title': widget.offer?.title ?? 'RM5 Marketplace voucher',
+        'points_cost': widget.offer?.pointsCost.toString() ?? '500',
+        'discount_cents': widget.offer?.discountCents.toString() ?? '500',
+        'minimum_spend_cents':
+            widget.offer?.minimumSpendCents.toString() ?? '700',
+        'validity_days': widget.offer?.validityDays.toString() ?? '30',
+        'stock_limit': widget.offer?.stockLimit?.toString() ?? '',
+        'terms':
+            widget.offer?.terms ??
+            'One voucher per order. No cash change. Unpaid cancellations release the voucher. A verified full refund restores it only within its original validity. Points are not refunded.',
+      }.entries)
+        e.key: TextEditingController(text: e.value),
+    };
+    initialFields = {
+      for (final entry in fields.entries) entry.key: entry.value.text,
+    };
+    auth = widget.changes.listen((_) {
+      if (mounted && !widget.canEdit()) Navigator.of(context).pop();
+    });
+  }
+
   @override
   void dispose() {
+    auth?.cancel();
     for (final f in fields.values) {
       f.dispose();
     }
@@ -236,7 +497,7 @@ class _OfferDialogState extends State<_OfferDialog> {
   }
 
   void save() {
-    if (!form.currentState!.validate()) return;
+    if (!widget.canEdit() || !form.currentState!.validate()) return;
     final data = <String, dynamic>{};
     for (final e in fields.entries) {
       final text = e.value.text.trim();
@@ -250,23 +511,29 @@ class _OfferDialogState extends State<_OfferDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    constraints: const BoxConstraints.tightFor(width: 560),
-    title: const Text('Create inactive voucher offer'),
-    content: SingleChildScrollView(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    scrollable: true,
+    title: Text(widget.offer == null ? 'Create voucher' : 'Edit voucher'),
+    content: SizedBox(
+      width: 520,
       child: Form(
         key: form,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Amounts below are in cents: 500 = RM5. Reference choices are RM5 for 500 points or RM10 for 950 points. Review all terms before publishing. Keep at least RM2 payable after discount.',
-            ),
+            if (widget.offer != null) ...[
+              const Text(
+                'Changes apply to future redemptions. Existing vouchers stay unchanged.',
+              ),
+              const SizedBox(height: 8),
+            ],
             for (final e in fields.entries)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: TextFormField(
                   controller: e.value,
+                  readOnly: widget.offer != null && e.key == 'offer_key',
                   decoration: InputDecoration(
                     labelText: switch (e.key) {
                       'offer_key' => 'Offer key',
@@ -282,7 +549,14 @@ class _OfferDialogState extends State<_OfferDialog> {
                   validator: (value) {
                     final text = value!.trim();
                     if (['offer_key', 'title', 'terms'].contains(e.key)) {
-                      return text.isEmpty ? 'Enter a value.' : null;
+                      final limit = e.key == 'offer_key'
+                          ? 100
+                          : e.key == 'title'
+                          ? 120
+                          : 1000;
+                      return text.isEmpty || text.length > limit
+                          ? 'Enter 1–$limit characters.'
+                          : null;
                     }
                     if (text.isEmpty && e.key == 'stock_limit') return null;
                     final n = int.tryParse(text);
@@ -296,6 +570,10 @@ class _OfferDialogState extends State<_OfferDialog> {
                         ].contains(e.key) &&
                         n == 0) {
                       return 'Must be greater than zero.';
+                    }
+                    if (e.key == 'stock_limit' &&
+                        n < (widget.offer?.redeemedCount ?? 0)) {
+                      return 'Cannot be below ${widget.offer!.redeemedCount} redeemed vouchers.';
                     }
                     if (e.key == 'validity_days' && n > 365) {
                       return 'Maximum 365 days.';
@@ -311,16 +589,65 @@ class _OfferDialogState extends State<_OfferDialog> {
                   },
                 ),
               ),
+            if (widget.offer != null) ...[
+              const SizedBox(height: 20),
+              SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Voucher status',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.colors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.offer!.isActive ? 'Published' : 'Inactive',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        if (!widget.canEdit()) return;
+                        Navigator.pop(context, <String, dynamic>{
+                          '_action': 'state',
+                          '_discard_changes': fields.entries.any(
+                            (e) =>
+                                e.value.text.trim() !=
+                                initialFields[e.key]!.trim(),
+                          ),
+                        });
+                      },
+                      icon: Icon(
+                        widget.offer!.isActive
+                            ? Icons.pause_circle_outline
+                            : Icons.publish_outlined,
+                      ),
+                      label: Text(
+                        widget.offer!.isActive
+                            ? 'Deactivate voucher'
+                            : 'Publish voucher',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
     ),
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+      FilledButton(
+        onPressed: save,
+        child: Text(widget.offer == null ? 'Save voucher' : 'Save changes'),
       ),
-      FilledButton(onPressed: save, child: const Text('Save inactive offer')),
     ],
   );
 }

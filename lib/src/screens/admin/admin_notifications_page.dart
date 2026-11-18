@@ -8,6 +8,7 @@ import '../../services/notification_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/notification_email_admin_panel.dart';
 
 /// Notification composer (Project 1 Figure 4.45), sent notices and the
@@ -28,11 +29,16 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
   final _body = TextEditingController();
   String _subsystem = 'home_collection';
   String _audience = 'customers';
+  String _settingsCategory = 'all';
   Future<int>? _recipients;
   Future<List<Announcement>>? _sent;
   Future<List<NotificationSetting>>? _settings;
   final _settingOverrides = <String, bool>{};
-  bool _sending = false;
+  bool _sending = false, _confirming = false;
+  String? get _owner => switch (_store) {
+    NotificationAccountSource source => source.notificationUserId,
+    _ => null,
+  };
   String? _formError;
 
   @override
@@ -59,9 +65,16 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
     _settingOverrides.clear();
   });
 
-  void _message(String text) => AppNotice.show(context, text);
+  void _message(String text, {String? title, bool error = false}) =>
+      AppNotice.show(
+        context,
+        text,
+        title: title,
+        kind: error ? NoticeKind.error : NoticeKind.success,
+      );
 
   Future<void> _send() async {
+    if (_sending || _confirming) return;
     final title = _title.text.trim();
     final body = _body.text.trim();
     if (title.length < 3 || title.length > 80) {
@@ -72,87 +85,90 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
       setState(() => _formError = 'Enter a message of 5 to 500 characters.');
       return;
     }
-    setState(() => _formError = null);
+    final requestOwner = _owner;
+    final subsystem = _subsystem, audience = _audience;
+    setState(() {
+      _formError = null;
+      _confirming = true;
+    });
     final count = await _recipients?.catchError((Object _) => -1);
     if (!mounted) return;
-    final confirmed = await showEcoDialog<bool>(
+    final confirmed = await showEcoConfirmation(
       context: context,
-      builder: (dialogContext) => EcoDialog(
-        cancelAction: TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Keep editing'),
-        ),
-        title: const Text('Send this notice?'),
-        content: Text(
-          count == null || count < 0
-              ? 'It goes to ${announcementAudiences[_audience]!.toLowerCase()}.'
-              : 'It goes to $count ${count == 1 ? 'person' : 'people'} '
-                    'in their notification center.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Send notice'),
-          ),
-        ],
-      ),
+      title: 'Send notice?',
+      target: title,
+      subtitle:
+          '${announcementSubsystems[subsystem]} · ${announcementAudiences[audience]}',
+      message: count == null || count < 0
+          ? 'Send this message to the selected audience in their notification centre?'
+          : 'Send this message to $count ${count == 1 ? 'person' : 'people'} in their notification centre?',
+      confirmLabel: 'Confirm send',
+      canConfirm: () => mounted && requestOwner == _owner && !_sending,
     );
-    if (confirmed != true || !mounted) return;
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    if (confirmed != true || requestOwner != _owner) return;
     setState(() => _sending = true);
     try {
       final sent = await _store.sendAnnouncement(
-        subsystem: _subsystem,
-        audience: _audience,
+        subsystem: subsystem,
+        audience: audience,
         title: title,
         body: body,
       );
-      if (!mounted) return;
+      if (!mounted || requestOwner != _owner) return;
       _title.clear();
       _body.clear();
-      _message('Notice sent to $sent ${sent == 1 ? 'person' : 'people'}.');
+      _message(
+        'Notice sent to $sent ${sent == 1 ? 'person' : 'people'}.',
+        title: 'Notice sent successfully!',
+      );
       _reload();
     } catch (error) {
-      if (mounted) _message(notificationErrorMessage(error));
+      if (mounted) {
+        _message(
+          notificationErrorMessage(error),
+          title: 'Notification action unsuccessful',
+          error: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
   Future<void> _delete(Announcement notice) async {
-    final confirmed = await showEcoDialog<bool>(
+    if (_sending || _confirming) return;
+    final requestOwner = _owner;
+    setState(() => _confirming = true);
+    final confirmed = await showEcoConfirmation(
       context: context,
-      builder: (dialogContext) => EcoDialog(
-        cancelAction: TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Keep'),
-        ),
-        title: const Text('Delete this notice?'),
-        content: Text(
-          '"${notice.title}" is removed from all ${notice.recipientCount} '
-          'recipients\' notification centers.',
-        ),
-        actions: [
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: context.colors.red,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      title: 'Delete notice?',
+      target: notice.title,
+      message:
+          'Remove this notice from all ${notice.recipientCount} recipients’ notification centres?',
+      confirmLabel: 'Confirm delete',
+      canConfirm: () => mounted && requestOwner == _owner && !_sending,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    if (confirmed != true || requestOwner != _owner) return;
     try {
       await _store.deleteAnnouncement(notice.id);
-      if (!mounted) return;
-      _message('Notice deleted.');
+      if (!mounted || requestOwner != _owner) return;
+      _message('Notice deleted.', title: 'Notice deleted successfully!');
       setState(() {
         _sent = _store.loadAnnouncements();
       });
     } catch (error) {
-      if (mounted) _message(notificationErrorMessage(error));
+      if (mounted) {
+        _message(
+          notificationErrorMessage(error),
+          title: 'Notification action unsuccessful',
+          error: true,
+        );
+      }
     }
   }
 
@@ -163,7 +179,11 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _settingOverrides.remove(setting.eventKey));
-      _message(notificationErrorMessage(error));
+      _message(
+        notificationErrorMessage(error),
+        title: 'Notification action unsuccessful',
+        error: true,
+      );
     }
   }
 
@@ -264,6 +284,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
         TextField(
           key: const Key('notice-title'),
           controller: _title,
+          readOnly: _sending || _confirming,
           maxLength: 80,
           decoration: const InputDecoration(labelText: 'Title'),
         ),
@@ -271,6 +292,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
         TextField(
           key: const Key('notice-body'),
           controller: _body,
+          readOnly: _sending || _confirming,
           minLines: 3,
           maxLines: 5,
           maxLength: 500,
@@ -292,7 +314,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
           alignment: Alignment.centerRight,
           child: FilledButton.icon(
             key: const Key('send-notice'),
-            onPressed: _sending ? null : _send,
+            onPressed: _sending || _confirming ? null : _send,
             icon: const Icon(AppIcons.bell),
             label: Text(_sending ? 'Sending...' : 'Send notice'),
           ),
@@ -476,7 +498,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
           Padding(
             padding: EdgeInsets.fromLTRB(18, 0, 18, 12),
             child: Text(
-              'Sent by the system when a booking, payout or order changes.',
+              'Choose which Smart Bin, reward, collection and marketplace events create alerts.',
               style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
           ),
@@ -495,11 +517,37 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
               }
               final groups = <String, List<NotificationSetting>>{};
               for (final setting in snapshot.data!) {
+                if (_settingsCategory != 'all' &&
+                    setting.category != _settingsCategory) {
+                  continue;
+                }
                 groups.putIfAbsent(setting.audience, () => []).add(setting);
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final category in const [
+                          ('all', 'All'),
+                          ('smart_bin', 'Smart Bin'),
+                          ('reward', 'Rewards'),
+                          ('collection', 'Collection'),
+                          ('market', 'Marketplace'),
+                        ])
+                          ChoiceChip(
+                            label: Text(category.$2),
+                            selected: _settingsCategory == category.$1,
+                            onSelected: (_) =>
+                                setState(() => _settingsCategory = category.$1),
+                          ),
+                      ],
+                    ),
+                  ),
                   for (final audience in const [
                     ('customer', 'Customers'),
                     ('collector', 'Collectors'),

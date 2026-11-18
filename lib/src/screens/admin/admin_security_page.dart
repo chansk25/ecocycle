@@ -49,7 +49,8 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
         message:
             'Collectors can then mark arrival without being within 200 m, '
             'start a pickup before its date, report a visit problem away from '
-            'the address and skip the handover code. Use only for demos.',
+            'the address and skip the handover code. Approved Smart Bin test '
+            'accounts can also save test deposits in the normal records and earn redeemable wallet points. Use only for testing.',
         confirmLabel: 'Turn on',
         destructive: true,
       );
@@ -162,10 +163,11 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                           demo
                               ? 'ON — collectors see Demo buttons for arrival, '
                                     'early start, visit problems and handover. '
-                                    'Turn off before real use.'
+                                    'Approved Smart Bin test accounts can run '
+                                    'test deposits with normal wallet points. Turn off before real use.'
                               : 'Off — arrival needs GPS within 200 m, pickups '
                                     'start on their date and handover needs '
-                                    'the customer\'s code.',
+                                    'the customer\'s code. Smart Bin demo actions are off.',
                         ),
                         value: demo,
                         onChanged: _savingDemo ? null : _setDemo,

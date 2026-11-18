@@ -3,6 +3,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import {offerAdminScenarios} from './reward_offer_admin_actions_scenarios.mjs';
 
 // Isolated PostgreSQL fixture. No live database, credentials or network.
 // PGlite serializes requests: separate-connection concurrency remains a release gate.
@@ -417,6 +418,7 @@ try {
   await actor(ids.a);
   assert.equal((await scalar('select public.get_reward_wallet()')).lifetime_earned_points,18);
   await actor();
+  await offerAdminScenarios({db,q,scalar,actor,rejects,test,root,ids,aa,voucherCheckout});
   const walletDefinition=await scalar("select pg_get_functiondef('public.get_reward_wallet()'::regprocedure)");
   await db.exec(walletDefinition.replace('return result;', '-- teammate extension\n  return result;'));
   await assert.rejects(()=>db.exec(earnedMigration),/Unknown get_reward_wallet/);

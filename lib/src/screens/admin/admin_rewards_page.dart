@@ -1,23 +1,30 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../models/service_flow_data.dart' show formatDayTime;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../models/reward_data.dart';
 import '../../services/reward_store.dart';
+import '../../services/reward_voucher_store.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_notice.dart';
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/admin_reward_rule_card.dart';
+import '../../widgets/admin_reward_wallet_card.dart';
 import '../customer/rewards_page.dart';
 import 'admin_reward_offers_page.dart';
 
 class AdminRewardsPage extends StatefulWidget {
-  const AdminRewardsPage({super.key, this.store});
+  const AdminRewardsPage({super.key, this.store, this.voucherStore});
   final RewardStore? store;
+  final AdminRewardOfferStore? voucherStore;
   @override
   State<AdminRewardsPage> createState() => _AdminRewardsPageState();
 }
 
 class _AdminRewardsPageState extends State<AdminRewardsPage> {
+  final voucherKey = GlobalKey<AdminRewardOffersPageState>();
   late final RewardStore store;
   late final StreamSubscription<String?> auth;
   List<RewardAccount> accounts = [];
@@ -89,87 +96,205 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
     if (mounted && request == epoch) setState(() => loading = false);
   }
 
+  bool _ruleDialogOpen = false;
+
   Future<void> edit([RewardRule? rule]) async {
+    if (loading || _ruleDialogOpen) return;
     final requestOwner = store.userId;
-    final data = await showEcoDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => _RuleDialog(rule: rule),
-    );
+    _ruleDialogOpen = true;
+    final Map<String, dynamic>? data;
+    try {
+      data = await showEcoDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => _RuleDialog(
+          rule: rule,
+          accountChanges: store.accountChanges,
+          canEdit: () => requestOwner != null && store.userId == requestOwner,
+        ),
+      );
+    } finally {
+      _ruleDialogOpen = false;
+    }
     if (data == null || !mounted || store.userId != requestOwner) return;
+    if (data['_action'] == 'state' && rule != null) {
+      await publish(rule, discardChanges: data['_discard_changes'] == true);
+      return;
+    }
+    if (rule?.isActive == true) {
+      final confirmed = await showEcoConfirmation(
+        context: context,
+        title: 'Save rule changes?',
+        target: rewardRuleItemLabel(rule!.itemCategory),
+        subtitle: '${data['base_points']} points per accepted item',
+        message:
+            'Use the updated rule for future rewards? Previously awarded points stay unchanged.',
+        confirmLabel: 'Confirm changes',
+        canConfirm: () => mounted && store.userId == requestOwner && !loading,
+      );
+      if (confirmed != true || !mounted || store.userId != requestOwner) return;
+    }
     setState(() {
       loading = true;
       error = null;
     });
+    String? failure;
     try {
-      await store.createRule(data);
+      await store.saveRule(data, existing: rule);
     } catch (e) {
-      if (mounted) setState(() => error = rewardErrorMessage(e));
+      failure = rewardErrorMessage(e);
     }
-    if (!mounted) return;
-    setState(() => loading = false);
-    if (error == null) await load();
+    if (!mounted || store.userId != requestOwner) return;
+    setState(() {
+      loading = false;
+      error = failure;
+    });
+    if (failure == null) await load();
+    if (!mounted || store.userId != requestOwner) return;
+    await AppNotice.show(
+      context,
+      failure ??
+          (rule == null
+              ? 'Reward rule saved. Open Edit rule to publish it when you are ready.'
+              : 'Reward rule updated. Previously awarded points are unchanged.'),
+      title: failure == null
+          ? (rule == null
+                ? 'Rule created successfully!'
+                : 'Rule updated successfully!')
+          : (rule == null
+                ? 'Rule creation unsuccessful'
+                : 'Rule update unsuccessful'),
+      kind: failure == null ? NoticeKind.success : NoticeKind.error,
+    );
   }
 
-  Future<void> publish(RewardRule rule) async {
+  Future<void> publish(RewardRule rule, {bool discardChanges = false}) async {
+    if (loading || _ruleDialogOpen) return;
     final requestOwner = store.userId;
-    final confirmed = await showEcoDialog<bool>(
+    final confirmed = await showEcoConfirmation(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          rule.isActive ? 'Deactivate this rule?' : 'Publish this rule?',
-        ),
-        content: Text(
-          rule.isActive
-              ? 'Past transactions keep their original rule version.'
-              : 'Publish only after the category, rates and cap have been approved. Publishing a rule does not enable automatic point awards.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
+      title: rule.isActive ? 'Deactivate this rule?' : 'Publish this rule?',
+      target: rewardRuleItemLabel(rule.itemCategory),
+      message:
+          (rule.isActive
+              ? 'Stop using this rule for future rewards? Previously awarded points stay unchanged.'
+              : rule.sourceType == 'smart_bin_disposal'
+              ? 'Start using these points for accepted items now?'
+              : 'Publish this rule using its configured dates and rates?') +
+          (discardChanges
+              ? ' Unsaved changes in the edit window will be discarded.'
+              : ''),
+      confirmLabel: rule.isActive
+          ? 'Confirm deactivation'
+          : 'Confirm publishing',
+      destructive: rule.isActive,
+      canConfirm: () => mounted && requestOwner == store.userId && !loading,
     );
     if (confirmed != true || !mounted || requestOwner != store.userId) return;
     setState(() {
       loading = true;
       error = null;
     });
+    String? failure;
     try {
-      await store.setRuleActive(rule.ruleId, !rule.isActive);
+      await store.changeRuleState(rule, !rule.isActive);
     } catch (e) {
-      if (mounted) setState(() => error = rewardErrorMessage(e));
+      failure = rewardErrorMessage(e);
     }
-    if (!mounted) return;
-    setState(() => loading = false);
-    if (error == null) await load();
+    if (!mounted || store.userId != requestOwner) return;
+    setState(() {
+      loading = false;
+      error = failure;
+    });
+    if (failure == null) await load();
+    if (!mounted || store.userId != requestOwner) return;
+    await AppNotice.show(
+      context,
+      failure ??
+          (rule.isActive
+              ? 'Reward rule deactivated.'
+              : 'Reward rule published.'),
+      title: failure == null
+          ? (rule.isActive
+                ? 'Rule deactivated successfully!'
+                : 'Rule published successfully!')
+          : (rule.isActive
+                ? 'Rule deactivation unsuccessful'
+                : 'Rule publishing unsuccessful'),
+      kind: failure == null ? NoticeKind.success : NoticeKind.error,
+    );
+  }
+
+  Future<void> delete(RewardRule rule) async {
+    if (loading || _ruleDialogOpen) return;
+    final requestOwner = store.userId;
+    final confirmed = await showEcoConfirmation(
+      context: context,
+      title: 'Delete rule?',
+      target: rewardRuleItemLabel(rule.itemCategory),
+      subtitle: '${rule.basePoints} points per accepted item',
+      message:
+          'Delete this rule? It will be removed from the list and stop awarding points. Previously awarded points stay unchanged.',
+      confirmLabel: 'Confirm delete',
+      destructive: true,
+      canConfirm: () => mounted && requestOwner == store.userId && !loading,
+    );
+    if (confirmed != true || !mounted || store.userId != requestOwner) return;
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    String? failure;
+    try {
+      await store.deleteRule(rule);
+    } catch (e) {
+      failure = rewardErrorMessage(e);
+    }
+    if (!mounted || store.userId != requestOwner) return;
+    setState(() {
+      loading = false;
+      error = failure;
+    });
+    if (failure == null) await load();
+    if (!mounted || store.userId != requestOwner) return;
+    await AppNotice.show(
+      context,
+      failure ??
+          'Reward rule deleted. Previously awarded points are unchanged.',
+      title: failure == null
+          ? 'Rule deleted successfully!'
+          : 'Rule deletion unsuccessful',
+      kind: failure == null ? NoticeKind.success : NoticeKind.error,
+    );
   }
 
   @override
   Widget build(BuildContext context) => AppPage(
-    maxWidth: 1100,
+    maxWidth: 1240,
+    padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
     children: [
-      ScreenTitle(
-        title: 'Rewards',
-        subtitle: 'Shared customer wallets and reward rules',
-        trailing: IconButton(
-          tooltip: 'Refresh rewards',
-          onPressed: loading ? null : load,
-          icon: loading
-              ? const AppLoadingIndicator()
-              : const Icon(Icons.refresh),
-        ),
-      ),
-      const SizedBox(height: 16),
-      const SurfaceCard(
-        child: Text(
-          'Foundation phase: automatic awards, redemption and manual balance adjustments are not enabled. New rule versions start inactive.',
-        ),
+      Row(
+        children: [
+          const Expanded(
+            child: AdminHeader(
+              title: 'Rewards',
+              subtitle: 'Customer points, reward rules and vouchers',
+              owner: 'Manage',
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Refresh rewards',
+            onPressed: loading
+                ? null
+                : () {
+                    load();
+                    voucherKey.currentState?.load();
+                  },
+            icon: loading
+                ? const AppLoadingIndicator(size: 22)
+                : const Icon(Icons.refresh),
+          ),
+        ],
       ),
       if (error != null)
         Padding(
@@ -179,46 +304,76 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
-      const SizedBox(height: 20),
-      OutlinedButton.icon(
-        onPressed: loading
-            ? null
-            : () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const AdminRewardOffersPage(),
-                ),
-              ),
-        icon: const Icon(Icons.local_offer_outlined),
-        label: const Text('Voucher catalogue'),
-      ),
+      const SizedBox(height: 24),
       const Text(
         'Customer wallets',
         style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
       ),
+      const SizedBox(height: 5),
+      Text(
+        'Select a customer to view reward history.',
+        style: TextStyle(fontSize: 13, color: context.colors.muted),
+      ),
+      const SizedBox(height: 4),
       if (accounts.isEmpty && !loading && error == null)
         const Padding(
           padding: EdgeInsets.all(16),
           child: Text('No customer wallets yet.'),
         ),
-      for (final account in accounts)
+      if (accounts.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.only(top: 12),
           child: SurfaceCard(
-            child: Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(account.displayName),
-                subtitle: Text(
-                  '${account.totalPoints} points · ${account.tierLevel}',
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) =>
+                      constraints.maxWidth < 560 ||
+                          MediaQuery.textScalerOf(context).scale(1) > 1.2
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 13, 20, 13),
+                          child: DefaultTextStyle.merge(
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: context.colors.muted,
+                            ),
+                            child: const Row(
+                              children: [
+                                Expanded(child: Text('Customer')),
+                                SizedBox(width: 110, child: Text('Level')),
+                                SizedBox(
+                                  width: 150,
+                                  child: Text(
+                                    'Available points',
+                                    textAlign: TextAlign.right,
+                                  ),
+                                ),
+                                SizedBox(width: 36),
+                              ],
+                            ),
+                          ),
+                        ),
                 ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => showEcoDialog<void>(
-                  context: context,
-                  builder: (_) =>
-                      _HistoryDialog(store: store, account: account),
-                ),
-              ),
+                for (final (index, account) in accounts.indexed) ...[
+                  if (index > 0)
+                    Divider(height: 1, color: context.colors.lineSoft),
+                  AdminRewardWalletCard(
+                    key: ValueKey('reward-wallet-${account.rewardAccountId}'),
+                    account: account,
+                    onTap: loading
+                        ? null
+                        : () => showEcoDialog<void>(
+                            context: context,
+                            builder: (_) =>
+                                _HistoryDialog(store: store, account: account),
+                          ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
@@ -237,63 +392,44 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
             ),
           ),
           FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
             onPressed: loading ? null : edit,
             icon: const Icon(Icons.add),
-            label: const Text('New version'),
+            label: const Text('New rule'),
           ),
         ],
       ),
+      const SizedBox(height: 12),
+      SurfaceCard(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, color: context.colors.green, size: 20),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Set points for accepted items. Publish a rule to start using it.',
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 2),
       if (rules.isEmpty && !loading && error == null)
         const Padding(
           padding: EdgeInsets.all(16),
           child: Text(
-            'No rates configured. Create an inactive version after agreeing the reward policy.',
+            'No reward rules yet. Create a rule to set the points for each item type.',
           ),
         ),
       for (final rule in rules)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${rule.ruleKey} · v${rule.version}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                Text(
-                  '${rewardSourceLabel(rule.sourceType)} · ${rule.itemCategory}',
-                ),
-                Text(
-                  '${rule.basePoints} base + ${rule.weightPointsPerKg} points/kg · cap ${rule.maxPoints}',
-                ),
-                Text(
-                  'Campaign bonus: ${rule.campaignBonusPoints} · rounding: ${rule.roundingMode}',
-                ),
-                if (rule.campaignStartAt != null)
-                  Text(
-                    'Campaign: ${rule.campaignStartAt!.toLocal()} — ${rule.campaignEndAt!.toLocal()}',
-                  ),
-                Text(
-                  'From ${formatDayTime(rule.effectiveFrom)}${rule.effectiveTo == null ? '' : ' to ${formatDayTime(rule.effectiveTo!)}'}',
-                ),
-                Text(rule.isActive ? 'Published' : 'Inactive'),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: loading ? null : () => edit(rule),
-                      child: const Text('Copy to new version'),
-                    ),
-                    OutlinedButton(
-                      onPressed: loading ? null : () => publish(rule),
-                      child: Text(rule.isActive ? 'Deactivate' : 'Publish'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          child: AdminRewardRuleCard(
+            key: ValueKey('reward-rule-${rule.ruleId}'),
+            rule: rule,
+            onEdit: loading ? null : () => edit(rule),
+            onDelete: loading ? null : () => delete(rule),
           ),
         ),
       if (moreRules)
@@ -301,6 +437,12 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
           onPressed: loading ? null : () => load(nextRules: true),
           child: const Text('More rules'),
         ),
+      const SizedBox(height: 28),
+      AdminRewardOffersPage(
+        key: voucherKey,
+        embedded: true,
+        store: widget.voucherStore,
+      ),
     ],
   );
 }
@@ -405,40 +547,56 @@ class _HistoryDialogState extends State<_HistoryDialog> {
 }
 
 class _RuleDialog extends StatefulWidget {
-  const _RuleDialog({this.rule});
+  const _RuleDialog({
+    this.rule,
+    required this.accountChanges,
+    required this.canEdit,
+  });
   final RewardRule? rule;
+  final Stream<String?> accountChanges;
+  final bool Function() canEdit;
   @override
   State<_RuleDialog> createState() => _RuleDialogState();
 }
 
 class _RuleDialogState extends State<_RuleDialog> {
   final form = GlobalKey<FormState>();
+  final _newRuleToken = const Uuid().v4();
   late final Map<String, TextEditingController> fields;
   late String source;
+  late final Map<String, String> initialFields;
+  late final StreamSubscription<String?> identity;
+  bool get simple => source == 'smart_bin_disposal';
   @override
   void initState() {
     super.initState();
     final r = widget.rule;
     source = r?.sourceType ?? 'smart_bin_disposal';
+    String date(DateTime? value) => value?.toUtc().toIso8601String() ?? '';
     fields = {
       for (final e in <String, String>{
         'rule_key': r?.ruleKey ?? '',
-        'item_category': r?.itemCategory ?? '',
+        'item_category': r?.itemCategory ?? 'usb_cable',
         'base_points': r?.basePoints.toString() ?? '',
         'weight_points_per_kg': r?.weightPointsPerKg.toString() ?? '0',
         'max_points': r?.maxPoints.toString() ?? '',
         'campaign_bonus_points': r?.campaignBonusPoints.toString() ?? '0',
-        'effective_from': '',
-        'effective_to': '',
-        'campaign_start_at': '',
-        'campaign_end_at': '',
+        'effective_from': date(r?.effectiveFrom),
+        'effective_to': date(r?.effectiveTo),
+        'campaign_start_at': date(r?.campaignStartAt),
+        'campaign_end_at': date(r?.campaignEndAt),
       }.entries)
         e.key: TextEditingController(text: e.value),
     };
+    initialFields = {for (final e in fields.entries) e.key: e.value.text};
+    identity = widget.accountChanges.listen((_) {
+      if (mounted && !widget.canEdit()) Navigator.of(context).pop();
+    });
   }
 
   @override
   void dispose() {
+    identity.cancel();
     for (final c in fields.values) {
       c.dispose();
     }
@@ -446,9 +604,14 @@ class _RuleDialogState extends State<_RuleDialog> {
   }
 
   void save() {
+    if (!widget.canEdit()) return;
     if (!form.currentState!.validate()) return;
     final data = <String, dynamic>{'source_type': source};
     for (final e in fields.entries) {
+      if (simple &&
+          !['rule_key', 'item_category', 'base_points'].contains(e.key)) {
+        continue;
+      }
       final text = e.value.text.trim();
       data[e.key] = e.key.endsWith('_at') || e.key.startsWith('effective_')
           ? (text.isEmpty
@@ -460,110 +623,230 @@ class _RuleDialogState extends State<_RuleDialog> {
           ? int.parse(text)
           : text;
     }
+    if (simple) {
+      data['rule_key'] =
+          widget.rule?.ruleKey ??
+          'smart_bin_${fields['item_category']!.text}_$_newRuleToken';
+    }
     Navigator.pop(context, data);
   }
 
+  void changeStatus() {
+    if (!widget.canEdit()) return;
+    Navigator.pop(context, <String, dynamic>{
+      '_action': 'state',
+      '_discard_changes': fields.entries.any(
+        (e) => e.value.text.trim() != initialFields[e.key]!.trim(),
+      ),
+    });
+  }
+
+  String? validate(String key, String? value) {
+    final text = value!.trim();
+    if (key.endsWith('_at') || key.startsWith('effective_')) {
+      if (text.isEmpty && key != 'effective_from') return null;
+      return DateTime.tryParse(text) == null ||
+              !RegExp(r'(Z|[+-]\d\d:\d\d)$').hasMatch(text)
+          ? 'Enter an ISO date and time with time zone.'
+          : null;
+    }
+    if (key == 'weight_points_per_kg') {
+      final n = double.tryParse(text);
+      return n == null || !n.isFinite || n < 0
+          ? 'Enter a nonnegative rate.'
+          : null;
+    }
+    if (key.endsWith('points')) {
+      final n = int.tryParse(text);
+      return n == null ||
+              n < 0 ||
+              n > 2147483647 ||
+              (key == 'max_points' && n == 0)
+          ? 'Enter a valid whole number of points.'
+          : null;
+    }
+    if (text.isEmpty || text.length > 100) return 'Enter 1–100 characters.';
+    if (key == 'item_category' &&
+        !RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(text)) {
+      return 'Use a lowercase category key.';
+    }
+    return null;
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    constraints: const BoxConstraints.tightFor(width: 560),
-    title: const Text('New inactive rule version'),
-    content: SingleChildScrollView(
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    scrollable: true,
+    title: Text(widget.rule == null ? 'New rule' : 'Edit rule'),
+    content: SizedBox(
+      width: 520,
       child: Form(
         key: form,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Use approved values only. Dates use ISO format with a time zone, e.g. 2026-12-01T00:00:00+08:00. Optional dates may be blank. Campaign dates must both be supplied when a bonus is set.',
+            Text(
+              simple
+                  ? widget.rule == null
+                        ? 'Set the points for one accepted item. Publish the rule when you are ready.'
+                        : 'Update the points for this item. Previous awards stay unchanged.'
+                  : 'Dates use ISO format with a time zone, e.g. 2026-12-01T00:00:00+08:00. Campaign dates must both be supplied when a bonus is set.',
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: source,
-              decoration: const InputDecoration(labelText: 'Reward source'),
-              items: [
-                for (final s in [
-                  'smart_bin_disposal',
-                  'home_collection',
-                  'marketplace_order',
-                ])
-                  DropdownMenuItem(
-                    value: s,
-                    child: Text(
-                      rewardSourceLabel(s),
-                      overflow: TextOverflow.ellipsis,
+            if (!simple || widget.rule == null)
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: source,
+                decoration: const InputDecoration(labelText: 'Reward source'),
+                items: [
+                  for (final s in [
+                    'smart_bin_disposal',
+                    'home_collection',
+                    'marketplace_order',
+                  ])
+                    DropdownMenuItem(
+                      value: s,
+                      child: Text(
+                        rewardSourceLabel(s),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-              ],
-              onChanged: (s) => setState(() => source = s!),
-            ),
+                ],
+                onChanged: widget.rule != null
+                    ? null
+                    : (s) => setState(() => source = s!),
+              ),
             for (final e in fields.entries)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: TextFormField(
-                  controller: e.value,
-                  decoration: InputDecoration(
-                    labelText: switch (e.key) {
-                      'rule_key' => 'Rule key',
-                      'item_category' => 'Category key (e.g. usb_cable)',
-                      'base_points' => 'Base points',
-                      'weight_points_per_kg' => 'Optional points per kg',
-                      'max_points' => 'Maximum points per activity',
-                      'campaign_bonus_points' => 'Campaign bonus points',
-                      'effective_from' => 'Effective from',
-                      'effective_to' => 'Effective until (optional)',
-                      'campaign_start_at' => 'Campaign start (optional)',
-                      _ => 'Campaign end (optional)',
-                    },
-                  ),
-                  validator: (value) {
-                    final text = value!.trim();
-                    if (e.key.endsWith('_at') ||
-                        e.key.startsWith('effective_')) {
-                      if (text.isEmpty && e.key != 'effective_from') {
-                        return null;
-                      }
-                      return DateTime.tryParse(text) == null ||
-                              !RegExp(r'(Z|[+-]\d\d:\d\d)$').hasMatch(text)
-                          ? 'Enter an ISO date and time with time zone.'
-                          : null;
-                    }
-                    if (e.key == 'weight_points_per_kg') {
-                      final n = double.tryParse(text);
-                      return n == null || !n.isFinite || n < 0
-                          ? 'Enter a nonnegative rate.'
-                          : null;
-                    }
-                    if (e.key.endsWith('points')) {
-                      final n = int.tryParse(text);
-                      return n == null ||
-                              n < 0 ||
-                              n > 2147483647 ||
-                              (e.key == 'max_points' && n == 0)
-                          ? 'Enter a valid whole number (cap must be positive).'
-                          : null;
-                    }
-                    if (text.isEmpty || text.length > 100) {
-                      return 'Enter 1–100 characters.';
-                    }
-                    if (e.key == 'item_category' &&
-                        !RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(text)) {
-                      return 'Use a lowercase category key.';
-                    }
-                    return null;
-                  },
+              if (!simple || ['item_category', 'base_points'].contains(e.key))
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: simple && e.key == 'item_category'
+                      ? DropdownButtonFormField<String>(
+                          initialValue:
+                              smartBinRewardItems.containsKey(e.value.text)
+                              ? e.value.text
+                              : null,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Item type',
+                          ),
+                          items: [
+                            for (final item in smartBinRewardItems.entries)
+                              DropdownMenuItem(
+                                value: item.key,
+                                child: Text(item.value),
+                              ),
+                          ],
+                          validator: (v) =>
+                              v == null ? 'Choose an item type.' : null,
+                          onChanged: widget.rule != null
+                              ? null
+                              : (v) => setState(() => e.value.text = v!),
+                        )
+                      : TextFormField(
+                          controller: e.value,
+                          readOnly: e.key == 'rule_key' && widget.rule != null,
+                          keyboardType: e.key.endsWith('points')
+                              ? TextInputType.number
+                              : TextInputType.text,
+                          decoration: InputDecoration(
+                            labelText: switch (e.key) {
+                              'rule_key' => 'Rule key',
+                              'item_category' =>
+                                'Category key (e.g. usb_cable)',
+                              'base_points' =>
+                                simple
+                                    ? 'Points per accepted item'
+                                    : 'Base points',
+                              'weight_points_per_kg' =>
+                                'Optional points per kg',
+                              'max_points' => 'Maximum points per activity',
+                              'campaign_bonus_points' =>
+                                'Campaign bonus points',
+                              'effective_from' => 'Effective from',
+                              'effective_to' => 'Effective until (optional)',
+                              'campaign_start_at' =>
+                                'Campaign start (optional)',
+                              _ => 'Campaign end (optional)',
+                            },
+                          ),
+                          validator: (v) => validate(e.key, v),
+                        ),
+                ),
+            if (widget.rule != null) ...[
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: context.colors.field,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: context.colors.lineSoft),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Rule status',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.colors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.rule!.isActive ? 'Published' : 'Inactive',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: widget.rule!.isActive
+                            ? context.colors.green
+                            : context.colors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: changeStatus,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: widget.rule!.isActive
+                            ? context.colors.red
+                            : context.colors.green,
+                        side: BorderSide(
+                          color:
+                              (widget.rule!.isActive
+                                      ? context.colors.red
+                                      : context.colors.green)
+                                  .withValues(alpha: .35),
+                        ),
+                      ),
+                      icon: Icon(
+                        widget.rule!.isActive
+                            ? Icons.pause_circle_outline
+                            : Icons.publish_outlined,
+                        size: 20,
+                      ),
+                      label: Text(
+                        widget.rule!.isActive
+                            ? 'Deactivate rule'
+                            : 'Publish rule',
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ],
           ],
         ),
       ),
     ),
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+      FilledButton(
+        onPressed: save,
+        child: Text(widget.rule == null ? 'Save rule' : 'Save changes'),
       ),
-      FilledButton(onPressed: save, child: const Text('Save inactive version')),
     ],
   );
 }

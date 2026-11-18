@@ -58,7 +58,7 @@ void main() {
   late List<int> destinations;
   String? openedBin;
   var nearbyViews = 0;
-  final now = DateTime.utc(2026, 11, 6, 12);
+  final now = DateTime.now().toUtc();
 
   setUp(() {
     routeSource = FixtureRoadDistances();
@@ -145,14 +145,10 @@ void main() {
         for (var i = 1; i <= 4; i++)
           DisposalBin.fromMap({
             ...binRow(now),
-            'bin_id': 'road-$i',
             'bin_code': 'SB-$i',
-            'bin_location': {
-              ...binRow(now)['bin_location'] as Map,
-              'location_name': 'Road Hall $i',
-              'latitude': 2.5 + i * .01,
-              'longitude': 102.8,
-            },
+            'location_name': 'Road Hall $i',
+            'latitude': 2.5 + i * .01,
+            'longitude': 102.8,
           }),
       ];
       for (var i = 1; i <= 4; i++) {
@@ -165,7 +161,7 @@ void main() {
       }
       await open(tester, pickupPoint: const LatLng(2.5, 102.8));
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('home-nearby-bin-road-4')),
+        find.byKey(const ValueKey('home-nearby-bin-SB-4')),
         180,
       );
       await tester.pumpAndSettle();
@@ -182,7 +178,7 @@ void main() {
   testWidgets('unavailable road routes never become guessed nearby bins', (
     tester,
   ) async {
-    routeSource.error = StateError('offline');
+    routeSource.error = StateError('unavailable');
     await open(tester);
     await tap(tester, find.text('View bins'));
     expect(find.textContaining('Road routes are unavailable'), findsOneWidget);
@@ -221,7 +217,7 @@ void main() {
       final card = tester.widget<SmartBinLocationCard>(
         find.byType(SmartBinLocationCard),
       );
-      expect(card.bin.id, binId);
+      expect(card.bin.id, binCode);
       expect(card.bin.address, (await disposals.bins()).first.location.address);
       expect(card.showDistance, isTrue);
       for (final old in [
@@ -239,7 +235,7 @@ void main() {
       expect(destinations, [1, 2, 3]);
       await tap(tester, find.byType(SmartBinLocationCard));
       expect(find.byType(SmartBinDetailsPage), findsNothing);
-      expect(openedBin, binId);
+      expect(openedBin, binCode);
       expect(disposals.createCount, 0);
       expect(disposals.cancelCount, 0);
       expect(tester.takeException(), isNull);
@@ -286,25 +282,21 @@ void main() {
         String status = 'normal',
       }) => DisposalBin.fromMap({
         ...binRow(now),
-        'bin_id': id,
         'bin_code': code,
         'status': status,
-        'bin_location': {
-          ...binRow(now)['bin_location'] as Map,
-          'location_name': 'Hall $id',
-          'latitude': latitude,
-          'longitude': 102.8,
-        },
+        'location_name': 'Hall $id',
+        'latitude': latitude,
+        'longitude': 102.8,
       });
       disposals.items = [
         item('far', 'AA-001', 2.6),
         item('third', 'CC-003', 2.52),
-        item('near', 'ZZ-004', 2.501, status: 'offline'),
+        item('near', 'ZZ-004', 2.501, status: 'unavailable'),
         item('middle', 'MM-002', 2.51),
       ];
       await open(tester, pickupPoint: const LatLng(2.5, 102.8));
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('home-nearby-bin-near')),
+        find.byKey(const ValueKey('home-nearby-bin-ZZ-004')),
         180,
       );
       await tester.pumpAndSettle();
@@ -322,9 +314,9 @@ void main() {
           .map((widget) => (widget.child!.key! as ValueKey<String>).value)
           .toList();
       expect(ordered, [
-        'home-nearby-bin-near',
-        'home-nearby-bin-middle',
-        'home-nearby-bin-third',
+        'home-nearby-bin-ZZ-004',
+        'home-nearby-bin-MM-002',
+        'home-nearby-bin-CC-003',
       ]);
       expect(find.text('Hall far'), findsNothing);
       expect(find.text('0.1 km away'), findsOneWidget);
@@ -334,12 +326,12 @@ void main() {
       await tap(
         tester,
         find.descendant(
-          of: find.byKey(const ValueKey('home-nearby-bin-middle')),
+          of: find.byKey(const ValueKey('home-nearby-bin-MM-002')),
           matching: find.byType(SmartBinLocationCard),
         ),
       );
       expect(find.byType(SmartBinDetailsPage), findsNothing);
-      expect(openedBin, 'middle');
+      expect(openedBin, 'MM-002');
       expect(disposals.createCount, 0);
       expect(tester.takeException(), isNull);
     },
@@ -382,37 +374,37 @@ void main() {
   ) async {
     DisposalBin item(String id, double latitude) => DisposalBin.fromMap({
       ...binRow(now),
-      'bin_id': id,
       'bin_code': 'SB-$id',
-      'bin_location': {
-        ...binRow(now)['bin_location'] as Map,
-        'location_name': 'Hall $id',
-        'latitude': latitude,
-        'longitude': 102.8,
-      },
+      'location_name': 'Hall $id',
+      'latitude': latitude,
+      'longitude': 102.8,
     });
     disposals.items = [item('north', 2.6), item('south', 2.5)];
     await open(tester, pickupPoint: const LatLng(2.5, 102.8));
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('home-nearby-bin-south')),
+      find.byKey(const ValueKey('home-nearby-bin-SB-south')),
       180,
     );
     await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(find.byKey(const ValueKey('home-nearby-bin-south'))).dy,
+      tester
+          .getTopLeft(find.byKey(const ValueKey('home-nearby-bin-SB-south')))
+          .dy,
       lessThan(
         tester
-            .getTopLeft(find.byKey(const ValueKey('home-nearby-bin-north')))
+            .getTopLeft(find.byKey(const ValueKey('home-nearby-bin-SB-north')))
             .dy,
       ),
     );
     await open(tester, pickupPoint: const LatLng(2.6, 102.8));
     await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(find.byKey(const ValueKey('home-nearby-bin-north'))).dy,
+      tester
+          .getTopLeft(find.byKey(const ValueKey('home-nearby-bin-SB-north')))
+          .dy,
       lessThan(
         tester
-            .getTopLeft(find.byKey(const ValueKey('home-nearby-bin-south')))
+            .getTopLeft(find.byKey(const ValueKey('home-nearby-bin-SB-south')))
             .dy,
       ),
     );
@@ -458,8 +450,8 @@ void main() {
   testWidgets(
     'failed reads never become a fake zero balance or empty successful history',
     (tester) async {
-      rewards.failure = StateError('offline');
-      disposals.loadError = StateError('offline');
+      rewards.failure = StateError('unavailable');
+      disposals.loadError = StateError('unavailable');
       await open(tester);
       expect(find.text('Points unavailable'), findsOneWidget);
       expect(find.text('0 points'), findsNothing);
@@ -561,7 +553,7 @@ void main() {
     'unavailable bins hide fill readings and real empty bin lists stay empty',
     (tester) async {
       disposals.items = [
-        DisposalBin.fromMap({...binRow(now), 'status': 'offline'}),
+        DisposalBin.fromMap({...binRow(now), 'status': 'unavailable'}),
       ];
       await open(tester);
       expect(find.text('Unavailable'), findsOneWidget);
@@ -592,7 +584,7 @@ void main() {
       final sharedCard = find.byType(SmartBinLocationCard);
       await tap(tester, sharedCard);
       expect(find.byType(SmartBinDetailsPage), findsNothing);
-      expect(openedBin, binId);
+      expect(openedBin, binCode);
       expect(tester.takeException(), isNull);
     },
   );

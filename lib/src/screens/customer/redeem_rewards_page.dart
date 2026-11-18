@@ -7,7 +7,7 @@ import '../../services/reward_store.dart';
 import '../../services/reward_voucher_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
-import '../../widgets/app_notice.dart';
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_loading_indicator.dart';
 
 class RedeemRewardsPage extends StatefulWidget {
@@ -15,9 +15,11 @@ class RedeemRewardsPage extends StatefulWidget {
     super.key,
     required this.rewards,
     required this.vouchers,
+    this.ownedOnly = false,
   });
   final RewardStore rewards;
   final RewardVoucherStore? vouchers;
+  final bool ownedOnly;
   @override
   State<RedeemRewardsPage> createState() => _RedeemRewardsPageState();
 }
@@ -112,24 +114,20 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
 
   Future<void> redeem(RewardOffer offer) async {
     final request = epoch, requestOwner = owner;
-    final yes = await showEcoDialog<bool>(
+    final yes = await showEcoConfirmation(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Redeem voucher?'),
-        content: Text(
-          '${offer.title}\n${offer.pointsCost} points will be deducted.\nValid for ${offer.validityDays} days.\n${offer.terms}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm redemption'),
-          ),
-        ],
-      ),
+      title: 'Redeem voucher?',
+      target: offer.title,
+      subtitle: '${offer.pointsCost} points',
+      message:
+          '${offer.pointsCost} points will be deducted.\nValid for ${offer.validityDays} days.\n${offer.terms}',
+      confirmLabel: 'Confirm redemption',
+      canConfirm: () =>
+          mounted &&
+          request == epoch &&
+          owner == requestOwner &&
+          !busy &&
+          !loading,
     );
     if (yes != true ||
         !mounted ||
@@ -172,8 +170,10 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
     return AppPage(
       children: [
         ScreenTitle(
-          title: 'Redeem rewards',
-          subtitle: 'Choose a voucher for your next order',
+          title: widget.ownedOnly ? 'My vouchers' : 'Redeem rewards',
+          subtitle: widget.ownedOnly
+              ? 'Your redeemed vouchers and their status'
+              : 'Choose a voucher for your next order',
           trailing: IconButton(
             tooltip: 'Refresh vouchers',
             onPressed: loading || busy ? null : load,
@@ -189,101 +189,104 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
             child: Text(error!, style: const TextStyle(color: AppColors.red)),
           ),
         if (account != null) ...[
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${account!.totalPoints} points',
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.green,
+          if (!widget.ownedOnly) ...[
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${account!.totalPoints} points',
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.green,
+                    ),
                   ),
-                ),
-                const Text('Available to redeem'),
-              ],
+                  const Text('Available to redeem'),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Voucher options',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                if (offers.isEmpty && !loading)
-                  const Text('No vouchers are currently available.'),
-                for (final offer in offers)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: OutlinedButton(
-                      onPressed: busy || loading || !offer.inStock
-                          ? null
-                          : () => setState(() => selected = offer.offerId),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: selected == offer.offerId
-                            ? AppColors.greenSoft
-                            : null,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          children: [
-                            Icon(
-                              selected == offer.offerId
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(child: Text(offer.title)),
-                            const SizedBox(width: 8),
-                            Text('${offer.pointsCost} pts'),
-                          ],
+            const SizedBox(height: 16),
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Voucher options',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 12),
+                  if (offers.isEmpty && !loading)
+                    const Text('No vouchers are currently available.'),
+                  for (final offer in offers)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: OutlinedButton(
+                        onPressed: busy || loading || !offer.inStock
+                            ? null
+                            : () => setState(() => selected = offer.offerId),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: selected == offer.offerId
+                              ? AppColors.greenSoft
+                              : null,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            children: [
+                              Icon(
+                                selected == offer.offerId
+                                    ? Icons.radio_button_checked
+                                    : Icons.radio_button_off,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(offer.title)),
+                              const SizedBox(width: 8),
+                              Text('${offer.pointsCost} pts'),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                if (moreOffers)
-                  TextButton(
-                    onPressed: loading || busy
-                        ? null
-                        : () => load(nextOffers: true),
-                    child: const Text('More options'),
-                  ),
-                if (selection != null) ...[
-                  Text(
-                    'Minimum order: RM ${(selection.minimumSpendCents / 100).toStringAsFixed(2)} · Valid ${selection.validityDays} days',
-                  ),
-                  Text(selection.terms),
-                  const SizedBox(height: 12),
-                ],
-                FilledButton.icon(
-                  onPressed: !affordable || busy || loading
-                      ? null
-                      : () => redeem(selection),
-                  icon: const Icon(Icons.redeem),
-                  label: Text(busy ? 'Redeeming…' : 'Redeem voucher'),
-                ),
-                if (selection != null && !affordable && selection.inStock)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'You do not have enough points for this voucher.',
+                  if (moreOffers)
+                    TextButton(
+                      onPressed: loading || busy
+                          ? null
+                          : () => load(nextOffers: true),
+                      child: const Text('More options'),
                     ),
+                  if (selection != null) ...[
+                    Text(
+                      'Minimum order: RM ${(selection.minimumSpendCents / 100).toStringAsFixed(2)} · Valid ${selection.validityDays} days',
+                    ),
+                    Text(selection.terms),
+                    const SizedBox(height: 12),
+                  ],
+                  FilledButton.icon(
+                    onPressed: !affordable || busy || loading
+                        ? null
+                        : () => redeem(selection),
+                    icon: const Icon(Icons.redeem),
+                    label: Text(busy ? 'Redeeming…' : 'Redeem voucher'),
                   ),
-              ],
+                  if (selection != null && !affordable && selection.inStock)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'You do not have enough points for this voucher.',
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'My vouchers',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-          ),
+            const SizedBox(height: 20),
+          ],
+          if (!widget.ownedOnly)
+            const Text(
+              'My vouchers',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
           if (owned.isEmpty && !loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 14),

@@ -67,3 +67,72 @@ class MemoryVoucherStore implements RewardVoucherStore {
     return 'voucher-1';
   }
 }
+
+class MemoryAdminOfferStore extends MemoryVoucherStore
+    implements AdminRewardOfferStore {
+  MemoryAdminOfferStore(super.rewards);
+  final createdOffers = <Map<String, dynamic>>[];
+  final publicationChanges = <(String, bool)>[];
+  final editedOffers = <(RewardOffer, Map<String, dynamic>)>[];
+  final deletedOffers = <RewardOffer>[];
+  int offerLoads = 0;
+  @override
+  Future<RewardPage<RewardOffer>> offers({String? after}) async {
+    offerLoads++;
+    if (failure != null) throw failure!;
+    return RewardPage(catalogue, false);
+  }
+
+  @override
+  Future<void> createOffer(Map<String, dynamic> offer) async {
+    if (failure != null) throw failure!;
+    createdOffers.add(offer);
+    catalogue = [
+      ...catalogue,
+      RewardOffer.fromMap({
+        ...offerRow(id: 'created-${createdOffers.length}'),
+        ...offer,
+        'is_active': false,
+      }),
+    ];
+  }
+
+  @override
+  Future<void> publishOffer(RewardOffer original, bool active) async {
+    if (failure != null) throw failure!;
+    final id = original.offerId;
+    publicationChanges.add((id, active));
+    catalogue = catalogue
+        .map(
+          (offer) => offer.offerId != id
+              ? offer
+              : RewardOffer.fromMap({...offer.toMap(), 'is_active': active}),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> editOffer(RewardOffer offer, Map<String, dynamic> data) async {
+    if (pending != null) await pending!.future;
+    if (failure != null) throw failure!;
+    editedOffers.add((offer, data));
+    catalogue = catalogue
+        .map(
+          (o) => o.offerId == offer.offerId
+              ? RewardOffer.fromMap({
+                  ...offer.toMap(),
+                  ...data,
+                  'version': offer.version + 1,
+                })
+              : o,
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> deleteOffer(RewardOffer offer) async {
+    if (failure != null) throw failure!;
+    deletedOffers.add(offer);
+    catalogue = catalogue.where((o) => o.offerId != offer.offerId).toList();
+  }
+}

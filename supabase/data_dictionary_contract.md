@@ -1,5 +1,441 @@
 # Project 1 section 4.2.2 data contract
 
+## Smart Bin/reward notifications — applied 18 November 2026
+
+Rechecked the original extracted Project 1 section 4.2.2 reward account,
+transaction, bin, QR, disposal and recognition tables against their mappings,
+plus the approved shared notification/voucher extensions. All original and
+approved attributes are retained; no business attribute or identifier is renamed.
+
+Additional attributes were reported to and approved by the owner:
+
+| Entity | Attribute | Type / mapping | Purpose |
+| --- | --- | --- | --- |
+| `notification` | `related_code` | nullable text → `AppNotification.relatedCode` | Permanent readable bin key for an alert's link; UUID `related_id` is retained for disposal/QR/reward/voucher IDs. |
+| `smart_bin_notification_private.bin_state` | `bin_code` | varchar PK/FK to `smart_bin.bin_code`, delete cascades | One private checkpoint per bin. |
+| same | `fill_band` | smallint, 0–2 | Last observed below-70 / 70–below-90 / 90–100 band. |
+| same | `connected` | boolean | Previous observed ESP32 connection for transition detection. |
+| same | `ever_connected` | boolean | Prevents disconnect warnings for never-connected bins. |
+| same | `episode` | nonnegative bigint | Distinguishes recurring alerts after recovery. |
+| same | `last_contact_at` | nullable timestamptz | Last eligible authenticated contact observed by the monitor. |
+| same | `updated_at` | timestamptz | Checkpoint observation time. |
+| `smart_bin_notification_private.runtime` | `singleton` | boolean PK, true only | One monitor installation record. |
+| same | `started_at` | timestamptz | Suppresses historical disposal/expiry backfill. |
+| same | `last_run_at` | nullable timestamptz | Last completed background/global check. |
+
+The notification model also now exposes existing `recipient_id`,
+`announcement_id` and `dedupe_key` as nullable `recipientId`, `announcementId`
+and `dedupeKey` for complete read-model retention. These are existing columns,
+not new attributes. Older response fixtures may omit optional link metadata.
+All 14 notification attributes remain represented. Private checkpoint entities
+are server-only; no device credential/identifier enters notification bodies.
+
+Existing notification/category constraints retain every old value and add
+`smart_bin`. Existing related types retain booking/order/announcement and add
+smart_bin/disposal/qr_session/reward_transaction/reward_voucher. The new 21 event
+settings use the existing complete `notification_setting` entity and admin
+controls. No extra settings columns, public connection status or financial data
+are introduced. The optional minute-by-minute cron job is infrastructure state.
+
+`smart_bin_notifications_20261118.sql` was applied after separate owner approval. It changes
+no existing bins, credentials, point rules, wallet balances, vouchers or business
+functions. Installation adds only the link metadata, private checkpoints, event
+settings, triggers/indexes, helper functions and optional scheduler entry. New
+events are in-app only; original email delivery events remain unchanged.
+Live read-only checks confirmed the complete schema, exact installed functions,
+permissions, all 21 enabled event settings and unchanged business-data fingerprints.
+The active background job also completed a scheduled run successfully. See
+[event matrix, scope and checks](../docs/smart_bin_notifications_20261118.md).
+
+## Voucher catalogue edit and delete — applied 18 November 2026
+
+Checked the section 4.2.2 extraction (`report_all_tables.json`, tables 12–13)
+against the original reward account/transaction mappings and the approved
+voucher extension below. All original fields and all 17 offer attributes remain.
+One additional attribute was reported to and approved by the owner: `reward_offer.deleted_at`
+(nullable TIMESTAMPTZ), mapped to `RewardOffer.deletedAt`. The complete model and
+optimistic snapshot retain 18 attributes; older responses parse its absence as
+null. No existing column or status is renamed or omitted.
+
+Deleting disables the logical offer and marks its latest version for removal
+from the catalogue. Old versions and all customer entitlements/ledger links
+remain. Editing creates an immutable replacement version internally; the UI
+shows only the latest offer. Its cumulative redeemed count and total stock limit
+continue from the previous version, preventing an edit from replenishing stock.
+Published state and availability dates are retained on edit. Issued vouchers
+continue to reference the old immutable terms, cost, discount and validity.
+
+`reward_offer_admin_actions_20261118.sql` adds the nullable field/CHECK, three
+protected public admin functions and a private snapshot helper; it updates the
+existing offer creation/publication, immutability and catalogue functions.
+Installation changes no existing offer data, balances, redemptions or checkout
+functions. The exact SQL was applied after separate owner approval; read-only
+checks confirmed its function bodies, permissions, complete attribute retention
+and unchanged business-data fingerprints. Local validation and installed scope are recorded in
+[the implementation note](../docs/reward_offer_admin_actions_20261118.md).
+
+## Hidden Smart Bin rule keys — 18 November 2026
+
+The owner requested item type instead of a manually managed rule key. Rechecked
+the existing section 4.2.2 mappings and approved shared rule extensions: no
+attribute/model/table is omitted or renamed. `reward_rule.rule_key` remains the
+immutable logical history key. The Smart Bin create/edit form hides it; new
+forms supply an item-prefixed UUID key through the existing protected save RPC.
+The UUID token is generated once per form and stays within the existing 100-char
+limit, allowing new independent rules after deletion without reusing old keys.
+Edits always send the exact existing key. This adds no attributes or schema/API
+changes and rewrites no stored keys, rates or records. The fixed reward-source
+control is also hidden on Smart Bin edits. Other source forms retain their
+existing controls. Existing typed 18-attribute optimistic snapshots remain.
+
+## Rule deletion and card actions — applied 18 November 2026
+
+The owner requested pencil/three-dot controls, status changes inside Edit and
+Delete rule in the menu. Rechecked original section 4.2.2 reward/QR/disposal
+attributes against the existing mappings: all original and approved fields
+remain. One additional nullable attribute was separately reported and approved:
+`reward_rule.deleted_at timestamptz`, mapping to `RewardRule.deletedAt`. NULL is
+unmarked; a timestamp removes the logical rule from the current list while its
+row and ledger references remain. The complete model/snapshot has 18 attributes.
+Older backend responses omit the new property and parse as null.
+
+Existing stored `is_active` is retained. Deleting stops all published revisions
+under the logical key, marks only the latest row and adds an audit entry without
+changing previous awards. A CHECK and updated immutable guard prohibit an
+active deleted row and resurrection through old publication/create calls.
+Latest-only reads cannot expose older rows after a deletion. Direct app writes
+remain denied. The UI's `_action`/discard marker is transient and never sent as
+rule entity data. No status values, IDs or other attributes are renamed/removed.
+
+`reward_rule_delete_20261117.sql` was applied after separate owner approval on
+18 November 2026; it adds
+one column/CHECK, replaces five rule functions and adds a protected delete RPC.
+Installation deletes/deactivates no rules, alters no rates/balances and changes
+no other entities or hardware functions. Live read-only source, role, schema and
+existing-data preservation checks passed. See
+[scope and checks](../docs/reward_rule_delete_20261118.md).
+
+## Simple Smart Bin rule editing — applied 17 November 2026
+
+The owner requested a simple points form and Edit rule instead of copy/version
+controls. Rechecked extracted Project 1 section 4.2.2 reward, QR and disposal
+attributes: all original and approved attributes remain. No entity/column is
+added, removed or renamed. `RewardRule.toMap()` maps all 17 existing snake_case
+rule attributes back from the complete Dart model for a typed optimistic
+snapshot; dates are UTC ISO timestamps. This is transient request data only.
+
+The Smart Bin UI hides weight/cap/campaign/date controls. The new admin API
+derives fixed-item values: cap equals points (minimum 1 for zero-point rules),
+zero weight/campaign rates, no end/campaign dates, and starts on publication or
+published edit. The shared stored fields and advanced Home Collection/Marketplace
+forms remain. Existing rule-key/source/item-type identities stay fixed on edit.
+
+Editing retains earlier rule rows and their ledger references internally using
+existing `version`, while a new latest-only read shows one logical rule per key.
+No previous award is recalculated. Unchanged saves are no-ops; stale snapshots
+and conflicting publications are rejected atomically. Existing immutability,
+reward, hardware and customer functions are unchanged. Three protected admin
+functions in `reward_rule_simple_admin_20261117.sql` were installed after
+separate owner approval on 17 November 2026. Read-only installed-source, grants,
+role and preservation checks passed. Installation changed no existing records. See
+[implementation and checks](../docs/reward_rule_simple_admin_20261117.md).
+
+## Initial Smart Bin point rates — published 17 November 2026
+
+Following the owner's delegated choice and explicit instruction to save the
+stated rates, four existing `reward_rule` records were created and published:
+USB cable 10, wired earphones 15, phone charger 20 and computer mouse 20 points
+per accepted disposal. Each cap equals its base points; weight/campaign rates
+are zero. No attributes, schema, models or functions changed. Existing audits
+record creation/publication, and no historical earnings/balances were changed.
+See [configuration and verification](../docs/smart_bin_item_type_rates_20261117.md).
+
+## Smart Bin item-type rewards — applied 17 November 2026
+
+The owner removed load-cell/HX711 weighing from the FYP. Checked the original
+extracted section 4.2.2 QR/disposal/reward tables against the mappings below:
+all six original QR fields, seven disposal fields, five reward-account fields
+and seven reward-transaction fields remain, including the approved bin-code
+mapping. No original attribute is added, dropped or renamed. Weight was not an
+original disposal attribute. All approved later entity attributes also remain.
+
+`reward_rule.weight_points_per_kg` / `RewardRule.weightPointsPerKg` remain shared
+compatibility attributes for other modules and immutable historical versions.
+New Smart Bin rules save zero for that attribute; Smart Bin calculations ignore
+it even on older rules. Points use item type, configured base points, existing
+eligible campaign bonus and cap. Home Collection/Marketplace behavior is intact.
+No schema attributes are added. `SmartBinDemoData.itemTypeRewards` maps transient
+RPC `reward_basis=item_type`; it is not stored. New demo receipts omit the old
+`weight_kg` key; old receipts remain. Demo reads no longer project
+`demo_weight_kg`, and customer demo screens have no weight field.
+
+Compatibility RPC weight parameters retain their signatures, but Smart Bin
+actions neither require nor use/store them. New Smart Bin ledger breakdowns omit
+weight inputs/components; existing immutable entries and balances remain.
+`smart_bin_item_type_rewards_20261117.sql` was separately approved and applied
+on 17 November 2026. Installed source, grants, role checks and all preservation
+fingerprints passed. It replaces four functions only and changes no stored
+records/rates/switches. See
+[scope and validation](../docs/smart_bin_item_type_rewards_20261117.md).
+
+## Connected customer demo — applied 17 November 2026
+
+The owner revised the sandbox design to save customer demo attempts in normal
+Supabase records and explicitly selected normal-wallet credits for redemption
+testing. Checked against the original section 4.2.2 QR/disposal/reward attributes
+and existing approved mappings/extensions: every attribute remains.
+
+Additional source attributes reported to and explicitly approved by the owner:
+`qr_code_session.is_demo` and `disposal_record.is_demo`, boolean NOT NULL default
+false, mapping to existing complete Dart models' new `isDemo` properties. The
+admin projection inherits the same property. Existing rows are hardware-origin
+by default. Source cannot be toggled after creation; a composite FK preserves
+source consistency between a disposal and its QR. No dictionary identifier,
+status or existing attribute is omitted or renamed.
+
+Explicit nullable-evidence exception: `recorded_by_device_id` and `device_event_id`
+remain on `disposal_record`, but are null only on `is_demo=true` records. CHECKs
+require both for hardware rows and prohibit fabricated device/event IDs on demo
+rows. Used hardware QRs retain all original verification requirements; used demo
+QRs omit only the verified device identity. All other constraints remain.
+
+The existing private workspace gains a `state.connected_results[disposal_id]`
+JSON receipt (`result`, `item_type`, `weight_kg`, `rule_id`, `transaction_id`) for
+retries. It no longer supplies newly created demo records or a fake reward wallet.
+Old sandbox state is retained without automatic migration or conversion to points.
+Transient `storage_mode=normal` identifies the new RPC response; it is not a new
+entity attribute. Existing response `demo_points` now derives each record's net
+points from the normal ledger; `demo_weight_kg`/`demo_rule_id` project the private
+receipt. These are not new public table columns. Normal reward tables/rules and original reward model attributes
+are unchanged; accepted tests post through the existing active-rule reward core.
+
+`smart_bin_connected_demo_20261117.sql` was applied after separate explicit owner
+approval. Read-only source, access and preservation checks passed. Installation
+copied/created no records, credited no wallets, activated no rates and changed no
+approvals/switch values. See
+[design and validation](../docs/smart_bin_connected_demo_20261117.md).
+
+## Smart Bin demo sandbox — applied 17 November 2026
+
+Checked against the original section 4.2.2 QR, disposal and reward attributes
+below, the existing Phase 2A/Phase 3 extensions and the approved `bin_code`
+mapping. The owner requested an explicitly controlled demo workflow before IoT
+integration. All original/approved real entities and their Dart models remain.
+
+Two additional owner-approved private operational entities are:
+`smart_bin_demo_private.access(customer_id, enabled, granted_by, updated_at)` and
+`smart_bin_demo_private.workspace(customer_id, state, updated_at)`. `state` is a
+bounded JSON sandbox with a complete current QR session, disposal records,
+five-attribute wallet and complete reward-transaction shapes. Original snake_case
+keys are retained and parsed using the existing complete Dart models. No new
+real device/verification identity is fabricated: device/event values are null.
+The sandbox keeps current QR state and up to 25 disposal records, not permanent
+session history. Reset intentionally clears that test workspace only.
+
+Additional demo JSON values are explicitly reported: private `qr_hash` (never
+returned), and record `demo`, `demo_weight_kg`, `demo_rule_id`, `demo_sample_rate`,
+`demo_points`. Rule previews read existing rule fields and do not activate them.
+`SmartBinDemoData` is a transient aggregate, not another stored entity. Demo
+wallet/transaction values never enter the actual reward tables or vouchers.
+After separate explicit owner approval, only `smart_bin_demo_20261117.sql` was
+installed and verified on 17 November 2026, adding three role-checked RPCs and
+two empty private tables. Read-only live role/storage checks passed. Existing
+data, rewards, columns, policies and function fingerprints remained unchanged.
+It granted no accounts and left the existing demo switch unchanged (already ON).
+See [design, mappings and setup](../docs/smart_bin_demo_20261117.md).
+
+## Administrator disposal browsing — applied 17 November 2026
+
+Checked against the original section 4.2.2 `disposal_record` attributes below,
+the owner-approved `bin_id` → `bin_code` mapping, and the three approved Phase 2A
+device/verification attributes. `SmartBinAdminDisposal` extends the complete
+`SmartBinDisposal` model and retains every attribute. No entity attributes,
+tables, identifiers, statuses or reward posting rules are changed.
+
+Four additional read-projection values are reported for the owner's review:
+`customer_name` maps from `profiles.display_name` through `customer.user_id`;
+`location_name` maps from the existing `smart_bin.location_name`;
+`awarded_points` sums existing matching Smart Bin earn entries in the customer's
+reward account; `reversed_points` sums their matching full ledger reversals.
+These map to Dart `customerName`, `locationName`, `awardedPoints` and
+`reversedPoints`, respectively. They are joined/derived response values, not
+new stored attributes. Net points, search, date period, sorting and pagination
+are transient. After separate explicit owner approval, only the admin-only
+`admin_list_smart_bin_disposals` read function was installed and verified on
+17 November 2026. Live read-only role checks passed; existing data, rewards,
+columns, policies and function fingerprints remained unchanged. See
+[implementation and checks](../docs/smart_bin_admin_disposals_20261117.md).
+
+## Administrator sorting — applied 12 November 2026
+
+Checked against the section 4.2.2 mapping below. All nine approved directory
+attributes, four stored statuses and history mappings remain unchanged.
+`smart_bin_admin_sorting_20261111.sql` adds an admin-only read RPC with a
+whitelisted `p_sort` parameter. Sort options/controller selection and the internal
+ordering rank are transient values, not stored or additional response attributes.
+Existing list and mutation contracts remain intact. After separate explicit owner
+approval, only this read function was installed and verified on 12 November 2026.
+All stored records and pre-existing function fingerprints remain unchanged. See
+[sorting design and verification](../docs/smart_bin_admin_sorting_20261111.md).
+
+## Administrator All filter — applied 11 November 2026
+
+The owner requested All to include archived bins. Checked against the existing
+section 4.2.2 mapping: all nine approved attributes, four stored status values and
+history mappings remain unchanged. `smart_bin_admin_all_filter_20261111.sql`
+changes only the admin list predicate, adding no stored or response attributes.
+Status-specific views still exclude archived rows; customer directory RLS stays
+unchanged. After separate explicit owner approval, only this correction was
+installed and verified on 11 November 2026, without changing any stored rows. See
+[All filter correction](../docs/smart_bin_admin_all_filter_20261111.md).
+
+## Restore archived Smart Bins — applied 11 November 2026
+
+The owner revised retirement behavior to allow admin restoration. Rechecked
+against the section 4.2.2 mapping below; no attributes are added, omitted or
+renamed. The separately owner-approved `smart_bin_restore_20261111.sql` reuses
+`smart_bin.archived_at`: a timestamp means archived until restoration; NULL means
+current. Restore clears it with status Unavailable, preserves all other fields,
+and leaves old ESP32 credentials revoked. Prior archive timestamps remain in
+the existing audit snapshots. `p_archived_at` is transient confirmation metadata,
+not another stored field. After separate explicit approval, this correction was
+installed and verified on shared Supabase on 11 November 2026. No existing bin
+was restored and all data/reward fingerprints remain unchanged. It supersedes
+the original permanent-retirement rule. See [restore design and verification](../docs/smart_bin_restore_20261111.md).
+
+## Smart Bin retirement extension — applied 11 November 2026
+
+Rechecked the Smart Bin report `(M)GohJiaZhe_Project I Portfolio.pdf`, section
+4.2.2, PDF pages 101–102, Tables 4.13–4.14, against the owner-approved merged
+directory below. The owner requested separate Archive and Delete actions.
+All eight deployed directory attributes and all history attributes remain.
+The separately owner-approved `smart_bin_archive_delete_20261111.sql` adds one attribute:
+`smart_bin.archived_at` nullable `timestamptz`, mapping to
+`DisposalBin.archivedAt`. NULL means current; a timestamp means permanently
+retired. It was installed and verified on shared Supabase on 11 November 2026,
+making nine columns; all six existing bins remain current. It is retirement
+metadata, not a fifth status, another identifier or an operating-status field.
+The four status values remain unchanged; an archived bin has status unavailable.
+Actor identity and before/after snapshots use the existing audit log.
+
+`admin_list_smart_bins` also derives transient `can_delete` metadata from the
+absence of disposal, QR-session and private device references. Flutter exposes
+it through `SmartBinAdminResult.deletableCodes`; it is not a stored attribute.
+`lifecycleAvailable` is transient deployment-capability metadata. Existing
+eight-column reads remain compatible before this migration is approved.
+See [archive/delete implementation and deployment boundary](../docs/smart_bin_archive_delete_20261111.md).
+
+## Owner-approved design: one place, one bin — 10 November 2026
+
+**The main migration and separately approved directory RLS correction were deployed
+and verified on 10 November 2026.** See
+[deployment evidence](../docs/smart_bin_deployment_20261110.md). This replaces
+the earlier undeployed two-table administrator-management proposal. Rechecked
+Project 1 section 4.2.2, Tables 4.13–4.14, Smart Bin PDF pages 101–102, against
+the supplied Database.txt. The owner explicitly requested merging `bin_location`
+into `smart_bin` rather than maintaining two entities.
+
+The owner subsequently approved **one permanent readable `bin_code` only**.
+The owner also explicitly approved a single status. The current local design
+has eight `smart_bin` columns: `bin_code, fill_level, status, last_updated,
+location_name, address, latitude, longitude`. This supersedes the previous
+nine/ten/eleven-column drafts. There is no separate operating-status field.
+`status` allows only normal, almost_full, full and unavailable.
+
+Explicit owner-authorized deviations from section 4.2.2:
+
+| Original attribute | Current storage / mapping |
+| --- | --- |
+| `smart_bin.bin_id` | Retired; existing unique `bin_code` is now the primary key |
+| Both former `location_id` attributes | Retired after location-field backfill |
+| Location name/address/coordinates | Same names and values on `smart_bin` |
+| `bin_location.operating_status` | Retired; inactive/maintenance map to the single `status=unavailable` |
+| Legacy status offline/maintenance | Map to unavailable; the other three values remain |
+| `qr_code_session.bin_id` | `qr_code_session.bin_code` varchar, mapped through the original bin code |
+| `disposal_record.bin_id` | `disposal_record.bin_code` varchar, same mapping |
+| Private `device.bin_id` | Private `device.bin_code` varchar, same mapping |
+
+All other original and Phase 2A attributes remain. This is an explicit owner
+revision, not a silent omission or rename. The historical entity table below
+remains the original report transcription; the report ERD/dictionary needs these
+revisions. The PDF is not edited. Codes become immutable. The 10 November
+read-only hosted preflight found one leading TAB on `SB-JHR-001`; the current
+local migration explicitly proposes removing only that tab before key mapping,
+with a collision guard and separate live-write approval still required. Other
+codes remain unchanged. See [preflight evidence](../docs/smart_bin_deployment_preflight_20261110.md).
+The temporary conversion map is discarded on commit; no alternate
+stored bin identifier or compatibility lookup is retained. Unknown consumers
+or data conflicts abort the entire transaction.
+
+`DisposalBin`, `DisposalQrSession` and `SmartBinDisposal` expose `binCode` rather
+than `binId`. `DisposalBinLocation` projects the same row without a location ID.
+The generic customer directory `SmartBinRecord.id` and UI route/selection IDs
+are aliases of that same bin code, not independent stored attributes. Queries
+use the code primary key; the admin UUID-to-code display lookup is removed.
+RPCs use `p_bin_code text` for admin save, customer QR creation and privileged
+provisioning. Old UUID overloads are removed. Device/session/request UUIDs,
+QR token format, secrets, authorization, rate limits and pending-disposal rules
+are preserved. Existing hardware HTTP action parameters remain unchanged.
+
+`p_accepting_disposals` is a transient admin enable request, not a stored
+attribute. `p_expected` and derived `is_unavailable` are transient too. The
+single Unavailable state is a manual disable that telemetry cannot clear.
+New and moved bins are Unavailable. On 11 November the owner requested
+manual enablement without hardware prerequisites: the separate
+`smart_bin_admin_manual_enable_20261111.sql` correction derives the fill status
+from the saved reading and preserves all timestamps. It was installed and
+verified after explicit owner approval. QR hardware-readiness checks remain
+unchanged. See
+[manual enable correction](../docs/smart_bin_manual_enable_20261111.md).
+The owner then clarified that enabling must require a connected ESP32, but not
+a recent fill reading. The separate
+`smart_bin_admin_connected_enable_20261111.sql` correction enforces the existing
+device connection window only, preserving all stored fields and QR guards.
+It was installed and verified after separate explicit approval, superseding the
+manual-enable rule.
+See [connected-only enable design](../docs/smart_bin_connected_enable_20261111.md).
+The owner earlier
+approved displaying the saved status directly on customer pages, matching the
+administrator view, instead of changing its label when readings become old.
+The existing `last_updated` remains visible separately; `SmartBinRecord.lastUpdated`
+now exposes that same dictionary attribute for customer details, not a new stored
+field. QR creation still checks recent readings and device connection on the
+server. No second availability flag/reason column is introduced.
+
+Monitoring fields are not editable;
+active QR/deposit guards and atomic audit writes remain. The conversion verifies
+all linked rows, device credentials and state against mapped before-images.
+Existing audit snapshots, reward/user entities and teammate function bodies are
+unchanged. See [current schema, API, migration and limitations](../docs/smart_bin_admin_management.md).
+
+## Administrator connection display — 11 November 2026
+
+Rechecked Project 1 section 4.2.2 against extracted report tables 23–24 and the
+owner-approved eight-column merged directory above. All current attributes
+remain. The owner requested just Connected/Disconnected, grouping missing
+devices with devices that stopped communicating, without reason explanations.
+No persisted connection-status field, table, device attribute or bin status is
+added. The `admin_smart_bin_connections(text[])` read-only RPC derives
+temporary `server_time` and `connected_until` response metadata from the existing
+private `device.bin_code`, `revoked_at` and `last_seen_at` fields. It exposes no
+device identifiers or credentials and requires an active administrator.
+`SmartBinConnectionSnapshot` and the optional result metadata are transient
+display values. The owner separately approved this read function, and it was
+installed and verified on shared Supabase on 11 November 2026; no directory or
+device data changed.
+See [design and deployment boundary](../docs/smart_bin_connections_20261111.md).
+
+## Smart Bin administrator read-only foundation — 10 November 2026
+
+Rechecked Smart Bin Project 1 section 4.2.2, PDF pages 101–104, Tables
+4.13–4.16, against the attributes below. The administrator views reuse the
+unchanged complete `DisposalBin`, `DisposalBinLocation`, `DisposalQrSession`,
+and `SmartBinDisposal` models, including all Phase 2A additions. No entity or
+persisted attribute is added, omitted, renamed, or changed. `SmartBinAdminResult`
+contains transient page rows, a lookahead flag, and a joined bin-ID/code lookup;
+these are display/pagination data only. IDs and timestamp mappings remain the
+existing Phase 2A mappings. See [administrator foundation](../docs/smart_bin_admin_foundation.md).
+
 ## Lifetime earned points and accepted-item guidance — 6 November 2026
 
 Rechecked both supplied PDFs, section 4.2.2 (Smart Bin report PDF p.95 and

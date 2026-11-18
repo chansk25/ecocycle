@@ -14,6 +14,7 @@ class Fixture {
   final now = DateTime.now().toUtc();
   final requests = <http.Request>[];
   String? missing;
+  String missingCode = 'PGRST202';
   Completer<void>? pendingHistory;
   String get token {
     String part(Object value) =>
@@ -30,7 +31,7 @@ class Fixture {
       final path = request.url.path.split('/').last;
       if (path == missing) {
         return http.Response(
-          jsonEncode({'code': 'PGRST202', 'message': 'Function absent'}),
+          jsonEncode({'code': missingCode, 'message': 'Backend absent'}),
           404,
           request: request,
           headers: {'content-type': 'application/json'},
@@ -109,7 +110,7 @@ void main() {
       for (final call in <Future<Object?> Function()>[
         store.bins,
         store.load,
-        () => store.create(binId),
+        () => store.create(binCode),
         () => store.cancel(sessionId),
         () => store.detail(disposalId),
       ]) {
@@ -154,7 +155,7 @@ void main() {
     'creation and cancellation use exact Phase 2A contracts and no device or reward calls',
     () async {
       await fixture.signIn();
-      final qr = await store.create(binId);
+      final qr = await store.create(binCode);
       expect(qr.payload, qrPayload);
       expect(qr.session.customerId, customerId);
       await store.cancel(sessionId);
@@ -162,7 +163,7 @@ void main() {
           .where((r) => r.url.path.contains('/rpc/'))
           .toList();
       expect(rpc.length, 2);
-      expect(jsonDecode(rpc[0].body), {'p_bin_id': binId});
+      expect(jsonDecode(rpc[0].body), {'p_bin_code': binCode});
       expect(jsonDecode(rpc[1].body), {'p_qr_session_id': sessionId});
       expect(
         rpc.every(
@@ -173,15 +174,21 @@ void main() {
     },
   );
 
-  test('real bin dictionary fields and location join are preserved', () async {
-    await fixture.signIn();
-    final bin = (await store.bins()).single;
-    expect(bin.binCode, 'SB-JHR-001');
-    expect(bin.location.locationName, 'Community Hall');
-    expect(bin.location.operatingStatus, 'active');
-    expect(bin.lastUpdated, fixture.now);
-    expect(bin.fillLevel, 40);
-  });
+  test(
+    'all merged bin and location attributes are read without a join',
+    () async {
+      await fixture.signIn();
+      final bin = (await store.bins()).single;
+      expect(bin.binCode, 'SB-JHR-001');
+      expect(bin.location.locationName, 'Community Hall');
+      expect(bin.lastUpdated, fixture.now);
+      expect(bin.fillLevel, 40);
+      final select = fixture.requests.last.url.queryParameters['select']!;
+      expect(select, contains('location_name'));
+      expect(select, isNot(contains('operating_status')));
+      expect(select, isNot(contains('(')));
+    },
+  );
 
   test(
     'missing RPC stays an error, with an actionable deployment message',
@@ -189,13 +196,30 @@ void main() {
       await fixture.signIn();
       fixture.missing = 'create_smart_bin_qr_session';
       try {
-        await store.create(binId);
+        await store.create(binCode);
         fail('Must not invent a QR');
       } catch (error) {
         expect(disposalErrorMessage(error), contains('not available yet'));
       }
     },
   );
+
+  for (final code in ['42703', 'PGRST204']) {
+    test(
+      'missing merged columns $code show a setup error instead of invented bins',
+      () async {
+        await fixture.signIn();
+        fixture.missing = 'smart_bin';
+        fixture.missingCode = code;
+        try {
+          await store.bins();
+          fail('Expected a backend setup error');
+        } catch (error) {
+          expect(disposalErrorMessage(error), contains('not available yet'));
+        }
+      },
+    );
+  }
 
   test('late history response is rejected after logout', () async {
     await fixture.signIn();

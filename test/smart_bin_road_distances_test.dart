@@ -99,7 +99,7 @@ void main() {
         expect(await source.distances(origin, [a, b]), [null, null]);
       }
       final source = OsrmSmartBinRoadDistanceSource(
-        client: MockClient((_) async => throw StateError('offline')),
+        client: MockClient((_) async => throw StateError('unavailable')),
       );
       expect(await source.distances(origin, [a]), [null]);
       expect(await source.distances(origin, [const LatLng(91, 0)]), [null]);

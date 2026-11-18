@@ -220,6 +220,7 @@ class _CustomerShellState extends State<CustomerShell> {
 
     return [
       SmartBinHomePage(
+        notificationStore: widget.notificationStore,
         roadDistances: _roads,
         onNavigate: _setIndex,
         onOpenBin: _showBinOnMap,

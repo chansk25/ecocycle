@@ -19,8 +19,8 @@ void main() {
           'normal',
           'almost_full',
           'full',
-          'offline',
-          'maintenance',
+          'unavailable',
+          'unavailable',
         ].indexed)
           SmartBinRecord(
             id: '$i',
@@ -95,7 +95,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      for (final status in ['offline', 'maintenance', 'full', 'normal']) {
+      for (final status in ['unavailable', 'unavailable', 'full', 'normal']) {
         final bin = SmartBinRecord(
           id: 'test-bin',
           binCode: 'SB-JHR-001',
@@ -151,7 +151,7 @@ void main() {
           tester.getRect(badge).right,
           closeTo(tester.getRect(find.byType(LayoutBuilder)).right, .01),
         );
-        if (status == 'offline' || status == 'maintenance') {
+        if (status == 'unavailable' || status == 'unavailable') {
           expect(find.text('Fill level'), findsNothing);
           expect(find.text('${bin.fillLevel}%'), findsNothing);
           expect(find.byType(FillMeter), findsNothing);
@@ -174,8 +174,8 @@ void main() {
   );
 
   for (final status in [
-    'offline',
-    'maintenance',
+    'unavailable',
+    'unavailable',
     'normal',
     'almost_full',
     'full',
@@ -199,6 +199,7 @@ void main() {
               : 35,
           status: status,
           sensorBattery: 0,
+          lastUpdated: DateTime(2020, 1, 1, 12, 30),
         );
         final pin = smartBinMapPin(record);
         await tester.pumpWidget(
@@ -222,6 +223,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SmartBinDetailsPage), findsOneWidget);
         expect(find.text('Smart Bin details'), findsOneWidget);
+        expect(find.text('Last bin update: 01/01/2020 12:30'), findsOneWidget);
         expect(
           tester
               .widget<Text>(
@@ -236,7 +238,7 @@ void main() {
         );
         expect(find.text(record.locationName), findsOneWidget);
         expect(find.textContaining('SB-JHR-001'), findsOneWidget);
-        final unavailable = status == 'offline' || status == 'maintenance';
+        final unavailable = status == 'unavailable' || status == 'unavailable';
         expect(find.text('Status'), findsNothing);
         expect(find.text(smartBinStatusLabel(status)), findsOneWidget);
         final statusBadge = find.widgetWithText(

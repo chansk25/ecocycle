@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:ecocycle/src/models/reward_data.dart';
+import 'package:ecocycle/src/models/reward_voucher_data.dart';
 import 'package:ecocycle/src/screens/customer/redeem_rewards_page.dart';
 import 'package:ecocycle/src/screens/customer/voucher_picker_page.dart';
 import 'package:ecocycle/src/services/reward_store.dart';
@@ -17,6 +18,29 @@ void main() {
     vouchers = MemoryVoucherStore(rewards);
   });
   tearDown(() => rewards.close());
+  testWidgets(
+    'notification destination shows owned vouchers without redemption controls',
+    (tester) async {
+      vouchers.owned = [RewardVoucher.fromMap(voucherRow())];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: RedeemRewardsPage(
+              rewards: rewards,
+              vouchers: vouchers,
+              ownedOnly: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('My vouchers'), findsOneWidget);
+      expect(find.text('RM5 Marketplace voucher'), findsOneWidget);
+      expect(find.text('Voucher options'), findsNothing);
+      expect(find.text('Redeem voucher'), findsNothing);
+    },
+  );
   Future<void> open(WidgetTester tester, {int points = 2000}) async {
     rewards.account = RewardAccount.fromMap(walletRow(points: points));
     await tester.pumpWidget(
@@ -87,6 +111,33 @@ void main() {
       expect(find.text('2000 points'), findsOneWidget);
       expect(vouchers.owned, isEmpty);
       expect(find.textContaining('Response unavailable'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'cancelling voucher confirmation preserves the wallet and sends no redemption',
+    (tester) async {
+      await open(tester);
+      await choose(tester);
+      await tester.tap(find.text('Redeem voucher'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(vouchers.redemptions, 0);
+      expect(find.text('2000 points'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'an account change while confirming redemption sends no request',
+    (tester) async {
+      await open(tester);
+      await choose(tester);
+      await tester.tap(find.text('Redeem voucher'));
+      await tester.pumpAndSettle();
+      rewards.switchAccount(null);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm redemption'));
+      await tester.pumpAndSettle();
+      expect(vouchers.redemptions, 0);
     },
   );
   testWidgets('pending redemption disables repeated actions until response', (

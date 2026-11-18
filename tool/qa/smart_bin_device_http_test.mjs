@@ -29,6 +29,7 @@ test('missing, malformed and wrong-separator device credentials fail before RPC'
 test('customer handover QR, unknown actions and client reward/acceptance fields are refused', async () => {
   for (const body of [
     {action:'verify',qr_payload:`ecocycle:handover:${session}:123456`,request_id:randomUUID()},
+    {action:'verify',qr_payload:`ecocycle:demo-disposal:v1:${session}:${token}`,request_id:randomUUID()},
     {action:'provision'}, {action:'heartbeat',points:100},
     {action:'record_disposal',qr_session_id:session,event_id:randomUUID(),disposal_status:'accepted'},
     {action:'verify',qr_payload:payload,request_id:'invalid'},

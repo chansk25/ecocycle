@@ -121,6 +121,12 @@ the publishing transaction must serialize and reject overlaps.
 
 Proposed initial formula, pending approval:
 
+Smart Bin scope revised by the owner on 17 November 2026, without weighing:
+
+`smart_bin_points = min(max_points, base_points + eligible_campaign_bonus)`
+
+The shared engine retains the original formula for other reward sources:
+
 `points = min(max_points, floor(base_points + verified_weight_kg * weight_points_per_kg + eligible_campaign_bonus))`
 
 When validated weight is unavailable, the optional weight component is zero;
@@ -197,8 +203,8 @@ At Phase 6, either acceptance and earning commit atomically or acceptance
 creates a durable award job in the same transaction. Retried workers use the
 same global source key. A pending/unclassified disposal, QR scan, rejected item,
 manual-review case or abandoned session receives no actual points. The current
-disposal schema lacks verified weight/recognition linkage; add those through a
-separately approved Phase 5 dictionary design, not ad hoc reward columns now.
+disposal schema needs trusted recognition linkage through a separately approved
+Phase 5 design. Smart Bin no longer requires weight or a load cell.
 Notifications/reporting consume committed movements; they do not trigger awards.
 
 ## 6. profiles.reward_points compatibility and provisioning

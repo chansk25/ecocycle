@@ -190,7 +190,7 @@ void main() {
       if (failure == 'no route') {
         routes.result = null;
       } else {
-        routes.error = StateError('offline');
+        routes.error = StateError('unavailable');
       }
       await open(tester);
       expect(find.byType(PolylineLayer), findsNothing);

@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 // Keep these interaction tests independent of network tiles and Supabase.
 class _OfflineTiles extends TileProvider {
@@ -132,8 +133,47 @@ void main() {
     expect(camera.zoom, 16);
   }
 
-  Future<void> nearby(WidgetTester tester) async {
-    await tap(tester, find.byKey(const ValueKey('bin-nearby')));
+  String sortValue(WidgetTester tester) => tester
+      .widget<PopupMenuButton<dynamic>>(find.byKey(const ValueKey('bin-sort')))
+      .initialValue
+      .toString()
+      .split('.')
+      .last;
+
+  Future<void> selectSort(WidgetTester tester, String label) async {
+    await tap(tester, find.byKey(const ValueKey('bin-sort')));
+    await tap(tester, find.text(label).last);
+  }
+
+  Future<void> nearby(WidgetTester tester) => selectSort(
+    tester,
+    sortValue(tester) == 'distanceNearest'
+        ? 'Default'
+        : 'Distance: nearest first',
+  );
+
+  Future<void> expectDistanceDisabled(WidgetTester tester) async {
+    await tap(tester, find.byKey(const ValueKey('bin-sort')));
+    for (final label in [
+      'Distance: nearest first',
+      'Distance: furthest first',
+    ]) {
+      expect(
+        tester
+            .widget<PopupMenuItem<dynamic>>(
+              find.ancestor(
+                of: find.text(label).last,
+                matching: find.byWidgetPredicate(
+                  (widget) => widget is PopupMenuItem,
+                ),
+              ),
+            )
+            .enabled,
+        isFalse,
+      );
+    }
+    Navigator.of(tester.element(find.byKey(const ValueKey('bin-sort')))).pop();
+    await tester.pumpAndSettle();
   }
 
   testWidgets(
@@ -151,6 +191,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(routeSource.calls, 1);
       expect(shown(tester), ['5', '1', '3']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'sort menu orders both distance directions and fill levels without losing map selection',
+    (tester) async {
+      routeSource.overrides[routeSource.key(bin(1).point)] = 8;
+      routeSource.overrides[routeSource.key(bin(2).point)] = 2;
+      routeSource.overrides[routeSource.key(bin(3).point)] = null;
+      routeSource.overrides[routeSource.key(bin(4).point)] = 5;
+      await open(tester, [
+        bin(1, fill: 80, status: 'almost_full'),
+        bin(2, fill: 10),
+        bin(3, fill: 95, status: 'full'),
+        bin(4, status: 'unavailable'),
+      ], pickupPoint: bin(5).point);
+      await tap(tester, find.byKey(const ValueKey('bin-result-1')));
+      final camera = map(tester).mapController!;
+      camera.move(const LatLng(2.4, 102.7), 12);
+      await tester.pumpAndSettle();
+      await selectSort(tester, 'Distance: nearest first');
+      expect(shown(tester), ['2', '4', '1', '3']);
+      await selectSort(tester, 'Distance: furthest first');
+      expect(shown(tester), ['1', '4', '2', '3']);
+      await selectSort(tester, 'Fill level: low to high');
+      expect(shown(tester), ['2', '1', '3', '4']);
+      await selectSort(tester, 'Fill level: high to low');
+      expect(shown(tester), ['3', '1', '2', '4']);
+      expect(map(tester).selectedPinIndex, 1);
+      expect(camera.camera.center, const LatLng(2.4, 102.7));
+      updates.add([
+        bin(1, fill: 5),
+        bin(2, fill: 10),
+        bin(3, fill: 95, status: 'full'),
+        bin(4, status: 'unavailable'),
+      ]);
+      await tester.pumpAndSettle();
+      expect(shown(tester), ['3', '2', '1', '4']);
+      expect(sortValue(tester), 'fillHighest');
+      expect(map(tester).selectedPinIndex, 2);
+      expect(camera.camera.center, const LatLng(2.4, 102.7));
+      expect(loads, 1);
+      expect(routeSource.calls, 1);
       expect(tester.takeException(), isNull);
     },
   );
@@ -190,7 +274,7 @@ void main() {
     'View bins clears old filters and selects Nearby only for a new request',
     (tester) async {
       Stream<List<SmartBinRecord>> source() => updates.stream;
-      final bins = [bin(1), bin(3, status: 'offline'), bin(5)];
+      final bins = [bin(1), bin(3, status: 'unavailable'), bin(5)];
       await open(tester, bins, source: source, pickupPoint: bin(5).point);
       await search(tester, 'hall 1');
       await tap(tester, find.widgetWithText(ChoiceChip, 'Normal'));
@@ -203,12 +287,7 @@ void main() {
         requestVersion: 1,
       );
       expect(shown(tester), ['5', '3', '1']);
-      expect(
-        tester
-            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
-            .selected,
-        isTrue,
-      );
+      expect(sortValue(tester), 'distanceNearest');
       expect(
         tester
             .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
@@ -257,12 +336,7 @@ void main() {
         nearbyRequested: true,
         requestVersion: 1,
       );
-      expect(
-        tester
-            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
-            .onSelected,
-        isNull,
-      );
+      await expectDistanceDisabled(tester);
       expect(shown(tester), ['1', '3', '5']);
       expect(find.text('Distance unavailable'), findsNWidgets(3));
       await open(
@@ -274,12 +348,7 @@ void main() {
         requestVersion: 1,
       );
       expect(shown(tester), ['5', '3', '1']);
-      expect(
-        tester
-            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
-            .selected,
-        isTrue,
-      );
+      expect(sortValue(tester), 'distanceNearest');
       await open(
         tester,
         bins,
@@ -299,7 +368,7 @@ void main() {
     'Home bin requests reveal the map and do not reopen on background updates',
     (tester) async {
       Stream<List<SmartBinRecord>> source() => updates.stream;
-      final bins = [bin(1), bin(2), bin(3, status: 'offline')];
+      final bins = [bin(1), bin(2), bin(3, status: 'unavailable')];
       await open(
         tester,
         bins,
@@ -316,7 +385,7 @@ void main() {
       );
       final controller = map(tester).mapController!;
       controller.move(const LatLng(2.4, 102.7), 12);
-      updates.add([bin(1), bin(2, fill: 50), bin(3, status: 'offline')]);
+      updates.add([bin(1), bin(2, fill: 50), bin(3, status: 'unavailable')]);
       await tester.pumpAndSettle();
       expect(controller.camera.center, const LatLng(2.4, 102.7));
       await search(tester, 'hall 1');
@@ -405,12 +474,14 @@ void main() {
     (tester) async {
       await open(tester, [
         bin(1),
-        bin(3, status: 'offline'),
+        bin(3, status: 'unavailable'),
         bin(5),
       ], pickupPoint: bin(5).point);
       expect(shown(tester), ['1', '3', '5']);
-      final control = find.byKey(const ValueKey('bin-nearby'));
+      final control = find.byKey(const ValueKey('bin-sort'));
       final lastFilter = find.widgetWithText(ChoiceChip, 'Unavailable/Full');
+      await tester.ensureVisible(lastFilter);
+      await tester.pumpAndSettle();
       final sortPosition = tester.getTopLeft(control);
       final filterPosition = tester.getTopLeft(lastFilter);
       expect(
@@ -435,13 +506,8 @@ void main() {
       expect(shown(tester), ['5', '1']);
       await nearby(tester);
       expect(shown(tester), ['1', '5']);
-      expect(find.text('Nearby'), findsOneWidget);
-      expect(
-        tester
-            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
-            .selected,
-        isFalse,
-      );
+      expect(find.byTooltip('Sort Smart Bins'), findsOneWidget);
+      expect(sortValue(tester), 'defaultOrder');
       expect(tester.takeException(), isNull);
     },
   );
@@ -497,23 +563,13 @@ void main() {
       await search(tester, 'hall');
       await open(tester, [bin(1), bin(3), bin(5)], source: source);
       expect(shown(tester), ['1', '3', '5']);
-      expect(
-        tester
-            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
-            .onSelected,
-        isNull,
-      );
+      await expectDistanceDisabled(tester);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'hall',
       );
-      expect(find.text('Nearby'), findsOneWidget);
-      expect(
-        tester
-            .widget<FilterChip>(find.byKey(const ValueKey('bin-nearby')))
-            .selected,
-        isFalse,
-      );
+      expect(find.byTooltip('Sort Smart Bins'), findsOneWidget);
+      expect(sortValue(tester), 'defaultOrder');
       expect(tester.takeException(), isNull);
     },
   );
@@ -727,7 +783,7 @@ void main() {
       await open(tester, [
         bin(1),
         bin(2, status: 'almost_full', fill: 80),
-        bin(3, status: 'offline'),
+        bin(3, status: 'unavailable'),
         bin(4, status: 'full', fill: 95),
       ]);
       await tap(tester, find.widgetWithText(ChoiceChip, 'Almost full'));
@@ -859,6 +915,9 @@ void main() {
         find.text('Unable to update Smart Bins. Please try again.'),
         findsOneWidget,
       );
+      expect(find.text('No Smart Bins registered yet.'), findsNothing);
+      expect(find.text('Showing 0 of 0 bins'), findsNothing);
+      expect(find.byType(EcoMap), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await open(tester, [bin(1)]);
       final pending = refresh.refresh();
@@ -870,7 +929,7 @@ void main() {
         findsOneWidget,
       );
       expect(shown(tester), ['1']);
-      updates.addError(StateError('offline'));
+      updates.addError(StateError('unavailable'));
       await tester.pumpAndSettle();
       expect(
         find.text('Unable to update Smart Bins. Please try again.'),
@@ -886,6 +945,86 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('schema and access errors are distinct from an empty directory', (
+    tester,
+  ) async {
+    Stream<List<SmartBinRecord>> source() => updates.stream;
+    await open(tester, [], source: source);
+    expect(find.text('No Smart Bins registered yet.'), findsOneWidget);
+    updates.addError(
+      const PostgrestException(message: 'Old relationship', code: 'PGRST200'),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Smart Bin data could not be loaded. Restart the app and try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('No Smart Bins registered yet.'), findsNothing);
+    expect(find.text('Showing 0 of 0 bins'), findsNothing);
+    expect(find.byType(EcoMap), findsNothing);
+    updates.addError(
+      const PostgrestException(message: 'Denied', code: '42501'),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Could not access Smart Bins. Sign in again and retry.'),
+      findsOneWidget,
+    );
+    updates.add([bin(1)]);
+    await tester.pumpAndSettle();
+    expect(shown(tester), ['1']);
+    expect(map(tester).pins.length, 1);
+    expect(find.text('Showing 1 of 1 bins'), findsOneWidget);
+    expect(
+      find.text('Could not access Smart Bins. Sign in again and retry.'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (width, scale) in [(1280.0, 1.0), (390.0, 1.0), (320.0, 1.5)]) {
+    testWidgets(
+      'fill-level popup opens and closes at width $width and text scale $scale',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await open(tester, [bin(1)], textScale: scale);
+        await tap(tester, find.widgetWithText(TextButton, 'Fill-level guide'));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        final labels = <Rect>[];
+        for (final percent in ['0%', '70%', '90%', '100%']) {
+          final label = find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(percent),
+          );
+          expect(label, findsOneWidget);
+          final rect = tester.getRect(label);
+          expect(rect.width, greaterThan(0));
+          for (final other in labels) {
+            expect(
+              rect.overlaps(other),
+              isFalse,
+              reason: 'Percentage labels must not overlap',
+            );
+          }
+          labels.add(rect);
+        }
+        expect(find.text('70% to below 90%'), findsOneWidget);
+        await tap(tester, find.byKey(const Key('dialog-close')));
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(map(tester).pins.length, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'search and selection remain usable on narrow screens with larger text',

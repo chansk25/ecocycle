@@ -11,10 +11,17 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
+import 'notification_destinations.dart';
 
 /// Bell with an unread count. Opens the notification center.
 class NotificationBell extends StatefulWidget {
-  const NotificationBell({super.key, this.store, this.color});
+  const NotificationBell({
+    super.key,
+    this.store,
+    this.color,
+    this.admin = false,
+  });
+  final bool admin;
 
   final NotificationStore? store;
   final Color? color;
@@ -23,14 +30,27 @@ class NotificationBell extends StatefulWidget {
   State<NotificationBell> createState() => _NotificationBellState();
 }
 
-class _NotificationBellState extends State<NotificationBell> {
+class _NotificationBellState extends State<NotificationBell>
+    with WidgetsBindingObserver {
   NotificationStore? _store;
   StreamSubscription<List<AppNotification>>? _subscription;
-  int _unread = 0;
+  int _unread = 0, _epoch = 0;
+  StreamSubscription<String?>? _auth;
+  Timer? _syncTimer;
+  bool _foreground = true, _syncing = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _bind();
+    _syncTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_foreground) unawaited(_sync());
+    });
+  }
+
+  void _bind() {
+    _auth?.cancel();
     try {
       _store =
           widget.store ?? SupabaseNotificationStore(Supabase.instance.client);
@@ -38,24 +58,65 @@ class _NotificationBellState extends State<NotificationBell> {
       // Supabase is not initialised (widget tests and previews).
       _store = null;
     }
+    final source = _store;
+    if (source case NotificationAccountSource accountSource) {
+      _auth = accountSource.notificationAccountChanges.listen((_) {
+        _epoch++;
+        if (mounted) setState(() => _unread = 0);
+        _listen();
+        unawaited(_sync());
+      });
+    }
     _listen();
-    // Reminders are created on demand, so pg_cron is optional.
-    unawaited(_store?.syncReminders().catchError((Object _) {}));
+    unawaited(_sync());
+  }
+
+  @override
+  void didUpdateWidget(NotificationBell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) {
+      _unread = 0;
+      _bind();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      _listen();
+      unawaited(_sync());
+    }
+  }
+
+  Future<void> _sync() async {
+    if (_syncing || _store == null) return;
+    _syncing = true;
+    try {
+      await _store!.syncReminders();
+    } catch (_) {
+      /* A failed reminder sync does not hide stored alerts. */
+    } finally {
+      _syncing = false;
+    }
   }
 
   void _listen() {
+    final request = ++_epoch;
     _subscription?.cancel();
     final store = _store;
     if (store == null) return;
     try {
       _subscription = store.watch().listen(
         (rows) {
-          if (mounted) {
+          if (mounted && request == _epoch) {
             setState(() => _unread = rows.where((row) => row.unread).length);
           }
         },
         // A missing migration or a dropped connection hides the count only.
-        onError: (Object _) {},
+        onError: (Object _) {
+          if (mounted && request == _epoch) setState(() => _unread = 0);
+        },
       );
     } catch (_) {
       _subscription = null;
@@ -64,6 +125,10 @@ class _NotificationBellState extends State<NotificationBell> {
 
   @override
   void dispose() {
+    _epoch++;
+    _auth?.cancel();
+    _syncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _subscription?.cancel();
     super.dispose();
   }
@@ -72,7 +137,10 @@ class _NotificationBellState extends State<NotificationBell> {
     final store = _store;
     if (store == null) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => NotificationCenterPage(store: store)),
+      MaterialPageRoute(
+        builder: (_) =>
+            NotificationCenterPage(store: store, admin: widget.admin),
+      ),
     );
     // Realtime may have paused while the page was open.
     if (mounted) _listen();
@@ -93,7 +161,14 @@ class _NotificationBellState extends State<NotificationBell> {
 }
 
 class NotificationCenterPage extends StatefulWidget {
-  const NotificationCenterPage({super.key, required this.store});
+  const NotificationCenterPage({
+    super.key,
+    required this.store,
+    this.admin = false,
+    this.onOpen,
+  });
+  final bool admin;
+  final Future<void> Function(BuildContext, AppNotification)? onOpen;
 
   final NotificationStore store;
 
@@ -109,9 +184,13 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
   Completer<void>? _refreshed;
   String _filter = 'all';
   final _readHere = <String>{};
+  StreamSubscription<String?>? _auth;
+  int _epoch = 0;
+  bool _opening = false;
 
   static const _filters = [
     ('all', 'All'),
+    ('smart_bin', 'Smart Bin'),
     ('collection', 'Collection'),
     ('market', 'Market'),
     ('reward', 'Reward'),
@@ -121,6 +200,24 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
   @override
   void initState() {
     super.initState();
+    final source = widget.store;
+    if (source case NotificationAccountSource accountSource) {
+      _auth = accountSource.notificationAccountChanges.listen((_) {
+        _epoch++;
+        _subscription?.cancel();
+        if (_refreshed != null && !_refreshed!.isCompleted) {
+          _refreshed!.complete();
+        }
+        _loading = false;
+        setState(() {
+          _rows = null;
+          _error = null;
+          _readHere.clear();
+          _filter = 'all';
+        });
+        unawaited(_refresh());
+      });
+    }
     unawaited(_refresh());
   }
 
@@ -129,6 +226,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
       await _refreshed?.future;
       return;
     }
+    final request = ++_epoch;
     final refreshed = Completer<void>();
     _refreshed = refreshed;
     setState(() {
@@ -143,7 +241,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
       // Keep the last rows, chosen filter and optimistic read state visible.
       _subscription = widget.store.watch().listen(
         (rows) {
-          if (!mounted) return;
+          if (!mounted || request != _epoch) return;
           setState(() {
             _rows = rows;
             _error = null;
@@ -151,7 +249,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
           if (!refreshed.isCompleted) refreshed.complete();
         },
         onError: (Object error) {
-          if (!mounted) return;
+          if (!mounted || request != _epoch) return;
           setState(() => _error = error);
           if (!refreshed.isCompleted) refreshed.complete();
         },
@@ -161,14 +259,16 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
       );
       await refreshed.future.timeout(const Duration(seconds: 30));
     } catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted && request == _epoch) setState(() => _error = error);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && request == _epoch) setState(() => _loading = false);
     }
   }
 
   @override
   void dispose() {
+    _epoch++;
+    _auth?.cancel();
     unawaited(_subscription?.cancel());
     final refreshed = _refreshed;
     if (refreshed != null && !refreshed.isCompleted) refreshed.complete();
@@ -178,32 +278,64 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
   bool _isUnread(AppNotification row) =>
       row.unread && !_readHere.contains(row.id);
 
-  Future<void> _markRead(AppNotification row) async {
-    if (!_isUnread(row)) return;
+  Future<bool> _markRead(AppNotification row) async {
+    if (!_isUnread(row)) return true;
+    final request = _epoch;
     setState(() => _readHere.add(row.id));
     try {
       await widget.store.markRead([row.id]);
+      return mounted && request == _epoch;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _epoch) return false;
       setState(() => _readHere.remove(row.id));
       _message(notificationErrorMessage(error));
+      return false;
+    }
+  }
+
+  Future<void> _openRelated(AppNotification row) async {
+    if (_opening) return;
+    final request = _epoch;
+    _opening = true;
+    try {
+      if (!await _markRead(row) || !mounted || request != _epoch) return;
+      await (widget.onOpen ??
+          (context, row) => openNotificationDestination(
+            context,
+            row,
+            admin: widget.admin,
+          ))(context, row);
+    } catch (_) {
+      if (mounted) {
+        _message(
+          'This record is unavailable. It may have been removed or your access changed.',
+        );
+      }
+    } finally {
+      _opening = false;
     }
   }
 
   Future<void> _markAll(List<AppNotification> rows) async {
     final unread = rows.where(_isUnread).map((row) => row.id).toList();
     if (unread.isEmpty) return;
+    final request = _epoch;
     setState(() => _readHere.addAll(unread));
     try {
       await widget.store.markAllRead();
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _epoch) return;
       setState(() => _readHere.removeAll(unread));
       _message(notificationErrorMessage(error));
     }
   }
 
-  void _message(String text) => AppNotice.show(context, text);
+  void _message(String text) => AppNotice.show(
+    context,
+    text,
+    title: 'Notification action unsuccessful',
+    kind: NoticeKind.error,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -253,15 +385,37 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                  child: ScreenTitle(
-                    title: 'Notification Center',
-                    subtitle: 'Collection, marketplace and reward alerts',
-                    trailing: StatusBadge(
-                      unread == 0 ? 'All read' : '$unread new',
-                      color: unread == 0
-                          ? context.colors.muted
-                          : AppColors.green,
-                    ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact =
+                          constraints.maxWidth < 420 ||
+                          MediaQuery.textScalerOf(context).scale(1) > 1.2;
+                      final badge = StatusBadge(
+                        unread == 0 ? 'All read' : '$unread new',
+                        color: unread == 0
+                            ? context.colors.muted
+                            : AppColors.green,
+                      );
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ScreenTitle(
+                            title: 'Notification Center',
+                            subtitle:
+                                'Smart Bin, collection, marketplace and reward alerts',
+                            trailing: compact ? null : badge,
+                          ),
+                          if (compact)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: badge,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 SingleChildScrollView(
@@ -324,7 +478,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                                     ? 'No notifications yet'
                                     : 'Nothing here yet',
                                 detail:
-                                    'Updates about pickups, payouts and orders appear here.',
+                                    'Disposal results, bin alerts, rewards and other updates appear here.',
                               );
                             }
                             final row = visible[index];
@@ -334,7 +488,19 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                               child: _NotificationCard(
                                 notification: row,
                                 unread: _isUnread(row),
-                                onTap: () => _markRead(row),
+                                onTap: () =>
+                                    notificationActionLabel(
+                                          row,
+                                          admin: widget.admin,
+                                        ) ==
+                                        null
+                                    ? _markRead(row)
+                                    : _openRelated(row),
+                                actionLabel: notificationActionLabel(
+                                  row,
+                                  admin: widget.admin,
+                                ),
+                                onOpen: () => _openRelated(row),
                               ),
                             );
                           },
@@ -357,8 +523,12 @@ class _NotificationCard extends StatelessWidget {
     required this.notification,
     required this.unread,
     required this.onTap,
+    this.actionLabel,
+    this.onOpen,
   });
 
+  final String? actionLabel;
+  final VoidCallback? onOpen;
   final AppNotification notification;
   final bool unread;
   final VoidCallback onTap;
@@ -425,6 +595,16 @@ class _NotificationCard extends StatelessWidget {
                       height: 1.35,
                     ),
                   ),
+                  if (actionLabel != null)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 40),
+                      ),
+                      onPressed: onOpen,
+                      icon: const Icon(Icons.arrow_forward, size: 16),
+                      label: Text(actionLabel!),
+                    ),
                   const SizedBox(height: 7),
                   Text(
                     [
@@ -519,6 +699,25 @@ class _NoticeState extends StatelessWidget {
       'order_paid' || 'admin_new_order' => (AppIcons.receipt, AppColors.green),
       'order_shipped' => (AppIcons.package, AppColors.purple),
       'order_delivered' => (AppIcons.shoppingBag, AppColors.green),
+      'sb_disposal_accepted' ||
+      'sb_disposal_reviewed' => (AppIcons.checkCircle, AppColors.green),
+      'sb_disposal_rejected' ||
+      'sb_deposit_missing' => (AppIcons.close, AppColors.red),
+      'sb_bin_full' || 'sb_bin_disconnected' => (AppIcons.trash, AppColors.red),
+      'sb_bin_almost_full' ||
+      'sb_pending_disposal' ||
+      'sb_reward_missing' => (AppIcons.report, AppColors.amber),
+      'sb_bin_space' || 'sb_bin_connected' => (AppIcons.trash, AppColors.green),
+      'rw_points_earned' ||
+      'rw_points_corrected' => (AppIcons.wallet, AppColors.green),
+      'rw_tier_changed' => (AppIcons.gift, AppColors.purple),
+      'rw_voucher_expiring' => (AppIcons.time, AppColors.amber),
+      'rw_voucher_expired' ||
+      'rw_voucher_cancelled' ||
+      'rw_voucher_stock' => (AppIcons.gift, AppColors.red),
+      'rw_voucher_redeemed' ||
+      'rw_voucher_used' ||
+      'rw_voucher_restored' => (AppIcons.gift, AppColors.green),
       'announcement' => (AppIcons.broadcast, AppColors.purple),
       _ => (AppIcons.bell, AppColors.green),
     };

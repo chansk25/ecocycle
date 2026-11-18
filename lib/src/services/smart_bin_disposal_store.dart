@@ -56,7 +56,7 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
     final owner = _requireUser();
     final rows = await _client
         .from('smart_bin')
-        .select('*, bin_location(*)')
+        .select(smartBinDirectoryColumns)
         .order('bin_code');
     _checkUser(owner);
     return rows.map(DisposalBin.fromMap).toList();
@@ -98,7 +98,7 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
     final result = Map<String, dynamic>.from(
       await _client.rpc(
             'create_smart_bin_qr_session',
-            params: {'p_bin_id': binId},
+            params: {'p_bin_code': binId},
           )
           as Map,
     );
@@ -108,7 +108,7 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
       'customer_id': customer,
     });
     final payload = result['qr_payload'] as String;
-    if (session.binId != binId ||
+    if (session.binCode != binId ||
         session.sessionStatus != 'active' ||
         !RegExp(
           '^ecocycle:disposal:v1:${session.qrSessionId}:[0-9a-f]{64}\$',
@@ -195,7 +195,14 @@ class DisposalException implements Exception {
 String disposalErrorMessage(Object error) {
   if (error is DisposalException) return error.message;
   if (error is PostgrestException) {
-    if (['PGRST202', 'PGRST205', '42P01', '42883'].contains(error.code)) {
+    if ([
+      'PGRST202',
+      'PGRST205',
+      '42P01',
+      '42883',
+      '42703',
+      'PGRST204',
+    ].contains(error.code)) {
       return 'Smart Bin QR and disposal history are not available yet. Please try again after the service is enabled.';
     }
     final message = error.message;
@@ -207,7 +214,7 @@ String disposalErrorMessage(Object error) {
     }
     if (message.contains('Bin device is offline') ||
         message.contains('Bin unavailable')) {
-      return 'This bin is unavailable or its monitoring connection is not ready. Select another bin or try again later.';
+      return 'This bin is unavailable right now. Choose another bin or try again later.';
     }
     if (message.contains('No cancellable session')) {
       return 'This QR can no longer be cancelled. Reload to check whether it was used or expired.';

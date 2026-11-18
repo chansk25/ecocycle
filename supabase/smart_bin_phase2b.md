@@ -67,7 +67,7 @@ the map. Enable/verify Realtime publication of `qr_code_session` and
 `disposal_record`; polling is a fallback, not a claim that hosted Realtime was
 tested. Test hosted RLS with separate customer accounts and an administrator.
 
-Physical QR scanning, ESP32 actuation, weight measurement, AI recognition, and
+Physical QR scanning, ESP32 actuation, AI recognition, and
 end-to-end hosted operation remain untested. Phase 2B introduces no reward
 processing. The existing Rewards screen and unrelated home-page prototypes are
 unchanged and do not represent verified customer activity; Phase 3 replaces the

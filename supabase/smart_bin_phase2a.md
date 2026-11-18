@@ -1,3 +1,9 @@
+> Historical Phase 2A contract: after applying the owner-approved single-code
+> admin migration, bins use `bin_code` only and QR issuance/provisioning use
+> `p_bin_code text`. The current directory also has one four-value `status`
+> field; the old operating-status field is retired. See [current contract](../docs/smart_bin_admin_management.md).
+> Do not rerun the original Phase 2A SQL over that newer schema.
+
 # Smart Bin Phase 2A: QR session database and backend
 
 Status: implemented locally on `master`, **not applied to shared Supabase and not

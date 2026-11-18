@@ -1,5 +1,10 @@
 # Shared Reward foundation: design proposal, not implemented
 
+**17 November scope revision:** Smart Bin rewards use the item type's configured
+points, without weighing. See the current
+[item-type implementation](../docs/smart_bin_item_type_rewards_20261117.md).
+Shared weight fields described historically below remain for other modules.
+
 **5 November 2026 update:** Phase 3A read-only audit is complete. The detailed
 [Phase 3 approval design](shared_reward_phase3_design.md) and
 [audit/requirement review](reward_phase3a_review_20261105.md) supersede the broad
@@ -17,7 +22,7 @@ deployment, commits, or changes to shared reward structures.
 3. Phase 3: shared wallet, configurable rules, immutable transaction ledger and
    history. Initial source adapter is Smart Bin; no production awards yet.
 4. Phase 4: ESP32/scanner/actuator and telemetry integration.
-5. Phase 5: camera recognition, calibrated load-cell/HX711 measurements and review.
+5. Phase 5: camera item-type recognition and acceptance/rejection review.
 6. Phase 6: connect eligible, verified disposals to automatic reward allocation.
 7. Phase 7: administration, notifications, reporting and operational policies.
 8. Future: teammate integrates eligible Home Collection/Marketplace activities

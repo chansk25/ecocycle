@@ -64,7 +64,8 @@ class RewardRule {
       effectiveTo = _date(m['effective_to']),
       isActive = m['is_active'] as bool,
       createdAt = DateTime.parse(m['created_at'] as String),
-      createdBy = m['created_by'] as String;
+      createdBy = m['created_by'] as String,
+      deletedAt = _date(m['deleted_at']);
   final String ruleId,
       ruleKey,
       sourceType,
@@ -75,7 +76,30 @@ class RewardRule {
   final double weightPointsPerKg;
   final DateTime effectiveFrom, createdAt;
   final DateTime? campaignStartAt, campaignEndAt, effectiveTo;
+  final DateTime? deletedAt;
   final bool isActive;
+
+  /// Complete existing rule attributes for optimistic edit/publication checks.
+  Map<String, dynamic> toMap() => {
+    'rule_id': ruleId,
+    'rule_key': ruleKey,
+    'version': version,
+    'source_type': sourceType,
+    'item_category': itemCategory,
+    'base_points': basePoints,
+    'weight_points_per_kg': weightPointsPerKg,
+    'campaign_bonus_points': campaignBonusPoints,
+    'campaign_start_at': campaignStartAt?.toUtc().toIso8601String(),
+    'campaign_end_at': campaignEndAt?.toUtc().toIso8601String(),
+    'max_points': maxPoints,
+    'rounding_mode': roundingMode,
+    'effective_from': effectiveFrom.toUtc().toIso8601String(),
+    'effective_to': effectiveTo?.toUtc().toIso8601String(),
+    'is_active': isActive,
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'created_by': createdBy,
+    'deleted_at': deletedAt?.toUtc().toIso8601String(),
+  };
   static DateTime? _date(dynamic value) =>
       value == null ? null : DateTime.parse(value as String);
 }

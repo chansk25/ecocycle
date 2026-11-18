@@ -1,5 +1,10 @@
 # Shared Reward foundation — local implementation
 
+**17 November scope revision:** Smart Bin rewards now use item type without
+weighing. The [item-type correction](../docs/smart_bin_item_type_rewards_20261117.md)
+was applied after separate SQL approval on 17 November 2026. Historical weight
+details below remain applicable to shared fields and other reward sources only.
+
 Prepared 5 November 2026 after approval of the Phase 3A design.
 **Applied to shared Supabase on 5 November 2026 after separate owner approval.**
 See the [deployment record](shared_reward_phase3_deployment_20261105.md) for live
@@ -60,7 +65,8 @@ Do not reapply old migrations that redefine this guard after this migration.
 The private calculation takes trusted source/category/completion-time/weight
 inputs; it **does not itself prove activity eligibility**. A future source
 adapter must lock its canonical activity and independently verify ownership,
-acceptance and calibrated weight. Until then the core is owner-only, used in
+acceptance; Smart Bin no longer requires weight. Other sources may supply
+validated weight. Until an adapter is installed, the core is owner-only, used in
 isolated tests. A conservative 0–1,000 kg numerical bound is not a substitute for
 Phase 5 device-specific plausibility/calibration checks. Calculation uses fixed
 numeric arithmetic, `floor` once, a required cap, and no zero-value ledger rows.

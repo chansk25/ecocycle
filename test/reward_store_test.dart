@@ -61,9 +61,13 @@ class RewardHttpFixture {
           body = {'rows': List.generate(21, transactionRow)};
         case 'admin_reward_accounts':
           body = [walletRow()];
-        case 'get_reward_rules':
+        case 'admin_list_reward_rules':
           body = [ruleRow()];
         case 'admin_create_reward_rule':
+        case 'admin_save_reward_rule':
+          body = 'rule-1';
+        case 'admin_delete_reward_rule':
+        case 'admin_change_reward_rule_state':
           body = 'rule-1';
         case 'admin_set_reward_rule_active':
           body = null;
@@ -106,6 +110,9 @@ void main() {
         store.rules,
         () => store.createRule({}),
         () => store.setRuleActive('rule', true),
+        () => store.saveRule({}),
+        () => store.changeRuleState(RewardRule.fromMap(ruleRow()), true),
+        () => store.deleteRule(RewardRule.fromMap(ruleRow())),
       ]) {
         await expectLater(call(), throwsA(isA<RewardException>()));
       }
@@ -179,6 +186,37 @@ void main() {
         paths.any((p) => p.contains('award') || p.contains('redeem')),
         false,
       );
+    },
+  );
+  test(
+    'editing and publication send complete expected rule snapshots through protected RPCs',
+    () async {
+      await fixture.signIn();
+      final rule = RewardRule.fromMap(ruleRow());
+      await store.saveRule({
+        'rule_key': rule.ruleKey,
+        'source_type': rule.sourceType,
+        'item_category': rule.itemCategory,
+        'base_points': 25,
+      }, existing: rule);
+      var request = fixture.requests.last;
+      expect(request.url.path, '/rest/v1/rpc/admin_save_reward_rule');
+      var params = jsonDecode(request.body) as Map;
+      expect(params['p_rule_id'], rule.ruleId);
+      expect(params['p_expected'], rule.toMap());
+      expect((params['p_expected'] as Map).length, 18);
+      await store.changeRuleState(rule, true);
+      request = fixture.requests.last;
+      expect(request.url.path, '/rest/v1/rpc/admin_change_reward_rule_state');
+      params = jsonDecode(request.body) as Map;
+      expect(params['p_expected'], rule.toMap());
+      expect(params['p_active'], true);
+      await store.deleteRule(rule);
+      request = fixture.requests.last;
+      expect(request.url.path, '/rest/v1/rpc/admin_delete_reward_rule');
+      params = jsonDecode(request.body) as Map;
+      expect(params['p_rule_id'], rule.ruleId);
+      expect(params['p_expected'], rule.toMap());
     },
   );
 }

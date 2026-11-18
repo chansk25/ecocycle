@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:ecocycle/src/services/reward_voucher_store.dart';
+import 'package:ecocycle/src/models/reward_voucher_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,50 @@ void main() {
     store = SupabaseRewardVoucherStore(fixture.client);
   });
   tearDown(() => fixture.client.dispose());
+  test(
+    'admin offer mutations send complete typed snapshots and dedicated RPCs',
+    () async {
+      await fixture.signIn();
+      final requests = <String, Map<String, dynamic>>{};
+      fixture.extraResponder = (r) async {
+        requests[r.url.pathSegments.last] = Map<String, dynamic>.from(
+          jsonDecode(r.body) as Map,
+        );
+        return http.Response(
+          'null',
+          200,
+          request: r,
+          headers: {'content-type': 'application/json'},
+        );
+      };
+      final offer = RewardOffer.fromMap(offerRow());
+      final data = {'offer_key': offer.offerKey, 'title': 'Edited title'};
+      await store.editOffer(offer, data);
+      expect(requests['admin_save_reward_offer'], {
+        'p_offer': data,
+        'p_offer_id': offer.offerId,
+        'p_expected': offer.toMap(),
+      });
+      await store.publishOffer(offer, false);
+      await store.deleteOffer(offer);
+      await store.createOffer(data);
+      final edit = requests['admin_save_reward_offer'];
+      // The later create uses the same save API with no historical identity.
+      expect(edit, {'p_offer': data});
+      expect(requests['admin_change_reward_offer_state'], {
+        'p_offer_id': offer.offerId,
+        'p_active': false,
+        'p_expected': offer.toMap(),
+      });
+      expect(requests['admin_delete_reward_offer'], {
+        'p_offer_id': offer.offerId,
+        'p_expected': offer.toMap(),
+      });
+      expect(offer.toMap().length, 18);
+      expect(RewardOffer.fromMap(offer.toMap()).toMap(), offer.toMap());
+      expect(offer.deletedAt, isNull);
+    },
+  );
   test(
     'uncertain redemption keeps one persisted key across retries; success clears it',
     () async {

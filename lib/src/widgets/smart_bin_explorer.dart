@@ -2,12 +2,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthException, PostgrestException;
 import '../models/app_models.dart';
 import '../services/eco_repository.dart';
 import '../services/smart_bin_distance.dart';
 import '../services/smart_bin_road_distances.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_icons.dart';
 import 'app_loading_indicator.dart';
+import 'app_notice.dart';
 import 'eco_map.dart';
 import 'realtime_sections.dart'
     show SmartBinLocationCard, smartBinMapPin, showSmartBinMapDetails;
@@ -52,7 +56,144 @@ enum _Filter {
   final String label;
 }
 
+enum _Sort {
+  defaultOrder('Default'),
+  distanceNearest('Distance: nearest first'),
+  distanceFurthest('Distance: furthest first'),
+  fillLowest('Fill level: low to high'),
+  fillHighest('Fill level: high to low');
+
+  const _Sort(this.label);
+  final String label;
+  bool get isDistance => this == distanceNearest || this == distanceFurthest;
+}
+
 class _SmartBinExplorerState extends State<SmartBinExplorer> {
+  Future<void> _showFillLevelGuide() => showEcoDialog<void>(
+    context: context,
+    builder: (context) {
+      // EcoDialog has 24px outer insets and 24px content padding per side.
+      // Resolve width before AlertDialog measures its intrinsic dimensions.
+      final contentWidth =
+          (MediaQuery.sizeOf(context).width -
+                  MediaQuery.paddingOf(context).horizontal -
+                  96)
+              .clamp(1.0, 360.0);
+      return EcoDialog(
+        title: const Text('Fill-level guide'),
+        scrollable: true,
+        content: Align(
+          widthFactor: 1,
+          child: SizedBox(
+            width: contentWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(
+                      height: 10,
+                      child: Row(
+                        children: [
+                          for (final (portion, color) in [
+                            (70, AppColors.green),
+                            (20, AppColors.amber),
+                            (10, AppColors.red),
+                          ])
+                            Expanded(
+                              flex: portion,
+                              child: ColoredBox(
+                                color: color,
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _FillLevelScaleLabels(width: contentWidth),
+                const SizedBox(height: 16),
+                for (final (label, range, color) in [
+                  ('Normal', 'Below 70%', AppColors.green),
+                  ('Almost full', '70% to below 90%', AppColors.amber),
+                  ('Full', '90%–100%', AppColors.red),
+                ]) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            range,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: context.colors.muted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (label != 'Full')
+                    Divider(height: 1, color: context.colors.lineSoft),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: context.colors.muted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Unavailable bins cannot accept items.',
+                        style: TextStyle(
+                          color: context.colors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
   final _ownedRoadDistances = SmartBinRoadDistances();
   late SmartBinRoadDistanceController _roads;
   void _roadChanged() {
@@ -72,7 +213,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
   String _query = '';
   String? _selectedId, _error, _pendingBinId;
   _Filter _filter = _Filter.all;
-  bool _nearby = false;
+  _Sort _sort = _Sort.defaultOrder;
   bool _pendingNearby = false;
   bool get _hasPickupPoint => validMapCoordinates(
     widget.pickupPoint?.latitude,
@@ -108,7 +249,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
       )..addListener(_roadChanged);
     }
     _updateRoads();
-    if (!_hasPickupPoint) _nearby = false;
+    if (!_hasPickupPoint && _sort.isDistance) _sort = _Sort.defaultOrder;
     if (old.requestedBinId != widget.requestedBinId ||
         old.requestVersion != widget.requestVersion ||
         old.nearbyRequested != widget.nearbyRequested) {
@@ -157,11 +298,39 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
       _finishReload();
     });
     var received = false;
-    void fail() {
+    void fail([Object? error]) {
       if (!mounted || epoch != _epoch) return;
+      // Keep tokens, request details and server messages out of the console.
+      // The error type/code still identifies authentication or schema failures.
+      if (error != null) {
+        debugPrint(
+          'Smart Bin directory load failed: ${error.runtimeType}'
+          '${error is PostgrestException ? ' (${error.code})' : ''}',
+        );
+      }
       setState(() {
         _loading = false;
-        _error = 'Unable to update Smart Bins. Please try again.';
+        _error =
+            error is AuthException ||
+                error is PostgrestException &&
+                    const {
+                      '42501',
+                      'PGRST301',
+                      'PGRST303',
+                      '401',
+                      '403',
+                    }.contains(error.code)
+            ? 'Could not access Smart Bins. Sign in again and retry.'
+            : error is PostgrestException &&
+                  const {
+                    '42P01',
+                    '42703',
+                    'PGRST200',
+                    'PGRST204',
+                    'PGRST205',
+                  }.contains(error.code)
+            ? 'Smart Bin data could not be loaded. Restart the app and try again.'
+            : 'Unable to update Smart Bins. Please try again.';
       });
       _finishReload();
     }
@@ -184,15 +353,15 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           _finishReload();
           _queueCamera();
         },
-        onError: (Object error) => fail(),
+        onError: (Object error) => fail(error),
         onDone: () {
           if (!mounted || epoch != _epoch) return;
           if (!received) fail();
           _finishReload();
         },
       );
-    } catch (_) {
-      fail();
+    } catch (error) {
+      fail(error);
     }
   }
 
@@ -216,7 +385,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
 
   List<SmartBinRecord> get _matchesSorted {
     final matches = _bins.where(_matches).toList();
-    final distances = _nearby && _hasPickupPoint
+    final distances = _sort.isDistance && _hasPickupPoint
         ? _roads.values
         : <String, double?>{};
     return matches..sort((a, b) {
@@ -226,10 +395,24 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
         if (da == null && db != null) return 1;
         if (da != null && db == null) return -1;
         if (da != null && db != null) {
-          final comparison = da.compareTo(db);
+          final comparison = _sort == _Sort.distanceFurthest
+              ? db.compareTo(da)
+              : da.compareTo(db);
           if (comparison != 0) {
             return comparison;
           }
+        }
+      }
+      if (_sort == _Sort.fillLowest || _sort == _Sort.fillHighest) {
+        // Unavailable bins hide their reading, so do not rank that hidden value.
+        final aUnavailable = a.statusLabel == 'Unavailable';
+        final bUnavailable = b.statusLabel == 'Unavailable';
+        if (aUnavailable != bUnavailable) return aUnavailable ? 1 : -1;
+        if (!aUnavailable) {
+          final comparison = _sort == _Sort.fillHighest
+              ? b.fillLevel.compareTo(a.fillLevel)
+              : a.fillLevel.compareTo(b.fillLevel);
+          if (comparison != 0) return comparison;
         }
       }
       final code = a.binCode.compareTo(b.binCode);
@@ -297,7 +480,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
         _search.clear();
         _query = '';
         _filter = _Filter.all;
-        _nearby = true;
+        _sort = _Sort.distanceNearest;
         _selectedId = null;
         _limit = 10;
         _focusVersion++;
@@ -444,6 +627,10 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           height: widget.height,
           child: _loading && _bins.isEmpty
               ? const Center(child: AppLoadingIndicator())
+              : _error != null && _bins.isEmpty
+              ? const Center(
+                  child: Text('Smart Bin locations could not be loaded.'),
+                )
               : EcoMap(
                   center: _bins.isEmpty
                       ? const LatLng(3.139, 101.6869)
@@ -499,7 +686,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
               ),
             ),
           ),
-        if (!_loading && matches.isEmpty)
+        if (!_loading && _error == null && matches.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
@@ -522,7 +709,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
         TextField(
           controller: _search,
           decoration: InputDecoration(
-            labelText: 'Search bin code, location or address',
+            labelText: 'Search bin code, location name or address',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _search.text.isEmpty
                 ? null
@@ -535,36 +722,54 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           onChanged: _changeSearch,
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
+        Row(
           children: [
-            for (final filter in _Filter.values)
-              ChoiceChip(
-                label: Text(filter.label),
-                selected: _filter == filter,
-                onSelected: (_) => _changeFilter(filter),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final filter in _Filter.values) ...[
+                      ChoiceChip(
+                        label: Text(filter.label),
+                        selected: _filter == filter,
+                        onSelected: (_) => _changeFilter(filter),
+                      ),
+                      const SizedBox(width: 7),
+                    ],
+                  ],
+                ),
               ),
-            Tooltip(
-              message: _hasPickupPoint
-                  ? 'Nearest first from your saved pickup address'
-                  : 'Save a map location in your profile to find nearby bins',
-              child: FilterChip(
-                key: const ValueKey('bin-nearby'),
-                label: const Text('Nearby'),
-                avatar: const Icon(Icons.near_me_outlined, size: 18),
-                selected: _nearby,
-                onSelected: !_hasPickupPoint
-                    ? null
-                    : (selected) => setState(() {
-                        _nearby = selected;
-                        _limit = 10;
-                      }),
-              ),
+            ),
+            PopupMenuButton<_Sort>(
+              key: const ValueKey('bin-sort'),
+              tooltip: 'Sort Smart Bins',
+              icon: const Icon(AppIcons.sort),
+              initialValue: _sort,
+              onSelected: (sort) => setState(() {
+                _pendingNearby = false;
+                _sort = sort;
+                _limit = 10;
+              }),
+              itemBuilder: (_) => [
+                for (final sort in _Sort.values)
+                  PopupMenuItem(
+                    value: sort,
+                    enabled: !sort.isDistance || _hasPickupPoint,
+                    child: Text(sort.label),
+                  ),
+              ],
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _showFillLevelGuide,
+            icon: const Icon(Icons.info_outline, size: 18),
+            label: const Text('Fill-level guide'),
+          ),
+        ),
         Text(
           widget.pickupPoint == null
               ? 'Save a map location in your profile pickup address to see distances.'
@@ -572,10 +777,11 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         const SizedBox(height: 8),
-        Text(
-          'Showing ${matches.take(_limit).length} of ${matches.length} bins',
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
+        if (_error == null || _bins.isNotEmpty)
+          Text(
+            'Showing ${matches.take(_limit).length} of ${matches.length} bins',
+            style: TextStyle(color: context.colors.muted, fontSize: 12),
+          ),
         if (matches.isEmpty && _bins.isNotEmpty)
           TextButton(
             onPressed: () => _clear(all: true),
@@ -626,6 +832,73 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             label: const Text('Load more'),
           ),
       ],
+    );
+  }
+}
+
+/// Match the scale's 70/20/10 segments. Stagger close labels when necessary
+/// rather than shrinking text or moving the percentage boundaries.
+class _FillLevelScaleLabels extends StatelessWidget {
+  const _FillLevelScaleLabels({required this.width});
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.copyWith(color: context.colors.muted, fontSize: 12);
+    final labels = <({int percent, double left, double width, int row})>[];
+    var lineHeight = 0.0;
+    var rowCount = 1;
+    // Keep the endpoints together; move boundary labels to a second line
+    // only if the available width or larger text would make them overlap.
+    for (final percent in [0, 100, 70, 90]) {
+      final painter = TextPainter(
+        text: TextSpan(text: '$percent%', style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final labelWidth = painter.width;
+      if (painter.height > lineHeight) lineHeight = painter.height;
+      painter.dispose();
+      final maxLeft = (width - labelWidth).clamp(0.0, width);
+      final left = (width * percent / 100 - labelWidth).clamp(0.0, maxLeft);
+      var row = 0;
+      while (labels.any(
+        (other) =>
+            other.row == row &&
+            left < other.left + other.width + 6 &&
+            left + labelWidth + 6 > other.left,
+      )) {
+        row++;
+      }
+      if (row + 1 > rowCount) rowCount = row + 1;
+      labels.add((percent: percent, left: left, width: labelWidth, row: row));
+    }
+    labels.sort((a, b) => a.percent.compareTo(b.percent));
+    return SizedBox(
+      height: 7 + rowCount * (lineHeight + 4),
+      child: Stack(
+        children: [
+          for (final label in labels) ...[
+            Positioned(
+              left: (width * label.percent / 100).clamp(0.0, width - 1),
+              top: 0,
+              child: Container(
+                width: 1,
+                height: 4,
+                color: context.colors.muted,
+              ),
+            ),
+            Positioned(
+              left: label.left,
+              top: 7 + label.row * (lineHeight + 4),
+              width: label.width,
+              child: Text('${label.percent}%', style: style),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

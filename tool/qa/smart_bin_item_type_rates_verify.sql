@@ -1,0 +1,29 @@
+begin;
+set transaction read only;
+select jsonb_build_object(
+  'read_only',current_setting('transaction_read_only'),
+  'active_admins',(select count(*) from public.profiles where role::text='admin' and status='active' and deleted_at is null),
+  'rules',(select coalesce(jsonb_agg(jsonb_build_object('rule_id',rule_id,'rule_key',rule_key,'version',version,
+    'item_category',item_category,'base_points',base_points,'weight_points_per_kg',weight_points_per_kg,
+    'campaign_bonus_points',campaign_bonus_points,'max_points',max_points,'is_active',is_active,
+    'effective_from',effective_from,'effective_to',effective_to) order by item_category,version),'[]')
+    from public.reward_rule where source_type='smart_bin_disposal'),
+  'existing_rule_hashes',(select coalesce(jsonb_object_agg(rule_id,md5(to_jsonb(r)::text)),'{}') from public.reward_rule r),
+  'audit_count',(select count(*) from public.audit_log),
+  'fingerprints',jsonb_build_object(
+    'wallets',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by reward_account_id)::text,'[]')) from public.reward_account r),
+    'ledger',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by reward_transaction_id)::text,'[]')) from public.reward_transaction r),
+    'profile_points',(select md5(coalesce(jsonb_agg(jsonb_build_array(id,reward_points) order by id)::text,'[]')) from public.profiles),
+    'qr_sessions',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by qr_session_id)::text,'[]')) from public.qr_code_session r),
+    'disposals',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by disposal_id)::text,'[]')) from public.disposal_record r),
+    'bins',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by bin_code)::text,'[]')) from public.smart_bin r),
+    'devices',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by device_id)::text,'[]')) from smart_bin_private.device r),
+    'demo_access',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by customer_id)::text,'[]')) from smart_bin_demo_private.access r),
+    'demo_workspace',(select md5(coalesce(jsonb_agg(to_jsonb(r) order by customer_id)::text,'[]')) from smart_bin_demo_private.workspace r),
+    'functions',(select md5(string_agg(p.oid::regprocedure::text||p.prosrc||coalesce(p.proacl::text,'')||coalesce(p.proconfig::text,'')||p.prosecdef::text,'|' order by p.oid::regprocedure::text))
+      from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private','reward_private','smart_bin_private','smart_bin_demo_private')),
+    'columns',(select md5(string_agg(table_schema||'.'||table_name||'.'||column_name||':'||data_type||':'||is_nullable||':'||coalesce(column_default,''),'|' order by table_schema,table_name,ordinal_position))
+      from information_schema.columns where table_schema in ('public','private','reward_private','smart_bin_private','smart_bin_demo_private'))
+  )
+) as smart_bin_rate_verification;
+rollback;

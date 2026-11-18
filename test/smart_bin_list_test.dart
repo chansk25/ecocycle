@@ -157,8 +157,8 @@ void main() {
     await open(tester, [
       bin(1),
       bin(2, status: 'almost_full', fill: 75),
-      bin(3, status: 'offline'),
-      bin(4, status: 'maintenance'),
+      bin(3, status: 'unavailable'),
+      bin(4, status: 'unavailable'),
       bin(5, status: 'full', fill: 95),
       bin(6, fill: 95),
     ]);

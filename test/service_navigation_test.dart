@@ -156,13 +156,13 @@ void main() {
         find.byType(SmartBinExplorer, skipOffstage: false),
       );
       for (var version = 1; version <= 2; version++) {
-        home.onOpenBin!(disposal.binId);
+        home.onOpenBin!(disposal.binCode);
         await _settle(tester);
         expect(find.byType(SmartBinsPage).hitTestable(), findsOneWidget);
         final explorer = tester.widget<SmartBinExplorer>(
           find.byType(SmartBinExplorer),
         );
-        expect(explorer.requestedBinId, disposal.binId);
+        expect(explorer.requestedBinId, disposal.binCode);
         expect(explorer.requestVersion, version);
         expect(
           tester.state(find.byType(SmartBinExplorer)),
@@ -295,19 +295,19 @@ void main() {
       final bins = tester.widget<SmartBinsPage>(
         find.byType(SmartBinsPage, skipOffstage: false),
       );
-      bins.onDispose!(disposal.binId);
+      bins.onDispose!(disposal.binCode);
       await _settle(tester);
       final page = tester.widget<DisposePage>(find.byType(DisposePage));
       expect(page.active, isTrue);
-      expect(page.requestedBinId, disposal.binId);
+      expect(page.requestedBinId, disposal.binCode);
       expect(page.requestVersion, 1);
       final state = tester.state(find.byType(DisposePage));
-      bins.onDispose!(disposal.binId);
+      bins.onDispose!(disposal.binCode);
       await _settle(tester);
       expect(tester.state(find.byType(DisposePage)), same(state));
       expect(
         tester.widget<DisposePage>(find.byType(DisposePage)).requestedBinId,
-        disposal.binId,
+        disposal.binCode,
       );
       expect(tester.takeException(), isNull);
       expect(
@@ -316,7 +316,7 @@ void main() {
               find.byType(DropdownButtonFormField<String>),
             )
             .initialValue,
-        disposal.binId,
+        disposal.binCode,
       );
       expect(disposalStore.createCount, 0);
       await tester.pumpWidget(const SizedBox());

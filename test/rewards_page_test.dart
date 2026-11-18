@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:ecocycle/src/models/reward_data.dart';
+import 'package:ecocycle/src/models/reward_voucher_data.dart';
 import 'package:ecocycle/src/screens/customer/rewards_page.dart';
 import 'package:ecocycle/src/screens/admin/admin_rewards_page.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
@@ -9,10 +10,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/reward_fixtures.dart';
+import 'support/voucher_fixtures.dart';
 
 void main() {
   late MemoryRewardStore store;
-  setUp(() => store = MemoryRewardStore());
+  late MemoryAdminOfferStore offers;
+  setUp(() {
+    store = MemoryRewardStore();
+    offers = MemoryAdminOfferStore(store)..catalogue = [];
+  });
   tearDown(() => store.close());
   Future<void> open(
     WidgetTester tester, {
@@ -24,13 +30,59 @@ void main() {
         theme: dark ? AppTheme.dark : AppTheme.light,
         home: Scaffold(
           body: admin
-              ? AdminRewardsPage(store: store)
+              ? AdminRewardsPage(store: store, voucherStore: offers)
               : RewardsPage(store: store),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('admin groups rule guidance and catalogue on the Rewards page', (
+    tester,
+  ) async {
+    offers.catalogue = [RewardOffer.fromMap(offerRow())];
+    await open(tester, admin: true);
+    final note = find.text(
+      'Set points for accepted items. Publish a rule to start using it.',
+    );
+    expect(
+      tester.getTopLeft(note).dy,
+      greaterThan(tester.getTopLeft(find.text('Reward rules')).dy),
+    );
+    await tester.ensureVisible(find.text('Voucher catalogue'));
+    await tester.pumpAndSettle();
+    expect(find.text('RM5 Marketplace voucher'), findsOneWidget);
+    expect(find.byType(Scaffold), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'inline catalogue creates an inactive voucher without leaving Rewards',
+    (tester) async {
+      await open(tester, admin: true);
+      await tester.ensureVisible(find.text('Create voucher'));
+      await tester.tap(find.text('Create voucher'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save voucher'));
+      await tester.pumpAndSettle();
+      expect(offers.createdOffers.single['points_cost'], 500);
+      expect(offers.publicationChanges, isEmpty);
+      expect(find.byType(AdminRewardsPage), findsOneWidget);
+      expect(find.text('Inactive'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Rewards refresh also refreshes the embedded voucher catalogue', (
+    tester,
+  ) async {
+    await open(tester, admin: true);
+    final before = offers.offerLoads;
+    await tester.tap(find.byTooltip('Refresh rewards'));
+    await tester.pumpAndSettle();
+    expect(offers.offerLoads, before + 1);
+  });
 
   testWidgets(
     'customer shows real name/zero wallet and removes prototype points/voucher',
@@ -549,26 +601,385 @@ void main() {
   ) async {
     store.ruleData = [RewardRule.fromMap(ruleRow())];
     await open(tester, admin: true);
-    await tester.scrollUntilVisible(find.text('Publish').hitTestable(), 200);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Edit rule').hitTestable(),
+      200,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Publish'));
+    await tester.tap(find.byTooltip('Edit rule'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Publish only after'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Publish rule'),
+      150,
+      scrollable: find
+          .ancestor(
+            of: find.text('Rule status'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text('Publish rule'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Start using these points for accepted items now?'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(store.stateChanges, isEmpty);
   });
-  testWidgets('admin new version validates fields before write', (
+  Future<void> openEdit(WidgetTester tester) async {
+    await open(tester, admin: true);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Edit rule').hitTestable(),
+      200,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit rule'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'new Smart Bin rule has no cap, campaign, weight or date fields',
+    (tester) async {
+      await open(tester, admin: true);
+      await tester.scrollUntilVisible(find.text('New rule').hitTestable(), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New rule'));
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Rule key',
+        'Maximum points per activity',
+        'Campaign bonus points',
+        'Optional points per kg',
+        'Effective from',
+        'Effective until (optional)',
+        'Campaign start (optional)',
+        'Campaign end (optional)',
+      ]) {
+        expect(find.widgetWithText(TextFormField, label), findsNothing);
+      }
+      expect(find.text('Copy to new version'), findsNothing);
+      await tester.tap(find.text('Save rule'));
+      await tester.pumpAndSettle();
+      expect(store.createdRules, isEmpty);
+      expect(
+        find.text('Enter a valid whole number of points.'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Points per accepted item'),
+        '10',
+      );
+      await tester.tap(find.text('Save rule'));
+      await tester.pumpAndSettle();
+      final created = store.createdRules.single;
+      expect(
+        created['rule_key'],
+        matches(r'^smart_bin_usb_cable_[0-9a-f-]{36}$'),
+      );
+      expect({...created}..remove('rule_key'), {
+        'source_type': 'smart_bin_disposal',
+        'item_category': 'usb_cable',
+        'base_points': 10,
+      });
+      expect(find.text('Rule created successfully!'), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+    },
+  );
+  testWidgets(
+    'existing inactive Smart Bin rule edits its points without creating another rule',
+    (tester) async {
+      store.ruleData = [RewardRule.fromMap(ruleRow())];
+      await openEdit(tester);
+      expect(find.widgetWithText(TextFormField, 'Rule key'), findsNothing);
+      expect(find.text('Reward source'), findsNothing);
+      expect(
+        find.widgetWithText(TextFormField, 'Points per accepted item'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(TextFormField, 'Effective from'),
+        findsNothing,
+      );
+      expect(find.text('New inactive rule version'), findsNothing);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Points per accepted item'),
+        '25',
+      );
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(store.createdRules, isEmpty);
+      expect(store.editedRules.single.$1.ruleId, 'rule-1');
+      expect(store.editedRules.single.$2['base_points'], 25);
+      expect(store.editedRules.single.$2['rule_key'], ruleRow()['rule_key']);
+      expect(find.text('Rule updated successfully!'), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'published rule edit has one confirmation and keeps earlier awards',
+    (tester) async {
+      store.ruleData = [
+        RewardRule.fromMap({...ruleRow(), 'is_active': true}),
+      ];
+      await openEdit(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Points per accepted item'),
+        '30',
+      );
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(store.editedRules, isEmpty);
+      expect(find.text('Save rule changes?'), findsOneWidget);
+      await tester.tap(find.text('Confirm changes'));
+      await tester.pumpAndSettle();
+      expect(store.editedRules.single.$2['base_points'], 30);
+      expect(find.text('Rule updated successfully!'), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+    },
+  );
+  testWidgets('cancel published rule confirmation performs no write', (
     tester,
   ) async {
-    await open(tester, admin: true);
-    await tester.scrollUntilVisible(find.text('New version'), 200);
-    await tester.tap(find.text('New version'));
+    store.ruleData = [
+      RewardRule.fromMap({...ruleRow(), 'is_active': true}),
+    ];
+    await openEdit(tester);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Points per accepted item'),
+      '30',
+    );
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save inactive version'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(store.createdRules, isEmpty);
-    expect(find.textContaining('Enter 1–100 characters.'), findsWidgets);
+    expect(store.editedRules, isEmpty);
+  });
+  testWidgets(
+    'Smart Bin rule cards omit version, cap, campaign and scheduling text',
+    (tester) async {
+      store.ruleData = [RewardRule.fromMap(ruleRow())];
+      await open(tester, admin: true);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Edit rule').hitTestable(),
+        200,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('10 points'), findsOneWidget);
+      expect(find.text('per accepted item'), findsOneWidget);
+      expect(find.textContaining('cap 100'), findsNothing);
+      expect(find.textContaining('Campaign bonus:'), findsNothing);
+      expect(find.textContaining(' · v1'), findsNothing);
+      expect(find.text('Copy to new version'), findsNothing);
+    },
+  );
+  testWidgets('Home Collection edits retain their rate and scheduling values', (
+    tester,
+  ) async {
+    store.ruleData = [
+      RewardRule.fromMap({
+        ...ruleRow(),
+        'source_type': 'home_collection',
+        'weight_points_per_kg': 2.5,
+      }),
+    ];
+    await openEdit(tester);
+    expect(
+      find.widgetWithText(TextFormField, 'Optional points per kg'),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(TextFormField, 'Effective from'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(store.editedRules.single.$2['weight_points_per_kg'], 2.5);
+    expect(
+      store.editedRules.single.$2['effective_from'],
+      '2026-12-01T00:00:00.000Z',
+    );
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+  testWidgets('rule editor closes without saving when the account changes', (
+    tester,
+  ) async {
+    store.ruleData = [RewardRule.fromMap(ruleRow())];
+    await openEdit(tester);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Points per accepted item'),
+      '25',
+    );
+    store.switchAccount(null);
+    await tester.pumpAndSettle();
+    expect(find.text('Save changes'), findsNothing);
+    expect(store.editedRules, isEmpty);
+  });
+  testWidgets(
+    'failed edits show an unsuccessful popup and do not claim success',
+    (tester) async {
+      store.ruleData = [RewardRule.fromMap(ruleRow())];
+      await openEdit(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Points per accepted item'),
+        '25',
+      );
+      store.failure = const PostgrestException(
+        message: 'This rule changed.',
+        code: '40001',
+      );
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rule update unsuccessful'), findsOneWidget);
+      expect(
+        find.text('This rule changed. Refresh the page and try again.'),
+        findsWidgets,
+      );
+      expect(find.text('Rule updated successfully!'), findsNothing);
+      expect(store.editedRules, isEmpty);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+    },
+  );
+  testWidgets('simple editor fits a narrow dark screen without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    store.ruleData = [RewardRule.fromMap(ruleRow())];
+    await open(tester, admin: true, dark: true);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Edit rule').hitTestable(),
+      200,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit rule'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save changes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+  });
+  testWidgets('card has pencil and more icons; Delete requires confirmation', (
+    tester,
+  ) async {
+    store.ruleData = [
+      RewardRule.fromMap({...ruleRow(), 'is_active': true}),
+    ];
+    await open(tester, admin: true);
+    await tester.scrollUntilVisible(
+      find.byTooltip('More rule actions').hitTestable(),
+      200,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Edit rule'), findsOneWidget);
+    expect(find.text('Deactivate'), findsNothing);
+    await tester.tap(find.byTooltip('More rule actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete rule'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete rule?'), findsOneWidget);
+    expect(store.deletedRules, isEmpty);
+    await tester.tap(find.text('Confirm delete'));
+    await tester.pumpAndSettle();
+    expect(store.deletedRules.single.ruleId, 'rule-1');
+    expect(find.text('Rule deleted successfully!'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('More rule actions'), findsNothing);
+  });
+  testWidgets('cancel delete keeps the rule and makes no request', (
+    tester,
+  ) async {
+    store.ruleData = [RewardRule.fromMap(ruleRow())];
+    await open(tester, admin: true);
+    await tester.scrollUntilVisible(
+      find.byTooltip('More rule actions').hitTestable(),
+      200,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More rule actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete rule'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(store.deletedRules, isEmpty);
+    expect(find.byTooltip('Edit rule'), findsOneWidget);
+  });
+  testWidgets(
+    'deactivation is inside Edit and does not save unsaved point changes',
+    (tester) async {
+      store.ruleData = [
+        RewardRule.fromMap({...ruleRow(), 'is_active': true}),
+      ];
+      await openEdit(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Points per accepted item'),
+        '30',
+      );
+      await tester.scrollUntilVisible(
+        find.text('Deactivate rule'),
+        150,
+        scrollable: find
+            .ancestor(
+              of: find.text('Rule status'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deactivate rule'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'Unsaved changes in the edit window will be discarded.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Confirm deactivation'));
+      await tester.pumpAndSettle();
+      expect(store.editedRules, isEmpty);
+      expect(store.stateChanges.single, ('rule-1', false));
+      expect(find.text('Rule deactivated successfully!'), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+    },
+  );
+  testWidgets(
+    'failed delete leaves the rule visible and shows the failure popup',
+    (tester) async {
+      store.ruleData = [RewardRule.fromMap(ruleRow())];
+      await open(tester, admin: true);
+      await tester.scrollUntilVisible(
+        find.byTooltip('More rule actions').hitTestable(),
+        200,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More rule actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete rule'));
+      await tester.pumpAndSettle();
+      store.failure = const PostgrestException(
+        message: 'This rule changed.',
+        code: '40001',
+      );
+      await tester.tap(find.text('Confirm delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rule deletion unsuccessful'), findsOneWidget);
+      expect(store.deletedRules, isEmpty);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Edit rule'), findsOneWidget);
+    },
+  );
 }

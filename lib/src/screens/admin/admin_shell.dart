@@ -6,6 +6,7 @@ import '../../app_routes.dart';
 import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
 import '../../services/admin_store.dart';
+import '../../services/smart_bin_admin_store.dart';
 import '../../services/collection_jobs_controller.dart';
 import '../../services/auth_service.dart';
 import '../../services/document_store.dart';
@@ -25,6 +26,7 @@ import 'admin_reports_page.dart';
 import 'admin_security_page.dart';
 import 'admin_users_page.dart';
 import 'admin_rewards_page.dart';
+import 'admin_smart_bins_page.dart';
 import 'home_collection_admin_page.dart';
 import 'marketplace_admin_page.dart';
 
@@ -37,6 +39,7 @@ class AdminShell extends StatefulWidget {
     this.adminStore,
     this.documentStore,
     this.scheduleStore,
+    this.smartBinStore,
   });
 
   final HomeCollectionStore? collectionStore;
@@ -45,6 +48,7 @@ class AdminShell extends StatefulWidget {
   final AdminStore? adminStore;
   final DocumentStore? documentStore;
   final CollectorScheduleStore? scheduleStore;
+  final SmartBinAdminStore? smartBinStore;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -60,10 +64,10 @@ class _AdminShellState extends State<AdminShell> {
     AdminNavData('AI Pricing', AppIcons.priceCheck),
     AdminNavData('Marketplace', AppIcons.store),
     AdminNavData('Orders & Payments', AppIcons.receipt),
-    AdminNavData('Users & Roles', AppIcons.userCheck),
+    AdminNavData('Smart Bins', AppIcons.trash),
+    AdminNavData('Disposals', AppIcons.chip),
     AdminNavData('Rewards', AppIcons.gift),
-    AdminNavData('Smart Bins', AppIcons.trash, live: false),
-    AdminNavData('Disposal AI', AppIcons.chip, live: false),
+    AdminNavData('Users & Roles', AppIcons.userCheck),
     AdminNavData('Reports & Audit', AppIcons.chart),
     AdminNavData('Notifications', AppIcons.bell),
     AdminNavData('Security', AppIcons.shield),
@@ -108,8 +112,10 @@ class _AdminShellState extends State<AdminShell> {
     3 => AdminPricingPage(store: widget.adminStore),
     4 => AdminMarketplacePage(store: widget.marketplaceStore),
     5 => AdminMarketplaceOrdersPage(store: widget.marketplaceStore),
-    6 => AdminUsersPage(store: widget.adminStore),
-    7 => const AdminRewardsPage(),
+    6 => AdminSmartBinsPage(store: widget.smartBinStore),
+    7 => AdminSmartBinDisposalsPage(store: widget.smartBinStore),
+    8 => const AdminRewardsPage(),
+    9 => AdminUsersPage(store: widget.adminStore),
     10 => AdminReportsPage(
       store: widget.adminStore,
       documents: widget.documentStore,
@@ -164,7 +170,7 @@ class _AdminShellState extends State<AdminShell> {
           ),
           actions: [
             const ThemeToggleButton(),
-            NotificationBell(store: widget.notificationStore),
+            NotificationBell(store: widget.notificationStore, admin: true),
             IconButton(
               tooltip: 'Log out',
               onPressed: _logout,
@@ -265,9 +271,9 @@ class AdminSideNav extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (i == 0) const _NavSection('OVERVIEW'),
-                if (i == 1) const _NavSection('COLLECTION & COMMERCE'),
-                if (i == 6) const _NavSection('SHARED OPERATIONS'),
-                if (i == 10) const _NavSection('SYSTEM'),
+                if (i == 1) const _NavSection('COLLECTION & MARKETPLACE'),
+                if (i == 6) const _NavSection('SMART BIN & REWARD'),
+                if (i == 9) const _NavSection('SYSTEM'),
                 Material(
                   color: i == selectedIndex
                       ? const Color(0xFF214E45)
@@ -1107,19 +1113,19 @@ class _ModuleSpec {
 }
 
 const _moduleSpecs = <int, _ModuleSpec>{
-  7: _ModuleSpec('Rewards', 'Points and transaction history', AppIcons.gift, [
+  8: _ModuleSpec('Rewards', 'Points and transaction history', AppIcons.gift, [
     'ACCOUNT',
     'SOURCE',
     'POINTS',
     'DATE',
   ]),
-  8: _ModuleSpec('Smart Bins', 'Locations and fill levels', AppIcons.trash, [
+  6: _ModuleSpec('Smart Bins', 'Locations and fill levels', AppIcons.trash, [
     'BIN',
-    'LOCATION',
+    'LOCATION NAME',
     'FILL LEVEL',
     'STATUS',
   ]),
-  9: _ModuleSpec('Disposal AI', 'Recognition and review queue', AppIcons.chip, [
+  7: _ModuleSpec('Disposal AI', 'Recognition and review queue', AppIcons.chip, [
     'RECORD',
     'ITEM',
     'CONFIDENCE',
