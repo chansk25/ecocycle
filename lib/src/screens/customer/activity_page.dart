@@ -1,3 +1,5 @@
+import '../../models/collector_schedule.dart'
+    show CustomerPickupWindow, kualaLumpurToday;
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import '../shared/buyback_payment_page.dart';
@@ -20,19 +22,36 @@ import 'collection_review_page.dart';
 import 'live_tracking_page.dart';
 import 'pickup_exception_page.dart';
 
+enum BookingDetailView { overview, handover, certificate }
+
 class ActivityPage extends StatefulWidget {
   const ActivityPage({
     super.key,
     required this.active,
-    required this.onBook,
+    required ValueChanged<AppraisalRecord?> this.onBook,
     this.bookingStore,
     this.appraisalStore,
     this.trackingStore,
     this.exceptionStore,
-  });
+  }) : focusedBookingId = null,
+       detailView = BookingDetailView.overview;
 
+  const ActivityPage.booking({
+    super.key,
+    required String bookingId,
+    this.detailView = BookingDetailView.overview,
+    this.bookingStore,
+    this.trackingStore,
+    this.exceptionStore,
+  }) : focusedBookingId = bookingId,
+       active = true,
+       onBook = null,
+       appraisalStore = null;
+
+  final String? focusedBookingId;
+  final BookingDetailView detailView;
   final bool active;
-  final ValueChanged<AppraisalRecord?> onBook;
+  final ValueChanged<AppraisalRecord?>? onBook;
   final BookingStore? bookingStore;
   final AppraisalStore? appraisalStore;
   final PickupTrackingStore? trackingStore;
@@ -70,8 +89,10 @@ class _ActivityPageState extends State<ActivityPage> {
 
   void _refresh() {
     setState(() {
-      _bookings = bookingStore.watch();
-      _quotes = appraisalStore.recent(limit: 50);
+      _bookings = bookingStore.watch(bookingId: widget.focusedBookingId);
+      if (widget.focusedBookingId == null) {
+        _quotes = appraisalStore.recent(limit: 50);
+      }
     });
   }
 
@@ -161,18 +182,12 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 
   Future<void> _reschedule(BookingAppointment booking) async {
-    final tomorrow = DateUtils.dateOnly(
-      DateTime.now().add(const Duration(days: 1)),
-    );
+    final window = CustomerPickupWindow(kualaLumpurToday());
     final date = await showDatePicker(
       context: context,
-      initialDate: booking.pickupDate.isBefore(tomorrow)
-          ? tomorrow
-          : booking.pickupDate,
-      firstDate: tomorrow,
-      lastDate: DateUtils.dateOnly(
-        DateTime.now().add(const Duration(days: 30)),
-      ),
+      initialDate: window.clamp(booking.pickupDate),
+      firstDate: window.first,
+      lastDate: window.last,
       helpText: 'New pickup date',
     );
     if (date == null || !mounted) return;
@@ -275,41 +290,43 @@ class _ActivityPageState extends State<ActivityPage> {
       scrollable: true,
       icon: Icon(AppIcons.shieldCheck, color: context.colors.green, size: 34),
       title: const Text('Data wipe certificate'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'EcoCycle confirms this device was factory reset and its user '
-            'data erased before refurbishment.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          InfoRow(label: 'Booking', value: booking.reference),
-          InfoRow(label: 'Device', value: booking.deviceName ?? 'Device'),
-          if (booking.handover?.deviceSerial != null)
-            InfoRow(
-              label: 'Serial / IMEI',
-              value: booking.handover!.deviceSerial!,
-            ),
-          InfoRow(
-            label: 'Consent given',
-            value: formatDayTime(booking.wipeConsent!.consentedAt),
-          ),
-          if (booking.wipeConsent!.wipeStartedAt case final started?)
-            InfoRow(label: 'Wipe started', value: formatDayTime(started)),
-          if (booking.wipeConsent!.wipeCompletedAt case final completed?)
-            InfoRow(label: 'Wipe completed', value: formatDayTime(completed)),
-          InfoRow(
-            label: 'Certificate issued',
-            value: formatDayTime(booking.wipeConsent!.certifiedAt!),
-          ),
-          if (booking.wipeConsent!.wipeNote case final note?
-              when note.isNotEmpty)
-            InfoRow(stacked: true, label: 'Wipe note', value: note),
-        ],
-      ),
+      content: _certificateDetails(booking),
       actions: [],
     ),
+  );
+
+  Widget _certificateDetails(BookingAppointment booking) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        'EcoCycle confirms this device was factory reset and its user '
+        'data erased before refurbishment.',
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 12),
+      InfoRow(label: 'Booking', value: booking.reference),
+      InfoRow(label: 'Device', value: booking.deviceName ?? 'Device'),
+      if (booking.handover?.deviceSerial != null)
+        InfoRow(label: 'Serial / IMEI', value: booking.handover!.deviceSerial!),
+      InfoRow(
+        label: 'Consent given',
+        value: formatDayTime(booking.wipeConsent!.consentedAt),
+      ),
+      InfoRow(
+        label: 'Wipe started',
+        value: recordedWipeTime(booking.wipeConsent!.wipeStartedAt),
+      ),
+      InfoRow(
+        label: 'Wipe completed',
+        value: recordedWipeTime(booking.wipeConsent!.wipeCompletedAt),
+      ),
+      InfoRow(
+        label: 'Certificate issued',
+        value: formatDayTime(booking.wipeConsent!.certifiedAt!),
+      ),
+      if (booking.wipeConsent!.wipeNote case final note? when note.isNotEmpty)
+        InfoRow(label: 'Wipe note', value: note),
+    ],
   );
 
   void _track(BookingAppointment booking) => Navigator.of(context).push(
@@ -345,6 +362,17 @@ class _ActivityPageState extends State<ActivityPage> {
   @override
   Widget build(BuildContext context) {
     if (!widget.active && _bookings == null) return const SizedBox.shrink();
+    if (widget.focusedBookingId != null) {
+      return AppPage(
+        maxWidth: 480,
+        children: [
+          StreamBuilder<List<BookingAppointment>>(
+            stream: _bookings,
+            builder: (_, snapshot) => _bookingList(snapshot),
+          ),
+        ],
+      );
+    }
     return AppPage(
       maxWidth: 480,
       children: [
@@ -407,14 +435,53 @@ class _ActivityPageState extends State<ActivityPage> {
     if (!snapshot.hasData) {
       return const Center(child: AppLoadingIndicator());
     }
-    final rows = snapshot.data!;
+    final id = widget.focusedBookingId;
+    final rows = snapshot.data!
+        .where((row) => id == null || row.bookingId == id)
+        .toList();
+    if (id != null) {
+      if (rows.isEmpty) {
+        return _ErrorPanel(
+          message: 'This booking is no longer available to you.',
+          onRetry: _refresh,
+        );
+      }
+      final booking = rows.single;
+      if (widget.detailView == BookingDetailView.certificate &&
+          booking.wipeConsent?.certificateIssued == true) {
+        return SurfaceCard(child: _certificateDetails(booking));
+      }
+      if (widget.detailView == BookingDetailView.handover &&
+          booking.showsHandoverCode &&
+          !booking.handover!.verified) {
+        return SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                booking.deviceName ?? 'Device',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Text(booking.reference),
+              const SizedBox(height: 12),
+              _HandoverCodeBox(
+                bookingId: id,
+                handover: booking.handover!,
+                busy: _busyId == id,
+                onNewCode: () => _newHandoverCode(booking),
+              ),
+            ],
+          ),
+        );
+      }
+    }
     if (rows.isEmpty) {
       return _EmptyActivity(
         icon: AppIcons.calendar,
         title: 'No pickups yet',
         detail: 'Start with a device estimate, then choose a pickup slot.',
         actionLabel: 'Start an estimate',
-        onBook: () => widget.onBook(null),
+        onBook: () => widget.onBook!(null),
       );
     }
     return Column(
@@ -476,7 +543,7 @@ class _ActivityPageState extends State<ActivityPage> {
           title: 'No estimates yet',
           detail: 'Choose a device to see an indicative buyback amount.',
           actionLabel: 'Get an estimate',
-          onBook: () => widget.onBook(null),
+          onBook: () => widget.onBook!(null),
         );
       }
       return Column(
@@ -531,7 +598,7 @@ class _ActivityPageState extends State<ActivityPage> {
                       !bookedItems.contains(quote.itemId)) ...[
                     const SizedBox(height: 8),
                     TextButton.icon(
-                      onPressed: () => widget.onBook(quote),
+                      onPressed: () => widget.onBook!(quote),
                       icon: const Icon(AppIcons.calendar),
                       label: const Text('Book this device'),
                     ),
@@ -621,7 +688,7 @@ class _BookingCard extends StatelessWidget {
           '${booking.pickupDate.day}/${booking.pickupDate.month}/${booking.pickupDate.year} · ${booking.pickupTime.replaceAll('-', ' - ')}',
         ),
         const SizedBox(height: 6),
-        InfoRow(stacked: true, label: 'Address', value: booking.pickupAddress),
+        InfoRow(label: 'Address', value: booking.pickupAddress),
         if (booking.estimatedPrice != null) ...[
           const SizedBox(height: 6),
           _DetailLine(
@@ -639,7 +706,6 @@ class _BookingCard extends StatelessWidget {
         if (booking.payout case final payout?) ...[
           const SizedBox(height: 6),
           InfoRow(
-            stacked: true,
             label: 'Payout',
             value: payout.paid
                 ? 'Payment recorded ${formatRm(payout.amount ?? 0)} · ${payout.destination} · ${payout.payoutRef}'
@@ -663,7 +729,6 @@ class _BookingCard extends StatelessWidget {
         if (booking.wipeConsent case final wipe?) ...[
           const SizedBox(height: 6),
           InfoRow(
-            stacked: true,
             label: 'Data wipe',
             value: wipe.statusLabel(
               deviceCollected: booking.bookingStatus == 'completed',
@@ -677,7 +742,7 @@ class _BookingCard extends StatelessWidget {
             'Handover verified${booking.handover!.deviceSerial == null ? '' : ' · Serial ${booking.handover!.deviceSerial}'}',
           ),
         ],
-        if (booking.showsHandoverCode) ...[
+        if (booking.showsHandoverCode && !booking.handover!.verified) ...[
           const SizedBox(height: 12),
           _HandoverCodeBox(
             bookingId: booking.bookingId,

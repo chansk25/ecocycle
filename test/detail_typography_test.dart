@@ -36,18 +36,22 @@ void main() {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      ScreenTitle(
+                        title: 'Assigned pickups',
+                        subtitle: 'Collection progress',
+                        trailing: SizedBox(
+                          key: ValueKey('title-actions'),
+                          width: 132,
+                          height: 44,
+                        ),
+                      ),
                       InfoRow(label: 'Storage', value: '128GB'),
                       InfoRow(label: 'Battery health', value: '88%'),
                       InfoRow(label: 'Listed', value: '18 Oct 2026'),
-                      InfoRow(
-                        label: 'Pickup address',
-                        value: longAddress,
-                        stacked: true,
-                      ),
+                      InfoRow(label: 'Pickup address', value: longAddress),
                       InfoRow(
                         label: 'Your explanation',
                         value: longExplanation,
-                        stacked: true,
                       ),
                       InfoRow(
                         label: 'Reference',
@@ -68,6 +72,17 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+          final heading = tester.getRect(find.text('Assigned pickups'));
+          final subtitle = tester.getRect(find.text('Collection progress'));
+          final actions = tester.getRect(
+            find.byKey(const ValueKey('title-actions')),
+          );
+          if (width == 320 || width == 430 && scale > 1) {
+            expect(actions.top, greaterThan(subtitle.bottom));
+            expect(actions.left, heading.left);
+          } else {
+            expect(actions.left, greaterThan(heading.right));
+          }
           // Values of different lengths share the same reading edge.
           final firstValue = tester.getTopLeft(find.text('128GB'));
           expect(tester.getTopLeft(find.text('88%')).dx, firstValue.dx);
@@ -78,8 +93,14 @@ void main() {
           ]) {
             final label = tester.getRect(find.text(pair.$1));
             final value = tester.getRect(find.text(pair.$2));
-            expect(value.left, label.left);
-            expect(value.top, greaterThan(label.bottom));
+            expect(value.left, firstValue.dx);
+            if (width == 900 && scale == 1) {
+              expect(value.left, greaterThan(label.right));
+              expect(value.top, label.top);
+            } else {
+              expect(value.left, label.left);
+              expect(value.top, greaterThan(label.bottom));
+            }
             expect(value.right, lessThanOrEqualTo(width - 20));
             expect(tester.widget<Text>(find.text(pair.$2)).maxLines, isNull);
           }

@@ -1195,7 +1195,10 @@ class _AppraisalPageState extends State<AppraisalPage> {
         child: Semantics(
           button: true,
           label: 'View screen photo. Pinch to zoom.',
-          child: InkWell(
+          child: OverlayInkAction(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.md),
+            ),
             onTap: _viewPhoto,
             child: Image.memory(_photo!, height: 200, fit: BoxFit.contain),
           ),
@@ -1522,15 +1525,18 @@ class _ProgressHeader extends StatelessWidget {
             button: backSteps.contains(index),
             onTap: backSteps.contains(index) ? () => onBack(index) : null,
             excludeSemantics: true,
-            child: InkWell(
+            child: OverlayInkAction(
               key: Key('appraisal-step-$index'),
               onTap: backSteps.contains(index) ? () => onBack(index) : null,
-              borderRadius: BorderRadius.circular(AppRadii.sm),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+              ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: Column(
                   children: [
-                    Container(
+                    AnimatedContainer(
+                      duration: AppMotion.of(context, AppMotion.fast),
                       width: 32,
                       height: 32,
                       alignment: Alignment.center,
@@ -1780,8 +1786,6 @@ class _PriceBreakdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ExpansionTile(
     key: const Key('price-breakdown'),
-    tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-    childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
     title: const Text(
       'Price adjustments',
       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),

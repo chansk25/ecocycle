@@ -1,3 +1,4 @@
+import 'motion.dart';
 import 'package:flutter/material.dart';
 
 import '../services/handover_qr.dart';
@@ -11,12 +12,15 @@ class QrCodeView extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    color: Colors.white,
-    padding: EdgeInsets.all(size * 0.06),
-    child: CustomPaint(painter: _QrModulesPainter(qrModules(data))),
+  Widget build(BuildContext context) => ValueReveal(
+    key: ValueKey(data),
+    child: Container(
+      width: size,
+      height: size,
+      color: Colors.white,
+      padding: EdgeInsets.all(size * 0.06),
+      child: CustomPaint(painter: _QrModulesPainter(qrModules(data))),
+    ),
   );
 }
 

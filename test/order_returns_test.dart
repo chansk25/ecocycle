@@ -83,7 +83,11 @@ class ReturnStore implements MarketplaceStore {
   }
 
   @override
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async {
+  Future<List<MarketplaceOrder>> loadOrders({
+    bool admin = false,
+    String? orderId,
+    String? returnId,
+  }) async {
     if (failReload) throw StateError('offline');
     return [current];
   }

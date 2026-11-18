@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ecocycle/src/screens/admin/admin_reward_offers_page.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
@@ -14,27 +14,8 @@ void main() {
   testWidgets(
     'review voucher cards, editor, menu and confirmation in responsive themes',
     (tester) async {
-      await tester.runAsync(() async {
-        for (final family in ['Roboto', 'Ahem']) {
-          final loader = FontLoader(family);
-          for (final face in ['regular', 'medium', 'bold', 'black']) {
-            loader.addFont(
-              File(
-                'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/roboto-$face.ttf',
-              ).readAsBytes().then(ByteData.sublistView),
-            );
-          }
-          await loader.load();
-        }
-        await (FontLoader('MaterialIcons')..addFont(
-              File(
-                'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-              ).readAsBytes().then(ByteData.sublistView),
-            ))
-            .load();
-      });
-      const output =
-          'F:/StudioProjects1/EcoCycle_Local_Artifacts/reward-offer-actions-2026-11-18';
+      await tester.runAsync(loadPreviewFonts);
+      final output = previewDirectory('reward-offer-actions-2026-11-18');
       for (final (name, theme, width, height, scale) in [
         ('voucher-light', AppTheme.light, 1280.0, 610.0, 1.0),
         ('voucher-dark', AppTheme.dark, 1280.0, 610.0, 1.0),

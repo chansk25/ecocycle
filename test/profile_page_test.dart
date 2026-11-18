@@ -249,17 +249,17 @@ void main() {
     },
   );
 
-  testWidgets('Pickup address cannot be saved without a map point', (
+  testWidgets('Home address cannot be saved without a map point', (
     tester,
   ) async {
     final store = MemoryAccountStore(record('alice', 'Alice Tan'));
     await showProfile(tester, store);
     await tapInView(tester, find.widgetWithText(TextButton, 'Add'));
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Full pickup address'),
+      find.widgetWithText(TextFormField, 'Full home address'),
       '18 Jalan Maju, Segamat, Johor',
     );
-    await tapInView(tester, find.text('Save pickup address'));
+    await tapInView(tester, find.text('Save home address'));
     expect(find.text('Select the pickup point on the map.'), findsOneWidget);
     expect(store.addressWrites, 0);
   });

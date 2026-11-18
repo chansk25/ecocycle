@@ -186,7 +186,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(error!, style: const TextStyle(color: AppColors.red)),
+            child: Text(error!, style: TextStyle(color: context.colors.red)),
           ),
         if (account != null) ...[
           if (!widget.ownedOnly) ...[
@@ -196,10 +196,10 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
                 children: [
                   Text(
                     '${account!.totalPoints} points',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.green,
+                      color: context.colors.green,
                     ),
                   ),
                   const Text('Available to redeem'),
@@ -227,7 +227,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
                             : () => setState(() => selected = offer.offerId),
                         style: OutlinedButton.styleFrom(
                           backgroundColor: selected == offer.offerId
-                              ? AppColors.greenSoft
+                              ? context.colors.greenSoft
                               : null,
                         ),
                         child: Padding(

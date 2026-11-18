@@ -68,11 +68,11 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
 }
 
 Future<void> _reviewAndSave(WidgetTester tester, _AddressStore store) async {
-  await _reveal(tester, find.text('Save pickup address'));
+  await _reveal(tester, find.text('Save home address'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Save pickup address'));
+  await tester.tap(find.text('Save home address'));
   await tester.pumpAndSettle();
-  expect(find.text('Confirm pickup address'), findsOneWidget);
+  expect(find.text('Confirm home address'), findsOneWidget);
   expect(store.writes, 0);
   await tester.tap(find.byKey(const Key('confirm-pickup-address')));
   await tester.pumpAndSettle();
@@ -133,7 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Address found for this pin'), findsNothing);
 
-    final field = find.widgetWithText(TextFormField, 'Full pickup address');
+    final field = find.widgetWithText(TextFormField, 'Full home address');
     expect(find.text('Jalan S/J 12, Taman Setia Jaya, Johor'), findsOneWidget);
     await tester.enterText(field, '33 Jalan S/J 12, Taman Setia Jaya, Johor');
     await _reviewAndSave(tester, store);
@@ -154,7 +154,7 @@ void main() {
         ),
       ),
     );
-    final field = find.widgetWithText(TextFormField, 'Full pickup address');
+    final field = find.widgetWithText(TextFormField, 'Full home address');
     await tester.enterText(field, 'Unit 5-2, 33 Jalan S/J 12, Johor');
     await _reveal(tester, find.text('Change map point'));
     await tester.pumpAndSettle();
@@ -191,9 +191,9 @@ void main() {
       await _reveal(tester, field);
       await tester.pumpAndSettle();
       await tester.enterText(field, manualAddress);
-      await _reveal(tester, find.text('Save pickup address'));
+      await _reveal(tester, find.text('Save home address'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save pickup address'));
+      await tester.tap(find.text('Save home address'));
       await tester.pumpAndSettle();
       expect(store.writes, 0);
       await tester.tap(find.byTooltip('Close dialog'));
@@ -203,7 +203,7 @@ void main() {
         manualAddress,
       );
       expect(store.writes, 0);
-      await tester.tap(find.text('Save pickup address'));
+      await tester.tap(find.text('Save home address'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Check map point'));
       await tester.pumpAndSettle();

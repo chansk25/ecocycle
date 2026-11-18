@@ -906,7 +906,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       InfoRow(label: 'Storage', value: product.capacity),
       if (product.batteryHealth > 0)
         InfoRow(label: 'Battery health', value: '${product.batteryHealth}%'),
-      InfoRow(stacked: true, label: 'Diagnostics', value: product.diagnostics),
+      InfoRow(label: 'Diagnostics', value: product.diagnostics),
       InfoRow(
         label: 'Warranty',
         value: product.warrantyMonths == 0
@@ -1304,9 +1304,12 @@ class _MarketplacePageState extends State<MarketplacePage>
       if (_ordersLoading)
         const Center(child: AppLoadingIndicator())
       else if (_orders.isEmpty)
-        const _MarketEmpty(
+        _MarketEmpty(
           icon: AppIcons.receipt,
           message: 'No paid orders yet.',
+          actionLabel: 'Browse devices',
+          actionIcon: AppIcons.store,
+          onRetry: _back,
         ),
       for (final order in _orders) ...[
         MarketplaceOrderCard(
@@ -1348,7 +1351,7 @@ class MarketplacePreview extends StatefulWidget {
 class _MarketplacePreviewState extends State<MarketplacePreview> {
   late Future<List<MarketplaceProduct>> products = _load();
 
-  Future<List<MarketplaceProduct>> _load() =>
+  Future<List<MarketplaceProduct>> _load() async =>
       (widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client))
           .loadProducts();
 

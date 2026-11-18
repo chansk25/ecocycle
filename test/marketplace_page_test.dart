@@ -77,8 +77,11 @@ class FakeMarketplaceStore implements MarketplaceStore {
   Future<String> loadDeliveryAddress() async => '33 Jalan Setia Jaya';
 
   @override
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async =>
-      orders;
+  Future<List<MarketplaceOrder>> loadOrders({
+    bool admin = false,
+    String? orderId,
+    String? returnId,
+  }) async => orders;
 
   @override
   Future<MarketplaceCheckoutState> syncCheckout({String? checkoutId}) async =>

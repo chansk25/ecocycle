@@ -46,7 +46,7 @@ class DetailBookingStore implements BookingStore {
   final String status;
 
   @override
-  Stream<List<BookingAppointment>> watch() {
+  Stream<List<BookingAppointment>> watch({String? bookingId}) {
     final job = detailJob(status);
     return Stream.value([
       BookingAppointment(
@@ -145,7 +145,7 @@ Finder detailRow(String label) => find.byWidgetPredicate(
   (widget) => widget is InfoRow && widget.label == label,
 );
 
-Future<void> expectStackedDetail(WidgetTester tester, String label) async {
+Future<void> expectAlignedDetail(WidgetTester tester, String label) async {
   final row = detailRow(label);
   if (row.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
@@ -162,10 +162,7 @@ Future<void> expectStackedDetail(WidgetTester tester, String label) async {
     await tester.pumpAndSettle();
   }
   expect(row, findsOneWidget, reason: label);
-  // Require the explicit narrative contract even if a narrow screen would
-  // otherwise happen to activate InfoRow's automatic overflow fallback.
   final widget = tester.widget<InfoRow>(row);
-  expect(widget.stacked, isTrue, reason: label);
   await tester.ensureVisible(row);
   await tester.pumpAndSettle();
   final labelFinder = find.descendant(of: row, matching: find.text(label));
@@ -175,9 +172,14 @@ Future<void> expectStackedDetail(WidgetTester tester, String label) async {
   );
   final labelRect = tester.getRect(labelFinder);
   final valueRect = tester.getRect(valueFinder);
-  expect(valueRect.left, closeTo(labelRect.left, 0.1), reason: label);
-  expect(valueRect.top, greaterThan(labelRect.bottom), reason: label);
-  expect(valueRect.right, closeTo(labelRect.right, 0.1), reason: label);
+  final scale = MediaQuery.textScalerOf(tester.element(row)).scale(14);
+  if (tester.getSize(row).width < 400 || scale > 19.6) {
+    expect(valueRect.left, closeTo(labelRect.left, .1), reason: label);
+    expect(valueRect.top, greaterThan(labelRect.bottom), reason: label);
+  } else {
+    expect(valueRect.left, greaterThan(labelRect.right), reason: label);
+    expect(valueRect.top, closeTo(labelRect.top, .1), reason: label);
+  }
   final value = tester.widget<Text>(valueFinder);
   expect(value.textAlign, TextAlign.start);
   expect(value.maxLines, isNull);
@@ -277,7 +279,7 @@ void main() {
             if (page != 'tracking' && page != 'collector') 'Data wipe',
             if (page == 'admin') 'Wipe note',
           ]) {
-            await expectStackedDetail(tester, label);
+            await expectAlignedDetail(tester, label);
           }
           if (page == 'admin' && width == 1200) {
             // Short details retain their aligned value column.
@@ -299,9 +301,10 @@ void main() {
               tester.getTopLeft(customerValue).dx,
               greaterThan(tester.getTopLeft(customer).dx),
             );
+            final address = tester.widget<InfoRow>(detailRow('Address'));
             expect(
-              tester.widget<InfoRow>(detailRow('Estimate')).stacked,
-              isFalse,
+              tester.getTopLeft(find.text(address.value)).dx,
+              tester.getTopLeft(customerValue).dx,
             );
           }
           if (page == 'collector') {

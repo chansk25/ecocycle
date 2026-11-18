@@ -1,9 +1,10 @@
+import 'package:ecocycle/src/models/app_models.dart';
 // Render production UI with isolated fixtures; no database reads or sends.
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ecocycle/src/models/notification_data.dart';
 import 'package:ecocycle/src/screens/shared/notification_center.dart';
@@ -15,33 +16,8 @@ void main() {
   testWidgets('review customer, admin, mobile and enlarged notification layouts', (
     tester,
   ) async {
-    await tester.runAsync(() async {
-      for (final family in ['Roboto', 'Ahem']) {
-        final loader = FontLoader(family);
-        for (final face in ['regular', 'medium', 'bold', 'black']) {
-          loader.addFont(
-            File(
-              'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/roboto-$face.ttf',
-            ).readAsBytes().then(ByteData.sublistView),
-          );
-        }
-        await loader.load();
-      }
-      await (FontLoader('MaterialIcons')..addFont(
-            File(
-              'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-            ).readAsBytes().then(ByteData.sublistView),
-          ))
-          .load();
-      await (FontLoader('packages/flutter_boxicons/Boxicons')..addFont(
-            File(
-              'F:/PubCache/hosted/pub.dev/flutter_boxicons-3.2.0/fonts/Boxicons.ttf',
-            ).readAsBytes().then(ByteData.sublistView),
-          ))
-          .load();
-    });
-    const output =
-        'F:/StudioProjects1/EcoCycle_Local_Artifacts/smart-bin-notifications-2026-11-18';
+    await tester.runAsync(loadPreviewFonts);
+    final output = previewDirectory('smart-bin-notifications-2026-11-18');
     for (final (name, theme, width, height, scale, admin, settings) in [
       ('customer-light', AppTheme.light, 1100.0, 1100.0, 1.0, false, false),
       ('customer-mobile-dark', AppTheme.dark, 390.0, 1050.0, 1.0, false, false),
@@ -138,7 +114,7 @@ void main() {
                 ? Scaffold(body: AdminNotificationsPage(store: store))
                 : NotificationCenterPage(
                     store: store,
-                    admin: admin,
+                    role: admin ? LoginRole.admin : LoginRole.customer,
                     onOpen: (_, _) async {},
                   ),
           ),

@@ -331,6 +331,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
       ),
       cardTheme: CardThemeData(
+        clipBehavior: Clip.antiAlias,
         color: p.panel,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
@@ -480,7 +481,25 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         textColor: p.ink,
         iconColor: p.muted,
-        shape: shape,
+        // Each row fills its own rectangle. Rounded panels clip at the outer edge.
+        shape: const RoundedRectangleBorder(),
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        collapsedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: p.field,
+        collapsedBackgroundColor: p.field,
+        collapsedTextColor: p.ink,
+        textColor: p.ink,
+        collapsedIconColor: p.muted,
+        iconColor: p.green,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.panel,
@@ -498,7 +517,7 @@ class AppTheme {
         ),
         contentTextStyle: TextStyle(
           fontFamily: 'Roboto',
-          color: p.muted,
+          color: p.ink,
           fontSize: 15,
           height: 1.5,
         ),

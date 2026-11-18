@@ -149,7 +149,7 @@ class _CustomerShellState extends State<CustomerShell> {
       ),
       EcoNavItem(
         icon: AppIcons.qrScan,
-        activeIcon: AppIcons.qrScan,
+        activeIcon: AppIcons.qr,
         label: 'Dispose',
       ),
       EcoNavItem(
@@ -336,36 +336,50 @@ class _CustomerShellState extends State<CustomerShell> {
         }
       },
       child: Scaffold(
+        extendBody: true,
         appBar: index == 0
             ? AppBar(
                 leading: IconButton(
-                  tooltip: 'Choose service',
+                  tooltip: 'Switch service',
                   onPressed: _chooseService,
                   icon: const Icon(AppIcons.arrowLeft),
                 ),
-                title: const Text('Choose service'),
+                title: Text(isHomeCollection ? 'Home Collection' : 'Smart Bin'),
                 actions: const [ThemeToggleButton()],
               )
             : null,
-        body: SafeArea(
-          bottom: false,
-          child: TabSwitchTransition(
-            index: index,
-            child: IndexedStack(index: index, children: pages),
-          ),
-        ),
-        bottomNavigationBar: isHomeCollection
-            ? EcoPrimaryBottomNav(
-                selectedIndex: index,
-                onSelected: _setIndex,
-                items: destinations,
-              )
-            : EcoBottomNav(
-                selectedIndex: index,
-                onSelected: _setIndex,
-                items: destinations,
-                activeColor: color,
+        body: Builder(
+          builder: (context) {
+            // Scaffold supplies the measured bar (including the system inset).
+            // Only the raised circle overlaps the scrollable viewport.
+            final media = MediaQuery.of(context);
+            final bottom = (media.padding.bottom - EcoPrimaryBottomNav.rise)
+                .clamp(0.0, double.infinity);
+            return MediaQuery(
+              data: media.copyWith(
+                padding: media.padding.copyWith(bottom: bottom),
               ),
+              child: SafeArea(
+                child: TabSwitchTransition(
+                  index: index,
+                  child: IndexedStack(index: index, children: pages),
+                ),
+              ),
+            );
+          },
+        ),
+        bottomNavigationBar: EcoPrimaryBottomNav(
+          selectedIndex: index,
+          onSelected: _setIndex,
+          items: destinations,
+          activeColor: color,
+          centerHint: isHomeCollection
+              ? 'Book home pickup'
+              : 'Open disposal QR',
+          centerKey: isHomeCollection
+              ? const Key('primary-book-nav')
+              : const Key('primary-dispose-nav'),
+        ),
       ),
     );
   }
@@ -417,17 +431,13 @@ class CollectionHomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppPage(
       children: [
-        ScreenTitle(
-          title: 'EcoCycle',
-          subtitle: 'Home collection and marketplace',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NotificationBell(store: notificationStore),
-              const SizedBox(width: 4),
-              _HomeProfileButton(account: account, onTap: () => onNavigate(4)),
-            ],
-          ),
+        CustomerHomeHeader(
+          subtitle: 'Home collection',
+          actions: [
+            NotificationBell(store: notificationStore),
+            const SizedBox(width: 4),
+            _HomeProfileButton(account: account, onTap: () => onNavigate(4)),
+          ],
         ),
         const ModuleHero(
           title: 'Sell your device\nfrom home',

@@ -198,6 +198,35 @@ void main() {
     },
   );
 
+  testWidgets('retry repeats the failed next or previous wallet page', (
+    t,
+  ) async {
+    await open(t);
+    for (final forward in [true, false]) {
+      store.walletFailure = StateError('Connection lost');
+      await page(t, forward ? 'wallet-next' : 'wallet-previous');
+      final attempted = store.requests.last;
+      store.walletFailure = null;
+      await reveal(t, find.text('Retry wallets'), delta: -200);
+      await t.tap(find.text('Retry wallets'));
+      await t.pumpAndSettle();
+      expect(store.requests.last, attempted);
+      expect(find.text(forward ? 'Page 2' : 'Page 1'), findsOneWidget);
+      expect(customer(forward ? 'Customer 5' : 'Customer 0'), findsOneWidget);
+    }
+  });
+
+  testWidgets('a new search clears a failed page target', (t) async {
+    await open(t);
+    store.walletFailure = StateError('Not connected');
+    await page(t, 'wallet-next');
+    store.walletFailure = null;
+    await search(t, 'Customer 12');
+    expect(store.requests.last.after, isNull);
+    expect(customer('Customer 12'), findsOneWidget);
+    expect(find.text('Retry wallets'), findsNothing);
+  });
+
   testWidgets('wallet failure offers retry while reward rules remain usable', (
     t,
   ) async {

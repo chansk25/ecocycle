@@ -23,23 +23,6 @@ class MarketplaceOrderCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Order ${orderRef(order.orderId)}',
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-            ),
-            OrderStatusBadge(order.status),
-          ],
-        ),
-        const SizedBox(height: 7),
-        Text(
-          '${formatDay(order.createdAt)} · ${order.paymentStatus ?? 'Pending'}',
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
-        const Divider(height: 24),
         for (final item in order.items)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
@@ -75,6 +58,20 @@ class MarketplaceOrderCard extends StatelessWidget {
               ],
             ),
           ),
+        const Divider(height: 18),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OrderStatusBadge(order.status),
+            Text(
+              '${formatDay(order.createdAt)} · ${order.paymentStatus ?? 'Pending'}',
+              style: TextStyle(color: context.colors.muted, fontSize: 13),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Text(
           'Total RM ${order.totalAmount.toStringAsFixed(2)}',
           style: TextStyle(
@@ -106,6 +103,11 @@ class MarketplaceOrderCard extends StatelessWidget {
               ),
             ),
           ),
+        const SizedBox(height: 8),
+        Text(
+          'Order ${orderRef(order.orderId)}',
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
+        ),
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,

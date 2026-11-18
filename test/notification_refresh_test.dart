@@ -115,6 +115,7 @@ void main() {
     (tester) async {
       final store = await _start(tester);
       expect(find.byKey(const Key('notifications-loading')), findsOneWidget);
+      expect(find.text('All read'), findsNothing);
       store.watches.single.add([
         _notice('old'),
         _notice('market', category: 'market'),
@@ -202,6 +203,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Notifications unavailable'), findsOneWidget);
+      expect(find.text('All read'), findsNothing);
       await tester.ensureVisible(find.text('Retry'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Retry'));

@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/widgets/motion.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -1034,7 +1035,9 @@ void main() {
           expect(find.byKey(const Key('continue-booking')), findsNothing);
           expect(
             tester
-                .widget<InkWell>(find.byKey(const Key('appraisal-step-2')))
+                .widget<OverlayInkAction>(
+                  find.byKey(const Key('appraisal-step-2')),
+                )
                 .onTap,
             isNull,
           );
@@ -1121,7 +1124,7 @@ void main() {
           .widget<OutlinedButton>(find.byKey(const Key('back-to-condition')))
           .onPressed!;
       final oldStep = tester
-          .widget<InkWell>(find.byKey(const Key('appraisal-step-1')))
+          .widget<OverlayInkAction>(find.byKey(const Key('appraisal-step-1')))
           .onTap!;
       await tester.scrollUntilVisible(
         find.text('Appraise another device'),
@@ -1154,7 +1157,9 @@ void main() {
       );
       for (final step in [0, 1]) {
         expect(
-          tester.widget<InkWell>(find.byKey(Key('appraisal-step-$step'))).onTap,
+          tester
+              .widget<OverlayInkAction>(find.byKey(Key('appraisal-step-$step')))
+              .onTap,
           isNull,
         );
       }
@@ -1203,7 +1208,9 @@ void main() {
       expect(find.byKey(const Key('back-to-condition')), findsNothing);
       for (final step in [0, 1]) {
         expect(
-          tester.widget<InkWell>(find.byKey(Key('appraisal-step-$step'))).onTap,
+          tester
+              .widget<OverlayInkAction>(find.byKey(Key('appraisal-step-$step')))
+              .onTap,
           isNull,
         );
       }
@@ -1289,11 +1296,15 @@ void main() {
       );
       await rewindQuestionnaire(tester);
       expect(
-        tester.widget<InkWell>(find.byKey(const Key('appraisal-step-1'))).onTap,
+        tester
+            .widget<OverlayInkAction>(find.byKey(const Key('appraisal-step-1')))
+            .onTap,
         isNull,
       );
       expect(
-        tester.widget<InkWell>(find.byKey(const Key('appraisal-step-2'))).onTap,
+        tester
+            .widget<OverlayInkAction>(find.byKey(const Key('appraisal-step-2')))
+            .onTap,
         isNull,
       );
       await tapDuringAnalysis(

@@ -1,3 +1,4 @@
+import '../../widgets/motion.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -682,7 +683,10 @@ class _ListingEditorState extends State<_ListingEditor> {
             borderRadius: BorderRadius.circular(AppRadii.md),
             child: Material(
               color: context.colors.field,
-              child: InkWell(
+              child: OverlayInkAction(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
                 key: const Key('listing-photo-preview'),
                 onTap: hasPhoto ? _viewPhoto : null,
                 child: SizedBox(
@@ -761,8 +765,12 @@ class AdminMarketplaceOrdersPage extends StatefulWidget {
     super.key,
     this.store,
     this.initialFilter = 'all',
+    this.orderId,
+    this.returnId,
   });
+  final String? returnId;
   final String initialFilter;
+  final String? orderId;
   final MarketplaceStore? store;
 
   @override
@@ -793,7 +801,11 @@ class _AdminMarketplaceOrdersPageState
   }
 
   void _refresh() => setState(() {
-    _orders = store.loadOrders(admin: true);
+    _orders = store.loadOrders(
+      admin: true,
+      orderId: widget.orderId,
+      returnId: widget.returnId,
+    );
   });
 
   void _message(String text) => AppNotice.show(context, text);
@@ -1038,50 +1050,52 @@ class _AdminMarketplaceOrdersPageState
     maxWidth: 1240,
     padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
     children: [
-      Row(
-        children: [
-          const Expanded(
-            child: AdminHeader(
-              title: 'Orders & Payments',
-              subtitle: 'Paid orders, shipping, returns and refunds',
-              owner: 'Live',
+      if (widget.orderId == null) ...[
+        Row(
+          children: [
+            const Expanded(
+              child: AdminHeader(
+                title: 'Orders & Payments',
+                subtitle: 'Paid orders, shipping, returns and refunds',
+                owner: 'Live',
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Refresh orders',
-            onPressed: _refresh,
-            icon: Icon(AppIcons.refresh, color: context.colors.green),
-          ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      FutureBuilder<List<MarketplaceOrder>>(
-        future: _orders,
-        builder: (context, snapshot) {
-          final orders = snapshot.data ?? const <MarketplaceOrder>[];
-          final open = orders
-              .where((o) => o.returnRequest?.isOpen ?? false)
-              .length;
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry in _filters.entries)
-                ChoiceChip(
-                  key: ValueKey('order-filter-${entry.key}'),
-                  label: Text(
-                    entry.key == 'requests' && open > 0
-                        ? '${entry.value} ($open)'
-                        : entry.value,
+            IconButton(
+              tooltip: 'Refresh orders',
+              onPressed: _refresh,
+              icon: Icon(AppIcons.refresh, color: context.colors.green),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FutureBuilder<List<MarketplaceOrder>>(
+          future: _orders,
+          builder: (context, snapshot) {
+            final orders = snapshot.data ?? const <MarketplaceOrder>[];
+            final open = orders
+                .where((o) => o.returnRequest?.isOpen ?? false)
+                .length;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final entry in _filters.entries)
+                  ChoiceChip(
+                    key: ValueKey('order-filter-${entry.key}'),
+                    label: Text(
+                      entry.key == 'requests' && open > 0
+                          ? '${entry.value} ($open)'
+                          : entry.value,
+                    ),
+                    selected: _filter == entry.key,
+                    onSelected: (_) => setState(() => _filter = entry.key),
                   ),
-                  selected: _filter == entry.key,
-                  onSelected: (_) => setState(() => _filter = entry.key),
-                ),
-            ],
-          );
-        },
-      ),
-      const SizedBox(height: 16),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+      ],
       FutureBuilder<List<MarketplaceOrder>>(
         future: _orders,
         builder: (context, snapshot) {
@@ -1091,10 +1105,30 @@ class _AdminMarketplaceOrdersPageState
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
+          if (widget.orderId != null &&
+              !snapshot.data!.any((o) => o.orderId == widget.orderId)) {
+            return const _AdminEmpty('This order is no longer available.');
+          }
+          if (widget.returnId != null &&
+              !snapshot.data!.any(
+                (o) =>
+                    o.orderId == widget.orderId &&
+                    o.returnRequest?.returnId == widget.returnId,
+              )) {
+            return const _AdminEmpty(
+              'This return or cancellation request is no longer available.',
+            );
+          }
           if (snapshot.data!.isEmpty) {
             return const _AdminEmpty('No paid orders yet.');
           }
-          final orders = snapshot.data!.where(_visible).toList();
+          final orders = snapshot.data!
+              .where(
+                (o) => widget.orderId == null
+                    ? _visible(o)
+                    : o.orderId == widget.orderId,
+              )
+              .toList();
           if (orders.isEmpty) {
             return const _AdminEmpty('No orders in this view.');
           }
@@ -1102,6 +1136,7 @@ class _AdminMarketplaceOrdersPageState
             children: [
               for (final order in orders) ...[
                 _AdminOrderCard(
+                  requestOnly: widget.returnId != null,
                   order: order,
                   busy: _busyId == order.orderId,
                   onShip: () => _ship(order),
@@ -1124,7 +1159,9 @@ class _AdminMarketplaceOrdersPageState
 }
 
 class _AdminOrderCard extends StatelessWidget {
+  final bool requestOnly;
   const _AdminOrderCard({
+    required this.requestOnly,
     required this.order,
     required this.busy,
     required this.onShip,
@@ -1222,7 +1259,8 @@ class _AdminOrderCard extends StatelessWidget {
               onRefundManual: onRefundManual,
             ),
           ],
-          if (order.status == 'processing' &&
+          if (!requestOnly &&
+              order.status == 'processing' &&
               order.shippedAt == null &&
               order.isPaid &&
               (request == null || request.status == 'rejected')) ...[
@@ -1234,7 +1272,8 @@ class _AdminOrderCard extends StatelessWidget {
               label: const Text('Cancel and refund'),
             ),
           ],
-          if (order.status == 'processing' || order.status == 'shipped') ...[
+          if (!requestOnly &&
+              (order.status == 'processing' || order.status == 'shipped')) ...[
             const SizedBox(height: 14),
             FilledButton.icon(
               key: ValueKey('advance-${order.orderId}'),

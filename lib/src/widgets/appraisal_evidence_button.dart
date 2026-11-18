@@ -168,13 +168,11 @@ class _EvidenceDialogState extends State<_EvidenceDialog> {
           const Text('No customer photo was saved with this appraisal.'),
         const SizedBox(height: 16),
         InfoRow(
-          stacked: true,
           label: 'Initial screen answer',
           value: _label(evidence.declaredScreenCondition),
         ),
         const SizedBox(height: 8),
         InfoRow(
-          stacked: true,
           label: 'Confirmed screen answer',
           value: _label(evidence.confirmedScreenCondition),
         ),
@@ -186,33 +184,28 @@ class _EvidenceDialogState extends State<_EvidenceDialog> {
           )
         else ...[
           InfoRow(
-            stacked: true,
             label: 'Reported prediction',
             value: _label(check['prediction']),
           ),
           InfoRow(
-            stacked: true,
             label: 'Reported consistency',
             value: _label(check['consistency_status']),
           ),
           InfoRow(
-            stacked: true,
             label: 'Customer decision',
             value: _label(check['user_decision']),
           ),
           InfoRow(
-            stacked: true,
             label: 'Reported model version',
             value: check['model_version'] as String? ?? 'Not recorded',
           ),
           if (confidence is num && confidence.isFinite)
             InfoRow(
-              stacked: true,
               label: 'Reported model confidence',
               value: '${confidence.toStringAsFixed(2)} (not measured accuracy)',
             ),
           if (check['reason'] case final String reason when reason.isNotEmpty)
-            InfoRow(stacked: true, label: 'Advisory reason', value: reason),
+            InfoRow(label: 'Advisory reason', value: reason),
           const SizedBox(height: 12),
           const Text(
             'The model result did not set the price. The saved estimate uses the customer-confirmed answers.',

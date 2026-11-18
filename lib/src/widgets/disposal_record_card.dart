@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_icons.dart';
 import '../models/smart_bin_disposal_data.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
@@ -18,14 +19,6 @@ Color disposalStatusColor(SmartBinDisposal record) =>
       'pending' => AppColors.amber,
       _ => AppColors.blue,
     };
-
-IconData _itemIcon(SmartBinDisposal record) => switch (record.itemType) {
-  'usb_cable' => Icons.cable_outlined,
-  'wired_earphones' => Icons.headphones_outlined,
-  'phone_charger' => Icons.power_outlined,
-  'computer_mouse' => Icons.mouse_outlined,
-  _ => Icons.recycling,
-};
 
 class DisposalDemoLabel extends StatelessWidget {
   const DisposalDemoLabel({super.key});
@@ -57,93 +50,73 @@ class DisposalHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
-    padding: EdgeInsets.zero,
-    child: Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(AppRadii.lg),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    padding: const EdgeInsets.all(18),
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            _ItemIcon(record: record),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    disposalItemTitle(record),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    record.binCode,
+                    style: TextStyle(fontSize: 12, color: context.colors.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right, color: context.colors.muted, size: 22),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
-                children: [
-                  _ItemIcon(record: record),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          disposalItemTitle(record),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          record.binCode,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: context.colors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    Icons.chevron_right,
-                    color: context.colors.muted,
-                    size: 22,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (record.isDemo) const DisposalDemoLabel(),
-                    StatusBadge(
-                      record.statusLabel,
-                      color: disposalStatusColor(record),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    Icons.schedule_outlined,
-                    size: 15,
-                    color: context.colors.muted,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      recordedAt,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.colors.muted,
-                      ),
-                    ),
-                  ),
-                ],
+              if (record.isDemo) const DisposalDemoLabel(),
+              StatusBadge(
+                record.statusLabel,
+                color: disposalStatusColor(record),
               ),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Icon(
+              Icons.schedule_outlined,
+              size: 15,
+              color: context.colors.muted,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                recordedAt,
+                style: TextStyle(fontSize: 12, color: context.colors.muted),
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 }
@@ -257,8 +230,6 @@ class DisposalRecordDetails extends StatelessWidget {
             child: Material(
               color: Colors.transparent,
               child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(bottom: 8),
                 title: const Text(
                   'Reference details',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -287,7 +258,11 @@ class _ItemIcon extends StatelessWidget {
       color: context.colors.greenSoft,
       borderRadius: BorderRadius.circular(AppRadii.sm),
     ),
-    child: Icon(_itemIcon(record), size: 23, color: context.colors.greenDeep),
+    child: Icon(
+      smartBinItemIcon(record.itemType),
+      size: 23,
+      color: context.colors.greenDeep,
+    ),
   );
 }
 
@@ -295,12 +270,8 @@ class _Reference extends StatelessWidget {
   const _Reference({required this.label, required this.value});
   final String label, value;
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(label, style: TextStyle(fontSize: 12, color: context.colors.muted)),
-      const SizedBox(height: 5),
-      SelectableText(value, style: const TextStyle(fontSize: 12)),
-    ],
+  Widget build(BuildContext context) => DetailField(
+    label: label,
+    child: SelectableText(value, style: const TextStyle(fontSize: 13)),
   );
 }

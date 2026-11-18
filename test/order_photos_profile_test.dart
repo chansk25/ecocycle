@@ -112,7 +112,11 @@ class RetryOrdersStore extends FakeMarketplaceStore {
   RetryOrdersStore() : super(orders: [photoOrder()]);
   bool fail = true;
   @override
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async {
+  Future<List<MarketplaceOrder>> loadOrders({
+    bool admin = false,
+    String? orderId,
+    String? returnId,
+  }) async {
     if (fail) {
       throw const MarketplaceCheckoutException('Connection interrupted');
     }

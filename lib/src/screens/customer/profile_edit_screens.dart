@@ -237,7 +237,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
       action = await showEcoDialog<String>(
         context: context,
         builder: (dialogContext) => EcoDialog(
-          title: const Text('Confirm pickup address'),
+          title: const Text('Confirm home address'),
           scrollable: true,
           content: SizedBox(
             width: 420,
@@ -251,18 +251,14 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                 const SizedBox(height: 16),
                 _PickupPointSummary(point: point),
                 const SizedBox(height: 12),
-                InfoRow(
-                  stacked: true,
-                  label: 'Detailed address',
-                  value: address,
-                ),
+                InfoRow(label: 'Detailed address', value: address),
                 InfoRow(
                   label: 'Preferred contact',
                   value: contact == 'phone' ? 'Phone' : 'Email',
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'The collector navigates to the map point and uses the address to find the correct door or unit.',
+                  'Your map point helps find nearby bins and guides the collector to your entrance.',
                   style: TextStyle(
                     color: dialogContext.colors.muted,
                     fontSize: 13,
@@ -318,7 +314,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
     child: Scaffold(
-      appBar: AppBar(title: const Text('Pickup address')),
+      appBar: AppBar(title: const Text('Home address')),
       body: AppPage(
         children: [
           Form(
@@ -395,7 +391,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                         keyboardType: TextInputType.streetAddress,
                         autofillHints: const [AutofillHints.fullStreetAddress],
                         decoration: const InputDecoration(
-                          labelText: 'Full pickup address',
+                          labelText: 'Full home address',
                           hintText:
                               'House / unit, floor, street, town and postcode',
                           alignLabelWithHint: true,
@@ -404,7 +400,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                         validator: (value) {
                           final trimmed = value?.trim() ?? '';
                           if (trimmed.length < 10) {
-                            return 'Enter a full pickup address.';
+                            return 'Enter a full home address.';
                           }
                           if (trimmed.length > 255) {
                             return 'Use 255 characters or fewer.';
@@ -423,6 +419,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                           onDismiss: () =>
                               setState(() => _suggestedAddress = null),
                         ),
+                      const SizedBox(height: 12),
                       Text(
                         'Map suggestions may show a nearby street or building. Check the house number, floor and unit yourself.',
                         style: TextStyle(
@@ -503,7 +500,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(AppIcons.save),
-                  label: Text(_saving ? 'Saving...' : 'Save pickup address'),
+                  label: Text(_saving ? 'Saving...' : 'Save home address'),
                 ),
               ],
             ),

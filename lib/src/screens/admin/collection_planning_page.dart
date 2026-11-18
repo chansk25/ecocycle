@@ -148,8 +148,11 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
       if (reload) await load();
     } catch (e) {
       if (mounted) {
-        setState(() => error = collectionPlanningError(e));
-        AppNotice.show(context, error!, kind: NoticeKind.error);
+        AppNotice.show(
+          context,
+          collectionPlanningError(e),
+          kind: NoticeKind.error,
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);

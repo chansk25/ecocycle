@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/eco_brand_mark.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_icons.dart';
@@ -38,17 +39,7 @@ class AuthLayout extends StatelessWidget {
             ),
             const SizedBox(width: 4),
           ],
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              gradient: AppGradients.brand,
-              borderRadius: BorderRadius.circular(AppRadii.md),
-              boxShadow: AppShadows.glow(AppColors.green, strength: 0.7),
-            ),
-            alignment: Alignment.center,
-            child: const Icon(AppIcons.recycle, color: Colors.white, size: 27),
-          ),
+          const EcoBrandMark(size: 44),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

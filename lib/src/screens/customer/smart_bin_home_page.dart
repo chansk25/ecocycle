@@ -1,3 +1,4 @@
+import '../../widgets/motion.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -205,93 +206,109 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
         onRefresh: _refresh,
         child: AppPage(
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: AppGradients.brand,
-                borderRadius: BorderRadius.circular(AppRadii.lg),
-              ),
-              child: FutureBuilder<AccountDetails>(
-                future: widget.account,
-                builder: (context, snapshot) {
-                  final details =
-                      snapshot.data?.user.userId == owner && owner != null
-                      ? snapshot.data
-                      : null;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'ecoCycle',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          NotificationBell(
-                            store: widget.notificationStore,
-                            color: Colors.white,
-                          ),
-                          IconButton(
-                            tooltip: 'Refresh home',
-                            onPressed: loading ? null : _refresh,
-                            icon: loading
-                                ? const AppLoadingIndicator(
-                                    size: 22,
-                                    color: Colors.white,
-                                  )
-                                : const Icon(
-                                    Icons.refresh,
-                                    color: Colors.white,
-                                  ),
-                          ),
-                          const SizedBox(width: 4),
-                          Tooltip(
-                            message: 'Open profile',
-                            child: AccountAvatar(
-                              name: details?.user.fullName ?? '',
-                              imageUrl: details?.avatarUrl,
-                              light: true,
-                              size: 38,
-                              onTap: () => widget.onNavigate(4),
-                            ),
-                          ),
-                        ],
+            FutureBuilder<AccountDetails>(
+              future: widget.account,
+              builder: (context, snapshot) {
+                final details =
+                    owner != null && snapshot.data?.user.userId == owner
+                    ? snapshot.data
+                    : null;
+                return CustomerHomeHeader(
+                  subtitle: details == null
+                      ? 'Welcome back'
+                      : 'Hi, ${details.user.fullName}',
+                  actions: [
+                    NotificationBell(store: widget.notificationStore),
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Open profile',
+                      child: AccountAvatar(
+                        name: details?.user.fullName ?? '',
+                        imageUrl: details?.avatarUrl,
+                        size: 44,
+                        onTap: () => widget.onNavigate(4),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        details == null
-                            ? 'Welcome back'
-                            : 'Hi, ${details.user.fullName}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'A small drop. A better tomorrow.',
-                        style: TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            const ModuleHero(
+              title: 'Recycle at a\nSmart Bin',
+              subtitle: 'Choose a nearby bin and show your personal QR code.',
+              icon: AppIcons.qrScan,
+              color: AppColors.blue,
+              badge: 'Smart Bin',
             ),
             const SizedBox(height: 16),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final start = FilledButton.icon(
+                  onPressed: () => widget.onNavigate(2),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.colors.blue,
+                    foregroundColor:
+                        Theme.of(context).brightness == Brightness.dark
+                        ? context.colors.bg
+                        : Colors.white,
+                  ),
+                  icon: const Icon(AppIcons.qrScan),
+                  label: Text(
+                    owner != null &&
+                            _disposals != null &&
+                            (_disposals!.session?.usableAt(_disposals!.now) ==
+                                    true ||
+                                _disposals!.operationOpen)
+                        ? 'Continue disposal'
+                        : 'Start disposal',
+                  ),
+                );
+                final binsButton = OutlinedButton.icon(
+                  onPressed: () => widget.onNavigate(1),
+                  icon: const Icon(AppIcons.map),
+                  label: const Text('Find bins'),
+                );
+                if (constraints.maxWidth < 330 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 16) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [start, const SizedBox(height: 8), binsButton],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(flex: 3, child: start),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 2, child: binsButton),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 20),
             SurfaceCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Available points',
-                    style: TextStyle(color: context.colors.muted, fontSize: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Available points',
+                          style: TextStyle(
+                            color: context.colors.muted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Refresh home',
+                        onPressed: loading ? null : _refresh,
+                        icon: loading
+                            ? const AppLoadingIndicator(size: 18)
+                            : const Icon(Icons.refresh, size: 20),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Row(
@@ -301,18 +318,24 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                             ? FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.centerLeft,
-                                child: Text(
-                                  '${wallet.totalPoints} points',
-                                  key: const ValueKey('home-reward-points'),
-                                  style: TextStyle(
-                                    color: context.colors.green,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w800,
+                                child: ValueReveal(
+                                  key: ValueKey(wallet.totalPoints),
+                                  child: Text(
+                                    '${wallet.totalPoints} points',
+                                    key: const ValueKey('home-reward-points'),
+                                    style: TextStyle(
+                                      color: context.colors.green,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
                               )
                             : _rewards?.loading == true
-                            ? const AppLoadingIndicator(size: 22)
+                            ? Text(
+                                'Loading points\u2026',
+                                style: TextStyle(color: context.colors.muted),
+                              )
                             : const Text('Points unavailable'),
                       ),
                       const SizedBox(width: 12),
@@ -328,6 +351,7 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                               vertical: 8,
                             ),
                             textStyle: const TextStyle(
+                              fontFamily: 'Roboto',
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -358,32 +382,6 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
               ),
             ),
             const SizedBox(height: 16),
-            ShortcutStrip(
-              items: [
-                ActionData(
-                  title: 'Find bins',
-                  subtitle: 'Locations',
-                  icon: AppIcons.map,
-                  color: AppColors.green,
-                  onTap: () => widget.onNavigate(1),
-                ),
-                ActionData(
-                  title: 'Dispose',
-                  subtitle: 'QR session',
-                  icon: AppIcons.qrScan,
-                  color: AppColors.amber,
-                  onTap: () => widget.onNavigate(2),
-                ),
-                ActionData(
-                  title: 'Rewards',
-                  subtitle: 'Wallet',
-                  icon: AppIcons.gift,
-                  color: AppColors.purple,
-                  onTap: () => widget.onNavigate(3),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
             SectionTitle(
               title: 'Nearby Smart Bins',
               action: TextButton(
@@ -505,7 +503,7 @@ class _NearbySmartBins extends StatelessWidget {
           details?.customer.customerStatus == 'active';
       if (!ownProfile || snapshot.hasError) {
         return _message(
-          'Could not load your pickup address. Please refresh Home.',
+          'Could not load your home address. Please refresh Home.',
           action: 'Retry',
           onTap: onRetry,
         );
@@ -513,8 +511,8 @@ class _NearbySmartBins extends StatelessWidget {
       final customer = details!.customer;
       if (!validMapCoordinates(customer.pickupLat, customer.pickupLng)) {
         return _message(
-          'Save a pickup address with a map pin to find nearby Smart Bins.',
-          action: 'Set pickup address',
+          'Save a home address with a map pin to find nearby Smart Bins.',
+          action: 'Set home address',
           onTap: onProfile,
         );
       }
@@ -612,7 +610,7 @@ class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
       return SurfaceCard(
         child: Text(
           _roads.loading
-              ? 'Calculating driving distances from your saved pickup address...'
+              ? 'Calculating driving distances from your saved home address...'
               : 'Road routes are unavailable. View bins to browse all locations.',
         ),
       );
@@ -621,7 +619,7 @@ class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Nearest bins by driving distance from your saved pickup address.',
+          'Nearest bins by driving distance from your saved home address.',
           style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         const SizedBox(height: 10),
@@ -670,17 +668,11 @@ class _HomeBinCard extends StatelessWidget {
     );
     return Semantics(
       button: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: SmartBinLocationCard(
-            bin: record,
-            showDistance: true,
-            distanceKm: distanceKm,
-          ),
-        ),
+      child: SmartBinLocationCard(
+        bin: record,
+        showDistance: true,
+        distanceKm: distanceKm,
+        onTap: onTap,
       ),
     );
   }

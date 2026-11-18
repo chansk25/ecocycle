@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ecocycle/src/models/reward_data.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
@@ -15,27 +15,8 @@ import '../../test/support/voucher_fixtures.dart';
 
 void main() {
   testWidgets('render reward rule cards for visual review', (tester) async {
-    await tester.runAsync(() async {
-      for (final family in ['Roboto', 'Ahem']) {
-        final loader = FontLoader(family);
-        for (final face in ['regular', 'medium', 'bold', 'black']) {
-          loader.addFont(
-            File(
-              'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/roboto-$face.ttf',
-            ).readAsBytes().then(ByteData.sublistView),
-          );
-        }
-        await loader.load();
-      }
-      await (FontLoader('MaterialIcons')..addFont(
-            File(
-              'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-            ).readAsBytes().then(ByteData.sublistView),
-          ))
-          .load();
-    });
-    const output =
-        'F:/StudioProjects1/EcoCycle_Local_Artifacts/reward-rule-centered-points-2026-11-18';
+    await tester.runAsync(loadPreviewFonts);
+    final output = previewDirectory('reward-rule-centered-points-2026-11-18');
     for (final (name, theme, width, height, scale) in [
       ('rules-desktop-light', AppTheme.light, 1180.0, 760.0, 1.0),
       ('rules-desktop-dark', AppTheme.dark, 1180.0, 760.0, 1.0),
@@ -138,8 +119,7 @@ void main() {
   testWidgets('render Edit status panel and three-dot Delete menu', (
     tester,
   ) async {
-    const output =
-        'F:/StudioProjects1/EcoCycle_Local_Artifacts/reward-rule-centered-points-2026-11-18';
+    final output = previewDirectory('reward-rule-centered-points-2026-11-18');
     for (final (name, theme, menu) in [
       ('rule-edit-light', AppTheme.light, false),
       ('rule-edit-dark', AppTheme.dark, false),
@@ -173,7 +153,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       final action = find.byTooltip(menu ? 'More rule actions' : 'Edit rule');
-      await tester.scrollUntilVisible(action.hitTestable(), 200);
+      await tester.scrollUntilVisible(
+        action.hitTestable(),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(action);
       await tester.pumpAndSettle();

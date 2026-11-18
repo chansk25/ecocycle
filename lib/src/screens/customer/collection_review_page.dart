@@ -287,11 +287,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                 value: review.collectorName ?? 'Assigned collector',
               ),
               if (review.declineReason?.isNotEmpty == true)
-                InfoRow(
-                  stacked: true,
-                  label: 'Decline reason',
-                  value: review.declineReason!,
-                ),
+                InfoRow(label: 'Decline reason', value: review.declineReason!),
             ],
           ),
         ),
@@ -479,7 +475,6 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                         ? 'Customer comments'
                         : 'Your comments',
                     value: review.ratingComment!,
-                    stacked: true,
                   ),
               ],
             ),

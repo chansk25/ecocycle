@@ -34,6 +34,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
   int walletPage = 0, walletEpoch = 0;
   bool walletLoading = false;
   String? walletError;
+  int? failedWalletPage;
   Timer? walletDebounce;
   List<RewardRule> rules = [];
   bool loading = false, moreAccounts = false, moreRules = false;
@@ -56,6 +57,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
         walletCursors = [null];
         walletLoading = false;
         walletError = null;
+        failedWalletPage = null;
         accounts = [];
         rules = [];
         loading = false;
@@ -119,6 +121,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
     setState(() {
       walletLoading = true;
       walletError = null;
+      failedWalletPage = null;
     });
     try {
       final result = await store.accounts(
@@ -137,7 +140,10 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
       });
     } catch (e) {
       if (mounted && request == walletEpoch && requestOwner == store.userId) {
-        setState(() => walletError = rewardErrorMessage(e));
+        setState(() {
+          walletError = rewardErrorMessage(e);
+          failedWalletPage = target;
+        });
       }
     }
     if (mounted && request == walletEpoch && requestOwner == store.userId) {
@@ -154,6 +160,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
       walletPage = 0;
       walletCursors = [null];
       walletError = null;
+      failedWalletPage = null;
       walletLoading = true;
     });
     walletDebounce = Timer(const Duration(milliseconds: 300), loadWallets);
@@ -418,7 +425,9 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
             children: [
               Text(walletError!, style: TextStyle(color: context.colors.red)),
               TextButton(
-                onPressed: walletLoading ? null : loadWallets,
+                onPressed: walletLoading
+                    ? null
+                    : () => loadWallets(page: failedWalletPage),
                 child: const Text('Retry wallets'),
               ),
             ],

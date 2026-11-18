@@ -35,40 +35,22 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ecocycle/src/screens/shared/collector_timetable_page.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
 import '../../test/support/fake_auth_service.dart';
 import '../../test/support/schedule_fixture.dart';
+import '../../test/support/planning_fixture.dart';
+import '../../test/buyback_accounts_test.dart' show MemoryCollectorAccounts;
+import '../../test/admin_dashboard_weekly_test.dart' show weekFixture;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../test/collection_planning_test.dart' show tapText;
 
 final shotKey = GlobalKey();
-final outDir =
-    '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/timetable-feedback-2026-11-02/screenshots';
-Future<void> loadFonts() async {
-  for (final family in ['Roboto', 'Ahem']) {
-    final loader = FontLoader(family);
-    for (final face in ['regular', 'medium', 'bold', 'black']) {
-      loader.addFont(
-        File(
-          'F:/flutter/bin/cache/artifacts/material_fonts/roboto-$face.ttf',
-        ).readAsBytes().then((b) => ByteData.sublistView(b)),
-      );
-    }
-    await loader.load();
-  }
-  await (FontLoader('MaterialIcons')..addFont(
-        File(
-          'F:/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
-        ).readAsBytes().then((b) => ByteData.sublistView(b)),
-      ))
-      .load();
-  await (FontLoader('packages/flutter_boxicons/Boxicons')..addFont(
-        rootBundle.load('packages/flutter_boxicons/fonts/Boxicons.ttf'),
-      ))
-      .load();
-}
+final outDir = previewDirectory('timetable-feedback-2026-11-02/screenshots');
+Future<void> loadFonts() => loadPreviewFonts();
 
 Future<void> mount(
   WidgetTester tester,
@@ -118,12 +100,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(loadFonts);
   testWidgets('capture actual timetable and feedback widgets', (tester) async {
+    // This screenshot test runs outside the analyzer's test directory.
+    // ignore: invalid_use_of_visible_for_testing_member
+    SharedPreferences.setMockInitialValues({});
     final schedule = MemoryScheduleStore();
     await mount(
       tester,
       CollectorTimetablePage(
         admin: true,
         store: schedule,
+        planningStore: MemoryPlanningStore(),
         initialDate: scheduleDay,
       ),
       desktop: true,
@@ -132,7 +118,7 @@ void main() {
     await tester.tap(find.text('Edit schedule').first);
     await tester.pumpAndSettle();
     await snap(tester, '02-edit-schedule');
-    await tester.tap(find.text('Cancel'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
     await mount(
       tester,
@@ -300,6 +286,7 @@ Future<void> captureFeedback(WidgetTester tester) async {
   await mount(tester, MarketplacePage(store: marketStore), height: 1050);
   await market.tapVisible(tester, find.byKey(const Key('market-product-p1')));
   await market.tapVisible(tester, find.byKey(const Key('market-add-cart')));
+  await tap(tester, find.byKey(const Key('notice-dismiss')));
   await tester.scrollUntilVisible(
     find.byTooltip('Open cart'),
     -180,
@@ -310,6 +297,7 @@ Future<void> captureFeedback(WidgetTester tester) async {
   await market.tapVisible(tester, find.byKey(const Key('market-back')));
   await market.tapVisible(tester, find.byKey(const Key('market-product-p2')));
   await market.tapVisible(tester, find.byKey(const Key('market-add-cart')));
+  await tap(tester, find.byKey(const Key('notice-dismiss')));
   await tester.scrollUntilVisible(
     find.byTooltip('Open cart'),
     -180,
@@ -497,6 +485,9 @@ Future<void> captureScheduleFlow(WidgetTester tester) async {
       marketplaceStore: am.FakeAdminMarketStore(),
       adminStore: adm.FakeAdminStore(),
       scheduleStore: MemoryScheduleStore(),
+      collectorAccountStore: MemoryCollectorAccounts(),
+      notificationStore: ShotNotificationStore([]),
+      loadWeek: () async => weekFixture(),
     ),
     desktop: true,
     scaffold: false,
@@ -505,21 +496,23 @@ Future<void> captureScheduleFlow(WidgetTester tester) async {
   await tap(tester, find.text('Timetable'));
   await tap(tester, find.text('Week'));
   await snap(tester, '04-admin-week-navigation');
-  final blocked = MemoryScheduleStore()
-    ..saveError =
-        'Reassign the pickup in 09:00-11:00 before changing this slot to off duty.';
   await mount(
     tester,
     CollectorTimetablePage(
       admin: true,
-      store: blocked,
+      store: MemoryScheduleStore(),
+      planningStore: MemoryPlanningStore()..conflict = true,
       initialDate: scheduleDay,
     ),
     desktop: true,
   );
   await tap(tester, find.text('Edit schedule').first);
-  await tap(tester, find.widgetWithText(CheckboxListTile, '09:00-11:00'));
-  await tap(tester, find.text('Save schedule'));
+  await tapText(tester, 'Preview changes');
+  tester
+      .state<ScrollableState>(find.byType(Scrollable).first)
+      .position
+      .jumpTo(0);
+  await tester.pumpAndSettle();
   await snap(tester, '05-protected-booked-slot');
   await mount(
     tester,

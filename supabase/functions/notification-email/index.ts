@@ -75,7 +75,7 @@ Deno.serve(async (request) => {
         const { data: booking, error: bookingError } = await db.from("booking_appointment")
           .select("customer_id,booking_status,item_id").eq("booking_id", row.related_id).single();
         const { data: customer } = await db.from("customer").select("user_id").eq("customer_id", booking?.customer_id ?? "").maybeSingle();
-        if (wipeError || bookingError || !wipe?.certified_at || !wipe.wipe_completed_at || !wipe.wipe_started_at || booking?.booking_status !== "completed" || customer?.user_id !== row.recipient_id) {
+        if (wipeError || bookingError || !wipe?.certified_at || booking?.booking_status !== "completed" || customer?.user_id !== row.recipient_id) {
           throw new Error("Certificate unavailable.");
         }
         const [{ data: device }, { data: handover }] = await Promise.all([

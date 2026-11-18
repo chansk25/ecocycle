@@ -349,12 +349,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(RewardTransactionCard));
     await tester.pumpAndSettle();
-    expect(find.text('Balance afterwards: 30 points'), findsOneWidget);
-    expect(find.text('Reference: transaction-3'), findsOneWidget);
+    expect(find.text('30 points'), findsOneWidget);
+    expect(find.text('transaction-3'), findsOneWidget);
     store.switchAccount(null);
     await tester.pumpAndSettle();
-    expect(find.text('Reference: transaction-3'), findsNothing);
-    expect(find.text('Balance afterwards: 30 points'), findsNothing);
+    expect(find.text('transaction-3'), findsNothing);
+    expect(find.text('30 points'), findsNothing);
     expect(
       find.text('Your account changed. Close this window.'),
       findsOneWidget,

@@ -1,4 +1,6 @@
+import '../shared/bin_clearance_page.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/smart_bin_disposal_data.dart';
@@ -9,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/disposal_record_card.dart' show disposalItemTitle;
 import 'admin_smart_bin_editor.dart';
 import 'admin_smart_bin_removal_dialog.dart';
 import '../customer/smart_bin_demo_page.dart';
@@ -358,6 +361,10 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
             ),
           ),
           if (directory) ...[
+            BinClearanceLink(
+              admin: true,
+              bin: widget.initialSearch.isEmpty ? null : widget.initialSearch,
+            ),
             const SizedBox(height: 18),
             Align(
               alignment: Alignment.centerLeft,
@@ -618,17 +625,17 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
       ),
       SmartBinAdminDisposal d => (
         d.locationName ?? d.binCode,
-        '${d.binCode} · ${d.itemLabel} · ${d.customerName ?? 'Customer ${_short(d.customerId)}'}',
+        '${d.binCode} · ${disposalItemTitle(d)} · ${d.customerName ?? 'Customer ${_short(d.customerId)}'}',
         d.statusLabel,
         'Recorded ${_time(d.disposedAt)}',
-        Icons.recycling,
+        smartBinItemIcon(d.itemType),
       ),
       SmartBinDisposal d => (
         _code(d.binCode),
-        '${d.itemLabel} · Customer ${_short(d.customerId)}',
+        '${disposalItemTitle(d)} · Customer ${_short(d.customerId)}',
         d.statusLabel,
         'Recorded ${_time(d.disposedAt)}',
-        Icons.recycling,
+        smartBinItemIcon(d.itemType),
       ),
       DisposalQrSession s => (
         _code(s.binCode),
@@ -662,172 +669,157 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
       _ => AppColors.muted,
     });
     return SurfaceCard(
-      padding: EdgeInsets.zero,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => _details(record),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      onTap: () => _details(record),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: context.colors.green),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, color: context.colors.green),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            subtitle,
-                            style: TextStyle(color: context.colors.muted),
-                          ),
-                        ],
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (record is DisposalBin && record.archivedAt == null) ...[
-                      IconButton(
-                        tooltip: 'Edit bin',
-                        onPressed: data.accessDenied
-                            ? null
-                            : () => _edit(record: record),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                      if (data.lifecycleAvailable)
-                        PopupMenuButton<AdminBinAction>(
-                          tooltip: 'Bin actions',
-                          enabled: !data.accessDenied && data.owner != null,
-                          onSelected: (action) => _changeBin(record, action),
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: AdminBinAction.archive,
-                              child: Text('Archive bin'),
-                            ),
-                            if (data.deletableCodes.contains(record.binCode))
-                              const PopupMenuItem(
-                                value: AdminBinAction.delete,
-                                child: Text('Delete bin'),
-                              ),
-                          ],
-                        ),
-                    ] else if (record is DisposalBin && data.lifecycleAvailable)
-                      PopupMenuButton<AdminBinAction>(
-                        tooltip: 'Bin actions',
-                        enabled: !data.accessDenied && data.owner != null,
-                        onSelected: (action) => _changeBin(record, action),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: AdminBinAction.restore,
-                            child: Text('Restore bin'),
-                          ),
-                        ],
-                      )
-                    else
-                      const Icon(Icons.chevron_right),
+                    const SizedBox(height: 5),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: context.colors.muted),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if ((record is SmartBinDisposal && record.isDemo) ||
-                        (record is DisposalQrSession && record.isDemo))
-                      const StatusBadge('Demo', color: AppColors.amber),
-                    Container(
+              ),
+              if (record is DisposalBin && record.archivedAt == null) ...[
+                IconButton(
+                  tooltip: 'Edit bin',
+                  onPressed: data.accessDenied
+                      ? null
+                      : () => _edit(record: record),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                if (data.lifecycleAvailable)
+                  PopupMenuButton<AdminBinAction>(
+                    tooltip: 'Bin actions',
+                    enabled: !data.accessDenied && data.owner != null,
+                    onSelected: (action) => _changeBin(record, action),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: AdminBinAction.archive,
+                        child: Text('Archive bin'),
+                      ),
+                      if (data.deletableCodes.contains(record.binCode))
+                        const PopupMenuItem(
+                          value: AdminBinAction.delete,
+                          child: Text('Delete bin'),
+                        ),
+                    ],
+                  ),
+              ] else if (record is DisposalBin && data.lifecycleAvailable)
+                PopupMenuButton<AdminBinAction>(
+                  tooltip: 'Bin actions',
+                  enabled: !data.accessDenied && data.owner != null,
+                  onSelected: (action) => _changeBin(record, action),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: AdminBinAction.restore,
+                      child: Text('Restore bin'),
+                    ),
+                  ],
+                )
+              else
+                const Icon(Icons.chevron_right),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if ((record is SmartBinDisposal && record.isDemo) ||
+                  (record is DisposalQrSession && record.isDemo))
+                const StatusBadge('Demo', color: AppColors.amber),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: tone.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  badge,
+                  style: TextStyle(color: tone, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                footer,
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
+              ),
+              if (record is SmartBinAdminDisposal)
+                Text(
+                  record.pointsLabel,
+                  style: TextStyle(
+                    color: context.colors.green,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              if (record is DisposalBin)
+                if (data.connected(record.binCode) case final connected?)
+                  Semantics(
+                    label:
+                        'Bin connection: ${connected ? 'Connected' : 'Disconnected'}',
+                    child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: tone.withValues(alpha: 0.12),
+                        color:
+                            (connected
+                                    ? context.colors.green
+                                    : context.colors.muted)
+                                .withValues(alpha: .1),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: Text(
-                        badge,
-                        style: TextStyle(
-                          color: tone,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      footer,
-                      style: TextStyle(
-                        color: context.colors.muted,
-                        fontSize: 12,
-                      ),
-                    ),
-                    if (record is SmartBinAdminDisposal)
-                      Text(
-                        record.pointsLabel,
-                        style: TextStyle(
-                          color: context.colors.green,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    if (record is DisposalBin)
-                      if (data.connected(record.binCode) case final connected?)
-                        Semantics(
-                          label:
-                              'Bin connection: ${connected ? 'Connected' : 'Disconnected'}',
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  (connected
-                                          ? context.colors.green
-                                          : context.colors.muted)
-                                      .withValues(alpha: .1),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  connected ? Icons.wifi : Icons.wifi_off,
-                                  size: 16,
-                                  color: connected
-                                      ? context.colors.green
-                                      : context.colors.muted,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  connected ? 'Connected' : 'Disconnected',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: connected
-                                        ? context.colors.green
-                                        : context.colors.muted,
-                                  ),
-                                ),
-                              ],
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            connected ? Icons.wifi : Icons.wifi_off,
+                            size: 16,
+                            color: connected
+                                ? context.colors.green
+                                : context.colors.muted,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            connected ? 'Connected' : 'Disconnected',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: connected
+                                  ? context.colors.green
+                                  : context.colors.muted,
                             ),
                           ),
-                        ),
-                  ],
-                ),
-              ],
-            ),
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
           ),
-        ),
+        ],
       ),
     );
   }
@@ -861,7 +853,7 @@ class _RecordDetails extends StatelessWidget {
         ('Customer ID', d.customerId),
         ('Bin code', d.binCode),
         ('QR session ID', d.qrSessionId),
-        ('Item type', d.itemLabel),
+        ('Item type', disposalItemTitle(d)),
         ('Disposal status', d.statusLabel),
         ('Recorded at', _time(d.disposedAt)),
         ('Verified at', _optionalTime(d.verifiedAt)),
@@ -893,15 +885,8 @@ class _RecordDetails extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (label, value) in fields) ...[
-          Text(
-            label,
-            style: TextStyle(color: context.colors.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          SelectableText(value),
-          const Divider(height: 22),
-        ],
+        for (final (label, value) in fields)
+          InfoRow(label: label, value: value, selectable: true),
       ],
     );
   }
@@ -924,15 +909,8 @@ class _DisposalDetails extends StatelessWidget {
     Widget fields(List<(String, String)> values) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (label, value) in values) ...[
-          Text(
-            label,
-            style: TextStyle(color: context.colors.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          SelectableText(value),
-          const SizedBox(height: 16),
-        ],
+        for (final (label, value) in values)
+          InfoRow(label: label, value: value, selectable: true),
       ],
     );
     return Column(
@@ -947,12 +925,17 @@ class _DisposalDetails extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Icon(Icons.recycling, size: 30, color: tone),
+              SoftIcon(
+                icon: smartBinItemIcon(d.itemType),
+                color: context.colors.green,
+                size: 44,
+              ),
               const SizedBox(height: 10),
               Text(
-                d.itemLabel,
+                disposalItemTitle(d),
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
+                  color: context.colors.ink,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
@@ -986,12 +969,7 @@ class _DisposalDetails extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Reward points',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                Text(info.pointsLabel),
+                InfoRow(label: 'Reward points', value: info.pointsLabel),
                 if (info.reversedPoints > 0) ...[
                   const SizedBox(height: 6),
                   Text('Originally awarded: ${info.awardedPoints} points.'),
@@ -1006,7 +984,6 @@ class _DisposalDetails extends StatelessWidget {
           ('QR session ID', d.qrSessionId),
         ]),
         ExpansionTile(
-          tilePadding: EdgeInsets.zero,
           title: const Text('Device details'),
           children: [
             fields([

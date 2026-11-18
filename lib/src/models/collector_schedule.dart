@@ -1,4 +1,5 @@
 import 'home_collection_data.dart';
+import 'service_flow_data.dart';
 
 const scheduleSlots = [
   '09:00-11:00',
@@ -11,6 +12,20 @@ String scheduleDate(DateTime date) =>
 DateTime kualaLumpurToday() {
   final now = DateTime.now().toUtc().add(const Duration(hours: 8));
   return DateTime(now.year, now.month, now.day);
+}
+
+class CustomerPickupWindow {
+  CustomerPickupWindow(DateTime today)
+    : first = DateTime(today.year, today.month, today.day + 1),
+      last = DateTime(today.year, today.month, today.day + 30);
+  final DateTime first, last;
+  DateTime clamp(DateTime? value) {
+    if (value == null || value.isBefore(first)) return first;
+    return value.isAfter(last) ? last : value;
+  }
+
+  bool contains(DateTime value) =>
+      !value.isBefore(first) && !value.isAfter(last);
 }
 
 class CollectorAssignmentOption {
@@ -54,7 +69,7 @@ class ScheduleTask {
       customerName = row['customer_name'] as String? ?? 'Customer',
       deviceName = row['device_name'] as String? ?? 'Device';
   final String bookingId, taskId, status, address, customerName, deviceName;
-  String get reference => 'BK-${bookingId.substring(0, 8).toUpperCase()}';
+  String get reference => bookingRef(bookingId);
   String get label => switch (status) {
     'en_route' => 'On the way',
     'arrived' => 'Arrived',
@@ -75,6 +90,8 @@ class CollectorScheduleEntry {
       note = row['note'] as String?,
       serviceAreaId = row['service_area_id'] as String?,
       areaName = row['area_name'] as String?,
+      binCode = row['bin_code'] as String?,
+      binTaskId = row['bin_task_id'] as String?,
       templateId = row['template_id'] as String?,
       source = row['schedule_source'] as String? ?? 'legacy',
       createdBy = row['created_by'] as String?,
@@ -87,6 +104,7 @@ class CollectorScheduleEntry {
   final String id, collectorId, slot;
   final DateTime date;
   final bool working;
+  final String? binCode, binTaskId;
   final String? note, serviceAreaId, areaName, templateId, createdBy, updatedBy;
   final String source;
   final DateTime? createdAt, updatedAt;
@@ -99,11 +117,12 @@ class ScheduleCapacity {
       slot = row['time_slot'] as String,
       capacity = (row['capacity'] as num).toInt(),
       booked = (row['booked'] as num).toInt(),
+      binJobs = (row['bin_jobs'] as num?)?.toInt() ?? 0,
       areaName = row['area_name'] as String?,
       areaId = row['service_area_id'] as String?;
   final DateTime date;
   final String slot;
-  final int capacity, booked;
+  final int capacity, booked, binJobs;
   final String? areaName, areaId;
   int get remaining => (capacity - booked).clamp(0, capacity);
   bool get understaffed => booked > capacity;

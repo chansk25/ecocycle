@@ -247,24 +247,12 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 10),
-            InfoRow(
-              stacked: true,
-              label: 'Pickup address',
-              value: visit.pickupAddress,
-            ),
+            InfoRow(label: 'Pickup address', value: visit.pickupAddress),
             InfoRow(label: 'Reported', value: formatDayTime(visit.reportedAt)),
             if (visit.collectorNote?.isNotEmpty == true)
-              InfoRow(
-                stacked: true,
-                label: 'Collector report',
-                value: visit.collectorNote!,
-              ),
+              InfoRow(label: 'Collector report', value: visit.collectorNote!),
             if (visit.customerNote?.isNotEmpty == true)
-              InfoRow(
-                stacked: true,
-                label: 'Your explanation',
-                value: visit.customerNote!,
-              ),
+              InfoRow(label: 'Your explanation', value: visit.customerNote!),
             if (visit.distanceToPickupMeters != null)
               InfoRow(
                 label: 'Reported GPS distance',
@@ -277,11 +265,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
                 value: 'About +/-${visit.gpsAccuracyMeters!.round()} m',
               ),
             if (visit.adminNote?.isNotEmpty == true)
-              InfoRow(
-                stacked: true,
-                label: 'Admin finding',
-                value: visit.adminNote!,
-              ),
+              InfoRow(label: 'Admin finding', value: visit.adminNote!),
           ],
         ),
       ),
@@ -397,7 +381,6 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
                     InfoRow(
                       label: 'Your comments',
                       value: visit.ratingComment!,
-                      stacked: true,
                     ),
                 ],
               ),

@@ -409,11 +409,13 @@ class SmartBinLocationCard extends StatelessWidget {
     this.distanceKm,
     this.showDistance = false,
     this.distanceMessage = 'Distance unavailable',
+    this.onTap,
   });
   final SmartBinRecord bin;
   final double? distanceKm;
   final bool showDistance;
   final String distanceMessage;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -462,6 +464,7 @@ class SmartBinLocationCard extends StatelessWidget {
     ].join(' · ');
     final unavailable = smartBinStatusLabel(bin.status) == 'Unavailable';
     return SurfaceCard(
+      onTap: onTap,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

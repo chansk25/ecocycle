@@ -1,3 +1,4 @@
+import 'motion.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -43,9 +44,9 @@ class AccountAvatar extends StatelessWidget {
       child: Material(
         color: light ? Colors.white24 : context.colors.greenSoft,
         shape: const CircleBorder(),
-        child: InkWell(
+        child: OverlayInkAction(
           onTap: onTap,
-          customBorder: const CircleBorder(),
+          shape: const CircleBorder(),
           child: SizedBox.square(
             dimension: size,
             child: ClipOval(

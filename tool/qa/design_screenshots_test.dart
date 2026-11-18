@@ -39,7 +39,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ecocycle/src/screens/shared/collector_timetable_page.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
@@ -52,30 +52,8 @@ ThemeMode captureMode = ThemeMode.dark;
 late AppearanceController appearance;
 final outDir =
     Platform.environment['ECOCYCLE_QA_SCREENSHOT_DIR'] ??
-    '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/design-refresh-2026-11-02/screenshots';
-Future<void> loadFonts() async {
-  for (final family in ['Roboto', 'Ahem']) {
-    final loader = FontLoader(family);
-    for (final face in ['regular', 'medium', 'bold', 'black']) {
-      loader.addFont(
-        File(
-          'F:/flutter/bin/cache/artifacts/material_fonts/roboto-$face.ttf',
-        ).readAsBytes().then((b) => ByteData.sublistView(b)),
-      );
-    }
-    await loader.load();
-  }
-  await (FontLoader('MaterialIcons')..addFont(
-        File(
-          'F:/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
-        ).readAsBytes().then((b) => ByteData.sublistView(b)),
-      ))
-      .load();
-  await (FontLoader('packages/flutter_boxicons/Boxicons')..addFont(
-        rootBundle.load('packages/flutter_boxicons/fonts/Boxicons.ttf'),
-      ))
-      .load();
-}
+    previewDirectory('design-refresh-2026-11-02/screenshots');
+Future<void> loadFonts() => loadPreviewFonts();
 
 Future<void> mount(
   WidgetTester tester,

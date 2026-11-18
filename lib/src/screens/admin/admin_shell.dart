@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/eco_brand_mark.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app_routes.dart';
@@ -216,7 +217,10 @@ class _AdminShellState extends State<AdminShell> {
           ),
           actions: [
             const ThemeToggleButton(),
-            NotificationBell(store: widget.notificationStore, admin: true),
+            NotificationBell(
+              store: widget.notificationStore,
+              role: LoginRole.admin,
+            ),
             IconButton(
               tooltip: 'Log out',
               onPressed: _logout,
@@ -268,19 +272,7 @@ class AdminSideNav extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 22, 16, 20),
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.green2, AppColors.greenDeep],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(AppRadii.sm),
-                ),
-                child: const Icon(AppIcons.recycle, color: Colors.white),
-              ),
+              const EcoBrandMark(size: 38),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -508,6 +500,7 @@ class _AdminTopBar extends StatelessWidget {
           const SizedBox(width: 12),
           NotificationBell(
             store: notificationStore,
+            role: LoginRole.admin,
             color: context.colors.muted,
           ),
           const ThemeToggleButton(),

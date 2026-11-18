@@ -82,7 +82,11 @@ class FakeAdminMarketStore implements MarketplaceStore {
   ];
 
   @override
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async => [
+  Future<List<MarketplaceOrder>> loadOrders({
+    bool admin = false,
+    String? orderId,
+    String? returnId,
+  }) async => [
     MarketplaceOrder(
       orderId: '12345678-0000-0000-0000-000000000000',
       totalAmount: 1199,

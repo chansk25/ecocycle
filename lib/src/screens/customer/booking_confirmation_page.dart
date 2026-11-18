@@ -105,9 +105,8 @@ class BookingConfirmationPage extends StatelessWidget {
                   value:
                       '${formatDay(pickupDate)} · ${pickupTime.replaceAll('-', ' - ')}',
                 ),
-                InfoRow(stacked: true, label: 'Address', value: pickupAddress),
+                InfoRow(label: 'Address', value: pickupAddress),
                 InfoRow(
-                  stacked: true,
                   label: 'Payout',
                   value: switch (payout.method) {
                     PayoutMethod.cash => payout.method.label,
@@ -118,7 +117,6 @@ class BookingConfirmationPage extends StatelessWidget {
                   },
                 ),
                 InfoRow(
-                  stacked: true,
                   label: 'Data wipe',
                   value: certificateRequested
                       ? 'Consent given · certificate requested'

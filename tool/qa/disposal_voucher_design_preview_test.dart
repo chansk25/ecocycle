@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
 import 'package:ecocycle/src/models/reward_voucher_data.dart';
@@ -20,27 +20,8 @@ void main() {
   testWidgets(
     'review disposal and voucher layouts in both themes and enlarged text',
     (tester) async {
-      await tester.runAsync(() async {
-        for (final family in ['Roboto', 'Ahem']) {
-          final loader = FontLoader(family);
-          for (final face in ['regular', 'medium', 'bold', 'black']) {
-            loader.addFont(
-              File(
-                'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/roboto-$face.ttf',
-              ).readAsBytes().then(ByteData.sublistView),
-            );
-          }
-          await loader.load();
-        }
-        await (FontLoader('MaterialIcons')..addFont(
-              File(
-                'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-              ).readAsBytes().then(ByteData.sublistView),
-            ))
-            .load();
-      });
-      const output =
-          'F:/StudioProjects1/EcoCycle_Local_Artifacts/disposal-voucher-design-2026-11-18';
+      await tester.runAsync(loadPreviewFonts);
+      final output = previewDirectory('disposal-voucher-design-2026-11-18');
       for (final (name, theme, width, scale) in [
         ('light', AppTheme.light, 430.0, 1.0),
         ('dark', AppTheme.dark, 430.0, 1.0),

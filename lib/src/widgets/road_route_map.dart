@@ -97,6 +97,9 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
             (widget.origin.longitude + widget.destination.longitude) / 2,
           ),
           pins: widget.pins,
+          movingPinIndex: widget.pins.indexWhere(
+            (pin) => pin.point == widget.origin && pin.icon == AppIcons.truck,
+          ),
           route: route?.points ?? const [],
           fitPins: true,
           height: widget.height,

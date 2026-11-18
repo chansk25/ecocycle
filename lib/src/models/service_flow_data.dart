@@ -1,11 +1,26 @@
 /// Booking, order and receipt references shown to people. They match the
 /// references the server writes into notifications (service_flow_setup.sql).
-String bookingRef(String bookingId) => 'BK-${_shortId(bookingId)}';
+String bookingRef(String bookingId) {
+  // The seeded bookings share their UUID prefix; their numeric suffix is stable.
+  const demoPrefix = 'ec0c0000-0000-4000-8000-';
+  final id = bookingId.toLowerCase();
+  if (id.length == 36 && id.startsWith(demoPrefix)) {
+    final suffix = id
+        .substring(demoPrefix.length)
+        .replaceFirst(RegExp(r'^0+(?=.)'), '');
+    return 'BK-DEMO-${suffix.toUpperCase()}';
+  }
+  return 'BK-${_shortId(bookingId)}';
+}
+
 String orderRef(String orderId) => 'ORD-${_shortId(orderId)}';
 String receiptRef(String paymentId) => 'RC-${_shortId(paymentId)}';
 
 String _shortId(String id) =>
     (id.length > 8 ? id.substring(0, 8) : id).toUpperCase();
+
+String recordedWipeTime(DateTime? time) =>
+    time == null ? 'Not recorded' : formatDayTime(time);
 
 const _months = [
   'Jan',

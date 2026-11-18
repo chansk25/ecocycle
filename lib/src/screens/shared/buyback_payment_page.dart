@@ -153,17 +153,12 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                   ),
                   const SizedBox(height: 12),
                   InfoRow(
-                    stacked: true,
                     label: 'Collection',
                     value: p.text('collection_status') == 'completed'
                         ? 'Collection completed'
                         : p.text('collection_status'),
                   ),
-                  InfoRow(
-                    stacked: true,
-                    label: 'Payment method',
-                    value: p.methodLabel,
-                  ),
+                  InfoRow(label: 'Payment method', value: p.methodLabel),
                   if (!p.paid)
                     const Padding(
                       padding: EdgeInsets.only(top: 8),
@@ -230,7 +225,7 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                     ),
                     const SizedBox(height: 16),
                     for (final line in buybackReceiptLines(receipt))
-                      InfoRow(stacked: true, label: line.$1, value: line.$2),
+                      InfoRow(label: line.$1, value: line.$2),
                   ],
                 ),
               ),
@@ -301,7 +296,6 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                     if (p.text('resolution_note').isNotEmpty) ...[
                       const SizedBox(height: 12),
                       InfoRow(
-                        stacked: true,
                         label: 'EcoCycle response',
                         value: p.text('resolution_note'),
                       ),
@@ -343,7 +337,6 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
               const SizedBox(height: 12),
               for (final event in p.events)
                 InfoRow(
-                  stacked: true,
                   label: '${event['action']}'.replaceAll('_', ' '),
                   value: '${event['note'] ?? ''}\n${event['at'] ?? ''}'.trim(),
                 ),
@@ -492,12 +485,10 @@ class _RecordBuybackTransferDialogState
               ),
               const SizedBox(height: 12),
               InfoRow(
-                stacked: true,
                 label: 'Recipient',
                 value: widget.payment.text('account_name'),
               ),
               InfoRow(
-                stacked: true,
                 label: widget.payment.methodLabel,
                 value:
                     '${widget.payment.text('bank_name')} ${widget.payment.text('account_ref')}'

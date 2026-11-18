@@ -12,19 +12,9 @@ class RewardTierJourney extends StatelessWidget {
   final String currentTier;
   final int? lifetimeEarnedPoints;
   static const _levels = [
-    ('basic', 'Basic', '0–499 qualifying earned points', AppColors.green),
-    (
-      'silver',
-      'Silver',
-      '500–1,999 qualifying earned points',
-      Color(0xFF657781),
-    ),
-    (
-      'gold',
-      'Gold',
-      '2,000 or more qualifying earned points',
-      Color(0xFFB58118),
-    ),
+    ('basic', 'Basic', '0–499 qualifying earned points'),
+    ('silver', 'Silver', '500–1,999 qualifying earned points'),
+    ('gold', 'Gold', '2,000 or more qualifying earned points'),
   ];
 
   @override
@@ -103,7 +93,11 @@ class RewardTierJourney extends StatelessWidget {
     final isCurrent = i == current;
     final reached = i < current;
     final color = isCurrent
-        ? _levels[i].$4
+        ? switch (i) {
+            1 => context.colors.muted,
+            2 => context.colors.amber,
+            _ => context.colors.green,
+          }
         : reached
         ? context.colors.green
         : context.colors.muted;

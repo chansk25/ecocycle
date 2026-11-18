@@ -426,13 +426,13 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
               Material(
                 type: MaterialType.transparency,
                 child: ExpansionTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: const EdgeInsets.only(bottom: 12),
                   title: Text(
                     'Terms',
-                    style: TextStyle(fontSize: 13, color: context.colors.muted),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: context.colors.ink,
+                    ),
                   ),
                   children: [
                     Align(

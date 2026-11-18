@@ -61,7 +61,11 @@ abstract class MarketplaceStore {
   });
   Future<MarketplaceCheckoutState> syncCheckout({String? checkoutId});
   Future<MarketplaceCheckoutState> cancelCheckout(String checkoutId);
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false});
+  Future<List<MarketplaceOrder>> loadOrders({
+    bool admin = false,
+    String? orderId,
+    String? returnId,
+  });
 
   /// Marks a delivered order. Shipping goes through [shipOrder].
   Future<void> advanceOrder(String orderId, String status);
@@ -372,10 +376,14 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
       'payment(payment_id,order_id,payment_method,amount,payment_status,paid_at,transaction_ref)';
 
   @override
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async {
+  Future<List<MarketplaceOrder>> loadOrders({
+    bool admin = false,
+    String? orderId,
+    String? returnId,
+  }) async {
     _userId;
     try {
-      final rows = await client
+      var query = client
           .from('orders')
           .select(
             '$_orderColumns,courier_name,tracking_no,'
@@ -383,7 +391,12 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
             'status,admin_note,decided_at,refund_amount,refund_ref,refunded_at,'
             'requested_at,received_at,inspected_at,inspection_passed,inspection_note,'
             'refund_state,refund_error,stripe_refund_id)',
-          )
+          );
+      if (orderId != null) query = query.eq('order_id', orderId);
+      if (returnId != null) {
+        query = query.eq('return_request.return_id', returnId);
+      }
+      final rows = await query
           // Newest request first: the order shows its latest one.
           .order(
             'requested_at',

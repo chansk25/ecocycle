@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../models/app_models.dart';
 import '../../models/notification_data.dart';
 import '../../models/service_flow_data.dart';
 import '../../services/notification_store.dart';
@@ -19,9 +20,11 @@ class NotificationBell extends StatefulWidget {
     super.key,
     this.store,
     this.color,
-    this.admin = false,
+    this.role = LoginRole.customer,
+    this.onSelectTask,
   });
-  final bool admin;
+  final LoginRole role;
+  final ValueChanged<String>? onSelectTask;
 
   final NotificationStore? store;
   final Color? color;
@@ -33,7 +36,7 @@ class NotificationBell extends StatefulWidget {
 class _NotificationBellState extends State<NotificationBell>
     with WidgetsBindingObserver {
   NotificationStore? _store;
-  StreamSubscription<List<AppNotification>>? _subscription;
+  StreamSubscription<NotificationPageData>? _subscription;
   int _unread = 0, _epoch = 0;
   StreamSubscription<String?>? _auth;
   Timer? _syncTimer;
@@ -53,7 +56,11 @@ class _NotificationBellState extends State<NotificationBell>
     _auth?.cancel();
     try {
       _store =
-          widget.store ?? SupabaseNotificationStore(Supabase.instance.client);
+          widget.store ??
+          SupabaseNotificationStore(
+            Supabase.instance.client,
+            role: widget.role,
+          );
     } catch (_) {
       // Supabase is not initialised (widget tests and previews).
       _store = null;
@@ -74,7 +81,7 @@ class _NotificationBellState extends State<NotificationBell>
   @override
   void didUpdateWidget(NotificationBell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.store != widget.store) {
+    if (oldWidget.store != widget.store || oldWidget.role != widget.role) {
       _unread = 0;
       _bind();
     }
@@ -107,10 +114,10 @@ class _NotificationBellState extends State<NotificationBell>
     final store = _store;
     if (store == null) return;
     try {
-      _subscription = store.watch().listen(
-        (rows) {
+      _subscription = watchNotificationPage(store).listen(
+        (page) {
           if (mounted && request == _epoch) {
-            setState(() => _unread = rows.where((row) => row.unread).length);
+            setState(() => _unread = page.unread);
           }
         },
         // A missing migration or a dropped connection hides the count only.
@@ -136,14 +143,15 @@ class _NotificationBellState extends State<NotificationBell>
   Future<void> _open() async {
     final store = _store;
     if (store == null) return;
-    await Navigator.of(context).push<void>(
+    final selectedTask = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) =>
-            NotificationCenterPage(store: store, admin: widget.admin),
+        builder: (_) => NotificationCenterPage(store: store, role: widget.role),
       ),
     );
     // Realtime may have paused while the page was open.
-    if (mounted) _listen();
+    if (!mounted) return;
+    _listen();
+    if (selectedTask != null) widget.onSelectTask?.call(selectedTask);
   }
 
   @override
@@ -164,10 +172,10 @@ class NotificationCenterPage extends StatefulWidget {
   const NotificationCenterPage({
     super.key,
     required this.store,
-    this.admin = false,
+    this.role = LoginRole.customer,
     this.onOpen,
   });
-  final bool admin;
+  final LoginRole role;
   final Future<void> Function(BuildContext, AppNotification)? onOpen;
 
   final NotificationStore store;
@@ -177,9 +185,14 @@ class NotificationCenterPage extends StatefulWidget {
 }
 
 class _NotificationCenterPageState extends State<NotificationCenterPage> {
-  StreamSubscription<List<AppNotification>>? _subscription;
+  StreamSubscription<NotificationPageData>? _subscription;
   List<AppNotification>? _rows;
   Object? _error;
+  int _unreadElsewhere = 0;
+  bool _hasMore = false;
+  bool _markingAll = false;
+  final _pageStarts = <AppNotification?>[null];
+
   bool _loading = false;
   Completer<void>? _refreshed;
   String _filter = 'all';
@@ -213,6 +226,12 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
           _rows = null;
           _error = null;
           _readHere.clear();
+          _pageStarts
+            ..clear()
+            ..add(null);
+          _hasMore = false;
+          _unreadElsewhere = 0;
+          _markingAll = false;
           _filter = 'all';
         });
         unawaited(_refresh());
@@ -239,24 +258,29 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
       unawaited(_subscription?.cancel());
       // A new watch performs a fresh query and continues receiving realtime.
       // Keep the last rows, chosen filter and optimistic read state visible.
-      _subscription = widget.store.watch().listen(
-        (rows) {
-          if (!mounted || request != _epoch) return;
-          setState(() {
-            _rows = rows;
-            _error = null;
-          });
-          if (!refreshed.isCompleted) refreshed.complete();
-        },
-        onError: (Object error) {
-          if (!mounted || request != _epoch) return;
-          setState(() => _error = error);
-          if (!refreshed.isCompleted) refreshed.complete();
-        },
-        onDone: () {
-          if (!refreshed.isCompleted) refreshed.complete();
-        },
-      );
+      _subscription =
+          watchNotificationPage(widget.store, before: _pageStarts.last).listen(
+            (page) {
+              if (!mounted || request != _epoch) return;
+              setState(() {
+                _rows = page.rows;
+                _hasMore = page.hasMore;
+                _unreadElsewhere =
+                    (page.unread - page.rows.where((row) => row.unread).length)
+                        .clamp(0, page.unread);
+                _error = null;
+              });
+              if (!refreshed.isCompleted) refreshed.complete();
+            },
+            onError: (Object error) {
+              if (!mounted || request != _epoch) return;
+              setState(() => _error = error);
+              if (!refreshed.isCompleted) refreshed.complete();
+            },
+            onDone: () {
+              if (!refreshed.isCompleted) refreshed.complete();
+            },
+          );
       await refreshed.future.timeout(const Duration(seconds: 30));
     } catch (error) {
       if (mounted && request == _epoch) setState(() => _error = error);
@@ -303,7 +327,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
           (context, row) => openNotificationDestination(
             context,
             row,
-            admin: widget.admin,
+            role: widget.role,
           ))(context, row);
     } catch (_) {
       if (mounted) {
@@ -318,16 +342,40 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
 
   Future<void> _markAll(List<AppNotification> rows) async {
     final unread = rows.where(_isUnread).map((row) => row.id).toList();
-    if (unread.isEmpty) return;
+    if (_markingAll || (unread.isEmpty && _unreadElsewhere == 0)) return;
     final request = _epoch;
-    setState(() => _readHere.addAll(unread));
+    setState(() {
+      _markingAll = true;
+      _readHere.addAll(unread);
+    });
     try {
       await widget.store.markAllRead();
+      if (mounted &&
+          request == _epoch &&
+          widget.store is NotificationHistorySource) {
+        await _refresh();
+      }
     } catch (error) {
       if (!mounted || request != _epoch) return;
       setState(() => _readHere.removeAll(unread));
       _message(notificationErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _markingAll = false);
     }
+  }
+
+  void _changePage(bool older) {
+    if (_loading || _markingAll) return;
+    setState(() {
+      if (older) {
+        _pageStarts.add(_rows!.last);
+      } else {
+        _pageStarts.removeLast();
+      }
+      _rows = null;
+      _hasMore = false;
+    });
+    unawaited(_refresh());
   }
 
   void _message(String text) => AppNotice.show(
@@ -340,7 +388,8 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
   @override
   Widget build(BuildContext context) {
     final rows = _rows ?? const <AppNotification>[];
-    final unread = rows.where(_isUnread).length;
+    final unread = _unreadElsewhere + rows.where(_isUnread).length;
+    final known = _rows != null && _error == null && !_loading && !_markingAll;
     final visible = _filter == 'all'
         ? rows
         : rows.where((row) => row.category == _filter).toList();
@@ -352,7 +401,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
             onPressed: _loading ? null : _refresh,
             icon: const Icon(AppIcons.refresh),
           ),
-          if (unread > 0)
+          if (known && unread > 0)
             TextButton.icon(
               onPressed: () => _markAll(rows),
               icon: const Icon(AppIcons.checkCircle, size: 18),
@@ -391,8 +440,14 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                           constraints.maxWidth < 420 ||
                           MediaQuery.textScalerOf(context).scale(1) > 1.2;
                       final badge = StatusBadge(
-                        unread == 0 ? 'All read' : '$unread new',
-                        color: unread == 0
+                        _error != null
+                            ? 'Status unavailable'
+                            : !known
+                            ? 'Checking…'
+                            : unread == 0
+                            ? 'All read'
+                            : '$unread new',
+                        color: !known || unread == 0
                             ? context.colors.muted
                             : AppColors.green,
                       );
@@ -445,7 +500,9 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                           context,
                         ).copyWith(overscroll: false),
                         child: ListView.builder(
-                          key: const PageStorageKey('notification-list'),
+                          key: _pageStarts.length == 1
+                              ? const PageStorageKey('notification-list')
+                              : PageStorageKey(_pageStarts.last!.id),
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: ClampingScrollPhysics(),
@@ -482,25 +539,20 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                               );
                             }
                             final row = visible[index];
+                            final action = notificationActionLabel(
+                              row,
+                              role: widget.role,
+                            );
                             return Padding(
                               key: ValueKey(row.id),
                               padding: const EdgeInsets.only(bottom: 10),
                               child: _NotificationCard(
                                 notification: row,
                                 unread: _isUnread(row),
-                                onTap: () =>
-                                    notificationActionLabel(
-                                          row,
-                                          admin: widget.admin,
-                                        ) ==
-                                        null
+                                onTap: () => action == null
                                     ? _markRead(row)
                                     : _openRelated(row),
-                                actionLabel: notificationActionLabel(
-                                  row,
-                                  admin: widget.admin,
-                                ),
-                                onOpen: () => _openRelated(row),
+                                actionLabel: action,
                               ),
                             );
                           },
@@ -509,6 +561,29 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                     ),
                   ),
                 ),
+                if (_hasMore || _pageStarts.length > 1)
+                  SafeArea(
+                    top: false,
+                    child: Wrap(
+                      spacing: 12,
+                      children: [
+                        if (_pageStarts.length > 1)
+                          TextButton(
+                            onPressed: _loading
+                                ? null
+                                : () => _changePage(false),
+                            child: const Text('Newer notifications'),
+                          ),
+                        if (_hasMore)
+                          TextButton(
+                            onPressed: _loading
+                                ? null
+                                : () => _changePage(true),
+                            child: const Text('Older notifications'),
+                          ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -524,11 +599,9 @@ class _NotificationCard extends StatelessWidget {
     required this.unread,
     required this.onTap,
     this.actionLabel,
-    this.onOpen,
   });
 
   final String? actionLabel;
-  final VoidCallback? onOpen;
   final AppNotification notification;
   final bool unread;
   final VoidCallback onTap;
@@ -596,14 +669,29 @@ class _NotificationCard extends StatelessWidget {
                     ),
                   ),
                   if (actionLabel != null)
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 40),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 3),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              actionLabel!,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    color: context.colors.green,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 18,
+                            color: context.colors.green,
+                          ),
+                        ],
                       ),
-                      onPressed: onOpen,
-                      icon: const Icon(Icons.arrow_forward, size: 16),
-                      label: Text(actionLabel!),
                     ),
                   const SizedBox(height: 7),
                   Text(

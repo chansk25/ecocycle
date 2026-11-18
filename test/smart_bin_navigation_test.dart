@@ -153,8 +153,8 @@ void main() {
           .mapController!;
       expect(map.camera.center, const LatLng(2.516, 102.816));
       final markers = tester
-          .widget<MarkerLayer>(find.byType(MarkerLayer))
-          .markers;
+          .widgetList<MarkerLayer>(find.byType(MarkerLayer))
+          .expand((layer) => layer.markers);
       expect(markers.last.point, const LatLng(2.516, 102.816));
       expect(routes.requests.length, 1); // Moving does not flood the router.
       expect(tester.takeException(), isNull);

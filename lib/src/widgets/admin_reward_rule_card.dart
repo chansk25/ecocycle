@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_icons.dart';
 import '../models/reward_data.dart';
 import '../models/service_flow_data.dart' show formatDayTime;
 import '../theme/app_theme.dart';
@@ -30,14 +31,6 @@ class AdminRewardRuleCard extends StatelessWidget {
   final RewardRule rule;
   final VoidCallback? onEdit, onDelete;
 
-  IconData get _itemIcon => switch (rule.itemCategory) {
-    'usb_cable' => Icons.cable_rounded,
-    'phone_charger' => Icons.power_outlined,
-    'wired_earphones' => Icons.headphones_outlined,
-    'computer_mouse' => Icons.mouse_outlined,
-    _ => Icons.recycling_rounded,
-  };
-
   Widget _heading(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -48,7 +41,11 @@ class AdminRewardRuleCard extends StatelessWidget {
           color: context.colors.greenSoft,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(_itemIcon, color: context.colors.green, size: 25),
+        child: Icon(
+          smartBinItemIcon(rule.itemCategory),
+          color: context.colors.green,
+          size: 25,
+        ),
       ),
       const SizedBox(width: 14),
       Expanded(

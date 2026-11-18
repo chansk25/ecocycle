@@ -315,6 +315,7 @@ class _LoginModeToggle extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Stack(
+          fit: StackFit.expand,
           children: [
             AnimatedPositioned(
               duration: duration,
@@ -331,6 +332,7 @@ class _LoginModeToggle extends StatelessWidget {
               ),
             ),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _modeButton(
                   context,
@@ -364,7 +366,9 @@ class _LoginModeToggle extends StatelessWidget {
     child: TextButton(
       onPressed: enabled ? () => onChanged(value) : null,
       style: TextButton.styleFrom(
-        minimumSize: const Size.fromHeight(44),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
         padding: EdgeInsets.zero,
         foregroundColor: staff == value ? Colors.white : context.colors.ink,
         disabledForegroundColor: context.colors.muted,

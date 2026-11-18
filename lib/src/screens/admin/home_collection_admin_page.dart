@@ -1,3 +1,4 @@
+import '../shared/bin_clearance_page.dart';
 import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
@@ -24,11 +25,15 @@ class HomeCollectionAdminPage extends StatefulWidget {
     this.exceptionStore,
     this.payoutStore,
     this.assignmentId,
+    this.bookingId,
+    this.openVisitReport = false,
     this.certificatesOnly = false,
   });
 
   final HomeCollectionStore? store;
   final String? assignmentId;
+  final String? bookingId;
+  final bool openVisitReport;
   final bool certificatesOnly;
   final PickupExceptionStore? exceptionStore;
   final BuybackPaymentStore? payoutStore;
@@ -59,18 +64,33 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   String _query = '';
   late int _filter = widget.certificatesOnly ? 2 : 0;
   late bool _certificatesOnly = widget.certificatesOnly;
+  late bool _openVisitReport = widget.openVisitReport;
   late String? _assignmentToOpen = widget.assignmentId;
 
   @override
   void initState() {
     super.initState();
     _feed = CollectionJobsController(store)..addListener(_updated);
-    _collectors = store.loadCollectors();
+    if (widget.bookingId == null) _collectors = store.loadCollectors();
   }
 
   void _updated() {
     if (!mounted) return;
     setState(() {});
+    if (_openVisitReport && _feed.jobs != null) {
+      _openVisitReport = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final job = _feed.jobs
+            ?.where((j) => j.bookingId == widget.bookingId)
+            .firstOrNull;
+        if (job != null &&
+            job.exceptionStatus != null &&
+            job.pickupTaskId != null) {
+          _reviewException(job);
+        }
+      });
+    }
     final id = _assignmentToOpen;
     if (id == null || _feed.jobs == null) return;
     _assignmentToOpen = null;
@@ -95,7 +115,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   Future<void> _refresh() async {
     if (_feed.loading) return;
     setState(() {
-      _collectors = store.loadCollectors();
+      if (widget.bookingId == null) _collectors = store.loadCollectors();
     });
     await _feed.refresh();
     if (mounted && _feed.error == null) setState(_needsRefresh.clear);
@@ -553,13 +573,11 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                   const SizedBox(height: 10),
                   if (job.exceptionCollectorNote?.isNotEmpty == true)
                     InfoRow(
-                      stacked: true,
                       label: 'Collector report',
                       value: job.exceptionCollectorNote!,
                     ),
                   if (job.exceptionCustomerNote?.isNotEmpty == true)
                     InfoRow(
-                      stacked: true,
                       label: 'Customer response',
                       value: job.exceptionCustomerNote!,
                     ),
@@ -607,7 +625,6 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     ),
                   if (job.exceptionAdminNote?.isNotEmpty == true)
                     InfoRow(
-                      stacked: true,
                       label: 'Admin note',
                       value: job.exceptionAdminNote!,
                     ),
@@ -677,8 +694,70 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     }
   }
 
+  Widget _detail(CollectionJob job) => _AdminJobCard(
+    job: job,
+    busy:
+        _busy.containsKey(job.bookingId) ||
+        _needsRefresh.contains(job.bookingId),
+    progress: _busy[job.bookingId],
+    success: _success[job.bookingId],
+    error: _errors[job.bookingId],
+    onConfirm: () => _run(
+      job.bookingId,
+      () => store.decideBooking(job.bookingId, 'confirm'),
+      progress: 'Confirming…',
+      success: 'Booking confirmed.',
+    ),
+    onReject: () => _reject(job),
+    onAssign: () => _assign(job),
+    onFinalize: () => _finalize(job),
+    onViewProof: job.proofImageUrl == null
+        ? null
+        : () => _viewProof(job.proofImageUrl!),
+    onViewException: job.exceptionStatus == null || job.pickupTaskId == null
+        ? null
+        : () => _reviewException(job),
+    // Cash is recorded by the collector at the door.
+    onMarkPayoutPaid:
+        job.payout?.status == 'pending' &&
+            job.payout?.method != PayoutMethod.cash
+        ? () => _markPayoutPaid(job)
+        : null,
+    onStartDataWipe: job.canStartDataWipe ? () => _startDataWipe(job) : null,
+    onIssueCertificate: job.canIssueWipeCertificate
+        ? () => _issueCertificate(job)
+        : null,
+  );
+
+  Widget _focusedBooking(String id) {
+    if (_feed.error != null) {
+      return _StatePanel(
+        collectionErrorMessage(_feed.error!),
+        onRetry: _refresh,
+      );
+    }
+    if (_feed.jobs == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final job = _feed.jobs!.where((job) => job.bookingId == id).firstOrNull;
+    if (job == null) {
+      return _StatePanel(
+        'This booking is no longer available.',
+        onRetry: _refresh,
+      );
+    }
+    return _detail(job);
+  }
+
   @override
-  Widget build(BuildContext context) => AppPage(
+  Widget build(BuildContext context) {
+    if (widget.bookingId case final id?) {
+      return AppPage(maxWidth: 760, children: [_focusedBooking(id)]);
+    }
+    return _dispatchPage();
+  }
+
+  Widget _dispatchPage() => AppPage(
     maxWidth: 1240,
     padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
     children: [
@@ -700,6 +779,8 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
         ],
       ),
       const SizedBox(height: 22),
+      const BinClearanceLink(admin: true),
+      const SizedBox(height: 12),
       if (_feed.loading) const LinearProgressIndicator(),
       if (_feed.error != null)
         _StatePanel(collectionErrorMessage(_feed.error!), onRetry: _refresh),
@@ -836,42 +917,6 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       onRetry: _refresh,
                     );
                   }
-                  Widget detail(CollectionJob job) => _AdminJobCard(
-                    job: job,
-                    busy:
-                        _busy.containsKey(job.bookingId) ||
-                        _needsRefresh.contains(job.bookingId),
-                    progress: _busy[job.bookingId],
-                    success: _success[job.bookingId],
-                    error: _errors[job.bookingId],
-                    onConfirm: () => _run(
-                      job.bookingId,
-                      () => store.decideBooking(job.bookingId, 'confirm'),
-                      progress: 'Confirming…',
-                      success: 'Booking confirmed.',
-                    ),
-                    onReject: () => _reject(job),
-                    onAssign: () => _assign(job),
-                    onFinalize: () => _finalize(job),
-                    onViewProof: job.proofImageUrl == null
-                        ? null
-                        : () => _viewProof(job.proofImageUrl!),
-                    onViewException: job.exceptionStatus == null
-                        ? null
-                        : () => _reviewException(job),
-                    // Cash is recorded by the collector at the door.
-                    onMarkPayoutPaid:
-                        job.payout?.status == 'pending' &&
-                            job.payout?.method != PayoutMethod.cash
-                        ? () => _markPayoutPaid(job)
-                        : null,
-                    onStartDataWipe: job.canStartDataWipe
-                        ? () => _startDataWipe(job)
-                        : null,
-                    onIssueCertificate: job.canIssueWipeCertificate
-                        ? () => _issueCertificate(job)
-                        : null,
-                  );
                   return Column(
                     children: [
                       if (collectorSnapshot.hasError) ...[
@@ -887,7 +932,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                             return Column(
                               children: [
                                 for (final job in visible) ...[
-                                  detail(job),
+                                  _detail(job),
                                   const SizedBox(height: 12),
                                 ],
                               ],
@@ -937,7 +982,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                                 ),
                               ),
                               const SizedBox(width: 16),
-                              Expanded(flex: 3, child: detail(selected)),
+                              Expanded(flex: 3, child: _detail(selected)),
                             ],
                           );
                         },
@@ -1227,7 +1272,7 @@ class _AdminJobCard extends StatelessWidget {
           label: 'Pickup',
           value: '${formatDay(job.pickupDate)} · ${job.pickupTime}',
         ),
-        InfoRow(stacked: true, label: 'Address', value: job.pickupAddress),
+        InfoRow(label: 'Address', value: job.pickupAddress),
         if (job.estimatedPrice != null)
           InfoRow(
             label: 'Estimate',
@@ -1259,17 +1304,9 @@ class _AdminJobCard extends StatelessWidget {
                 : null,
           ),
         if (job.inspectionReport?.isNotEmpty == true)
-          InfoRow(
-            stacked: true,
-            label: 'Inspection',
-            value: job.inspectionReport!,
-          ),
+          InfoRow(label: 'Inspection', value: job.inspectionReport!),
         if (job.declineReason?.isNotEmpty == true)
-          InfoRow(
-            stacked: true,
-            label: 'Decline reason',
-            value: job.declineReason!,
-          ),
+          InfoRow(label: 'Decline reason', value: job.declineReason!),
         if (job.exceptionReason != null)
           InfoRow(
             label: 'Visit exception',
@@ -1290,7 +1327,6 @@ class _AdminJobCard extends StatelessWidget {
           ),
         if (job.payout case final payout?)
           InfoRow(
-            stacked: true,
             label: 'Payout',
             value: [
               payout.method == PayoutMethod.cash
@@ -1306,20 +1342,25 @@ class _AdminJobCard extends StatelessWidget {
           ),
         if (job.wipeConsent case final wipe?)
           InfoRow(
-            stacked: true,
             label: 'Data wipe',
             value: wipe.statusLabel(
               deviceCollected: job.bookingStatus == 'completed',
             ),
           ),
-        if (job.wipeStartedAt case final started?)
-          InfoRow(label: 'Wipe started', value: formatDayTime(started)),
-        if (job.wipeCompletedAt case final completed?)
-          InfoRow(label: 'Wipe completed', value: formatDayTime(completed)),
+        if (job.wipeStartedAt != null || job.wipeCertifiedAt != null)
+          InfoRow(
+            label: 'Wipe started',
+            value: recordedWipeTime(job.wipeStartedAt),
+          ),
+        if (job.wipeCompletedAt != null || job.wipeCertifiedAt != null)
+          InfoRow(
+            label: 'Wipe completed',
+            value: recordedWipeTime(job.wipeCompletedAt),
+          ),
         if (job.wipeCertifiedAt case final issued?)
           InfoRow(label: 'Certificate issued', value: formatDayTime(issued)),
         if (job.wipeNote case final note? when note.isNotEmpty)
-          InfoRow(stacked: true, label: 'Wipe note', value: note),
+          InfoRow(label: 'Wipe note', value: note),
         if (progress case final text?)
           Padding(
             padding: const EdgeInsets.only(top: 8),

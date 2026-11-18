@@ -24,7 +24,6 @@ class AdminRewardWalletCard extends StatelessWidget {
     type: MaterialType.transparency,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadii.md),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
         child: LayoutBuilder(

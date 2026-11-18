@@ -11,6 +11,7 @@ import '../../services/smart_bin_distance.dart';
 import '../../services/smart_bin_position_source.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_loading_indicator.dart';
+import '../../widgets/moving_map_marker.dart';
 
 /// Customer-only, foreground GPS guidance. Navigation never creates a QR
 /// session, verifies a disposal, awards points or writes location records.
@@ -524,28 +525,31 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                               ),
                             ),
                           ),
-                          if (routeGps)
-                            Marker(
-                              point: position.point,
-                              width: 30,
-                              height: 30,
-                              child: Semantics(
-                                label: 'Your current location',
-                                child: Container(
-                                  key: const ValueKey('bin-live-position'),
-                                  decoration: BoxDecoration(
-                                    color: context.colors.blue,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: context.colors.panel,
-                                      width: 4,
-                                    ),
+                        ],
+                      ),
+                      if (routeGps)
+                        MovingMapMarker(
+                          point: position.point,
+                          builder: (point) => Marker(
+                            point: point,
+                            width: 30,
+                            height: 30,
+                            child: Semantics(
+                              label: 'Your current location',
+                              child: Container(
+                                key: const ValueKey('bin-live-position'),
+                                decoration: BoxDecoration(
+                                  color: context.colors.blue,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: context.colors.panel,
+                                    width: 4,
                                   ),
                                 ),
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                        ),
                       const RichAttributionWidget(
                         attributions: [
                           TextSourceAttribution('OpenStreetMap contributors'),

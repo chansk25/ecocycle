@@ -54,6 +54,7 @@ class EcoDialog extends StatelessWidget {
   const EcoDialog({
     super.key,
     this.title,
+    this.constraints,
     this.content,
     this.actions = const [],
     this.cancelAction,
@@ -66,6 +67,7 @@ class EcoDialog extends StatelessWidget {
     ),
   });
 
+  final BoxConstraints? constraints;
   final Widget? title;
   final Widget? content;
   final List<Widget> actions;
@@ -86,6 +88,7 @@ class EcoDialog extends StatelessWidget {
     return PopScope(
       canPop: enabled,
       child: AlertDialog(
+        constraints: constraints,
         insetPadding: insetPadding,
         scrollable: scrollable,
         titlePadding: EdgeInsets.fromLTRB(24, 16, form ? 24 : 12, 12),

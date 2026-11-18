@@ -1,3 +1,4 @@
+import '../../widgets/motion.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/service_flow_data.dart' show formatDayTime;
@@ -119,44 +120,17 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
     listenable: controller,
     builder: (context, _) => AppPage(
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
-          decoration: BoxDecoration(
-            color: AppColors.green,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.historyOnly ? 'Reward History' : 'Reward Wallet',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 27,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Small actions. Shared rewards.',
-                      style: TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Refresh rewards',
-                onPressed: controller.loading
-                    ? null
-                    : () => controller.refresh(),
-                icon: controller.loading
-                    ? const AppLoadingIndicator(color: Colors.white)
-                    : const Icon(Icons.refresh, color: Colors.white),
-              ),
-            ],
+        ScreenTitle(
+          title: widget.historyOnly ? 'Reward History' : 'Reward Wallet',
+          subtitle: widget.historyOnly
+              ? 'Points earned, redeemed and adjusted'
+              : 'Your points, membership level and vouchers',
+          trailing: IconButton(
+            tooltip: 'Refresh rewards',
+            onPressed: controller.loading ? null : () => controller.refresh(),
+            icon: controller.loading
+                ? const AppLoadingIndicator()
+                : const Icon(Icons.refresh),
           ),
         ),
         const SizedBox(height: 16),
@@ -165,7 +139,7 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
             padding: const EdgeInsets.only(bottom: 16),
             child: Text(
               controller.error!,
-              style: const TextStyle(color: AppColors.red),
+              style: TextStyle(color: context.colors.red),
             ),
           ),
         if (controller.account case final account?) ...[
@@ -334,86 +308,100 @@ class RewardTransactionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = transaction;
     final owner = store.userId;
-    final content = Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: () => showEcoDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            constraints: const BoxConstraints.tightFor(width: 560),
-            title: const Text('Reward transaction'),
-            content: _RewardSessionContent(
-              store: store,
-              owner: owner,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(rewardSourceLabel(t.sourceType)),
-                    const SizedBox(height: 12),
-                    Text('Points: ${t.points > 0 ? '+' : ''}${t.points}'),
-                    Text('Balance afterwards: ${t.balanceAfter} points'),
-                    Text('Type: ${t.transactionType}'),
-                    Text('Recorded: ${formatDayTime(t.createdAt)}'),
-                    const SizedBox(height: 12),
-                    SelectableText('Reference: ${t.rewardTransactionId}'),
-                    if (t.reversesTransactionId != null)
-                      const Text(
-                        'This transaction reverses an earlier movement.',
-                      ),
-                    if (t.reason != null) Text('Reason: ${t.reason}'),
-                  ],
-                ),
+    void openTransaction() {
+      showEcoDialog<void>(
+        context: context,
+        builder: (context) => EcoDialog(
+          constraints: const BoxConstraints.tightFor(width: 560),
+          title: const Text('Reward transaction'),
+          content: _RewardSessionContent(
+            store: store,
+            owner: owner,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(rewardSourceLabel(t.sourceType)),
+                  const SizedBox(height: 12),
+                  InfoRow(
+                    label: 'Points',
+                    value: '${t.points > 0 ? '+' : ''}${t.points}',
+                  ),
+                  InfoRow(
+                    label: 'Balance afterwards',
+                    value: '${t.balanceAfter} points',
+                  ),
+                  InfoRow(label: 'Type', value: t.transactionType),
+                  InfoRow(label: 'Recorded', value: formatDayTime(t.createdAt)),
+                  const SizedBox(height: 12),
+                  InfoRow(
+                    label: 'Reference',
+                    value: t.rewardTransactionId,
+                    selectable: true,
+                  ),
+                  if (t.reversesTransactionId != null)
+                    const Text(
+                      'This transaction reverses an earlier movement.',
+                    ),
+                  if (t.reason != null)
+                    InfoRow(label: 'Reason', value: t.reason!),
+                ],
               ),
             ),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final content = Row(
+      children: [
+        Icon(
+          t.points > 0 ? Icons.add_circle_outline : Icons.remove_circle_outline,
+          color: context.colors.green,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                rewardSourceLabel(t.sourceType),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Text(
+                formatDayTime(t.createdAt),
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
             ],
           ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              t.points > 0
-                  ? Icons.add_circle_outline
-                  : Icons.remove_circle_outline,
-              color: AppColors.green,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    rewardSourceLabel(t.sourceType),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    formatDayTime(t.createdAt),
-                    style: TextStyle(color: context.colors.muted, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${t.points > 0 ? '+' : ''}${t.points}',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ],
+        const SizedBox(width: 8),
+        Text(
+          '${t.points > 0 ? '+' : ''}${t.points}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
         ),
-      ),
+      ],
     );
-    return compact
-        ? Padding(
+    if (compact) {
+      return Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: openTransaction,
+          child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: content,
-          )
-        : SurfaceCard(child: content);
+          ),
+        ),
+      );
+    }
+    return SurfaceCard(onTap: openTransaction, child: content);
   }
 }
 
@@ -491,14 +479,17 @@ class _WalletSummary extends StatelessWidget {
     final balance = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
-      child: Text(
-        '${account.totalPoints} points',
-        key: const ValueKey('wallet-available-points'),
-        style: TextStyle(
-          fontSize: 30,
-          height: 1.1,
-          fontWeight: FontWeight.w800,
-          color: context.colors.green,
+      child: ValueReveal(
+        key: ValueKey(account.totalPoints),
+        child: Text(
+          '${account.totalPoints} points',
+          key: const ValueKey('wallet-available-points'),
+          style: TextStyle(
+            fontSize: 30,
+            height: 1.1,
+            fontWeight: FontWeight.w800,
+            color: context.colors.green,
+          ),
         ),
       ),
     );
@@ -651,7 +642,7 @@ class _WalletSummary extends StatelessWidget {
                     key: const ValueKey('earned-points-info'),
                     onPressed: () => showEcoDialog<void>(
                       context: context,
-                      builder: (context) => AlertDialog(
+                      builder: (context) => EcoDialog(
                         constraints: const BoxConstraints.tightFor(width: 560),
                         title: const Text('Total earned points'),
                         content: _RewardSessionContent(
@@ -737,7 +728,7 @@ class _TierDetailsDialog extends StatelessWidget {
   final String? owner;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
     constraints: const BoxConstraints.tightFor(width: 560),
     title: const Text('How reward levels work'),
     content: _RewardSessionContent(
@@ -755,7 +746,7 @@ class _TierDetailsDialog extends StatelessWidget {
             const SizedBox(height: 18),
             const Text(
               'Your level reflects the points you have earned from verified, '
-              'eligible activities across ecoCycle over time. Each customer '
+              'eligible activities across EcoCycle over time. Each customer '
               'progresses individually; this is not a leaderboard.',
             ),
             const SizedBox(height: 18),

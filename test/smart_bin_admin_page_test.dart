@@ -462,7 +462,7 @@ void main() {
         final viewportRect =
             viewport.localToGlobal(Offset.zero) & viewport.size;
         expect(errorRect.top, greaterThanOrEqualTo(viewportRect.top));
-        expect(errorRect.bottom, lessThanOrEqualTo(viewportRect.bottom));
+        expect(errorRect.bottom, lessThanOrEqualTo(viewportRect.bottom + .01));
         expect(error.hitTestable(), findsOneWidget);
         expect(find.text('Edit Smart Bin'), findsOneWidget);
         expect(

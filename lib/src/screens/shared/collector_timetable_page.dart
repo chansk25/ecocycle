@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import 'bin_clearance_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collector_schedule.dart';
 import '../admin/collection_planning_page.dart';
@@ -15,6 +16,7 @@ class CollectorTimetablePage extends StatefulWidget {
     required this.admin,
     this.store,
     this.initialDate,
+    this.showDay = false,
     this.initialCollectorId,
     this.onOpenTasks,
     this.planningStore,
@@ -23,6 +25,7 @@ class CollectorTimetablePage extends StatefulWidget {
   final CollectionPlanningStore? planningStore;
   final CollectorScheduleStore? store;
   final DateTime? initialDate;
+  final bool showDay;
   final String? initialCollectorId;
   final VoidCallback? onOpenTasks;
   @override
@@ -34,7 +37,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
       widget.store ?? SupabaseCollectorScheduleStore(Supabase.instance.client);
   late DateTime _date = widget.initialDate ?? kualaLumpurToday();
   late String? _collector = widget.initialCollectorId;
-  late bool _week = !widget.admin;
+  late bool _week = !widget.admin && !widget.showDay;
   CollectorTimetable? _data;
   bool _loading = false;
   String? _error;
@@ -97,7 +100,9 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
     final today = _data?.today ?? kualaLumpurToday();
     final date = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: _date.isBefore(_firstDate)
+          ? _firstDate
+          : (_date.isAfter(_lastDate) ? _lastDate : _date),
       firstDate: today.subtract(const Duration(days: 365)),
       lastDate: today.add(const Duration(days: 30)),
     );
@@ -409,7 +414,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
                           (c) => scheduleDate(c.date) == scheduleDate(date),
                         ))
                   Text(
-                    '${cap.areaName == null ? '' : '${cap.areaName} · '}${cap.slot}: ${cap.booked}/${cap.capacity} booked',
+                    '${cap.areaName == null ? '' : '${cap.areaName} · '}${cap.slot}: ${cap.binJobs == 0 ? '${cap.booked}/${cap.capacity} booked' : '${cap.booked} home · ${cap.binJobs} bin · ${cap.remaining} free'}',
                     style: TextStyle(
                       fontSize: 12,
                       color: cap.understaffed
@@ -436,6 +441,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         ? 'Unavailable today'
         : null;
     final label =
+        (entry?.binCode != null ? 'Bin clearance · ${entry!.binCode}' : null) ??
         task?.label ??
         (entry == null
             ? 'Not scheduled'
@@ -443,13 +449,16 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
             ? unavailable ??
                   (widget.admin ? 'Available to assign' : 'Working · no pickup')
             : 'Off duty');
-    final color = task != null
+    final hasBin = entry?.binCode != null;
+    final color = hasBin
+        ? AppColors.blue
+        : task != null
         ? (task.status == 'completed' ? AppColors.green : AppColors.blue)
         : working && unavailable == null
         ? AppColors.green
         : context.colors.muted;
     return Material(
-      color: task != null
+      color: task != null || hasBin
           ? context.colors.blueSoft
           : working
           ? context.colors.greenSoft
@@ -457,7 +466,20 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: task == null ? null : () => _task(task),
+        onTap: entry?.binCode != null
+            ? () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BinClearancePage(
+                    admin: widget.admin,
+                    bin: entry!.binCode,
+                    taskId: entry.binTaskId,
+                  ),
+                ),
+              )
+            : task == null
+            ? null
+            : () => _task(task),
         child: Container(
           constraints: const BoxConstraints(minHeight: 104),
           padding: const EdgeInsets.all(13),

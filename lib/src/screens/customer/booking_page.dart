@@ -1,4 +1,5 @@
-import '../../models/collector_schedule.dart' show kualaLumpurToday;
+import '../../models/collector_schedule.dart'
+    show CustomerPickupWindow, kualaLumpurToday;
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
@@ -210,16 +211,12 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   }
 
   Future<void> _pickDate() async {
-    final tomorrow = DateUtils.dateOnly(
-      kualaLumpurToday().add(const Duration(days: 1)),
-    );
+    final window = CustomerPickupWindow(kualaLumpurToday());
     final date = await showDatePicker(
       context: context,
-      initialDate: _date ?? tomorrow,
-      firstDate: tomorrow,
-      lastDate: DateUtils.dateOnly(
-        kualaLumpurToday().add(const Duration(days: 30)),
-      ),
+      initialDate: window.clamp(_date),
+      firstDate: window.first,
+      lastDate: window.last,
       helpText: 'Preferred pickup date',
     );
     if (!mounted || date == null) return;
@@ -347,6 +344,20 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     }
     if (_date == null || _slot == null) {
       _showMessage('Choose a pickup date and time slot.');
+      return;
+    }
+    if (!CustomerPickupWindow(kualaLumpurToday()).contains(_date!)) {
+      setState(() {
+        _date = null;
+        _slot = null;
+        _slots = const {};
+        _slotsError = null;
+        ++_slotRequest;
+        _loadingSlots = false;
+      });
+      _showMessage(
+        'Choose a new date. The earliest pickup is tomorrow (Malaysia time).',
+      );
       return;
     }
     if (_pickupPoint == null) {
@@ -595,6 +606,8 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         icon: const Icon(AppIcons.calendar),
         label: Text(_date == null ? 'Choose pickup date' : formatDay(_date!)),
       ),
+      const SizedBox(height: 6),
+      const Text('Earliest pickup is tomorrow (Malaysia time).'),
       const SizedBox(height: 18),
       const Text(
         'Preferred time slot',

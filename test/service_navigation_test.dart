@@ -12,6 +12,7 @@ import 'package:ecocycle/src/screens/customer/profile_edit_screens.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/services/marketplace_store.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
+import 'package:ecocycle/src/widgets/app_widgets.dart' show EcoPrimaryBottomNav;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -99,6 +100,136 @@ Future<FakeAuthService> _openService(
 }
 
 void main() {
+  testWidgets('Raised labels use the service colour only on the active tab', (
+    t,
+  ) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      for (final (label, accent) in [
+        ('Book', AppColors.green),
+        ('Dispose', AppColors.blue),
+      ]) {
+        var selected = 0;
+        await t.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: StatefulBuilder(
+              builder: (context, update) => Scaffold(
+                bottomNavigationBar: EcoPrimaryBottomNav(
+                  items: [
+                    for (final name in [
+                      'Home',
+                      'Browse',
+                      label,
+                      'Activity',
+                      'Me',
+                    ])
+                      EcoNavItem(
+                        label: name,
+                        icon: Icons.circle_outlined,
+                        activeIcon: Icons.circle,
+                      ),
+                  ],
+                  selectedIndex: selected,
+                  activeColor: accent,
+                  onSelected: (index) => update(() => selected = index),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final text = find.text(label);
+        final palette = t.element(text).colors;
+        final idle = theme.brightness == Brightness.dark
+            ? Colors.white
+            : palette.ink;
+        Color? labelColor() => t.widget<Text>(text).style?.color;
+        expect(labelColor(), idle);
+        await t.tap(text);
+        await t.pumpAndSettle();
+        expect(labelColor(), palette.tone(accent));
+        await t.tap(find.text('Home'));
+        await t.pumpAndSettle();
+        expect(labelColor(), idle);
+      }
+    }
+  });
+
+  testWidgets(
+    'Scrolls beside the raised tab and clears the system gesture inset',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(360, 690);
+      t.view.padding = const FakeViewPadding(bottom: 24);
+      t.view.viewPadding = const FakeViewPadding(bottom: 24);
+      addTearDown(t.view.reset);
+      await _openService(t, market: FakeMarketplaceStore());
+      final list = find
+          .descendant(
+            of: find.byType(CollectionHomePage),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final viewport = t.getRect(list);
+      final center = find.byKey(const Key('primary-book-nav'));
+      final home = find
+          .ancestor(of: find.text('Home'), matching: find.byType(InkWell))
+          .first;
+      final panelTop = t.getTopLeft(home).dy;
+      expect(viewport.bottom, closeTo(panelTop, 1));
+      expect(t.getTopLeft(center).dy, lessThan(panelTop - 15));
+      expect(t.getBottomLeft(home).dy, closeTo(690 - 24, 1));
+      final position = t.state<ScrollableState>(list).position;
+      for (final x in [40.0, 310.0]) {
+        position.jumpTo(0);
+        await t.pump();
+        await t.dragFrom(Offset(x, panelTop - 8), const Offset(0, -75));
+        await _settle(t);
+        expect(position.pixels, greaterThan(0));
+      }
+      // A visible keyboard already insets the body. Avoid reserving the bar twice.
+      t.view.viewInsets = const FakeViewPadding(bottom: 260);
+      t.view.padding = FakeViewPadding.zero;
+      await t.pumpAndSettle();
+      expect(t.getBottomLeft(list).dy, closeTo(690 - 260, 1));
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'raised Dispose label opens the existing tab and preserves its state',
+    (t) async {
+      final store = disposal.MemoryDisposalStore(DateTime.now().toUtc())
+        ..userId = 'user';
+      final rewards = reward.MemoryRewardStore()..userId = 'user';
+      addTearDown(store.close);
+      addTearDown(rewards.close);
+      await _openService(
+        t,
+        subsystem: Subsystem.smartBin,
+        disposalStore: store,
+        rewardStore: rewards,
+      );
+      final center = find.byKey(const Key('primary-dispose-nav'));
+      final label = find.descendant(of: center, matching: find.text('Dispose'));
+      expect(
+        t.getTopLeft(center).dy,
+        lessThan(t.getTopLeft(find.text('Bins').hitTestable()).dy),
+      );
+      await t.tap(label);
+      await _settle(t);
+      final state = t.state(find.byType(DisposePage));
+      await t.tap(find.text('Me').hitTestable());
+      await _settle(t);
+      await t.tap(center);
+      await _settle(t);
+      expect(t.state(find.byType(DisposePage)), same(state));
+      expect(store.createCount, 0);
+      expect(store.cancelCount, 0);
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+    },
+  );
   testWidgets('Home View bins opens the Bins tab with a fresh Nearby request', (
     tester,
   ) async {
@@ -333,7 +464,7 @@ void main() {
       await tester.tap(find.text('Valuable E-Waste'));
       await _settle(tester);
       expect(find.byType(CustomerShell), findsOneWidget);
-      await tester.tap(find.byTooltip('Choose service'));
+      await tester.tap(find.byTooltip('Switch service'));
       await _settle(tester);
       expect(find.text('Choose your service'), findsOneWidget);
       expect(auth.profile, isNotNull);
@@ -374,10 +505,10 @@ void main() {
       await _settle(tester);
       expect(find.byType(EditPersonalDetailsScreen), findsNothing);
       expect(find.text('Personal details'), findsOneWidget);
-      expect(find.byTooltip('Choose service'), findsNothing);
+      expect(find.byTooltip('Switch service'), findsNothing);
       await _systemBack(tester);
       await _settle(tester);
-      expect(find.byTooltip('Choose service'), findsOneWidget);
+      expect(find.byTooltip('Switch service'), findsOneWidget);
       await _systemBack(tester);
       await _settle(tester);
       expect(find.text('Service selector'), findsOneWidget);
@@ -410,7 +541,7 @@ void main() {
         expect(find.text(title), findsOneWidget);
         await _systemBack(tester);
         expect(find.byKey(const ValueKey('market-catalog')), findsOneWidget);
-        expect(find.byTooltip('Choose service'), findsNothing);
+        expect(find.byTooltip('Switch service'), findsNothing);
         expect(auth.profile, same(session));
       }
 
@@ -426,9 +557,9 @@ void main() {
       await _systemBack(tester);
       expect(find.text('Nested market route'), findsNothing);
       expect(find.byKey(const ValueKey('market-catalog')), findsOneWidget);
-      expect(find.byTooltip('Choose service'), findsNothing);
+      expect(find.byTooltip('Switch service'), findsNothing);
       await _systemBack(tester);
-      expect(find.byTooltip('Choose service'), findsOneWidget);
+      expect(find.byTooltip('Switch service'), findsOneWidget);
       await _systemBack(tester);
       expect(find.text('Service selector'), findsOneWidget);
       expect(find.byType(CustomerShell), findsNothing);

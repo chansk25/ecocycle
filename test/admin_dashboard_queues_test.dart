@@ -128,7 +128,11 @@ FakeCollectionStore dashboardCollections() =>
 class DashboardMarket extends FakeAdminMarketStore {
   bool offline = false;
   @override
-  Future<List<MarketplaceOrder>> loadOrders({bool admin = false}) async {
+  Future<List<MarketplaceOrder>> loadOrders({
+    bool admin = false,
+    String? orderId,
+    String? returnId,
+  }) async {
     if (offline) throw const MarketplaceCheckoutException('Market offline');
     final now = DateTime.now().toUtc();
     MarketplaceOrder order(

@@ -59,15 +59,12 @@ class InspectionPricingSummary extends StatelessWidget {
             InfoRow(
               label: 'Collector price adjustment',
               value: adjustmentReason!,
-              stacked: true,
             ),
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: Material(
               type: MaterialType.transparency,
               child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: EdgeInsets.zero,
                 title: const Text(
                   'Price explanation',
                   style: TextStyle(fontWeight: FontWeight.w600),
@@ -111,7 +108,6 @@ class InspectionPricingSummary extends StatelessWidget {
                 label: change.value,
                 value:
                     'Customer: ${inspectionConditionName(originalAnswers[change.key])}\nInspection: ${inspectionConditionName(answers[change.key])}',
-                stacked: true,
               ),
           ],
         ],
@@ -156,11 +152,10 @@ class InspectionPhotoSummary extends StatelessWidget {
               'Photo cannot confirm display or touch function',
             _ => 'Physical inspection required',
           },
-          stacked: true,
         ),
         if (check['resolution_note'] case final String note
             when note.isNotEmpty)
-          InfoRow(label: 'Collector verification', value: note, stacked: true),
+          InfoRow(label: 'Collector verification', value: note),
         if (check['reason'] case final String reason when reason.isNotEmpty)
           Text(reason, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 10),

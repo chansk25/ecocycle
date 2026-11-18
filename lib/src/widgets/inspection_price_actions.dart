@@ -50,7 +50,6 @@ class InspectionPriceActions extends StatelessWidget {
           InfoRow(
             label: 'Administrator feedback',
             value: review.priceReviewNote!,
-            stacked: true,
           ),
         ],
         if (admin && review.offerStatus == 'pending_admin') ...[

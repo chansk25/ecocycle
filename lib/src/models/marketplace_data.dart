@@ -1,7 +1,7 @@
 /// Bundled photos for the three seeded demo listings, including sold orders.
 String marketplaceDemoImage(String productId) => switch (productId) {
   'ec0c0000-0000-4000-8000-000000000601' =>
-    'assets/marketplace/phone_graphite.png',
+    'assets/marketplace/iphone_15_pro.png',
   'ec0c0000-0000-4000-8000-000000000602' => 'assets/marketplace/phone_blue.png',
   'ec0c0000-0000-4000-8000-000000000603' =>
     'assets/marketplace/tablet_graphite.png',

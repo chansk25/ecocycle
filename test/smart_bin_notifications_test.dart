@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/models/notification_data.dart';
 import 'package:ecocycle/src/screens/shared/notification_center.dart';
 import 'package:ecocycle/src/screens/shared/notification_destinations.dart';
@@ -29,14 +30,17 @@ void main() {
   test('payment notifications retain their receipt link after merging', () {
     for (final event in ['payout_paid', 'payout_issue_resolved']) {
       final row = smartNotice('payment', event: event, type: 'booking');
-      expect(notificationActionLabel(row, admin: false), 'View payment');
+      expect(
+        notificationActionLabel(row, role: LoginRole.customer),
+        'View payment',
+      );
     }
     final booking = smartNotice(
       'booking',
       event: 'booking_created',
       type: 'booking',
     );
-    expect(notificationActionLabel(booking, admin: false), isNull);
+    expect(notificationActionLabel(booking, role: LoginRole.customer), isNull);
   });
   late NotificationFixture store;
   setUp(() => store = NotificationFixture());
@@ -51,7 +55,7 @@ void main() {
         theme: AppTheme.dark,
         home: NotificationCenterPage(
           store: store,
-          admin: admin,
+          role: admin ? LoginRole.admin : LoginRole.customer,
           onOpen: action,
         ),
       ),
@@ -82,8 +86,11 @@ void main() {
       expect(row.relatedCode, 'SB-001');
       expect(row.announcementId, 'notice');
       expect(row.dedupeKey, 'key');
-      expect(notificationActionLabel(row, admin: true), 'View Smart Bin');
-      expect(notificationActionLabel(row, admin: false), isNull);
+      expect(
+        notificationActionLabel(row, role: LoginRole.admin),
+        'View Smart Bin',
+      );
+      expect(notificationActionLabel(row, role: LoginRole.customer), isNull);
     },
   );
   testWidgets('Smart Bin filter excludes wallet and collection alerts', (

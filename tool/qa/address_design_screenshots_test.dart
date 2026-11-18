@@ -74,18 +74,18 @@ void main() {
       await tester.pumpAndSettle();
       await screenshot(tester, '${mode.name}-01-map-point');
       await Scrollable.ensureVisible(
-        tester.element(find.text('Save pickup address')),
+        tester.element(find.text('Save home address')),
         alignment: 1,
       );
       await tester.pumpAndSettle();
       final scroll = Scrollable.of(
-        tester.element(find.text('Save pickup address')),
+        tester.element(find.text('Save home address')),
       );
       scroll.position.jumpTo(scroll.position.maxScrollExtent);
       await screenshot(tester, '${mode.name}-02-address');
-      await tester.tap(find.text('Save pickup address'));
+      await tester.tap(find.text('Save home address'));
       await tester.pumpAndSettle();
-      expect(find.text('Confirm pickup address'), findsOneWidget);
+      expect(find.text('Confirm home address'), findsOneWidget);
       await screenshot(tester, '${mode.name}-03-review');
       await tester.tap(find.byTooltip('Close dialog'));
       await tester.pumpAndSettle();

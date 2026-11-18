@@ -1,3 +1,4 @@
+import '../shared/bin_clearance_page.dart';
 import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
@@ -94,6 +95,7 @@ class _HomeCollectionCollectorPageState
   Stream<List<CollectionJob>>? _jobs;
   Future<CollectorAccount?>? _profile;
   String? _busyId;
+  String? _notificationBookingId;
   int _journeyGeneration = 0;
   bool _waitingForLocation = false;
   String? _journeyProgress;
@@ -129,7 +131,10 @@ class _HomeCollectionCollectorPageState
   @override
   void didUpdateWidget(HomeCollectionCollectorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.view != widget.view) _jobs = store.watchJobs();
+    if (oldWidget.view != widget.view) {
+      _jobs = store.watchJobs();
+      if (widget.view != 0) _notificationBookingId = null;
+    }
   }
 
   void _refresh() {
@@ -814,7 +819,17 @@ class _HomeCollectionCollectorPageState
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            NotificationBell(store: widget.notificationStore),
+            NotificationBell(
+              store: widget.notificationStore,
+              role: LoginRole.collector,
+              onSelectTask: (id) {
+                widget.onOpenTasks?.call();
+                setState(() {
+                  _notificationBookingId = id;
+                  _jobs = store.watchJobs();
+                });
+              },
+            ),
             const ThemeToggleButton(),
             IconButton(
               tooltip: 'Refresh',
@@ -854,12 +869,15 @@ class _HomeCollectionCollectorPageState
               ),
       ),
       const SizedBox(height: 16),
+      if (widget.view == 0 || widget.view == 1)
+        const BinClearanceLink(admin: false),
       switch (widget.view) {
         1 => _routeView(),
         2 => _verifyView(),
         4 => _profileView(),
         _ => _jobsView(),
       },
+      if (widget.view == 3) const BinClearanceLink(admin: false, history: true),
     ],
   );
 
@@ -875,9 +893,15 @@ class _HomeCollectionCollectorPageState
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
+      if (_notificationBookingId != null &&
+          snapshot.connectionState == ConnectionState.waiting) {
+        return const Center(child: CircularProgressIndicator());
+      }
       final jobs = snapshot.data!
           .where(
-            (job) => widget.view == 0
+            (job) => _notificationBookingId != null
+                ? job.bookingId == _notificationBookingId
+                : widget.view == 0
                 ? job.isActive || job.bookingStatus == 'exception_review'
                 : const {'completed', 'cancelled'}.contains(job.bookingStatus),
           )
@@ -887,7 +911,13 @@ class _HomeCollectionCollectorPageState
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (widget.view == 0) ...[
+          if (_notificationBookingId != null) ...[
+            TextButton.icon(
+              onPressed: () => setState(() => _notificationBookingId = null),
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('All assigned tasks'),
+            ),
+          ] else if (widget.view == 0) ...[
             _ShiftBanner(activeCount: jobs.length),
             const SizedBox(height: 20),
             const Text(
@@ -901,7 +931,9 @@ class _HomeCollectionCollectorPageState
           ],
           if (jobs.isEmpty)
             _CollectorStatePanel(
-              widget.view == 0
+              _notificationBookingId != null
+                  ? 'This task is no longer available to you.'
+                  : widget.view == 0
                   ? 'No pickups assigned yet.'
                   : 'No completed pickups yet.',
               onRetry: _refresh,
@@ -1673,11 +1705,7 @@ class _CollectorJobCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              InfoRow(
-                stacked: true,
-                label: 'Address',
-                value: job.pickupAddress,
-              ),
+              InfoRow(label: 'Address', value: job.pickupAddress),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -1733,11 +1761,7 @@ class _CollectorJobCard extends StatelessWidget {
                   value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
                 ),
               if (job.declineReason?.isNotEmpty == true)
-                InfoRow(
-                  stacked: true,
-                  label: 'Decline reason',
-                  value: job.declineReason!,
-                ),
+                InfoRow(label: 'Decline reason', value: job.declineReason!),
               if (job.processRating != null && job.collectorRating != null)
                 InfoRow(
                   label: 'Customer ratings',
@@ -1750,11 +1774,7 @@ class _CollectorJobCard extends StatelessWidget {
                   value: 'Verified · ${job.deviceSerial ?? ''}'.trim(),
                 ),
               if (job.payout case final payout?)
-                InfoRow(
-                  stacked: true,
-                  label: 'Payout',
-                  value: payoutSummary(payout),
-                ),
+                InfoRow(label: 'Payout', value: payoutSummary(payout)),
               const SizedBox(height: 14),
               if (startsOn != null) ...[
                 SizedBox(

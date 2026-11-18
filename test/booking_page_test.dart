@@ -194,7 +194,8 @@ class _MemoryBookingStore implements BookingStore {
   }
 
   @override
-  Stream<List<BookingAppointment>> watch() => Stream.value(bookings);
+  Stream<List<BookingAppointment>> watch({String? bookingId}) =>
+      Stream.value(bookings);
 }
 
 class _MemoryTrackingStore implements PickupTrackingStore {

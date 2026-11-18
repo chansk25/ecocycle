@@ -98,9 +98,9 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                       child: Row(
                         children: [
                           for (final (portion, color) in [
-                            (70, AppColors.green),
-                            (20, AppColors.amber),
-                            (10, AppColors.red),
+                            (70, context.colors.green),
+                            (20, context.colors.amber),
+                            (10, context.colors.red),
                           ])
                             Expanded(
                               flex: portion,
@@ -118,9 +118,9 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                 _FillLevelScaleLabels(width: contentWidth),
                 const SizedBox(height: 16),
                 for (final (label, range, color) in [
-                  ('Normal', 'Below 70%', AppColors.green),
-                  ('Almost full', '70% to below 90%', AppColors.amber),
-                  ('Full', '90%–100%', AppColors.red),
+                  ('Normal', 'Below 70%', context.colors.green),
+                  ('Almost full', '70% to below 90%', context.colors.amber),
+                  ('Full', '90%–100%', context.colors.red),
                 ]) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -772,8 +772,8 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
         ),
         Text(
           widget.pickupPoint == null
-              ? 'Save a map location in your profile pickup address to see distances.'
-              : 'Driving distances from your saved pickup address.',
+              ? 'Save a map location in your profile home address to see distances.'
+              : 'Driving distances from your saved home address.',
           style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         const SizedBox(height: 8),
@@ -805,22 +805,16 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
               child: Semantics(
                 button: true,
                 selected: bin.id == _selectedId,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => _select(bin, scrollToMap: true),
-                    child: SmartBinLocationCard(
-                      bin: bin,
-                      showDistance: true,
-                      distanceKm: _roads.values[bin.id],
-                      distanceMessage: !_hasPickupPoint
-                          ? 'Distance unavailable'
-                          : _roads.loading
-                          ? 'Calculating route...'
-                          : 'Route unavailable',
-                    ),
-                  ),
+                child: SmartBinLocationCard(
+                  onTap: () => _select(bin, scrollToMap: true),
+                  bin: bin,
+                  showDistance: true,
+                  distanceKm: _roads.values[bin.id],
+                  distanceMessage: !_hasPickupPoint
+                      ? 'Distance unavailable'
+                      : _roads.loading
+                      ? 'Calculating route...'
+                      : 'Route unavailable',
                 ),
               ),
             ),

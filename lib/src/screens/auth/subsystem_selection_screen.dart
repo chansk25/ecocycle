@@ -65,7 +65,7 @@ class SubsystemSelectionScreen extends StatelessWidget {
         title: 'Smart Bin Reward',
         subtitle: 'Smart Bin Collection & Rewards',
         details: 'Find bins  ·  Scan QR  ·  Earn rewards',
-        icon: AppIcons.recycle,
+        icon: AppIcons.qrScan,
         color: AppColors.blue,
         softColor: context.colors.blueSoft,
         onTap: () => _open(context, Subsystem.smartBin),

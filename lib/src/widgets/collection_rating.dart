@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import 'app_widgets.dart';
 
 /// A consistent, accessible rating for both a submitted review and its editor.
 class CollectionRating extends StatelessWidget {
@@ -22,54 +23,40 @@ class CollectionRating extends StatelessWidget {
   Widget build(BuildContext context) {
     final score = (value ?? 0).clamp(0, 5);
     final editable = onChanged != null;
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final content = DetailField(
+      label: label,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
         children: [
-          Text(
-            label,
-            textAlign: TextAlign.start,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: context.colors.muted,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 8),
           Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
+            spacing: editable ? 0 : 4,
             children: [
-              Wrap(
-                spacing: editable ? 0 : 4,
-                children: [
-                  for (var star = 1; star <= 5; star++)
-                    if (editable)
-                      IconButton(
-                        tooltip: '$label: $star stars',
-                        onPressed: enabled ? () => onChanged!(star) : null,
-                        icon: Icon(
-                          star <= score ? AppIcons.starSolid : AppIcons.star,
-                          color: context.colors.amber,
-                          size: 26,
-                        ),
-                      )
-                    else
-                      Icon(
-                        star <= score ? AppIcons.starSolid : AppIcons.star,
-                        color: context.colors.amber,
-                        size: 24,
-                      ),
-                ],
-              ),
-              Text(
-                value == null || score == 0 ? 'Not rated' : '$score/5',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
+              for (var star = 1; star <= 5; star++)
+                if (editable)
+                  IconButton(
+                    tooltip: '$label: $star stars',
+                    onPressed: enabled ? () => onChanged!(star) : null,
+                    icon: Icon(
+                      star <= score ? AppIcons.starSolid : AppIcons.star,
+                      color: context.colors.amber,
+                      size: 26,
+                    ),
+                  )
+                else
+                  Icon(
+                    star <= score ? AppIcons.starSolid : AppIcons.star,
+                    color: context.colors.amber,
+                    size: 24,
+                  ),
             ],
+          ),
+          Text(
+            value == null || score == 0 ? 'Not rated' : '$score/5',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ],
       ),

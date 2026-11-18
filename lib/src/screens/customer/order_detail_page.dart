@@ -14,6 +14,58 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/order_item_thumbnail.dart';
 
+/// Resolve a notification against the buyer's current order before showing actions.
+class CustomerOrderByIdPage extends StatefulWidget {
+  const CustomerOrderByIdPage({super.key, required this.orderId, this.store});
+  final String orderId;
+  final MarketplaceStore? store;
+
+  @override
+  State<CustomerOrderByIdPage> createState() => _CustomerOrderByIdPageState();
+}
+
+class _CustomerOrderByIdPageState extends State<CustomerOrderByIdPage> {
+  late final store =
+      widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
+  late Future<List<MarketplaceOrder>> orders = store.loadOrders(
+    orderId: widget.orderId,
+  );
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<MarketplaceOrder>>(
+    future: orders,
+    builder: (context, snapshot) {
+      final order = snapshot.data
+          ?.where((o) => o.orderId == widget.orderId)
+          .firstOrNull;
+      if (order != null) return OrderDetailPage(order: order, store: store);
+      return Scaffold(
+        appBar: AppBar(title: const Text('Order details')),
+        body: Center(
+          child: snapshot.connectionState != ConnectionState.done
+              ? const AppLoadingIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      snapshot.hasError
+                          ? marketplaceErrorMessage(snapshot.error!)
+                          : 'This order is no longer available to you.',
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        orders = store.loadOrders(orderId: widget.orderId);
+                      }),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+        ),
+      );
+    },
+  );
+}
+
 /// Project 1 Figure 4.26: a marketplace purchase, its delivery and any
 /// cancellation or return request (Figure 4.27).
 class OrderDetailPage extends StatefulWidget {
@@ -56,7 +108,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     try {
       await _store.requestReturn(_order.orderId, result.$1, result.$2);
       try {
-        final orders = await _store.loadOrders();
+        final orders = await _store.loadOrders(orderId: _order.orderId);
         if (mounted) {
           setState(() {
             _order = orders.firstWhere(
@@ -203,11 +255,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     label: 'Payment',
                     value: paymentMethodLabel(payment.paymentMethod),
                   ),
-                InfoRow(
-                  stacked: true,
-                  label: 'Delivery',
-                  value: order.deliveryAddress,
-                ),
+                InfoRow(label: 'Delivery', value: order.deliveryAddress),
               ],
             ),
           ),

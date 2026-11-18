@@ -1,6 +1,7 @@
 import 'package:ecocycle/src/services/smart_bin_road_distances.dart';
 import 'support/road_distance_fixtures.dart';
 import 'dart:async';
+import 'package:ecocycle/src/widgets/app_widgets.dart' show SurfaceCard;
 
 import 'package:ecocycle/src/models/reward_data.dart';
 import 'package:ecocycle/src/models/account_data.dart';
@@ -39,7 +40,7 @@ AccountDetails _profile(
     customer: CustomerAccountData(
       customerId: base.customer.customerId,
       userId: owner,
-      defaultAddress: 'Saved pickup address',
+      defaultAddress: 'Saved home address',
       preferredContact: null,
       customerStatus: 'active',
       createdAt: base.customer.createdAt,
@@ -79,6 +80,7 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     bool dark = false,
+    bool settle = true,
     double scale = 1,
     String name = 'Alice',
     ValueChanged<StateSetter>? captureUpdate,
@@ -121,7 +123,11 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
 
   Future<void> tap(
@@ -180,7 +186,7 @@ void main() {
   ) async {
     routeSource.error = StateError('unavailable');
     await open(tester);
-    await tap(tester, find.text('View bins'));
+    await tap(tester, find.text('Find bins'));
     expect(find.textContaining('Road routes are unavailable'), findsOneWidget);
     expect(find.textContaining('km away'), findsNothing);
     expect(find.byType(SmartBinLocationCard), findsNothing);
@@ -207,6 +213,8 @@ void main() {
       await open(tester);
       expect(find.text('Hi, Alice'), findsOneWidget);
       expect(find.text('137 points'), findsOneWidget);
+      await tester.scrollUntilVisible(find.byType(SmartBinLocationCard), 160);
+      await tester.pumpAndSettle();
       expect(find.text('Community Hall'), findsOneWidget);
       expect(find.text('Fill level'), findsOneWidget);
       expect(find.text('40%'), findsOneWidget);
@@ -229,9 +237,9 @@ void main() {
       ]) {
         expect(find.text(old), findsNothing);
       }
-      await tap(tester, find.text('Find bins'));
-      await tap(tester, find.text('Dispose'));
-      await tap(tester, find.text('Rewards'));
+      await tap(tester, find.text('Find bins'), delta: -180);
+      await tap(tester, find.text('Start disposal'), delta: -180);
+      await tap(tester, find.text('View wallet'));
       expect(destinations, [1, 2, 3]);
       await tap(tester, find.byType(SmartBinLocationCard));
       expect(find.byType(SmartBinDetailsPage), findsNothing);
@@ -322,6 +330,8 @@ void main() {
       expect(find.text('0.1 km away'), findsOneWidget);
       expect(find.text('1.1 km away'), findsOneWidget);
       expect(find.text('2.2 km away'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Unavailable'), 160);
+      await tester.pumpAndSettle();
       expect(find.text('Unavailable'), findsOneWidget);
       await tap(
         tester,
@@ -341,7 +351,7 @@ void main() {
     'missing pickup point prompts profile without inventing a nearby bin',
     (tester) async {
       await open(tester, pickupPoint: null);
-      await tap(tester, find.text('Set pickup address'));
+      await tap(tester, find.text('Set home address'));
       expect(destinations, [4]);
       expect(find.text('Community Hall'), findsNothing);
       expect(find.textContaining('km away'), findsNothing);
@@ -397,6 +407,10 @@ void main() {
       ),
     );
     await open(tester, pickupPoint: const LatLng(2.6, 102.8));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('home-nearby-bin-SB-north')),
+      120,
+    );
     await tester.pumpAndSettle();
     expect(
       tester
@@ -485,6 +499,27 @@ void main() {
     },
   );
 
+  testWidgets('First balance load has one compact indicator inside the card', (
+    tester,
+  ) async {
+    rewards.pending = Completer<RewardAccount>();
+    await open(tester, settle: false);
+    final refresh = find.byTooltip('Refresh home');
+    final card = find
+        .ancestor(of: refresh, matching: find.byType(SurfaceCard))
+        .first;
+    final spinner = find.descendant(
+      of: card,
+      matching: find.byType(CircularProgressIndicator),
+    );
+    expect(tester.getSize(spinner), const Size(18, 18));
+    expect(find.text('Loading points\u2026'), findsOneWidget);
+    expect(find.text('0 points'), findsNothing);
+    rewards.pending!.complete(RewardAccount.fromMap(walletRow(points: 137)));
+    await tester.pumpAndSettle();
+    expect(find.text('137 points'), findsOneWidget);
+  });
+
   testWidgets(
     'manual refresh keeps loaded points and activity visible while waiting',
     (tester) async {
@@ -557,11 +592,17 @@ void main() {
         DisposalBin.fromMap({...binRow(now), 'status': 'unavailable'}),
       ];
       await open(tester);
+      await tester.scrollUntilVisible(find.text('Unavailable'), 160);
+      await tester.pumpAndSettle();
       expect(find.text('Unavailable'), findsOneWidget);
       expect(find.text('40%'), findsNothing);
       expect(find.text('Fill reading unavailable'), findsOneWidget);
       disposals.items = [];
       await tap(tester, find.byTooltip('Refresh home'), delta: -180);
+      await tester.scrollUntilVisible(
+        find.text('No Smart Bins registered yet.'),
+        160,
+      );
       expect(find.text('No Smart Bins registered yet.'), findsOneWidget);
       expect(find.text('Community Hall'), findsNothing);
       expect(tester.takeException(), isNull);

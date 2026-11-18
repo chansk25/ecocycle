@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/notification_data.dart';
+import '../models/app_models.dart';
 import 'error_messages.dart';
 
 abstract class NotificationStore {
@@ -32,9 +33,39 @@ abstract class NotificationAccountSource {
   Stream<String?> get notificationAccountChanges;
 }
 
+class NotificationPageData {
+  const NotificationPageData(this.rows, this.unread, {this.hasMore = false});
+  final List<AppNotification> rows;
+  final int unread;
+  final bool hasMore;
+}
+
+abstract interface class NotificationHistorySource {
+  Future<NotificationPageData> loadPage(AppNotification? before);
+}
+
+Stream<NotificationPageData> watchNotificationPage(
+  NotificationStore store, {
+  AppNotification? before,
+}) => store.watch().asyncMap((recent) {
+  if (store case NotificationHistorySource history
+      when before != null || recent.length >= 100) {
+    return history.loadPage(before);
+  }
+  return NotificationPageData(recent, recent.where((row) => row.unread).length);
+});
+
 class SupabaseNotificationStore
-    implements NotificationStore, NotificationAccountSource {
-  const SupabaseNotificationStore(this._client);
+    implements
+        NotificationStore,
+        NotificationAccountSource,
+        NotificationHistorySource {
+  const SupabaseNotificationStore(
+    this._client, {
+    this.role = LoginRole.customer,
+  });
+
+  final LoginRole role;
 
   final SupabaseClient _client;
 
@@ -58,6 +89,29 @@ class SupabaseNotificationStore
       .map((rows) => rows.map(AppNotification.fromMap).toList());
 
   @override
+  Future<NotificationPageData> loadPage(AppNotification? before) async {
+    _userId;
+    final page =
+        await _client.rpc(
+              'my_notification_page',
+              params: {
+                'p_before_at': before?.createdAt.toUtc().toIso8601String(),
+                'p_before_id': before?.id,
+              },
+            )
+            as Map;
+    final rows = (page['rows'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(AppNotification.fromMap)
+        .toList();
+    return NotificationPageData(
+      rows,
+      (page['unread'] as num).toInt(),
+      hasMore: page['has_more'] == true,
+    );
+  }
+
+  @override
   Future<void> markRead(List<String> ids) async {
     if (ids.isEmpty) return;
     _userId;
@@ -77,6 +131,7 @@ class SupabaseNotificationStore
   Future<void> syncReminders() async {
     _userId;
     await _client.rpc('sync_my_notifications');
+    if (role == LoginRole.collector) return;
     try {
       await _client.rpc('sync_smart_bin_notifications');
     } on PostgrestException catch (e) {

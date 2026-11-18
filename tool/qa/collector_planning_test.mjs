@@ -50,6 +50,10 @@ try{
   const guardBefore=await scalar("select pg_get_functiondef('public.prevent_profile_role_escalation()'::regprocedure)");
   migration=await readFile(new URL('supabase/collector_planning_20261110.sql',root),'utf8');
   await db.exec(migration);await db.exec(migration);
+  // This isolated planning fixture predates the Smart Bin notification column.
+  await db.exec('alter table public.notification add column if not exists related_code text');
+  const links=await readFile(new URL('supabase/notification_schedule_links_20261118.sql',root),'utf8');
+  await db.exec(links);await db.exec(links);
   assert.equal(await scalar("select pg_get_functiondef('public.prevent_profile_role_escalation()'::regprocedure)"),guardBefore);
   console.log('PASS migration rerun and shared Reward guard preserved');passed++;
   await actor(ids.admin);
@@ -61,6 +65,27 @@ try{
   await actor();assert.equal(await scalar('select count(*) from public.collector_schedule'),0);
   await actor(ids.admin);await rpc('admin_plan_collector_schedule',{p_request:request,p_publish:true,p_preview_token:preview.preview_token});
   await actor();assert.equal(await scalar('select count(*) from public.collector_schedule'),4);
+ });
+ await test('schedule alert targets the first published date and respects disabled delivery',async()=>{
+   await save();
+   await actor();
+   assert.equal(await scalar("select related_code from public.notification where recipient_id=$1 and event_key='collector_schedule'",[ids.a]),date);
+   await q("update public.notification_setting set enabled=false where event_key='collector_schedule'");
+   await save(a,[]);
+   await actor();
+   assert.equal(await scalar("select count(*)::int from public.notification where recipient_id=$1 and event_key='collector_schedule'",[ids.a]),1);
+ });
+ await test('bulk schedule link skips preserved days and multiple updates to a day remain distinct',async()=>{
+   await save();
+   const next=await scalar("select to_char($1::date+1,'YYYY-MM-DD')",[date]);
+   const {request}=await plan();request.to=next;request.fill_only=true;
+   const preview=await rpc('admin_plan_collector_schedule',{p_request:request});
+   await rpc('admin_plan_collector_schedule',{p_request:request,p_publish:true,p_preview_token:preview.preview_token});
+   await rpc('admin_save_collector_schedule',{p_collector_id:a,p_date:next,p_working_slots:[slots[0]],p_note:'Changed time'});
+   await actor();
+   const dates=await q("select related_code from public.notification where recipient_id=$1 and event_key='collector_schedule' order by related_code",[ids.a]);
+   assert.deepEqual(dates.map(r=>r.related_code),[date,next,next]);
+   assert.equal(await scalar("select has_function_privilege('authenticated','private.notify_collector_schedule_date(uuid,date,text,text)','execute')"),false);
  });
  await test('fill-only preserves an explicit rest day',async()=>{
   await save(a,[]);const {preview}=await plan(a,slots,date,area,true);assert.equal(preview.rows[0].action,'preserved');assert.equal(preview.can_publish,false);

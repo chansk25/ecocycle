@@ -192,15 +192,13 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                 value:
                     '${formatDay(details.pickupDate)} · ${details.pickupTime}',
               ),
-              InfoRow(
-                stacked: true,
-                label: 'Address',
-                value: details.pickupAddress,
-              ),
+              InfoRow(label: 'Address', value: details.pickupAddress),
             ],
           ),
         ),
         const SizedBox(height: 16),
+        _locationStatus(details, location, live, now),
+        const SizedBox(height: 18),
         if (mapPoint != null &&
             !const {
               'awaiting_customer',
@@ -221,14 +219,15 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
             EcoMap(
               center: _mapCenter(pickupPoint, lastPoint) ?? mapPoint,
               pins: pins,
+              movingPinIndex: live && lastPoint != null
+                  ? pins.length - 1
+                  : null,
               height: 285,
               zoom: pickupPoint != null && lastPoint != null ? 12.8 : 14,
               fitPins: true,
             ),
           const SizedBox(height: 14),
         ],
-        _locationStatus(details, location, live, now),
-        const SizedBox(height: 18),
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

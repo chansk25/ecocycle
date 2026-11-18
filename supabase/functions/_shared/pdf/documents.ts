@@ -1,5 +1,11 @@
 import { EcoDocument, malaysiaTime } from "./design.ts";
 
+export function bookingReference(id: string) {
+  const seed = /^ec0c0000-0000-4000-8000-([0-9a-f]{12})$/i.exec(id);
+  if (seed) return "BK-DEMO-" + seed[1].replace(/^0+(?=.)/, "").toUpperCase();
+  return "BK-" + id.slice(0, 8).toUpperCase();
+}
+
 export async function buybackReceiptPdf(
   r: Record<string, unknown>,
 ): Promise<Uint8Array> {
@@ -24,7 +30,7 @@ export async function buybackReceiptPdf(
     r.method === "cash" ? "CASH RECORDED" : "TRANSFER RECORDED",
   );
   pdf.section("Collection details");
-  pdf.field("Booking", `BK-${String(r.booking_id).slice(0, 8).toUpperCase()}`);
+  pdf.field("Booking", bookingReference(String(r.booking_id)));
   pdf.field("Customer", r.customer_name);
   pdf.field("Device", r.device_name);
   pdf.gap();
@@ -47,8 +53,8 @@ export async function buybackReceiptPdf(
 
 export type WipeCertificateRecord = {
   bookingId: string;
-  startedAt: string;
-  completedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
   certifiedAt: string;
   deviceName?: string;
   serial?: string;
@@ -68,15 +74,15 @@ export async function certificatePdf(
   );
   pdf.gap(20);
   pdf.section("Device & collection");
-  pdf.field("Booking", `BK-${r.bookingId.slice(0, 8).toUpperCase()}`);
+  pdf.field("Booking", bookingReference(r.bookingId));
   pdf.field("Booking ID", r.bookingId);
   if (r.deviceName) pdf.field("Device", r.deviceName);
   if (r.serial) pdf.field("Serial / IMEI", r.serial);
   pdf.gap(16);
   pdf.section("Completion record");
   if (r.consentedAt) pdf.field("Consent recorded", malaysiaTime(r.consentedAt));
-  pdf.field("Wipe started", malaysiaTime(r.startedAt));
-  pdf.field("Wipe completed", malaysiaTime(r.completedAt));
+  pdf.field("Wipe started", r.startedAt == null ? "Not recorded" : malaysiaTime(r.startedAt));
+  pdf.field("Wipe completed", r.completedAt == null ? "Not recorded" : malaysiaTime(r.completedAt));
   pdf.field("Certificate issued", malaysiaTime(r.certifiedAt));
   pdf.field("Issued by", "EcoCycle administration");
   pdf.note(

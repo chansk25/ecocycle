@@ -6,6 +6,7 @@ import '../models/app_models.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
+import 'moving_map_marker.dart';
 
 class EcoMap extends StatelessWidget {
   const EcoMap({
@@ -16,6 +17,7 @@ class EcoMap extends StatelessWidget {
     this.height = 220,
     this.zoom = 13.2,
     this.fitPins = false,
+    this.movingPinIndex,
     this.onPinTap,
     this.mapController,
     this.onMapReady,
@@ -29,6 +31,7 @@ class EcoMap extends StatelessWidget {
   final double height;
   final double zoom;
   final bool fitPins;
+  final int? movingPinIndex;
   final ValueChanged<MapPinData>? onPinTap;
   final MapController? mapController;
   final VoidCallback? onMapReady;
@@ -76,11 +79,17 @@ class EcoMap extends StatelessWidget {
                 ],
               ),
             MarkerLayer(
-              markers: List.generate(
-                pins.length,
-                (index) => _buildMarker(context, pins[index], index),
-              ),
+              markers: [
+                for (var i = 0; i < pins.length; i++)
+                  if (i != movingPinIndex) _buildMarker(context, pins[i], i),
+              ],
             ),
+            if (movingPinIndex case final i? when i >= 0 && i < pins.length)
+              MovingMapMarker(
+                point: pins[i].point,
+                builder: (position) =>
+                    _buildMarker(context, pins[i], i, position),
+              ),
             const RichAttributionWidget(
               attributions: [
                 TextSourceAttribution('OpenStreetMap contributors'),
@@ -92,10 +101,15 @@ class EcoMap extends StatelessWidget {
     );
   }
 
-  Marker _buildMarker(BuildContext context, MapPinData pin, int index) {
+  Marker _buildMarker(
+    BuildContext context,
+    MapPinData pin,
+    int index, [
+    LatLng? position,
+  ]) {
     final selected = selectedPinIndex == index;
     return Marker(
-      point: pin.point,
+      point: position ?? pin.point,
       width: selected ? 56 : 44,
       height: selected ? 56 : 44,
       child: Semantics(

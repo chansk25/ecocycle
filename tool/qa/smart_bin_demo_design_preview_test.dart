@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ecocycle/src/screens/customer/dispose_page.dart';
 import 'package:ecocycle/src/screens/customer/smart_bin_demo_page.dart';
@@ -13,27 +13,8 @@ import '../../test/support/smart_bin_fixtures.dart';
 
 void main() {
   testWidgets('preview shared real/demo disposal design', (tester) async {
-    await tester.runAsync(() async {
-      for (final family in ['Roboto', 'Ahem']) {
-        final loader = FontLoader(family);
-        for (final face in ['regular', 'medium', 'bold', 'black']) {
-          loader.addFont(
-            File(
-              'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/roboto-$face.ttf',
-            ).readAsBytes().then(ByteData.sublistView),
-          );
-        }
-        await loader.load();
-      }
-      await (FontLoader('MaterialIcons')..addFont(
-            File(
-              'C:/Users/user/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
-            ).readAsBytes().then(ByteData.sublistView),
-          ))
-          .load();
-    });
-    const output =
-        'F:/StudioProjects1/EcoCycle_Local_Artifacts/smart-bin-demo-design-2026-11-17';
+    await tester.runAsync(loadPreviewFonts);
+    final output = previewDirectory('smart-bin-demo-design-2026-11-17');
     final key = GlobalKey();
     final demoStore = MemorySmartBinDemoStore();
     final realStore = MemoryDisposalStore(DateTime.now().toUtc());

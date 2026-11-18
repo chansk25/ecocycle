@@ -32,7 +32,7 @@ abstract class BookingStore {
     required DateTime pickupDate,
     required String pickupTime,
   });
-  Stream<List<BookingAppointment>> watch();
+  Stream<List<BookingAppointment>> watch({String? bookingId});
 
   /// Free places in each pickup slot on [date].
   Future<List<SlotAvailability>> slotAvailability(
@@ -164,11 +164,12 @@ class SupabaseBookingStore implements BookingStore {
   }
 
   @override
-  Stream<List<BookingAppointment>> watch() {
+  Stream<List<BookingAppointment>> watch({String? bookingId}) {
     _userId;
-    return _client
+    final stream = _client
         .from('booking_appointment')
-        .stream(primaryKey: ['booking_id'])
+        .stream(primaryKey: ['booking_id']);
+    return (bookingId == null ? stream : stream.eq('booking_id', bookingId))
         .order('created_at', ascending: false)
         .asyncMap((rows) async {
           if (rows.isEmpty) return <BookingAppointment>[];

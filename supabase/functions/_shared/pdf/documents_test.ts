@@ -1,5 +1,5 @@
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
-import { buybackReceiptPdf, certificatePdf } from "./documents.ts";
+import { bookingReference, buybackReceiptPdf, certificatePdf } from "./documents.ts";
 import { malaysiaTime } from "./design.ts";
 
 function check(value: boolean, message: string) {
@@ -54,6 +54,16 @@ Deno.test("certificate includes device and explicit event timestamps", async () 
     }),
   );
 });
+Deno.test("legacy certificate preserves unknown wipe times and demo BK number", async () => {
+  const id = "ec0c0000-0000-4000-8000-000000000301";
+  check(bookingReference(id) === "BK-DEMO-301", "wrong demo reference");
+  check(bookingReference(receipt.booking_id) === "BK-579C0106", "historic reference changed");
+  await verify("legacy-wipe-certificate", await certificatePdf({
+    bookingId: id, startedAt: null, completedAt: null,
+    certifiedAt:"2026-10-25T02:00:00Z", deviceName: "Demo device",
+  }));
+});
+
 Deno.test("long reference and international recipient wrap without failure", async () => {
   await verify(
     "qa-long-buyback",

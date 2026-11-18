@@ -270,7 +270,7 @@ class _ProfilePageState extends State<ProfilePage> {
       children: [
         ScreenTitle(
           title: 'My account',
-          subtitle: 'Profile and collection details',
+          subtitle: 'Your details, addresses and preferences',
           trailing: IconButton(
             tooltip: 'Refresh profile',
             onPressed: _refresh,
@@ -470,7 +470,9 @@ class _ProfileContent extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: AppColors.green,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? context.colors.greenSoft
+                : AppColors.green,
             borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: Row(
@@ -579,7 +581,7 @@ class _ProfileContent extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         _SectionHeading(
-          title: 'Pickup address',
+          title: 'Home address',
           action: address == null || address.isEmpty ? 'Add' : 'Edit',
           icon: AppIcons.editLocation,
           onPressed: onEditAddress,
@@ -590,9 +592,9 @@ class _ProfileContent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _ProfileField(
-                label: 'Default pickup address',
+                label: 'Saved address',
                 value: address == null || address.isEmpty
-                    ? 'Add an address for home collection'
+                    ? 'Add your home address'
                     : address,
               ),
               if (customer.pickupPoint != null) ...[
@@ -749,8 +751,7 @@ class _ProfileField extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) =>
-      InfoRow(label: label, value: value, stacked: true);
+  Widget build(BuildContext context) => InfoRow(label: label, value: value);
 }
 
 class _SectionHeading extends StatelessWidget {

@@ -122,7 +122,8 @@ class _BookingStore implements BookingStore {
   final refreshed = <String>[];
 
   @override
-  Stream<List<BookingAppointment>> watch() => Stream.value(bookings);
+  Stream<List<BookingAppointment>> watch({String? bookingId}) =>
+      Stream.value(bookings);
 
   @override
   Future<void> refreshHandoverCode(String bookingId) async =>
@@ -268,6 +269,12 @@ void main() {
     test('references match the server notification text', () {
       const id = '1a2b3c4d-5e6f-0000-0000-000000000000';
       expect(bookingRef(id), 'BK-1A2B3C4D');
+      for (final suffix in [301, 302, 303]) {
+        expect(
+          bookingRef('ec0c0000-0000-4000-8000-000000000$suffix'),
+          'BK-DEMO-$suffix',
+        );
+      }
       expect(orderRef(id), 'ORD-1A2B3C4D');
       expect(receiptRef(id), 'RC-1A2B3C4D');
     });

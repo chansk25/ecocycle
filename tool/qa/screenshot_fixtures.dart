@@ -184,7 +184,8 @@ class ShotBookingStore implements BookingStore {
   }
 
   @override
-  Stream<List<BookingAppointment>> watch() => Stream.value(bookings);
+  Stream<List<BookingAppointment>> watch({String? bookingId}) =>
+      Stream.value(bookings);
 }
 
 class ShotNotificationStore implements NotificationStore {

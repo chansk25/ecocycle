@@ -87,7 +87,6 @@ class AppIcons {
   static const IconData qrScan = Boxicons.bx_qr_scan;
   static const IconData quote = Boxicons.bx_purchase_tag_alt;
   static const IconData receipt = Boxicons.bx_receipt;
-  static const IconData recycle = Boxicons.bx_recycle;
   static const IconData refresh = Boxicons.bx_refresh;
   static const IconData report = Boxicons.bx_error_alt;
   static const IconData review = Boxicons.bx_message_square_edit;
@@ -132,3 +131,12 @@ class AppIcons {
   static const IconData turnRight = Icons.turn_right;
   static const IconData uTurn = Icons.u_turn_left;
 }
+
+/// Identifies a deposited accessory even before its item type is classified.
+IconData smartBinItemIcon(String? type) => switch (type) {
+  'usb_cable' => Icons.cable_outlined,
+  'wired_earphones' => Icons.headphones_outlined,
+  'phone_charger' => Icons.power_outlined,
+  'computer_mouse' => Icons.mouse_outlined,
+  _ => Icons.devices_other_outlined,
+};

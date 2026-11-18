@@ -8,37 +8,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'preview_support.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test/appraisal_page_test.dart' as page;
 import '../../test/appraisal_photo_flow_test.dart' as photo;
 
-Future<void> _loadFonts() async {
-  final flutterRoot = Platform.environment['FLUTTER_ROOT'] ?? 'F:/flutter';
-  final fonts = '$flutterRoot/bin/cache/artifacts/material_fonts';
-  for (final family in ['Roboto', 'Ahem']) {
-    final loader = FontLoader(family);
-    for (final face in ['regular', 'medium', 'bold', 'black']) {
-      loader.addFont(
-        File(
-          '$fonts/roboto-$face.ttf',
-        ).readAsBytes().then(ByteData.sublistView),
-      );
-    }
-    await loader.load();
-  }
-  await (FontLoader('MaterialIcons')..addFont(
-        File(
-          '$fonts/materialicons-regular.otf',
-        ).readAsBytes().then(ByteData.sublistView),
-      ))
-      .load();
-  await (FontLoader('packages/flutter_boxicons/Boxicons')..addFont(
-        rootBundle.load('packages/flutter_boxicons/fonts/Boxicons.ttf'),
-      ))
-      .load();
-}
+Future<void> _loadFonts() => loadPreviewFonts();
 
 Future<void> _capture(
   WidgetTester tester,
@@ -63,9 +39,7 @@ Future<void> _capture(
     final image = await boundary.toImage(pixelRatio: 1.5);
     try {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final directory = Directory(
-        '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/$artifactFolder',
-      );
+      final directory = Directory(previewDirectory(artifactFolder));
       await directory.create(recursive: true);
       await File(
         '${directory.path}/$name.png',

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/smart_bin_demo_data.dart';
 import '../../models/smart_bin_disposal_data.dart';
@@ -1010,6 +1011,7 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
             borderRadius: BorderRadius.circular(AppRadii.lg),
             clipBehavior: Clip.antiAlias,
             child: ListTile(
+              shape: const RoundedRectangleBorder(),
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 12,
@@ -1095,18 +1097,12 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
                             ),
                           if (session.closedAt != null)
                             ('Closed at', _demoTime(session.closedAt!)),
-                        ]) ...[
-                          Text(
-                            field.$1,
-                            style: TextStyle(
-                              color: context.colors.muted,
-                              fontSize: 12,
-                            ),
+                        ])
+                          InfoRow(
+                            label: field.$1,
+                            value: field.$2,
+                            selectable: true,
                           ),
-                          const SizedBox(height: 4),
-                          SelectableText(field.$2),
-                          const SizedBox(height: 14),
-                        ],
                         const Text(
                           'Demo QR activity only. No hardware scan is confirmed.',
                           style: TextStyle(fontSize: 12),
@@ -1142,11 +1138,15 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
         borderRadius: BorderRadius.circular(AppRadii.lg),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
+          shape: const RoundedRectangleBorder(),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 12,
           ),
-          leading: Icon(Icons.recycling, color: context.colors.green),
+          leading: Icon(
+            smartBinItemIcon(row['item_type'] as String?),
+            color: context.colors.green,
+          ),
           title: Text(
             smartBinDemoItems[row['item_type']] ?? 'Awaiting item recognition',
             style: const TextStyle(fontWeight: FontWeight.w800),
@@ -1217,29 +1217,36 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
                           subtitle: row['bin_code'] as String,
                         ),
                         const SizedBox(height: 16),
-                        Text(
-                          'Result: ${row['disposal_status'] == 'pending'
-                              ? 'Pending verification'
-                              : row['disposal_status'] == 'accepted'
-                              ? 'Accepted'
-                              : 'Rejected'}',
+                        InfoRow(
+                          label: 'Result',
+                          value: switch (row['disposal_status']) {
+                            'pending' => 'Pending verification',
+                            'accepted' => 'Accepted',
+                            _ => 'Rejected',
+                          },
                         ),
-                        Text('Reward: ${row['demo_points'] ?? 0} points'),
-                        Text(
-                          'Recorded: ${_demoTime(DateTime.parse(row['disposed_at'] as String))}',
+                        InfoRow(
+                          label: 'Reward',
+                          value: "${row['demo_points'] ?? 0} points",
+                        ),
+                        InfoRow(
+                          label: 'Recorded',
+                          value: _demoTime(
+                            DateTime.parse(row['disposed_at'] as String),
+                          ),
                         ),
                         const Divider(height: 24),
-                        const Text(
-                          'Demo disposal ID',
-                          style: TextStyle(fontSize: 12),
+                        InfoRow(
+                          label: 'Demo disposal ID',
+                          value: row['disposal_id'] as String,
+                          selectable: true,
                         ),
-                        SelectableText(row['disposal_id'] as String),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Demo QR activity ID',
-                          style: TextStyle(fontSize: 12),
+                        InfoRow(
+                          label: 'Demo QR activity ID',
+                          value: row['qr_session_id'] as String,
+                          selectable: true,
                         ),
-                        SelectableText(row['qr_session_id'] as String),
                         const SizedBox(height: 16),
                         const Text(
                           'Hardware was skipped. This record is saved in normal Disposals; any points shown are in the normal reward wallet.',

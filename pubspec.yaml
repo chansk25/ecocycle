@@ -74,6 +74,7 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
+    - assets/brand/
     - assets/marketplace/
     - assets/models/
     - supabase/functions/_shared/pdf/fonts/

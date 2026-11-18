@@ -67,6 +67,12 @@ class _PressableState extends State<Pressable> {
           duration: duration,
           curve: AppMotion.curve,
           clipBehavior: Clip.antiAlias,
+          foregroundDecoration: BoxDecoration(
+            borderRadius: widget.borderRadius,
+            color: enabled && _hovered
+                ? Theme.of(context).hoverColor
+                : Colors.transparent,
+          ),
           decoration: BoxDecoration(
             color: widget.gradient == null
                 ? (widget.color ?? context.colors.panel)
@@ -81,6 +87,8 @@ class _PressableState extends State<Pressable> {
             child: InkWell(
               onTap: widget.onTap,
               borderRadius: widget.borderRadius,
+              // Paint hover above photos as well as the card background.
+              hoverColor: Colors.transparent,
               onHover: (value) => setState(() => _hovered = value),
               onTapDown: enabled ? (_) => _setPressed(true) : null,
               onTapUp: enabled ? (_) => _setPressed(false) : null,
@@ -92,6 +100,39 @@ class _PressableState extends State<Pressable> {
       ),
     );
   }
+}
+
+/// Paints Material interaction feedback above opaque artwork. The child is
+/// the content of a single action, with no independent controls underneath.
+class OverlayInkAction extends StatelessWidget {
+  const OverlayInkAction({
+    super.key,
+    required this.child,
+    required this.onTap,
+    required this.shape,
+  });
+  final Widget child;
+  final VoidCallback? onTap;
+  final ShapeBorder shape;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        if (onTap != null)
+          Positioned.fill(
+            child: Material(
+              type: MaterialType.transparency,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(customBorder: shape, onTap: onTap),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Plays a single staggered fade-and-rise for the first children of a page.
@@ -237,4 +278,23 @@ class _TabSwitchTransitionState extends State<TabSwitchTransition>
       );
     },
   );
+}
+
+/// Reveal only the new value; a previous session's QR or balance is never kept
+/// in an outgoing animation.
+class ValueReveal extends StatelessWidget {
+  const ValueReveal({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final duration = AppMotion.of(context, AppMotion.fast);
+    if (duration == Duration.zero) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: duration,
+      curve: AppMotion.curve,
+      builder: (_, value, child) => Opacity(opacity: value, child: child),
+      child: child,
+    );
+  }
 }

@@ -1,0 +1,680 @@
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../models/collector_schedule.dart';
+import '../../models/service_flow_data.dart' show formatDay;
+import '../../theme/app_theme.dart';
+import '../../services/bin_clearance_store.dart';
+import '../../services/error_messages.dart';
+import '../../widgets/app_notice.dart';
+import '../../widgets/app_widgets.dart';
+import '../customer/smart_bin_navigation_page.dart';
+
+class BinClearanceLink extends StatelessWidget {
+  const BinClearanceLink({
+    super.key,
+    required this.admin,
+    this.bin,
+    this.history = false,
+  });
+  final bool admin, history;
+  final String? bin;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      shape: const RoundedRectangleBorder(),
+      leading: const Icon(Icons.delete_outline),
+      title: const Text('Smart Bin clearances'),
+      subtitle: Text(
+        admin
+            ? 'Assign a bin to a free collection shift'
+            : 'View your bin stops and emptying reports',
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              BinClearancePage(admin: admin, bin: bin, history: history),
+        ),
+      ),
+    ),
+  );
+}
+
+class BinClearancePage extends StatefulWidget {
+  const BinClearancePage({
+    super.key,
+    required this.admin,
+    this.bin,
+    this.taskId,
+    this.store,
+    this.history = false,
+    this.pickPhoto,
+  });
+  final bool admin, history;
+  final String? bin, taskId;
+  final ClearanceStore? store;
+  final Future<XFile?> Function(ImageSource)? pickPhoto;
+  @override
+  State<BinClearancePage> createState() => _BinClearancePageState();
+}
+
+class _BinClearancePageState extends State<BinClearancePage> {
+  late final store =
+      widget.store ?? SupabaseClearanceStore(Supabase.instance.client);
+  late Future<List<BinClearance>> result = store.list(widget.bin);
+  late bool history = widget.history;
+  String? busy, error;
+  final photos = <String, (Uint8List, String)>{};
+  final uploaded = <String, String>{};
+  Future<void> refresh() async {
+    final next = store.list(widget.bin);
+    setState(() {
+      result = next;
+    });
+    try {
+      await next;
+    } catch (_) {
+      /* FutureBuilder displays the read error. */
+    }
+  }
+
+  Future<void> run(BinClearance t, Future<void> Function() action) async {
+    if (busy != null) return;
+    setState(() {
+      busy = t.id;
+      error = null;
+    });
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) setState(() => error = friendlyErrorMessage(e));
+    } finally {
+      if (mounted) {
+        setState(() => busy = null);
+        await refresh();
+      }
+    }
+  }
+
+  Future<void> pick(BinClearance t) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const EcoSheetHeader('Empty bin photo'),
+            for (final entry in [
+              (ImageSource.camera, 'Take a photo', Icons.photo_camera),
+              (ImageSource.gallery, 'Choose a photo', Icons.photo_library),
+            ])
+              ListTile(
+                leading: Icon(entry.$3),
+                title: Text(entry.$2),
+                onTap: () => Navigator.pop(context, entry.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    await run(t, () async {
+      final file =
+          await (widget.pickPhoto?.call(source) ??
+              ImagePicker().pickImage(
+                source: source,
+                maxWidth: 1600,
+                maxHeight: 1600,
+                imageQuality: 82,
+              ));
+      if (file == null) return;
+      if (await file.length() > 8 * 1024 * 1024) {
+        throw const FormatException('Choose a photo under 8 MB.');
+      }
+      final bytes = await file.readAsBytes();
+      final ext = bytes.length >= 12 && bytes[0] == 255 && bytes[1] == 216
+          ? 'jpg'
+          : bytes.length >= 8 &&
+                bytes[0] == 137 &&
+                bytes[1] == 80 &&
+                bytes[2] == 78 &&
+                bytes[3] == 71
+          ? 'png'
+          : bytes.length >= 12 &&
+                String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP'
+          ? 'webp'
+          : null;
+      if (ext == null) {
+        throw const FormatException('Choose a JPEG, PNG or WebP photo.');
+      }
+      if (mounted) {
+        setState(() {
+          photos[t.id] = (bytes, ext);
+          uploaded.remove(t.id);
+        });
+      }
+    });
+  }
+
+  Future<void> choose(BinClearance t) async {
+    final choice = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ClearanceAssignmentPage(task: t, store: store),
+      ),
+    );
+    if (choice != null && mounted) await run(t, () => store.assign(t, choice));
+  }
+
+  Future<void> release(BinClearance t) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Release this shift?'),
+        content: const Text(
+          'A bin that still needs emptying will return to the dispatch queue.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep assignment'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Release shift'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await run(t, () => store.assign(t, null));
+  }
+
+  Future<void> showProof(BinClearance t) => run(t, () async {
+    final url = await store.proofUrl(t.row['proof_path'] as String);
+    if (mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Row(
+            children: [
+              const Expanded(child: Text('Empty bin photo')),
+              CloseButton(onPressed: () => Navigator.pop(ctx)),
+            ],
+          ),
+          children: [
+            Image.network(
+              url,
+              height: 300,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) =>
+                  const Center(child: Text('Photo could not be loaded.')),
+            ),
+          ],
+        ),
+      );
+    }
+  });
+  Widget card(BinClearance t) {
+    final row = t.row, photo = photos[t.id], admin = widget.admin;
+    final controls = <Widget>[];
+    void button(
+      String title,
+      IconData icon,
+      VoidCallback action, {
+      bool enabled = true,
+      bool secondary = false,
+    }) {
+      controls.add(
+        secondary
+            ? OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: busy == null && enabled ? action : null,
+                icon: Icon(icon, size: 18),
+                label: Text(title),
+              )
+            : FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: busy == null && enabled ? action : null,
+                icon: Icon(icon, size: 18),
+                label: Text(title),
+              ),
+      );
+    }
+
+    if (admin && ['queued', 'assigned'].contains(t.status)) {
+      button(
+        t.status == 'queued' ? 'Assign collector' : 'Change assignment',
+        Icons.event_available,
+        () => choose(t),
+      );
+      if (t.status == 'assigned') {
+        button(
+          'Release shift',
+          Icons.event_busy,
+          () => release(t),
+          secondary: true,
+        );
+      }
+    }
+    if (!admin && t.status == 'assigned') {
+      button(
+        'Start clearance',
+        Icons.play_arrow,
+        () => run(t, () => store.advance(t, 'start')),
+        enabled: row['work_date'] == scheduleDate(kualaLumpurToday()),
+      );
+    }
+    if (!admin && ['assigned', 'en_route'].contains(t.status)) {
+      button(
+        'Open map',
+        Icons.map_outlined,
+        () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => SmartBinNavigationPage(bin: t.bin)),
+        ),
+        secondary: true,
+      );
+    }
+    if (!admin && t.status == 'en_route') {
+      button(
+        'Mark arrival',
+        Icons.location_on_outlined,
+        () => run(t, () => store.advance(t, 'arrive')),
+      );
+    }
+    if (!admin && t.status == 'arrived') {
+      button(
+        photo == null ? 'Add empty bin photo' : 'Change photo',
+        Icons.photo_camera_outlined,
+        () => pick(t),
+        secondary: photo != null,
+      );
+      button(
+        'Submit emptying report',
+        Icons.check,
+        () => run(t, () async {
+          final path = uploaded[t.id] ??= await store.upload(
+            t.id,
+            photo!.$1,
+            photo.$2,
+          );
+          await store.advance(t, 'report', photo: path);
+          photos.remove(t.id);
+          uploaded.remove(t.id);
+        }),
+        enabled: photo != null,
+      );
+    }
+    if (row['proof_path'] != null) {
+      button('View proof photo', Icons.image_outlined, () => showProof(t));
+    }
+    final fill = (row['fill_level'] as num?)?.round();
+    final day = DateTime.tryParse(row['work_date']?.toString() ?? '');
+    final statusColor = switch (t.status) {
+      'queued' || 'awaiting_reading' => context.colors.amber,
+      'assigned' || 'en_route' || 'arrived' => context.colors.blue,
+      'completed' => context.colors.green,
+      _ => context.colors.muted,
+    };
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SoftIcon(
+                icon: Icons.delete_outline_rounded,
+                color: context.colors.green,
+                size: 44,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.location,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: context.colors.ink,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          t.code,
+                          style: TextStyle(
+                            color: context.colors.muted,
+                            fontSize: 13,
+                          ),
+                        ),
+                        StatusBadge(t.label, color: statusColor),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (fill != null) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Bin fill level',
+                    style: TextStyle(color: context.colors.muted, fontSize: 13),
+                  ),
+                ),
+                Text(
+                  '$fill%',
+                  style: TextStyle(
+                    color: context.colors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            LinearProgressIndicator(
+              value: (fill / 100).clamp(0.0, 1.0),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(4),
+              backgroundColor: context.colors.lineSoft,
+              color: fill >= 90 ? context.colors.amber : context.colors.green,
+              semanticsLabel: 'Bin fill level',
+              semanticsValue: '$fill%',
+            ),
+          ],
+          const Divider(height: 28),
+          InfoRow(label: 'Location', value: row['address'] as String),
+          if (row['time_slot'] != null) ...[
+            InfoRow(
+              label: 'Scheduled shift',
+              value: [
+                if (day != null) formatDay(day),
+                row['time_slot'],
+              ].join(' · '),
+            ),
+            InfoRow(
+              label: 'Collector',
+              value: row['collector_name'] as String? ?? 'Assigned staff',
+            ),
+          ],
+          if (!admin &&
+              t.status == 'assigned' &&
+              row['work_date'] != scheduleDate(kualaLumpurToday()))
+            const Text('Start on your scheduled day.'),
+          if (t.status == 'awaiting_reading')
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text(
+                'Photo received. Waiting for a device reading below 70%.',
+              ),
+            ),
+          if (t.status == 'completed')
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Sensor confirmed ${row['verified_fill']}% after arrival.',
+              ),
+            ),
+          if (photo != null) ...[
+            const SizedBox(height: 8),
+            Image.memory(photo.$1, height: 110, fit: BoxFit.contain),
+          ],
+          if (busy == t.id) const LinearProgressIndicator(),
+          if (controls.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 460 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 19.6) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: controls,
+                  );
+                }
+                return Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: controls,
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Smart Bin clearances'),
+      actions: [
+        IconButton(
+          tooltip: 'Refresh clearances',
+          onPressed: busy == null ? refresh : null,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: AppPage(
+      maxWidth: 840,
+      children: [
+        ScreenTitle(
+          title: widget.admin ? 'Bin dispatch' : 'My bin stops',
+          subtitle: widget.admin
+              ? 'Collector shifts shared with home pickups'
+              : 'Clear the assigned bin and record your visit',
+        ),
+        if (widget.taskId == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final v in [false, true])
+                  ChoiceChip(
+                    label: Text(v ? 'History' : 'Open'),
+                    selected: v == history,
+                    onSelected: (_) => setState(() => history = v),
+                  ),
+              ],
+            ),
+          ),
+        if (error != null)
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        FutureBuilder<List<BinClearance>>(
+          future: result,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return Column(
+                children: [
+                  Text(friendlyErrorMessage(snap.error!)),
+                  TextButton(
+                    onPressed: refresh,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              );
+            }
+            if (!snap.hasData) return const LinearProgressIndicator();
+            final rows = snap.data!.where(
+              (t) => widget.taskId != null
+                  ? t.id == widget.taskId
+                  : t.history == history,
+            );
+            if (rows.isEmpty) {
+              return const SurfaceCard(
+                child: Text('No clearances in this view.'),
+              );
+            }
+            return Column(
+              children: [
+                for (final t in rows)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: card(t),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    ),
+  );
+}
+
+class ClearanceAssignmentPage extends StatefulWidget {
+  const ClearanceAssignmentPage({
+    super.key,
+    required this.task,
+    required this.store,
+  });
+  final BinClearance task;
+  final ClearanceStore store;
+  @override
+  State<ClearanceAssignmentPage> createState() =>
+      _ClearanceAssignmentPageState();
+}
+
+class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
+  late DateTime day = kualaLumpurToday();
+  String? selected;
+  late Future<List<ClearanceRow>> options = widget.store.options(
+    widget.task.id,
+    day,
+  );
+  void load(DateTime date) => setState(() {
+    day = date;
+    selected = null;
+    options = widget.store.options(widget.task.id, day);
+  });
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Assign collector')),
+    body: AppPage(
+      maxWidth: 760,
+      children: [
+        ScreenTitle(
+          title: widget.task.location,
+          subtitle:
+              '${widget.task.code} · Available shifts in this service area',
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.calendar_today),
+          label: Text(formatDay(day)),
+          onPressed: () async {
+            final today = kualaLumpurToday();
+            final date = await showDatePicker(
+              context: context,
+              firstDate: today,
+              lastDate: today.add(const Duration(days: 30)),
+              initialDate: day.isBefore(today) ? today : day,
+            );
+            if (date != null && mounted) load(date);
+          },
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline, size: 18, color: context.colors.blue),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Slots needed for existing home bookings are reserved, including bookings awaiting assignment.',
+                style: TextStyle(color: context.colors.muted, height: 1.45),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        FutureBuilder<List<ClearanceRow>>(
+          future: options,
+          builder: (ctx, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const LinearProgressIndicator();
+            }
+            if (snap.hasError) {
+              return Column(
+                children: [
+                  Text(friendlyErrorMessage(snap.error!)),
+                  TextButton(
+                    onPressed: () => load(day),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              );
+            }
+            final rows = snap.data!;
+            if (rows.isEmpty) {
+              return const SurfaceCard(
+                child: Text(
+                  'No free shifts. Choose another date or publish more collector coverage for this area.',
+                ),
+              );
+            }
+            return Column(
+              children: [
+                for (final row in rows)
+                  Card(
+                    child: ListTile(
+                      shape: const RoundedRectangleBorder(),
+                      selected: selected == row['schedule_id'],
+                      leading: Icon(
+                        selected == row['schedule_id']
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                      ),
+                      title: Text(
+                        '${row['time_slot']}  ·  ${row['collector_name']}',
+                        style: TextStyle(
+                          color: context.colors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        [row['area_name'], row['vehicle_no']]
+                            .whereType<String>()
+                            .where((part) => part.isNotEmpty)
+                            .join(' · '),
+                        style: TextStyle(color: context.colors.muted),
+                      ),
+                      onTap: () => setState(
+                        () => selected = row['schedule_id'] as String,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: selected == null
+              ? null
+              : () => Navigator.pop(context, selected),
+          icon: const Icon(Icons.check),
+          label: const Text('Confirm assignment'),
+        ),
+      ],
+    ),
+  );
+}

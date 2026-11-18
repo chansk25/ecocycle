@@ -1,5 +1,46 @@
 # Project 1 section 4.2.2 data contract
 
+## Shared Home Collection and Smart Bin dispatch — 18 November 2026
+
+Install `bin_dispatch_20261118.sql` after the collector planning and Smart Bin notification migrations. This is a local migration pending installation on the shared project.
+
+### Public entity · bin_clearance
+
+| Attribute | PostgreSQL type | Required | Meaning |
+|---|---|---|---|
+| task_id | uuid, PK | Yes | Server-generated clearance identifier |
+| bin_code | varchar, FK → smart_bin.bin_code | Yes | Bin to empty. Its operational history retains the bin reference. |
+| status | text | Yes | queued, assigned, en_route, arrived, awaiting_reading, completed or cancelled |
+| schedule_id | uuid, FK → collector_schedule.schedule_id | After assignment | Links to the collector, service area, Malaysia work date and time slot. Releasing a shift clears this link. |
+| revision | integer | Yes | Starts at zero. A mutation must present the current revision. |
+| opened_at | timestamptz | Yes | Time the clearance entered dispatch |
+| assigned_by | uuid, FK → profiles.id | After dispatch | Admin who last assigned, reassigned or released the shift |
+| assigned_at | timestamptz | After dispatch | Time of the last assignment decision, including release |
+| started_at | timestamptz | After start | Assigned collector started the trip |
+| arrived_at | timestamptz | After arrival | Collector acknowledged arriving at the bin |
+| reported_at | timestamptz | After submission | Collector submitted emptying proof |
+| proof_path | text | After submission | Private bin-clearance-proof object path under the task UUID |
+| verified_at | timestamptz | After verification | Device sample time of a qualifying reading after arrival |
+| verified_fill | numeric | After verification | Measured fill percentage confirming emptying |
+
+One bin can have many historical clearances and one open clearance. One scheduled collector slot can serve one home pickup or one clearance. Every non-cancelled, non-rejected customer booking reserves capacity, including requests awaiting confirmation or assignment. Dispatch and customer booking submission acquire the same transaction lock. Malaysian customer booking and rescheduling dates span tomorrow through day 30 inclusive. Staff may schedule a bin today while the collector is available and the shift has time remaining.
+
+Read access uses role-checked RPCs. Admins see all tasks, collectors see their assigned tasks and customers have no access. `bin_clearance_list` reads tasks, `bin_clearance_options` finds free shifts, `dispatch_bin_clearance` changes assignments and `advance_bin_clearance` records collector actions. Timetable entries add derived bin_code and bin_task_id values which open the exact clearance, including a historical one. The per-area timetable summary includes bin_jobs, a derived count of reserved bin shifts. Available client capacity excludes shifts held for clearances. Storage policies restrict private photo uploads to the assigned collector after arrival and reads to that collector or an admin.
+
+The existing sb_bin_full event alerts admins at 90%. The assignment and reporting events are sb_clearance_changed and sb_clearance_reported. Existing full bins enter the queue on installation. A queued task closes when an active bin drops below 70% or is archived. Releasing a shift also closes its task if the bin is already below 70%. After a collector reports emptying, an authenticated device sample below 70% with sample time at or after arrival verifies completion. Changes to the displayed fill percentage alone do not sign off a visit.
+
+## Booking references and notification history — 18 November 2026
+
+The presentation fixes add no stored attributes. Booking IDs remain UUIDs. Ordinary
+display references use the uppercase eight-character UUID prefix. Seed bookings in the
+reserved demo namespace display BK-DEMO- followed by the significant UUID suffix.
+A unique expression index enforces the displayed value. The booking ID default
+retries occupied codes when creating new bookings. The existing notification UUID
+and creation time form a stable paging cursor. The account-wide unread total is
+derived from read_at for the authenticated recipient. Legacy missing wipe times
+stay null. The Demo iPhone's bundled product image is the iPhone 15 Pro image from
+[Apple Support](https://support.apple.com/en-my/111829).
+
 ## Admin dashboard weekly activity — 18 November 2026
 
 `public.admin_dashboard_weekly_activity()` returns a read-only, active-admin projection.
@@ -40,7 +81,7 @@ Additional attributes were reported to and approved by the owner:
 
 | Entity | Attribute | Type / mapping | Purpose |
 | --- | --- | --- | --- |
-| `notification` | `related_code` | nullable text → `AppNotification.relatedCode` | Permanent readable bin key for an alert's link; UUID `related_id` is retained for disposal/QR/reward/voucher IDs. |
+| `notification` | `related_code` | nullable text → `AppNotification.relatedCode` | Permanent bin key for Smart Bin alerts. For a Collector schedule change, the same field contains the first published date in `YYYY-MM-DD` format (see `notification_schedule_links_20261118.sql`). Existing undated rows can be null. UUID `related_id` is retained for disposal/QR/reward/voucher IDs. |
 | `smart_bin_notification_private.bin_state` | `bin_code` | varchar PK/FK to `smart_bin.bin_code`, delete cascades | One private checkpoint per bin. |
 | same | `fill_band` | smallint, 0–2 | Last observed below-70 / 70–below-90 / 90–100 band. |
 | same | `connected` | boolean | Previous observed ESP32 connection for transition detection. |
