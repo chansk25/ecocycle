@@ -20,8 +20,10 @@ class CollectorTimetablePage extends StatefulWidget {
     this.initialCollectorId,
     this.onOpenTasks,
     this.planningStore,
+    this.viewSwitcher,
   });
   final bool admin;
+  final Widget? viewSwitcher;
   final CollectionPlanningStore? planningStore;
   final CollectorScheduleStore? store;
   final DateTime? initialDate;
@@ -181,31 +183,38 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
   );
   @override
   Widget build(BuildContext context) => AppPage(
-    maxWidth: 1380,
-    padding: const EdgeInsets.all(20),
+    maxWidth: widget.admin ? 1240 : 1380,
+    padding: widget.admin
+        ? const EdgeInsets.fromLTRB(26, 25, 26, 36)
+        : const EdgeInsets.all(20),
     children: [
       Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.admin ? 'Collector timetable' : 'My schedule',
-                  style: const TextStyle(
-                    fontSize: 27,
-                    fontWeight: FontWeight.w900,
+            child: widget.admin
+                ? const AdminHeader(
+                    title: 'Collector timetable',
+                    subtitle:
+                        'Plan working slots and protect every booked pickup.',
+                    owner: 'Schedule',
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'My schedule',
+                        style: TextStyle(
+                          fontSize: 27,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        'Working hours and assigned home collections.',
+                        style: TextStyle(color: context.colors.muted),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  widget.admin
-                      ? 'Plan working slots and protect every booked pickup.'
-                      : 'Working hours and assigned home collections.',
-                  style: TextStyle(color: context.colors.muted),
-                ),
-              ],
-            ),
           ),
           IconButton(
             tooltip: 'Refresh timetable',
@@ -220,7 +229,12 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
           ),
         ],
       ),
-      const SizedBox(height: 20),
+      if (widget.viewSwitcher case final tabs?) ...[
+        const SizedBox(height: 22),
+        tabs,
+        const SizedBox(height: 16),
+      ] else
+        const SizedBox(height: 20),
       Wrap(
         spacing: 8,
         runSpacing: 10,

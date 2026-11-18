@@ -8,9 +8,15 @@ import 'app_notice.dart';
 import 'app_widgets.dart';
 
 class CollectorInvitationPanel extends StatefulWidget {
-  const CollectorInvitationPanel({super.key, this.store, this.onChanged});
+  const CollectorInvitationPanel({
+    super.key,
+    this.store,
+    this.onChanged,
+    this.leading,
+  });
   final CollectorAccountStore? store;
   final VoidCallback? onChanged;
+  final Widget? leading;
   @override
   State<CollectorInvitationPanel> createState() =>
       _CollectorInvitationPanelState();
@@ -61,15 +67,37 @@ class _CollectorInvitationPanelState extends State<CollectorInvitationPanel> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Align(
-        alignment: Alignment.centerRight,
-        child: FilledButton.icon(
-          onPressed: busy ? null : create,
-          icon: const Icon(Icons.person_add_alt_1),
-          label: const Text('Create collector'),
-        ),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final createButton = FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: busy ? null : create,
+            icon: const Icon(Icons.person_add_alt_1),
+            label: const Text('Create collector'),
+          );
+          final tabs = widget.leading;
+          if (tabs == null) {
+            return Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: createButton,
+            );
+          }
+          if (constraints.maxWidth <
+              480 * MediaQuery.textScalerOf(context).scale(14) / 14) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [tabs, const SizedBox(height: 12), createButton],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: tabs),
+              const SizedBox(width: 12),
+              createButton,
+            ],
+          );
+        },
       ),
-      const SizedBox(height: 16),
       FutureBuilder<List<Map<String, dynamic>>>(
         future: rows,
         builder: (context, snapshot) {
@@ -85,6 +113,7 @@ class _CollectorInvitationPanelState extends State<CollectorInvitationPanel> {
               .toList();
           if (pending.isEmpty) return const SizedBox.shrink();
           return SurfaceCard(
+            margin: const EdgeInsets.only(top: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

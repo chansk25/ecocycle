@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'dashboard_weekly_card.dart';
+import 'dashboard_bin_alerts_card.dart';
+import '../../services/dashboard_bin_alerts.dart';
 import '../../services/dashboard_weekly_activity.dart';
 import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
@@ -26,8 +28,10 @@ class AdminDashboardPage extends StatefulWidget {
     this.onOpenQueue,
     this.onAssign,
     this.loadWeek = DashboardWeek.load,
+    this.loadBinAlerts = DashboardBinAlert.load,
   });
   final Future<DashboardWeek> Function() loadWeek;
+  final Future<List<DashboardBinAlert>> Function() loadBinAlerts;
   final HomeCollectionStore store;
   final VoidCallback onOpenCollection;
   final MarketplaceStore? marketplaceStore;
@@ -50,7 +54,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   bool _ordersLoading = false;
   Object? _ordersError;
   Timer? _midnight;
-  int _weekRevision = 0;
+  int _dashboardRevision = 0;
 
   @override
   void initState() {
@@ -68,7 +72,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     );
     _midnight = Timer(tomorrow.difference(malaysia), () {
       if (!mounted) return;
-      setState(() => _weekRevision++);
+      setState(() => _dashboardRevision++);
       _scheduleDateChange();
     });
   }
@@ -98,7 +102,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   }
 
   void _refresh() {
-    setState(() => _weekRevision++);
+    setState(() => _dashboardRevision++);
     _feed.refresh();
     _loadOrders();
   }
@@ -230,28 +234,11 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         },
       ),
       const SizedBox(height: 18),
-      DashboardWeeklyCard(revision: _weekRevision, load: widget.loadWeek),
+      DashboardWeeklyCard(revision: _dashboardRevision, load: widget.loadWeek),
       const SizedBox(height: 18),
-      LayoutBuilder(
-        builder: (context, bounds) {
-          if (bounds.maxWidth < 840) {
-            return const Column(
-              children: [
-                _DashboardWorkspace(),
-                SizedBox(height: 12),
-                DashboardBinPlaceholder(),
-              ],
-            );
-          }
-          return const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 2, child: _DashboardWorkspace()),
-              SizedBox(width: 18),
-              Expanded(child: DashboardBinPlaceholder()),
-            ],
-          );
-        },
+      DashboardBinAlertsCard(
+        revision: _dashboardRevision,
+        load: widget.loadBinAlerts,
       ),
     ],
   );
@@ -586,56 +573,4 @@ class _DashboardAttention extends StatelessWidget {
     if (elapsed.inMinutes >= 1) return '${elapsed.inMinutes}m';
     return 'Just now';
   }
-}
-
-class _DashboardWorkspace extends StatelessWidget {
-  const _DashboardWorkspace();
-
-  @override
-  Widget build(BuildContext context) => SurfaceCard(
-    padding: const EdgeInsets.all(18),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Workspace',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 24,
-          runSpacing: 12,
-          children: [
-            for (final item in const [
-              (AppIcons.truck, 'Home collection'),
-              (AppIcons.store, 'Marketplace'),
-              (AppIcons.trash, 'Smart bins'),
-              (AppIcons.chart, 'Reports'),
-            ])
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(item.$1, size: 17, color: context.colors.muted),
-                  const SizedBox(width: 6),
-                  Text(item.$2),
-                  const SizedBox(width: 7),
-                  Icon(Icons.circle, size: 6, color: context.colors.green),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Live',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: context.colors.green,
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ],
-    ),
-  );
 }

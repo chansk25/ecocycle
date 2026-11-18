@@ -8,6 +8,9 @@ import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
 import '../../services/admin_store.dart';
 import '../../services/dashboard_weekly_activity.dart';
+import '../../services/dashboard_bin_alerts.dart';
+import '../../services/reward_store.dart';
+import '../../services/reward_voucher_store.dart';
 import '../../services/smart_bin_admin_store.dart';
 import '../../services/buyback_payment_store.dart';
 import '../../services/auth_service.dart';
@@ -49,6 +52,9 @@ class AdminShell extends StatefulWidget {
     this.smartBinStore,
     this.collectorAccountStore,
     this.payoutStore,
+    this.rewardStore,
+    this.voucherStore,
+    this.loadBinAlerts = DashboardBinAlert.load,
     this.loadWeek = DashboardWeek.load,
   });
 
@@ -61,6 +67,9 @@ class AdminShell extends StatefulWidget {
   final SmartBinAdminStore? smartBinStore;
   final CollectorAccountStore? collectorAccountStore;
   final BuybackPaymentStore? payoutStore;
+  final RewardStore? rewardStore;
+  final AdminRewardOfferStore? voucherStore;
+  final Future<List<DashboardBinAlert>> Function() loadBinAlerts;
   final Future<DashboardWeek> Function() loadWeek;
 
   @override
@@ -124,6 +133,7 @@ class _AdminShellState extends State<AdminShell> {
   Widget _page() => switch (index) {
     0 => AdminDashboardPage(
       store: _store,
+      loadBinAlerts: widget.loadBinAlerts,
       loadWeek: widget.loadWeek,
       marketplaceStore: widget.marketplaceStore,
       onOpenCollection: () => _navigate(1),
@@ -157,7 +167,10 @@ class _AdminShellState extends State<AdminShell> {
     ),
     6 => AdminSmartBinsPage(store: widget.smartBinStore),
     7 => AdminSmartBinDisposalsPage(store: widget.smartBinStore),
-    8 => const AdminRewardsPage(),
+    8 => AdminRewardsPage(
+      store: widget.rewardStore,
+      voucherStore: widget.voucherStore,
+    ),
     9 => AdminUsersPage(store: widget.adminStore),
     10 => AdminReportsPage(
       store: widget.adminStore,
@@ -550,39 +563,33 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
   });
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Team')),
-              ButtonSegment(value: true, label: Text('Timetable')),
-            ],
-            selected: {_timetable},
-            onSelectionChanged: (value) => setState(() {
-              _timetable = value.single;
-              _selectedCollector = null;
-            }),
-          ),
-        ),
+  Widget build(BuildContext context) {
+    final tabs = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(value: false, label: Text('Team')),
+          ButtonSegment(value: true, label: Text('Timetable')),
+        ],
+        selected: {_timetable},
+        onSelectionChanged: (value) => setState(() {
+          _timetable = value.single;
+          _selectedCollector = null;
+        }),
       ),
-      Expanded(
-        child: _timetable
-            ? CollectorTimetablePage(
-                admin: true,
-                store: widget.scheduleStore,
-                initialCollectorId: _selectedCollector,
-                onOpenTasks: widget.onOpenCollection,
-              )
-            : _team(context),
-      ),
-    ],
-  );
+    );
+    return _timetable
+        ? CollectorTimetablePage(
+            admin: true,
+            store: widget.scheduleStore,
+            initialCollectorId: _selectedCollector,
+            onOpenTasks: widget.onOpenCollection,
+            viewSwitcher: tabs,
+          )
+        : _team(context, tabs);
+  }
 
-  Widget _team(BuildContext context) => AppPage(
+  Widget _team(BuildContext context, Widget tabs) => AppPage(
     maxWidth: 1240,
     padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
     children: [
@@ -592,7 +599,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
             child: AdminHeader(
               title: 'Collector Team',
               subtitle: 'Availability, vehicles and assigned areas',
-              owner: 'Live',
+              owner: 'Roster',
             ),
           ),
           IconButton(
@@ -603,7 +610,11 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
         ],
       ),
       const SizedBox(height: 22),
-      CollectorInvitationPanel(store: widget.accountStore, onChanged: _refresh),
+      CollectorInvitationPanel(
+        store: widget.accountStore,
+        onChanged: _refresh,
+        leading: tabs,
+      ),
       const SizedBox(height: 18),
       FutureBuilder<List<CollectorAccount>>(
         future: _collectors,

@@ -100,7 +100,7 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
             child: AdminHeader(
               title: 'AI Pricing',
               subtitle: 'Condition factors and trade-in reference catalog',
-              owner: 'Live',
+              owner: 'Pricing rules',
             ),
           ),
           IconButton(

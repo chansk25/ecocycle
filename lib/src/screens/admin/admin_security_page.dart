@@ -87,7 +87,7 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
             child: AdminHeader(
               title: 'Security',
               subtitle: 'Access overview, demo shortcuts and sign-in activity',
-              owner: 'Live',
+              owner: 'Controls',
             ),
           ),
           IconButton(

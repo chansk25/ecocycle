@@ -1,5 +1,19 @@
 # Project 1 section 4.2.2 data contract
 
+## Smart Bin alerts on the Admin Dashboard · 18 November 2026
+
+Install `admin_dashboard_bin_alerts_20261118.sql` after the existing bin dispatch and Smart Bin notification migrations. This admin-only read projection adds no stored entity or attribute to Project 1 section 4.2.2. The existing Smart Bin directory, private device heartbeat, notification checkpoint and open clearance supply the data.
+
+| RPC output | Meaning |
+|---|---|
+| bin_code, location_name, address, latitude, longitude, bin_status | Existing directory fields for a non-archived Smart Bin. |
+| fill_level, last_updated | Last saved percentage and directory reading timestamp. Connectivity is calculated independently. |
+| connection, last_contact_at | Server-derived connected, lost or never. An active device contact within the past 90 seconds is connected. Historical contact (including a revoked device) or the previously-connected checkpoint distinguishes lost from never. The last known time may be null. |
+| task_id, clearance_status, revision | Optional open clearance and expected revision used by the existing dispatch RPC. |
+| reason | Exactly one primary reason per returned bin, in priority order: dispatch (queued), offline (connection lost), almost_full (70% inclusive to 90% exclusive, no open clearance), setup (never connected). Other reasons are reflected by the connection and task fields. Healthy bins needing no action are omitted. |
+
+The preview counts distinct operational rows and lists initial setup separately. Assigned and in-progress jobs do not create a second dispatch action. Notification read status and weekly demo filters do not affect this current-state projection.
+
 ## Shared Home Collection and Smart Bin dispatch — 18 November 2026
 
 Install `bin_dispatch_20261118.sql` after the collector planning and Smart Bin notification migrations. This is a local migration pending installation on the shared project.

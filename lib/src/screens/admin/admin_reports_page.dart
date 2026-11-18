@@ -164,7 +164,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
             child: AdminHeader(
               title: 'Reports & Audit',
               subtitle: 'Operational summary, CSV exports and audit trail',
-              owner: 'Live',
+              owner: 'Analytics',
             ),
           ),
           IconButton(

@@ -768,7 +768,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
               title: 'Collection Dispatch',
               subtitle:
                   'Appointments, collector assignments and pickup progress',
-              owner: 'Live',
+              owner: 'Dispatch',
             ),
           ),
           IconButton(

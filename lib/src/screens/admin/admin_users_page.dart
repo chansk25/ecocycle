@@ -165,7 +165,7 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
             child: AdminHeader(
               title: 'Users & Roles',
               subtitle: 'Account directory, roles and access',
-              owner: 'Live',
+              owner: 'Permissions',
             ),
           ),
           IconButton(

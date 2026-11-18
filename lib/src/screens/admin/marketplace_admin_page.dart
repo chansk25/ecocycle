@@ -91,7 +91,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
             child: AdminHeader(
               title: 'Marketplace',
               subtitle: 'Refurbished inventory and product publishing',
-              owner: 'Live',
+              owner: 'Catalogue',
             ),
           ),
           IconButton(
@@ -1057,7 +1057,7 @@ class _AdminMarketplaceOrdersPageState
               child: AdminHeader(
                 title: 'Orders & Payments',
                 subtitle: 'Paid orders, shipping, returns and refunds',
-                owner: 'Live',
+                owner: 'Fulfilment',
               ),
             ),
             IconButton(
@@ -1350,15 +1350,27 @@ class _RequestPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Icon(AppIcons.undo, color: context.colors.tone(color), size: 18),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${request.typeLabel} request · ${request.reasonLabel}',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    AppIcons.undo,
+                    color: context.colors.tone(color),
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${request.typeLabel} request · ${request.reasonLabel}',
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ],
               ),
               StatusBadge(request.statusLabel, color: color),
             ],

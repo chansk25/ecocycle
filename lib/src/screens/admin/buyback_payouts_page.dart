@@ -27,20 +27,22 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
   });
   @override
   Widget build(BuildContext context) => AppPage(
-    maxWidth: 1100,
+    maxWidth: 1240,
+    padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
     children: [
       Row(
         children: [
           const Expanded(
-            child: ScreenTitle(
+            child: AdminHeader(
               title: 'Buyback payouts',
               subtitle: 'Customer payments for collected devices',
+              owner: 'Payments',
             ),
           ),
           IconButton(
             tooltip: 'Refresh payouts',
             onPressed: refresh,
-            icon: const Icon(Icons.refresh),
+            icon: Icon(Icons.refresh, color: context.colors.green),
           ),
         ],
       ),

@@ -199,7 +199,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
               title: 'Notification Composer',
               subtitle:
                   'Shared notices with explicit subsystem targeting, plus automatic alerts',
-              owner: 'Live',
+              owner: 'Messaging',
             ),
           ),
           IconButton(
