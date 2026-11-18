@@ -17,6 +17,8 @@ abstract class AdminRewardOfferStore {
   String? get userId;
   Stream<String?> get accountChanges;
   Future<RewardPage<RewardOffer>> offers({String? after});
+
+  /// Creates an offer and publishes it for customer redemption.
   Future<void> createOffer(Map<String, dynamic> offer);
   Future<void> editOffer(RewardOffer offer, Map<String, dynamic> data);
   Future<void> publishOffer(RewardOffer offer, bool active);
@@ -94,7 +96,22 @@ class SupabaseRewardVoucherStore
 
   @override
   Future<void> createOffer(Map<String, dynamic> offer) async {
-    await _rpc('admin_save_reward_offer', {'p_offer': offer});
+    final owner = userId;
+    final id =
+        await _rpc('admin_save_reward_offer', {'p_offer': offer}) as String;
+    try {
+      if (userId != owner) {
+        throw const RewardException('Your account changed. Please reload.');
+      }
+      await _rpc('admin_publish_reward_offer', {
+        'p_offer_id': id,
+        'p_active': true,
+      });
+    } catch (_) {
+      throw const RewardException(
+        'Voucher saved, but publishing could not be confirmed. Refresh the catalogue and check its status before trying again.',
+      );
+    }
   }
 
   @override

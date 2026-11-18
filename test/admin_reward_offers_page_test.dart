@@ -56,6 +56,75 @@ void main() {
   }
 
   testWidgets(
+    'create examples are hints, clear on focus, and cannot be submitted as data',
+    (tester) async {
+      await open(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Create voucher'));
+      await tester.pumpAndSettle();
+      for (final field in tester.widgetList<TextFormField>(
+        find.byType(TextFormField),
+      )) {
+        expect(field.controller!.text, isEmpty);
+      }
+      final key = find.byKey(const ValueKey('voucher-field-offer_key'));
+      expect(find.text('e.g. rm5_voucher'), findsOneWidget);
+      await tester.tap(key);
+      await tester.pumpAndSettle();
+      expect(find.text('e.g. rm5_voucher'), findsNothing);
+      await tester.enterText(key, 'my_new_offer');
+      expect(
+        tester.widget<TextFormField>(key).controller!.text,
+        'my_new_offer',
+      );
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(store.createdOffers, isEmpty);
+      expect(find.text('Publish voucher?'), findsNothing);
+      expect(find.textContaining('Enter a valid whole number.'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'publish new voucher confirms once and uses only administrator input',
+    (tester) async {
+      await open(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Create voucher'));
+      await tester.pumpAndSettle();
+      for (final entry in {
+        'offer_key': 'custom_voucher',
+        'title': 'Custom RM2 voucher',
+        'points_cost': '200',
+        'discount_cents': '200',
+        'minimum_spend_cents': '400',
+        'validity_days': '14',
+        'terms': 'One voucher per order.',
+      }.entries) {
+        final field = find.byKey(ValueKey('voucher-field-${entry.key}'));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, entry.value);
+      }
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Publish voucher?'), findsOneWidget);
+      expect(store.createdOffers, isEmpty);
+      await tester.tap(find.text('Confirm publishing'));
+      await tester.pumpAndSettle();
+      expect(store.createdOffers.single, {
+        'offer_key': 'custom_voucher',
+        'title': 'Custom RM2 voucher',
+        'points_cost': 200,
+        'discount_cents': 200,
+        'minimum_spend_cents': 400,
+        'validity_days': 14,
+        'stock_limit': null,
+        'terms': 'One voucher per order.',
+      });
+      expect(store.catalogue.last.isActive, true);
+      expect(find.text('Voucher published successfully!'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'card uses top edit and menu actions with no bottom deactivate button',
     (tester) async {
       await open(tester);
@@ -238,7 +307,7 @@ void main() {
       await tester.pumpAndSettle();
       await edit(tester);
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Stock limit (blank = unlimited)'),
+        find.byKey(const ValueKey('voucher-field-stock_limit')),
         '2',
       );
       await tester.enterText(

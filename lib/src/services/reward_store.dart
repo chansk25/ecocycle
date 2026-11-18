@@ -13,7 +13,11 @@ abstract class RewardStore {
     DateTime? from,
     DateTime? to,
   });
-  Future<RewardPage<RewardAccount>> accounts({String? after});
+  Future<RewardPage<RewardAccount>> accounts({
+    String? after,
+    String search = '',
+    int limit = 5,
+  });
   Future<RewardPage<RewardRule>> rules({RewardRule? before});
   Future<void> createRule(Map<String, dynamic> rule);
   Future<void> setRuleActive(String ruleId, bool active);
@@ -75,11 +79,32 @@ class SupabaseRewardStore implements RewardStore {
   }
 
   @override
-  Future<RewardPage<RewardAccount>> accounts({String? after}) async => _page(
-    await _rpc('admin_reward_accounts', {'p_after': after, 'p_limit': 20})
-        as List,
-    RewardAccount.fromMap,
-  );
+  Future<RewardPage<RewardAccount>> accounts({
+    String? after,
+    String search = '',
+    int limit = 5,
+  }) async {
+    if (limit < 1 || limit > 50 || search.trim().length > 200) {
+      throw const RewardException('Check the customer search and try again.');
+    }
+    final rows =
+        await _rpc('admin_search_reward_accounts', {
+              'p_search': search.trim(),
+              'p_after': after,
+              'p_limit': limit,
+            }).timeout(const Duration(seconds: 15))
+            as List;
+    return RewardPage(
+      rows
+          .take(limit)
+          .map(
+            (r) => RewardAccount.fromMap(Map<String, dynamic>.from(r as Map)),
+          )
+          .toList(),
+      rows.length > limit,
+    );
+  }
+
   @override
   Future<RewardPage<RewardRule>> rules({RewardRule? before}) async => _page(
     await _rpc('admin_list_reward_rules', {

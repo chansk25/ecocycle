@@ -41,8 +41,20 @@ void main() {
   testWidgets('admin groups rule guidance and catalogue on the Rewards page', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     offers.catalogue = [RewardOffer.fromMap(offerRow())];
     await open(tester, admin: true);
+    expect(
+      tester.getTopLeft(find.text('Voucher catalogue')).dy,
+      lessThan(tester.getTopLeft(find.text('Customer wallets')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Customer wallets')).dy,
+      lessThan(tester.getTopLeft(find.text('Reward rules')).dy),
+    );
     final note = find.text(
       'Set points for accepted items. Publish a rule to start using it.',
     );
@@ -57,22 +69,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'inline catalogue creates an inactive voucher without leaving Rewards',
-    (tester) async {
-      await open(tester, admin: true);
-      await tester.ensureVisible(find.text('Create voucher'));
-      await tester.tap(find.text('Create voucher'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save voucher'));
-      await tester.pumpAndSettle();
-      expect(offers.createdOffers.single['points_cost'], 500);
-      expect(offers.publicationChanges, isEmpty);
-      expect(find.byType(AdminRewardsPage), findsOneWidget);
-      expect(find.text('Inactive'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('inline catalogue publishes a voucher without leaving Rewards', (
+    tester,
+  ) async {
+    await open(tester, admin: true);
+    await tester.ensureVisible(find.text('Create voucher'));
+    await tester.tap(find.text('Create voucher'));
+    await tester.pumpAndSettle();
+    for (final entry in {
+      'offer_key': 'new_offer',
+      'title': 'RM5 Marketplace voucher',
+      'points_cost': '500',
+      'discount_cents': '500',
+      'minimum_spend_cents': '700',
+      'validity_days': '30',
+      'terms': 'One voucher per order.',
+    }.entries) {
+      final field = find.byKey(ValueKey('voucher-field-${entry.key}'));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, entry.value);
+    }
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm publishing'));
+    await tester.pumpAndSettle();
+    expect(offers.createdOffers.single['points_cost'], 500);
+    expect(offers.publicationChanges, isEmpty);
+    expect(find.byType(AdminRewardsPage), findsOneWidget);
+    expect(find.text('Published'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Rewards refresh also refreshes the embedded voucher catalogue', (
     tester,
@@ -95,6 +121,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.textContaining('No reward transactions yet.'),
         200,
+        scrollable: find.byType(Scrollable).first,
       );
       expect(
         find.textContaining('No reward transactions yet.'),
@@ -317,6 +344,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byType(RewardTransactionCard).hitTestable(),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byType(RewardTransactionCard));
@@ -343,7 +371,11 @@ void main() {
       await open(tester);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
       expect(find.text('Adjustments'), findsNothing);
-      await tester.scrollUntilVisible(find.text('View all').hitTestable(), 160);
+      await tester.scrollUntilVisible(
+        find.text('View all').hitTestable(),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('View all'));
       await tester.pumpAndSettle();
@@ -422,6 +454,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Redeem rewards').hitTestable(),
       180,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Redeem rewards'));
@@ -590,7 +623,11 @@ void main() {
       await open(tester, admin: true);
       expect(find.text('Customer wallets'), findsOneWidget);
       expect(find.text('Test Customer'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Inactive'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Inactive'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Inactive'), findsOneWidget);
       expect(find.text('Adjust balance'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -604,6 +641,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byTooltip('Edit rule').hitTestable(),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit rule'));
@@ -633,6 +671,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byTooltip('Edit rule').hitTestable(),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit rule'));
@@ -643,7 +682,11 @@ void main() {
     'new Smart Bin rule has no cap, campaign, weight or date fields',
     (tester) async {
       await open(tester, admin: true);
-      await tester.scrollUntilVisible(find.text('New rule').hitTestable(), 200);
+      await tester.scrollUntilVisible(
+        find.text('New rule').hitTestable(),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('New rule'));
       await tester.pumpAndSettle();
@@ -768,6 +811,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byTooltip('Edit rule').hitTestable(),
         200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
       expect(find.text('10 points'), findsOneWidget);
@@ -860,6 +904,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byTooltip('Edit rule').hitTestable(),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit rule'));
@@ -879,6 +924,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byTooltip('More rule actions').hitTestable(),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     expect(find.byTooltip('Edit rule'), findsOneWidget);
@@ -905,6 +951,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byTooltip('More rule actions').hitTestable(),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More rule actions'));
@@ -963,6 +1010,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byTooltip('More rule actions').hitTestable(),
         200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('More rule actions'));

@@ -526,6 +526,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Disposal details'), findsOneWidget);
       expect(find.text('Pending verification'), findsOneWidget);
+      await tester.tap(find.text('Reference details'));
+      await tester.pumpAndSettle();
       expect(find.text(disposalId), findsOneWidget);
       store.signOut();
       await tester.pumpAndSettle();

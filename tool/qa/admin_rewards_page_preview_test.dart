@@ -13,17 +13,39 @@ import '../../test/support/voucher_fixtures.dart';
 
 class _PreviewStore extends MemoryRewardStore {
   @override
-  Future<RewardPage<RewardAccount>> accounts({String? after}) async =>
-      RewardPage([
-        RewardAccount.fromMap({
-          ...walletRow(points: 10),
-          'display_name': 'Alex Tan',
-        }),
-        RewardAccount.fromMap({
-          ...walletRow(id: 'wallet-b', customer: 'customer-b'),
-          'display_name': 'Nur Aina',
-        }),
-      ], false);
+  Future<RewardPage<RewardAccount>> accounts({
+    String? after,
+    String search = '',
+    int limit = 5,
+  }) async {
+    final names = [
+      'Alex Tan',
+      'Nur Aina',
+      'Mei Lin',
+      'Ravi Kumar',
+      'Aisha Tan',
+      'Daniel Lim',
+    ];
+    final rows =
+        [
+              for (var i = 0; i < names.length; i++)
+                RewardAccount.fromMap({
+                  ...walletRow(
+                    id: 'wallet-$i',
+                    customer: 'customer-$i',
+                    points: i == 0 ? 10 : 0,
+                  ),
+                  'display_name': names[i],
+                }),
+            ]
+            .where(
+              (a) =>
+                  (after == null || a.rewardAccountId.compareTo(after) > 0) &&
+                  a.displayName.toLowerCase().contains(search.toLowerCase()),
+            )
+            .toList();
+    return RewardPage(rows.take(limit).toList(), rows.length > limit);
+  }
 }
 
 void main() {
@@ -50,7 +72,7 @@ void main() {
             .load();
       });
       const output =
-          'F:/StudioProjects1/EcoCycle_Local_Artifacts/admin-rewards-sections-2026-11-18';
+          'F:/StudioProjects1/EcoCycle_Local_Artifacts/admin-wallet-search-2026-11-18';
       for (final (name, theme, width, height, scale) in [
         ('rewards-desktop-light', AppTheme.light, 1280.0, 1500.0, 1.0),
         ('rewards-desktop-dark', AppTheme.dark, 1280.0, 1500.0, 1.0),
@@ -113,16 +135,20 @@ void main() {
           await tester.scrollUntilVisible(
             find.text('Terms').hitTestable(),
             250,
+            scrollable: find.byType(Scrollable).first,
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           await capture('-catalogue');
         }
-        // Preserve the existing whole-card history action after restyling.
-        await tester.scrollUntilVisible(
-          find.text('Alex Tan').hitTestable(),
-          -250,
+        await Scrollable.ensureVisible(
+          tester.element(find.byKey(const ValueKey('wallet-search'))),
+          alignment: 0,
         );
+        await tester.pumpAndSettle();
+        await capture('-wallets');
+        // Preserve the existing whole-card history action after restyling.
+        await tester.ensureVisible(find.text('Alex Tan'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Alex Tan'));
         await tester.pumpAndSettle();

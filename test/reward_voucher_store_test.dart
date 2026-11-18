@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:ecocycle/src/services/reward_voucher_store.dart';
+import 'package:ecocycle/src/services/reward_store.dart';
 import 'package:ecocycle/src/models/reward_voucher_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -18,6 +19,44 @@ void main() {
   });
   tearDown(() => fixture.client.dispose());
   test(
+    'failed publication reports the saved voucher without creating it again',
+    () async {
+      await fixture.signIn();
+      var creations = 0;
+      fixture.extraResponder = (r) async {
+        if (r.url.path.endsWith('admin_save_reward_offer')) {
+          creations++;
+          return http.Response(
+            '"created-offer"',
+            200,
+            request: r,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (r.url.path.endsWith('admin_publish_reward_offer')) {
+          return http.Response(
+            '{"code":"XX000","message":"Unavailable"}',
+            500,
+            request: r,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return null;
+      };
+      await expectLater(
+        store.createOffer({'title': 'Test'}),
+        throwsA(
+          isA<RewardException>().having(
+            (e) => e.message,
+            'message',
+            contains('Voucher saved, but publishing could not be confirmed'),
+          ),
+        ),
+      );
+      expect(creations, 1);
+    },
+  );
+  test(
     'admin offer mutations send complete typed snapshots and dedicated RPCs',
     () async {
       await fixture.signIn();
@@ -27,7 +66,9 @@ void main() {
           jsonDecode(r.body) as Map,
         );
         return http.Response(
-          'null',
+          r.url.path.endsWith('admin_save_reward_offer')
+              ? '"new-offer-id"'
+              : 'null',
           200,
           request: r,
           headers: {'content-type': 'application/json'},
@@ -47,6 +88,10 @@ void main() {
       final edit = requests['admin_save_reward_offer'];
       // The later create uses the same save API with no historical identity.
       expect(edit, {'p_offer': data});
+      expect(requests['admin_publish_reward_offer'], {
+        'p_offer_id': 'new-offer-id',
+        'p_active': true,
+      });
       expect(requests['admin_change_reward_offer_state'], {
         'p_offer_id': offer.offerId,
         'p_active': false,

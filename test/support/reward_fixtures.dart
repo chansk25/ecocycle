@@ -119,7 +119,11 @@ class MemoryRewardStore implements RewardStore {
   }
 
   @override
-  Future<RewardPage<RewardAccount>> accounts({String? after}) async {
+  Future<RewardPage<RewardAccount>> accounts({
+    String? after,
+    String search = '',
+    int limit = 5,
+  }) async {
     if (failure != null) throw failure!;
     return RewardPage([account], false);
   }

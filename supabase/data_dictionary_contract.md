@@ -1,16 +1,5 @@
 # Project 1 section 4.2.2 data contract
 
-## Admin dashboard weekly activity — 18 November 2026
-
-`public.admin_dashboard_weekly_activity()` returns a read-only, active-admin projection.
-The seven dates span today and the six preceding calendar days in Asia/Kuala_Lumpur.
-Each day provides real, demo and unverified counts for completed pickups (task completion),
-paid orders (payment time, including orders subsequently refunded), and accepted deposits
-(verification time, falling back to deposit time for older records). The chart excludes
-unverified sources in both modes. Pickup classification uses recorded arrival, handover,
-early-start and seed evidence. Order classification uses Stripe Checkout session mode.
-Deposits use the stored `disposal_record.is_demo` flag. No stored attributes are added.
-
 ## Smart Bin/reward notifications — applied 18 November 2026
 
 Rechecked the original extracted Project 1 section 4.2.2 reward account,

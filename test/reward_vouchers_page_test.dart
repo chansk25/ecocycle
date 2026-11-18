@@ -92,8 +92,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(vouchers.redemptions, 1);
       expect(find.text('1500 points'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Status: issued'), 120);
-      expect(find.text('Status: issued'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Available'), 120);
+      expect(find.text('Available'), findsOneWidget);
     },
   );
   testWidgets(
