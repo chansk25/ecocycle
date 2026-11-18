@@ -1,5 +1,34 @@
 # Project 1 section 4.2.2 data contract
 
+## Admin dashboard weekly activity — 18 November 2026
+
+`public.admin_dashboard_weekly_activity()` returns a read-only, active-admin projection.
+The seven dates span today and the six preceding calendar days in Asia/Kuala_Lumpur.
+Each day provides real, demo and unverified counts for completed pickups (task completion),
+paid orders (payment time, including orders subsequently refunded), and accepted deposits
+(verification time, falling back to deposit time for older records). The chart excludes
+unverified sources in both modes. Pickup classification uses recorded arrival, handover,
+early-start and seed evidence. Order classification uses Stripe Checkout session mode.
+Deposits use the stored `disposal_record.is_demo` flag. No stored attributes are added.
+
+## Customer wallet search and paging — applied 18 November 2026
+
+Rechecked Project 1 section 4.2.2 reward account/transaction tables against
+`artifacts/data-dictionary-2026-11-02/source/report_all_tables.json` and the
+approved mappings below. All five original wallet attributes remain; no model,
+table, column or stored attribute is added, removed or renamed.
+
+`reward_wallet_admin_search_20261118.sql` adds one admin-only read function.
+Name/email filtering uses existing `profiles.display_name` and `profiles.email`
+before cursor pagination. The response retains the original account attributes
+and existing display-name/status/role projection; it does not return email or
+credentials. The original `admin_reward_accounts` function stays unchanged.
+The five-row limit, search text, previous-page cursors and loading/error state
+are client state. See [implementation and checks](../docs/reward_wallet_admin_search_20261118.md).
+Only this SQL file was applied after separate owner approval. Read-only checks
+confirmed the exact function body, restricted grants and unchanged original RPC,
+wallet columns, wallet records and reward ledger.
+
 ## Smart Bin/reward notifications — applied 18 November 2026
 
 Rechecked the original extracted Project 1 section 4.2.2 reward account,
