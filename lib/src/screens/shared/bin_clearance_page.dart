@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collector_schedule.dart';
@@ -34,7 +35,8 @@ class BinClearanceLink extends StatelessWidget {
       trailing: const Icon(Icons.chevron_right),
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute<void>(
+        StaffAppearance.route<void>(
+          context,
           builder: (_) =>
               BinClearancePage(admin: admin, bin: bin, history: history),
         ),
@@ -162,7 +164,8 @@ class _BinClearancePageState extends State<BinClearancePage> {
   Future<void> choose(BinClearance t) async {
     final choice = await Navigator.push<String>(
       context,
-      MaterialPageRoute(
+      StaffAppearance.route(
+        context,
         builder: (_) => ClearanceAssignmentPage(task: t, store: store),
       ),
     );
@@ -273,7 +276,10 @@ class _BinClearancePageState extends State<BinClearancePage> {
         Icons.map_outlined,
         () => Navigator.push<void>(
           context,
-          MaterialPageRoute(builder: (_) => SmartBinNavigationPage(bin: t.bin)),
+          StaffAppearance.route(
+            context,
+            builder: (_) => SmartBinNavigationPage(bin: t.bin),
+          ),
         ),
         secondary: true,
       );
@@ -323,47 +329,29 @@ class _BinClearancePageState extends State<BinClearancePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SoftIcon(
-                icon: Icons.delete_outline_rounded,
-                color: context.colors.green,
-                size: 44,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t.location,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: context.colors.ink,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          t.code,
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 13,
-                          ),
-                        ),
-                        StatusBadge(t.label, color: statusColor),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          StaffTaskHeading(
+            kind: 'Bin clearance',
+            icon: Icons.delete_outline_rounded,
+            title: t.location,
+            reference: t.code,
+            status: t.label,
+            statusColor: statusColor,
           ),
+          const Divider(height: 24),
+          if (row['time_slot'] != null)
+            InfoRow(
+              label: 'Scheduled shift',
+              value: [
+                if (day != null) formatDay(day),
+                row['time_slot'],
+              ].join(' · '),
+            ),
+          InfoRow(label: 'Location', value: row['address'] as String),
+          if (row['time_slot'] != null)
+            InfoRow(
+              label: 'Collector',
+              value: row['collector_name'] as String? ?? 'Assigned staff',
+            ),
           if (fill != null) ...[
             const SizedBox(height: 16),
             Row(
@@ -392,21 +380,6 @@ class _BinClearancePageState extends State<BinClearancePage> {
               color: fill >= 90 ? context.colors.amber : context.colors.green,
               semanticsLabel: 'Bin fill level',
               semanticsValue: '$fill%',
-            ),
-          ],
-          const Divider(height: 28),
-          InfoRow(label: 'Location', value: row['address'] as String),
-          if (row['time_slot'] != null) ...[
-            InfoRow(
-              label: 'Scheduled shift',
-              value: [
-                if (day != null) formatDay(day),
-                row['time_slot'],
-              ].join(' · '),
-            ),
-            InfoRow(
-              label: 'Collector',
-              value: row['collector_name'] as String? ?? 'Assigned staff',
             ),
           ],
           if (!admin &&
@@ -635,12 +608,22 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
               children: [
                 for (final row in rows)
                   Card(
+                    color: selected == row['schedule_id']
+                        ? context.colors.greenSoft
+                        : context.colors.panel,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                      side: BorderSide(
+                        color: selected == row['schedule_id']
+                            ? context.colors.green
+                            : context.colors.lineSoft,
+                      ),
+                    ),
                     child: ListTile(
-                      shape: const RoundedRectangleBorder(),
                       selected: selected == row['schedule_id'],
                       leading: Icon(
                         selected == row['schedule_id']
-                            ? Icons.radio_button_checked
+                            ? Icons.check_circle_outline
                             : Icons.radio_button_off,
                       ),
                       title: Text(

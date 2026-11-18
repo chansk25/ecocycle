@@ -151,7 +151,14 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
       _position = sample;
       _locationError = null;
     });
-    if (_mapReady && _following) _mapController.move(sample.point, 16);
+    if (_mapReady && _following) {
+      final camera = _mapController.camera;
+      // The marker and distance update for every fix. Ignore GPS jitter when following.
+      if (const Distance().as(LengthUnit.Meter, camera.center, sample.point) >=
+          8) {
+        _mapController.move(sample.point, camera.zoom);
+      }
+    }
     if (!_hasRouteGps(sample) || _routing) return;
     final now = DateTime.now();
     final elapsed = _requestedAt == null

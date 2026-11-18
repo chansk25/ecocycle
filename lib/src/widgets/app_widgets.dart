@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'staff_interactions.dart';
 import 'eco_brand_mark.dart';
 export '../theme/appearance.dart';
 
@@ -356,6 +357,20 @@ class SurfaceCard extends StatelessWidget {
       padding: padding.add(const EdgeInsets.all(1)),
       child: child,
     );
+    if (onTap != null && StaffAppearance.active(context)) {
+      return Container(
+        width: double.infinity,
+        margin: margin,
+        child: StaffActionSurface(
+          onTap: onTap,
+          radius: AppRadii.lg,
+          fill: color ?? context.colors.panel,
+          outline: context.colors.lineSoft,
+          lift: true,
+          child: content,
+        ),
+      );
+    }
     return Container(
       width: double.infinity,
       margin: margin,
@@ -453,6 +468,67 @@ class PartBadge extends StatelessWidget {
   }
 }
 
+/// Identifies a field visit before its schedule, location and next action.
+class StaffTaskHeading extends StatelessWidget {
+  const StaffTaskHeading({
+    super.key,
+    required this.kind,
+    required this.icon,
+    required this.title,
+    required this.reference,
+    required this.status,
+    required this.statusColor,
+  });
+
+  final String kind, title, reference, status;
+  final IconData icon;
+  final Color statusColor;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SoftIcon(icon: icon, color: context.colors.green, size: 40),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  kind,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: context.colors.muted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                StatusBadge(status, color: statusColor),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: context.colors.ink,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              reference,
+              style: TextStyle(color: context.colors.muted, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 class StatusBadge extends StatelessWidget {
   const StatusBadge(this.label, {super.key, required this.color});
 
@@ -462,6 +538,17 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = context.colors.tone(this.color);
+    final statusText = Text(
+      label,
+      key: ValueKey(label),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: color,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w800,
+      ),
+    );
     return AnimatedContainer(
       duration: AppMotion.of(context, AppMotion.fast),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
@@ -480,16 +567,14 @@ class StatusBadge extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: context.colors.tone(color),
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+            child: StaffAppearance.active(context)
+                ? AnimatedSwitcher(
+                    duration: AppMotion.of(context, AppMotion.fast),
+                    layoutBuilder: (current, previous) =>
+                        current ?? const SizedBox.shrink(),
+                    child: statusText,
+                  )
+                : statusText,
           ),
         ],
       ),

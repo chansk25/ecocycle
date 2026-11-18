@@ -16,6 +16,7 @@ import '../../services/marketplace_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/staff_interactions.dart';
 
 enum DashboardQueue { transfers, shipping, reviews, certificates }
 
@@ -455,15 +456,19 @@ class _DashboardAttention extends StatelessWidget {
       final oldest = known?.firstOrNull;
       final subtitle = times == null
           ? (loading ? 'Loading…' : 'Count unavailable')
-          : times.isEmpty
-          ? detail
+          : detail;
+      final waiting = times == null || times.isEmpty
+          ? null
           : oldest == null || known!.length != times.length
-          ? '$detail · Time unavailable'
-          : '$detail · Oldest ${_wait(oldest)}';
-      return Material(
-        type: MaterialType.transparency,
+          ? 'Waiting time unavailable'
+          : _wait(oldest);
+      return StaffActionSurface(
+        onTap: onOpen == null ? null : () => onOpen!(queue),
         child: ListTile(
-          contentPadding: EdgeInsets.zero,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 3,
+          ),
           minLeadingWidth: 32,
           horizontalTitleGap: 12,
           leading: Container(
@@ -479,9 +484,23 @@ class _DashboardAttention extends StatelessWidget {
             label,
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
-          subtitle: Text(
-            subtitle,
-            style: TextStyle(fontSize: 12, color: context.colors.muted),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: 12, color: context.colors.muted),
+              ),
+              if (waiting != null)
+                Text(
+                  waiting,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: context.colors.ink,
+                  ),
+                ),
+            ],
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -491,7 +510,9 @@ class _DashboardAttention extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: context.colors.ink,
+                  color: times?.isNotEmpty == true
+                      ? context.colors.ink
+                      : context.colors.muted,
                 ),
               ),
               const SizedBox(width: 4),
@@ -502,7 +523,6 @@ class _DashboardAttention extends StatelessWidget {
               ),
             ],
           ),
-          onTap: onOpen == null ? null : () => onOpen!(queue),
         ),
       );
     }
@@ -568,9 +588,12 @@ class _DashboardAttention extends StatelessWidget {
 
   String _wait(DateTime start) {
     final elapsed = DateTime.now().difference(start);
-    if (elapsed.inDays >= 1) return '${elapsed.inDays}d';
-    if (elapsed.inHours >= 1) return '${elapsed.inHours}h';
-    if (elapsed.inMinutes >= 1) return '${elapsed.inMinutes}m';
-    return 'Just now';
+    final (value, unit) = elapsed.inDays > 0
+        ? (elapsed.inDays, 'day')
+        : elapsed.inHours > 0
+        ? (elapsed.inHours, 'hour')
+        : (elapsed.inMinutes, 'minute');
+    if (value <= 0) return 'Waiting less than a minute';
+    return 'Waiting $value $unit${value == 1 ? '' : 's'}';
   }
 }

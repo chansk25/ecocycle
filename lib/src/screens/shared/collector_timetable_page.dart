@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'bin_clearance_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collector_schedule.dart';
@@ -126,7 +127,8 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
   }) async {
     if (_data == null) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      StaffAppearance.route<void>(
+        context,
         builder: (_) => CollectionPlanningPage(
           collectors: _data!.collectors,
           store: widget.planningStore,
@@ -483,7 +485,8 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         onTap: entry?.binCode != null
             ? () => Navigator.push<void>(
                 context,
-                MaterialPageRoute(
+                StaffAppearance.route(
+                  context,
                   builder: (_) => BinClearancePage(
                     admin: widget.admin,
                     bin: entry!.binCode,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/notification_data.dart';
 import '../../models/app_models.dart';
@@ -323,5 +324,5 @@ Future<void> openNotificationDestination(
   };
   await Navigator.of(
     context,
-  ).push<void>(MaterialPageRoute(builder: (_) => page));
+  ).push<void>(StaffAppearance.route(context, builder: (_) => page));
 }

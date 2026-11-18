@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/buyback_payment.dart';
 import '../../models/service_flow_data.dart';
@@ -158,7 +159,8 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
                           onPressed: () async {
                             await Navigator.push(
                               context,
-                              MaterialPageRoute<void>(
+                              StaffAppearance.route<void>(
+                                context,
                                 builder: (_) => BuybackPaymentPage(
                                   bookingId: p.bookingId,
                                   admin: true,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'staff_interactions.dart';
 import '../screens/customer/collection_review_page.dart';
 import '../services/onsite_collection_store.dart';
 import '../theme/app_icons.dart';
@@ -24,7 +25,8 @@ class InspectionReviewButton extends StatelessWidget {
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: () async {
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        StaffAppearance.route<void>(
+          context,
           builder: (_) => CollectionReviewPage(
             bookingId: bookingId,
             store: store,

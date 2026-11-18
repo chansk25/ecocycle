@@ -1,5 +1,6 @@
 import '../shared/bin_clearance_page.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import '../../theme/app_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -399,7 +400,8 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                     onPressed: data.owner == null || data.accessDenied
                         ? null
                         : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            StaffAppearance.route<void>(
+                              context,
                               builder: (_) => const SmartBinDemoPage(),
                             ),
                           ),

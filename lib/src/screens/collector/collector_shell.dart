@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 
 import '../../models/app_models.dart';
 import '../../services/home_collection_store.dart';
@@ -57,24 +58,26 @@ class _CollectorShellState extends State<CollectorShell> {
   ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      bottom: false,
-      child: TabSwitchTransition(
-        index: index,
-        child: HomeCollectionCollectorPage(
-          view: index,
-          store: widget.collectionStore,
-          notificationStore: widget.notificationStore,
-          scheduleStore: widget.scheduleStore,
-          onOpenTasks: () => setState(() => index = 0),
+  Widget build(BuildContext context) => StaffAppearance(
+    child: Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: TabSwitchTransition(
+          index: index,
+          child: HomeCollectionCollectorPage(
+            view: index,
+            store: widget.collectionStore,
+            notificationStore: widget.notificationStore,
+            scheduleStore: widget.scheduleStore,
+            onOpenTasks: () => setState(() => index = 0),
+          ),
         ),
       ),
-    ),
-    bottomNavigationBar: EcoBottomNav(
-      selectedIndex: index,
-      onSelected: (value) => setState(() => index = value),
-      items: navItems,
+      bottomNavigationBar: EcoBottomNav(
+        selectedIndex: index,
+        onSelected: (value) => setState(() => index = value),
+        items: navItems,
+      ),
     ),
   );
 }

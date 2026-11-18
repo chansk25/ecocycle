@@ -633,7 +633,12 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                     onPressed: _busy || _checkingPhoto || _loadingPreview
                         ? null
                         : _submit,
-                    icon: const Icon(AppIcons.send),
+                    icon: _busy
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(AppIcons.send),
                     label: Text(
                       _busy
                           ? 'Sending...'

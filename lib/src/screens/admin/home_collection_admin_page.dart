@@ -2,6 +2,7 @@ import '../shared/bin_clearance_page.dart';
 import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/home_collection_data.dart';
@@ -167,7 +168,8 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   Future<void> _markPayoutPaid(CollectionJob job) async {
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(
+      StaffAppearance.route<void>(
+        context,
         builder: (_) => BuybackPaymentPage(
           bookingId: job.bookingId,
           admin: true,
@@ -352,8 +354,14 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     DropdownButtonFormField<String>(
                       initialValue: selected,
                       isExpanded: true,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Available collector',
+                        prefixIcon: selected == null
+                            ? null
+                            : Icon(
+                                Icons.check_circle_outline,
+                                color: context.colors.green,
+                              ),
                       ),
                       items: [
                         for (final option in free)
@@ -1043,75 +1051,73 @@ class _QueueRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: selected
+  Widget build(BuildContext context) => StaffActionSurface(
+    fill: selected
         ? context.colors.greenSoft.withValues(alpha: 0.55)
         : context.colors.panel,
-    child: InkWell(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.colors.line)),
-        ),
-        padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-        child: Row(
-          children: [
-            Container(
-              width: 37,
-              height: 37,
-              decoration: BoxDecoration(
-                color: selected ? context.colors.panel : context.colors.bg,
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-              ),
-              child: Icon(
-                AppIcons.devices,
-                color: context.colors.green,
-                size: 19,
-              ),
+    onTap: onTap,
+    child: Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.colors.line)),
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+      child: Row(
+        children: [
+          Container(
+            width: 37,
+            height: 37,
+            decoration: BoxDecoration(
+              color: selected ? context.colors.panel : context.colors.bg,
+              borderRadius: BorderRadius.circular(AppRadii.sm),
             ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    job.customerName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    job.deviceName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: context.colors.muted, fontSize: 12),
-                  ),
-                ],
-              ),
+            child: Icon(
+              AppIcons.devices,
+              color: context.colors.green,
+              size: 19,
             ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${job.pickupDate.day}/${job.pickupDate.month} ${job.pickupTime}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  job.customerName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
-                  collectionStatusLabel(job.bookingStatus),
-                  style: TextStyle(color: context.colors.green, fontSize: 11),
+                  job.deviceName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ],
             ),
-            const SizedBox(width: 5),
-            Icon(AppIcons.chevronRight, size: 18, color: context.colors.muted),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${job.pickupDate.day}/${job.pickupDate.month} ${job.pickupTime}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                collectionStatusLabel(job.bookingStatus),
+                style: TextStyle(color: context.colors.green, fontSize: 11),
+              ),
+            ],
+          ),
+          const SizedBox(width: 5),
+          Icon(AppIcons.chevronRight, size: 18, color: context.colors.muted),
+        ],
       ),
     ),
   );
@@ -1410,7 +1416,7 @@ class _AdminJobCard extends StatelessWidget {
                 job.bookingStatus == 'assigned')
               FilledButton.icon(
                 onPressed: busy ? null : onAssign,
-                icon: const Icon(AppIcons.userPlus),
+                icon: _icon(AppIcons.userPlus, 'Assigning…'),
                 label: Text(
                   job.collectorId == null ? 'Assign collector' : 'Reassign',
                 ),

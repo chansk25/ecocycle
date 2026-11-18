@@ -59,6 +59,7 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
   Future<void> _scan() async {
     setState(() {
       _scanning = true;
+      _scanned = false;
       _error = null;
     });
     try {
@@ -125,6 +126,7 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
         widget.onVerified(result);
       } else {
         _code.clear();
+        _scanned = false;
         setState(
           () => _error = result.attemptsLeft <= 0
               ? 'Too many wrong codes. Ask the customer to tap New code.'
@@ -172,7 +174,10 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
         TextField(
           key: const Key('handover-code-field'),
           controller: _code,
-          enabled: !_busy,
+          onChanged: (_) {
+            if (_scanned) setState(() => _scanned = false);
+          },
+          enabled: !_busy && !_scanning,
           textAlign: TextAlign.center,
           keyboardType: TextInputType.number,
           maxLength: 6,
@@ -187,6 +192,7 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
             counterText: '',
           ),
         ),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           key: const Key('scan-handover-qr'),
           onPressed: _busy || _scanning ? null : _scan,
@@ -199,24 +205,43 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
               : const Icon(AppIcons.qrScan),
           label: Text(_scanning ? 'Reading QR code...' : 'Scan QR code'),
         ),
-        if (_scanned)
-          Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text(
-              'Code filled from the QR code. Record the serial, then verify.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.colors.greenDeep,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+        AnimatedSize(
+          duration: AppMotion.of(context, AppMotion.fast),
+          alignment: Alignment.topCenter,
+          child: _scanned
+              ? Semantics(
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          AppIcons.check,
+                          color: context.colors.green,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Code filled from the QR code. Record the serial, then verify.',
+                            style: TextStyle(
+                              color: context.colors.greenDeep,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
         const SizedBox(height: 10),
         TextField(
           key: const Key('handover-serial-field'),
           controller: _serial,
-          enabled: !_busy,
+          enabled: !_busy && !_scanning,
           maxLength: 40,
           textCapitalization: TextCapitalization.characters,
           decoration: const InputDecoration(
@@ -239,14 +264,14 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
         const SizedBox(height: 12),
         FilledButton.icon(
           key: const Key('verify-handover'),
-          onPressed: _busy ? null : _verify,
+          onPressed: _busy || _scanning ? null : _verify,
           icon: const Icon(AppIcons.shieldCheck),
           label: Text(_busy ? 'Checking...' : 'Verify handover'),
         ),
         if (_demoVerifyEnabled)
           TextButton(
             key: const Key('demo-verify'),
-            onPressed: _busy ? null : () => _verify(demo: true),
+            onPressed: _busy || _scanning ? null : () => _verify(demo: true),
             child: const Text('Demo: skip code check'),
           ),
       ],

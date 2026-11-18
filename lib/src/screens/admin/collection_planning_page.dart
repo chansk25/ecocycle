@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collection_planning.dart';
@@ -35,6 +36,7 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
       widget.store ?? SupabaseCollectionPlanningStore(Supabase.instance.client);
   CollectionPlanningData? data;
   bool busy = false;
+  String? pendingAction;
   String? error, collectorId, areaId;
   int tab = 1;
   late String mode = widget.initialMode;
@@ -136,9 +138,12 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
     Future<void> Function() action,
     String message, {
     bool reload = false,
+    String? actionName,
   }) async {
+    if (busy) return;
     setState(() {
       busy = true;
+      pendingAction = actionName;
       error = null;
     });
     try {
@@ -155,7 +160,12 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
         );
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() {
+          busy = false;
+          pendingAction = null;
+        });
+      }
     }
   }
 
@@ -191,6 +201,7 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
         'auto_extend': autoExtend,
       }),
       'Template saved. Preview before publishing working hours.',
+      actionName: 'template',
       reload: true,
     );
   }
@@ -254,10 +265,14 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
     if (plan?.canPublish != true || plannedRequest == null) return;
     final request = Map<String, dynamic>.from(plannedRequest!);
     final token = plan!.token;
-    await act(() async {
-      await store.publish(request, token);
-      if (mounted) setState(clearPreview);
-    }, 'Schedule published. Collector notified once for this batch.');
+    await act(
+      () async {
+        await store.publish(request, token);
+        if (mounted) setState(clearPreview);
+      },
+      'Schedule published. Collector notified once for this batch.',
+      actionName: 'publish',
+    );
   }
 
   Widget section(String title, String subtitle) => Padding(
@@ -579,7 +594,12 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
                 children: [
                   FilledButton.icon(
                     onPressed: busy ? null : saveTemplate,
-                    icon: const Icon(Icons.save_outlined),
+                    icon: pendingAction == 'template'
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
                     label: const Text('Save weekly template'),
                   ),
                   OutlinedButton.icon(
@@ -759,7 +779,12 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
                   ),
                 FilledButton.icon(
                   onPressed: busy || !plan!.canPublish ? null : publish,
-                  icon: const Icon(Icons.publish_outlined),
+                  icon: pendingAction == 'publish'
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.publish_outlined),
                   label: const Text('Publish reviewed schedule'),
                 ),
               ],
@@ -887,7 +912,8 @@ class _AreaEditorState extends State<_AreaEditor> {
   Future<void> pick() async {
     final a = double.tryParse(lat.text), b = double.tryParse(lng.text);
     final selection = await Navigator.of(context).push<PickupMapSelection>(
-      MaterialPageRoute(
+      StaffAppearance.route(
+        context,
         builder: (_) => PickupMapPicker(
           initialPoint: a == null || b == null ? null : LatLng(a, b),
         ),

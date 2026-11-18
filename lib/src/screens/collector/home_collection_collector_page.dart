@@ -4,6 +4,7 @@ import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -465,7 +466,8 @@ class _HomeCollectionCollectorPageState
     }
     if (!mounted) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      StaffAppearance.route(
+        context,
         builder: (_) => CollectorNavigationPage(
           job: job,
           positionSource: positionSource,
@@ -538,7 +540,8 @@ class _HomeCollectionCollectorPageState
   Future<void> _inspect(CollectionJob job) async {
     if (!_isVerified(job)) {
       final verified = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
+        StaffAppearance.route(
+          context,
           builder: (_) => HandoverVerificationPage(job: job, store: store),
         ),
       );
@@ -549,7 +552,8 @@ class _HomeCollectionCollectorPageState
       );
     }
     final submitted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      StaffAppearance.route(
+        context,
         builder: (_) => OnsiteInspectionPage(
           job: job,
           store: onsiteStore,
@@ -582,7 +586,8 @@ class _HomeCollectionCollectorPageState
 
   Future<void> _reportException(CollectionJob job) async {
     final submitted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      StaffAppearance.route(
+        context,
         builder: (_) => PickupExceptionReportPage(
           job: job,
           store: exceptionStore,
@@ -840,7 +845,8 @@ class _HomeCollectionCollectorPageState
         ),
       ),
       const SizedBox(height: 18),
-      SizedBox(
+      Padding(
+        padding: EdgeInsets.only(bottom: _journeyProgress == null ? 0 : 16),
         child: _journeyProgress == null
             ? const SizedBox.shrink()
             : SurfaceCard(
@@ -868,9 +874,10 @@ class _HomeCollectionCollectorPageState
                 ),
               ),
       ),
-      const SizedBox(height: 16),
-      if (widget.view == 0 || widget.view == 1)
+      if (widget.view == 0 || widget.view == 1) ...[
         const BinClearanceLink(admin: false),
+        const SizedBox(height: 12),
+      ],
       switch (widget.view) {
         1 => _routeView(),
         2 => _verifyView(),
@@ -940,6 +947,7 @@ class _HomeCollectionCollectorPageState
             ),
           for (final job in jobs) ...[
             _CollectorJobCard(
+              key: ValueKey(job.bookingId),
               job: job,
               onsiteStore: widget.onsiteStore,
               onRefresh: _refresh,
@@ -1479,7 +1487,7 @@ class _HomeCollectionCollectorPageState
             decoration: BoxDecoration(
               gradient: AppGradients.brand,
               borderRadius: BorderRadius.circular(AppRadii.lg),
-              boxShadow: AppShadows.glow(AppColors.green),
+              boxShadow: AppShadows.card,
             ),
             child: Row(
               children: [
@@ -1556,7 +1564,8 @@ class _HomeCollectionCollectorPageState
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
+              StaffAppearance.route<void>(
+                context,
                 builder: (routeContext) => Scaffold(
                   appBar: AppBar(title: const Text('My schedule')),
                   body: CollectorTimetablePage(
@@ -1591,6 +1600,7 @@ class _HomeCollectionCollectorPageState
 
 class _CollectorJobCard extends StatelessWidget {
   const _CollectorJobCard({
+    super.key,
     required this.job,
     required this.busy,
     required this.onAdvance,
@@ -1629,37 +1639,15 @@ class _CollectorJobCard extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    job.deviceName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    job.reference,
-                    style: TextStyle(color: context.colors.muted, fontSize: 11),
-                  ),
-                ],
-              ),
-              StatusBadge(
-                collectionStatusLabel(job.taskStatus ?? job.bookingStatus),
-                color: job.bookingStatus == 'completed'
-                    ? AppColors.green
-                    : AppColors.blue,
-              ),
-            ],
+          child: StaffTaskHeading(
+            kind: 'Home pickup',
+            icon: AppIcons.truck,
+            title: job.deviceName,
+            reference: job.reference,
+            status: collectionStatusLabel(job.taskStatus ?? job.bookingStatus),
+            statusColor: job.bookingStatus == 'completed'
+                ? AppColors.green
+                : AppColors.blue,
           ),
         ),
         Divider(height: 1, color: context.colors.line),
@@ -1672,65 +1660,19 @@ class _CollectorJobCard extends StatelessWidget {
                 _TaskProgress(status: job.taskStatus ?? 'assigned'),
                 const SizedBox(height: 14),
               ],
-              Wrap(
-                spacing: 12,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        AppIcons.user,
-                        color: context.colors.muted,
-                        size: 17,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          job.customerName,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    job.pickupTime,
-                    style: TextStyle(
-                      color: context.colors.green,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
+              InfoRow(
+                label: 'Scheduled pickup',
+                value: '${formatDay(job.pickupDate)} · ${job.pickupTime}',
               ),
-              const SizedBox(height: 10),
               InfoRow(label: 'Address', value: job.pickupAddress),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(
-                    AppIcons.calendarEvent,
-                    color: context.colors.muted,
-                    size: 17,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${job.pickupDate.day}/${job.pickupDate.month}/${job.pickupDate.year}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
-              ),
+              InfoRow(label: 'Customer', value: job.customerName),
               if (job.estimatedPrice != null) ...[
                 const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.only(left: 25),
-                  child: Text(
-                    'RM ${job.estimatedPrice!.toStringAsFixed(0)} estimated',
-                    style: TextStyle(
-                      color: context.colors.green,
-                      fontWeight: FontWeight.w900,
-                    ),
+                Text(
+                  'RM ${job.estimatedPrice!.toStringAsFixed(0)} estimated',
+                  style: TextStyle(
+                    color: context.colors.green,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
@@ -1903,7 +1845,7 @@ class _ShiftBanner extends StatelessWidget {
     decoration: BoxDecoration(
       gradient: AppGradients.brand,
       borderRadius: BorderRadius.circular(AppRadii.lg),
-      boxShadow: AppShadows.glow(AppColors.green),
+      boxShadow: AppShadows.card,
     ),
     child: Row(
       children: [
@@ -1979,21 +1921,28 @@ class _TaskProgress extends StatelessWidget {
       'arrived' => 3,
       _ => 1,
     };
-    return Row(
-      children: [
-        for (var i = 1; i <= 3; i++) ...[
-          Expanded(
-            child: Container(
-              height: 5,
-              decoration: BoxDecoration(
-                color: i <= stage ? AppColors.green : context.colors.line,
-                borderRadius: BorderRadius.circular(4),
+    return Semantics(
+      label: 'Pickup progress',
+      value: 'Step $stage of 3',
+      child: Row(
+        children: [
+          for (var i = 1; i <= 3; i++) ...[
+            Expanded(
+              child: AnimatedContainer(
+                duration: AppMotion.of(context, AppMotion.fast),
+                height: 5,
+                decoration: BoxDecoration(
+                  color: i <= stage
+                      ? context.colors.green
+                      : context.colors.lineSoft,
+                  borderRadius: BorderRadius.circular(4),
+                ),
               ),
             ),
-          ),
-          if (i < 3) const SizedBox(width: 5),
+            if (i < 3) const SizedBox(width: 5),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

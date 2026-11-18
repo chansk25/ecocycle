@@ -2,6 +2,7 @@ import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/app_models.dart';
@@ -144,7 +145,8 @@ class _NotificationBellState extends State<NotificationBell>
     final store = _store;
     if (store == null) return;
     final selectedTask = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
+      StaffAppearance.route(
+        context,
         builder: (_) => NotificationCenterPage(store: store, role: widget.role),
       ),
     );

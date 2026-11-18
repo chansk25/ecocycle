@@ -2,6 +2,7 @@ import 'app_loading_indicator.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'staff_interactions.dart';
 
 import '../models/app_models.dart';
 import '../services/eco_repository.dart';
@@ -132,7 +133,8 @@ Future<void> showSmartBinMapDetails(
   String distanceMessage = 'Route unavailable',
   Future<double?>? distanceFuture,
 }) => Navigator.of(context).push<void>(
-  MaterialPageRoute<void>(
+  StaffAppearance.route<void>(
+    context,
     builder: (_) => SmartBinDetailsPage(
       bin: bin,
       navigationBuilder: navigationBuilder,

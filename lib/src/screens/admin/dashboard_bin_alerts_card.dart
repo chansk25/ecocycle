@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/service_flow_data.dart' show formatDayTime;
@@ -91,7 +92,8 @@ class _DashboardBinAlertsCardState extends State<DashboardBinAlertsCard> {
 
   Future<void> openList(_Display display) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      StaffAppearance.route<void>(
+        context,
         builder: (_) => Scaffold(
           appBar: AppBar(
             title: Text(
@@ -128,7 +130,8 @@ class _DashboardBinAlertsCardState extends State<DashboardBinAlertsCard> {
           widget.clearances ?? SupabaseClearanceStore(Supabase.instance.client);
       final task = alert.task!;
       final shift = await Navigator.of(context).push<String>(
-        MaterialPageRoute(
+        StaffAppearance.route(
+          context,
           builder: (_) => ClearanceAssignmentPage(task: task, store: store),
         ),
       );

@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/staff_interactions.dart';
 import '../../widgets/eco_brand_mark.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -186,78 +187,80 @@ class _AdminShellState extends State<AdminShell> {
   };
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final desktop = constraints.maxWidth >= 880;
-      final content = Column(
-        children: [
-          if (desktop)
-            _AdminTopBar(
-              section: navItems[index].label,
-              onLogout: _logout,
-              notificationStore: widget.notificationStore,
-            ),
-          Expanded(
-            child: TabSwitchTransition(
-              index: index,
-              child: KeyedSubtree(key: ValueKey(index), child: _page()),
-            ),
-          ),
-        ],
-      );
-      if (desktop) {
-        return Scaffold(
-          body: SafeArea(
-            child: Row(
-              children: [
-                AdminSideNav(
-                  selectedIndex: index,
-                  items: navItems,
-                  onSelected: (value) => _navigate(value),
-                  onLogout: _logout,
-                ),
-                Expanded(child: content),
-              ],
-            ),
-          ),
-        );
-      }
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(
-            navItems[index].label,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-          actions: [
-            const ThemeToggleButton(),
-            NotificationBell(
-              store: widget.notificationStore,
-              role: LoginRole.admin,
-            ),
-            IconButton(
-              tooltip: 'Log out',
-              onPressed: _logout,
-              icon: const Icon(AppIcons.logOut),
+  Widget build(BuildContext context) => StaffAppearance(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = constraints.maxWidth >= 880;
+        final content = Column(
+          children: [
+            if (desktop)
+              _AdminTopBar(
+                section: navItems[index].label,
+                onLogout: _logout,
+                notificationStore: widget.notificationStore,
+              ),
+            Expanded(
+              child: TabSwitchTransition(
+                index: index,
+                child: KeyedSubtree(key: ValueKey(index), child: _page()),
+              ),
             ),
           ],
-        ),
-        drawer: Drawer(
-          width: 250,
-          child: SafeArea(
-            child: AdminSideNav(
-              selectedIndex: index,
-              items: navItems,
-              onSelected: (value) {
-                Navigator.of(context).pop();
-                _navigate(value);
-              },
-              onLogout: _logout,
+        );
+        if (desktop) {
+          return Scaffold(
+            body: SafeArea(
+              child: Row(
+                children: [
+                  AdminSideNav(
+                    selectedIndex: index,
+                    items: navItems,
+                    onSelected: (value) => _navigate(value),
+                    onLogout: _logout,
+                  ),
+                  Expanded(child: content),
+                ],
+              ),
+            ),
+          );
+        }
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              navItems[index].label,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            actions: [
+              const ThemeToggleButton(),
+              NotificationBell(
+                store: widget.notificationStore,
+                role: LoginRole.admin,
+              ),
+              IconButton(
+                tooltip: 'Log out',
+                onPressed: _logout,
+                icon: const Icon(AppIcons.logOut),
+              ),
+            ],
+          ),
+          drawer: Drawer(
+            width: 250,
+            child: SafeArea(
+              child: AdminSideNav(
+                selectedIndex: index,
+                items: navItems,
+                onSelected: (value) {
+                  Navigator.of(context).pop();
+                  _navigate(value);
+                },
+                onLogout: _logout,
+              ),
             ),
           ),
-        ),
-        body: content,
-      );
-    },
+          body: content,
+        );
+      },
+    ),
   );
 }
 
@@ -331,15 +334,12 @@ class AdminSideNav extends StatelessWidget {
                   if (i == 1) const _NavSection('COLLECTION & MARKETPLACE'),
                   if (i == 6) const _NavSection('SMART BIN & REWARD'),
                   if (i == 9) const _NavSection('SYSTEM'),
-                  Material(
-                    color: i == selectedIndex
-                        ? const Color(0xFF214E45)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
-                    child: InkWell(
+                  Semantics(
+                    selected: i == selectedIndex,
+                    child: StaffActionSurface(
+                      fill: i == selectedIndex ? const Color(0xFF214E45) : null,
+                      focusColor: const Color(0xFF94E5C3),
                       onTap: () => onSelected(i),
-                      hoverColor: Colors.white.withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(AppRadii.sm),
                       child: SizedBox(
                         height: 42,
                         child: Row(
