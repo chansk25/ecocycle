@@ -92,7 +92,7 @@ class MemoryAdminOfferStore extends MemoryVoucherStore
       RewardOffer.fromMap({
         ...offerRow(id: 'created-${createdOffers.length}'),
         ...offer,
-        'is_active': false,
+        'is_active': true,
       }),
     ];
   }

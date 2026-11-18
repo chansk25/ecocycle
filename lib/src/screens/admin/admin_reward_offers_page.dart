@@ -5,6 +5,7 @@ import '../../models/reward_voucher_data.dart';
 import '../../services/reward_store.dart';
 import '../../services/reward_voucher_store.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/reward_publication_badge.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_loading_indicator.dart';
@@ -110,8 +111,9 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
       loading = false;
       error = failure;
     });
-    final expectedEpoch = failure == null ? epoch + 1 : epoch;
-    if (failure == null) await load();
+    final reload = failure == null || action == 'publish';
+    final expectedEpoch = reload ? epoch + 1 : epoch;
+    if (reload) await load();
     if (!mounted || requestOwner != store.userId || epoch != expectedEpoch) {
       return;
     }
@@ -158,14 +160,15 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
       await publish(offer, discardChanges: data['_discard_changes'] == true);
       return;
     }
-    if (offer != null && offer.isActive) {
+    if (offer == null || offer.isActive) {
       final yes = await showEcoConfirmation(
         context: context,
-        title: 'Save voucher changes?',
-        target: offer.title,
-        message:
-            'Changes apply to future redemptions. Existing customer vouchers keep their original terms.',
-        confirmLabel: 'Confirm changes',
+        title: offer == null ? 'Publish voucher?' : 'Save voucher changes?',
+        target: offer?.title ?? data['title'] as String,
+        message: offer == null
+            ? 'Make this voucher available for customers to redeem?'
+            : 'Changes apply to future redemptions. Existing customer vouchers keep their original terms.',
+        confirmLabel: offer == null ? 'Confirm publishing' : 'Confirm changes',
         canConfirm: () =>
             mounted && request == epoch && owner == store.userId && !busy,
       );
@@ -177,7 +180,7 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
       }
     }
     await perform(
-      offer == null ? 'create' : 'edit',
+      offer == null ? 'publish' : 'edit',
       () => offer == null
           ? store.createOffer(data)
           : store.editOffer(offer, data),
@@ -240,11 +243,12 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
         tooltip: 'Edit voucher',
         onPressed: busy ? null : () => edit(offer),
         icon: const Icon(Icons.edit_outlined, size: 22),
+        color: context.colors.ink,
       ),
       PopupMenuButton<String>(
         tooltip: 'More voucher actions',
         enabled: !busy,
-        icon: const Icon(Icons.more_vert),
+        icon: Icon(Icons.more_vert, color: context.colors.ink, size: 24),
         onSelected: (_) => delete(offer),
         itemBuilder: (_) => [
           PopupMenuItem(
@@ -350,11 +354,38 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
                       ),
                     ],
                   );
-                  final status = PartBadge(
-                    label: offer.isActive ? 'Published' : 'Inactive',
-                    color: offer.isActive ? AppColors.green : AppColors.muted,
+                  final summary = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      title,
+                      const SizedBox(height: 8),
+                      Text(
+                        '${offer.pointsCost} points · RM ${(offer.discountCents / 100).toStringAsFixed(2)} discount',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: context.colors.green,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Minimum order RM ${(offer.minimumSpendCents / 100).toStringAsFixed(2)} · Valid for ${offer.validityDays} days',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: context.colors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Redeemed ${offer.redeemedCount}${offer.stockLimit == null ? ' · Unlimited stock' : ' of ${offer.stockLimit}'}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: context.colors.muted,
+                        ),
+                      ),
+                    ],
                   );
-                  if (constraints.maxWidth < 420 ||
+                  final status = RewardPublicationBadge(active: offer.isActive);
+                  if (constraints.maxWidth < 820 ||
                       MediaQuery.textScalerOf(context).scale(1) > 1.2) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -367,44 +398,36 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        title,
+                        summary,
                       ],
                     );
                   }
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: title),
-                      const SizedBox(width: 10),
-                      status,
-                      const SizedBox(width: 8),
-                      offerActions(offer),
+                      Expanded(child: summary),
+                      const SizedBox(width: 24),
+                      SizedBox(
+                        width: 124,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            offerActions(offer),
+                            const SizedBox(height: 10),
+                            status,
+                          ],
+                        ),
+                      ),
                     ],
                   );
                 },
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${offer.pointsCost} points · RM ${(offer.discountCents / 100).toStringAsFixed(2)} discount',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: context.colors.green,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Minimum order RM ${(offer.minimumSpendCents / 100).toStringAsFixed(2)} · Valid for ${offer.validityDays} days',
-                style: TextStyle(fontSize: 13, color: context.colors.muted),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Redeemed ${offer.redeemedCount}${offer.stockLimit == null ? ' · Unlimited stock' : ' of ${offer.stockLimit}'}',
-                style: TextStyle(fontSize: 13, color: context.colors.muted),
               ),
               const SizedBox(height: 4),
               Material(
                 type: MaterialType.transparency,
                 child: ExpansionTile(
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
                   tilePadding: EdgeInsets.zero,
                   childrenPadding: const EdgeInsets.only(bottom: 12),
                   title: Text(
@@ -459,25 +482,40 @@ class _OfferDialogState extends State<_OfferDialog> {
   final form = GlobalKey<FormState>();
   late final Map<String, TextEditingController> fields;
   late final Map<String, String> initialFields;
+  late final Map<String, FocusNode> focus;
+  static const examples = {
+    'offer_key': 'e.g. rm5_voucher',
+    'title': 'e.g. RM5 voucher',
+    'points_cost': 'e.g. 500',
+    'discount_cents': 'e.g. 500',
+    'minimum_spend_cents': 'e.g. 700',
+    'validity_days': 'e.g. 30',
+    'stock_limit': 'e.g. 10',
+    'terms': 'e.g. One voucher per order.',
+  };
   StreamSubscription<String?>? auth;
   @override
   void initState() {
     super.initState();
     fields = {
       for (final e in {
-        'offer_key': widget.offer?.offerKey ?? 'marketplace_rm5',
-        'title': widget.offer?.title ?? 'RM5 Marketplace voucher',
-        'points_cost': widget.offer?.pointsCost.toString() ?? '500',
-        'discount_cents': widget.offer?.discountCents.toString() ?? '500',
-        'minimum_spend_cents':
-            widget.offer?.minimumSpendCents.toString() ?? '700',
-        'validity_days': widget.offer?.validityDays.toString() ?? '30',
+        'offer_key': widget.offer?.offerKey ?? '',
+        'title': widget.offer?.title ?? '',
+        'points_cost': widget.offer?.pointsCost.toString() ?? '',
+        'discount_cents': widget.offer?.discountCents.toString() ?? '',
+        'minimum_spend_cents': widget.offer?.minimumSpendCents.toString() ?? '',
+        'validity_days': widget.offer?.validityDays.toString() ?? '',
         'stock_limit': widget.offer?.stockLimit?.toString() ?? '',
-        'terms':
-            widget.offer?.terms ??
-            'One voucher per order. No cash change. Unpaid cancellations release the voucher. A verified full refund restores it only within its original validity. Points are not refunded.',
+        'terms': widget.offer?.terms ?? '',
       }.entries)
         e.key: TextEditingController(text: e.value),
+    };
+    focus = {
+      for (final key in fields.keys)
+        key: FocusNode()
+          ..addListener(() {
+            if (mounted) setState(() {});
+          }),
     };
     initialFields = {
       for (final entry in fields.entries) entry.key: entry.value.text,
@@ -492,6 +530,9 @@ class _OfferDialogState extends State<_OfferDialog> {
     auth?.cancel();
     for (final f in fields.values) {
       f.dispose();
+    }
+    for (final node in focus.values) {
+      node.dispose();
     }
     super.dispose();
   }
@@ -532,9 +573,23 @@ class _OfferDialogState extends State<_OfferDialog> {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: TextFormField(
+                  key: ValueKey('voucher-field-${e.key}'),
                   controller: e.value,
+                  focusNode: focus[e.key],
+                  minLines: e.key == 'terms' ? 2 : 1,
+                  maxLines: e.key == 'terms' ? 4 : 1,
+                  keyboardType: ['offer_key', 'title', 'terms'].contains(e.key)
+                      ? TextInputType.text
+                      : TextInputType.number,
                   readOnly: widget.offer != null && e.key == 'offer_key',
                   decoration: InputDecoration(
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    helperText: e.key == 'stock_limit'
+                        ? 'Blank = unlimited'
+                        : null,
+                    hintText: widget.offer == null && !focus[e.key]!.hasFocus
+                        ? examples[e.key]
+                        : null,
                     labelText: switch (e.key) {
                       'offer_key' => 'Offer key',
                       'title' => 'Title',
@@ -542,7 +597,7 @@ class _OfferDialogState extends State<_OfferDialog> {
                       'discount_cents' => 'Discount (cents)',
                       'minimum_spend_cents' => 'Minimum order (cents)',
                       'validity_days' => 'Validity (days)',
-                      'stock_limit' => 'Stock limit (blank = unlimited)',
+                      'stock_limit' => 'Stock limit',
                       _ => 'Terms',
                     },
                   ),
@@ -646,7 +701,7 @@ class _OfferDialogState extends State<_OfferDialog> {
     actions: [
       FilledButton(
         onPressed: save,
-        child: Text(widget.offer == null ? 'Save voucher' : 'Save changes'),
+        child: Text(widget.offer == null ? 'Publish' : 'Save changes'),
       ),
     ],
   );

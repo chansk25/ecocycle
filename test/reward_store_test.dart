@@ -59,7 +59,7 @@ class RewardHttpFixture {
           body = walletRow();
         case 'get_reward_history':
           body = {'rows': List.generate(21, transactionRow)};
-        case 'admin_reward_accounts':
+        case 'admin_search_reward_accounts':
           body = [walletRow()];
         case 'admin_list_reward_rules':
           body = [ruleRow()];
@@ -129,6 +129,37 @@ void main() {
       final request = fixture.requests.last;
       expect(request.url.path, '/rest/v1/rpc/get_reward_wallet');
       expect(jsonDecode(request.body), isEmpty);
+    },
+  );
+  test(
+    'wallet search sends the cursor and trims the sixth lookahead row',
+    () async {
+      await fixture.signIn();
+      Map<String, dynamic>? sent;
+      fixture.extraResponder = (request) async {
+        if (!request.url.path.endsWith('admin_search_reward_accounts')) {
+          return null;
+        }
+        sent = Map<String, dynamic>.from(jsonDecode(request.body) as Map);
+        return http.Response(
+          jsonEncode(List.generate(6, (i) => walletRow(id: 'account-$i'))),
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      };
+      final result = await store.accounts(
+        after: 'account-before',
+        search: '  PERSON@example.invalid  ',
+      );
+      expect(sent, {
+        'p_search': 'PERSON@example.invalid',
+        'p_after': 'account-before',
+        'p_limit': 5,
+      });
+      expect(result.rows.length, 5);
+      expect(result.hasMore, true);
+      expect(result.rows.last.rewardAccountId, 'account-4');
     },
   );
   test(

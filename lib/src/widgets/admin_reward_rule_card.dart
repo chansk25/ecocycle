@@ -3,6 +3,7 @@ import '../models/reward_data.dart';
 import '../models/service_flow_data.dart' show formatDayTime;
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
+import 'reward_publication_badge.dart';
 
 const smartBinRewardItems = {
   'usb_cable': 'USB cable',
@@ -73,39 +74,8 @@ class AdminRewardRuleCard extends StatelessWidget {
     ],
   );
 
-  Widget _status(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-    decoration: BoxDecoration(
-      color: rule.isActive ? context.colors.greenSoft : context.colors.field,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(
-        color: rule.isActive
-            ? context.colors.green.withValues(alpha: .14)
-            : context.colors.lineSoft,
-      ),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          rule.isActive
-              ? Icons.check_circle_outline
-              : Icons.pause_circle_outline,
-          size: 15,
-          color: rule.isActive ? context.colors.green : context.colors.muted,
-        ),
-        const SizedBox(width: 6),
-        Text(
-          rule.isActive ? 'Published' : 'Inactive',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: rule.isActive ? context.colors.green : context.colors.muted,
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget _status(BuildContext context) =>
+      RewardPublicationBadge(active: rule.isActive);
 
   Widget _points(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

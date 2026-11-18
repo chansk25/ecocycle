@@ -2,13 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/reward_data.dart';
 import '../../models/reward_voucher_data.dart';
-import '../../models/service_flow_data.dart';
 import '../../services/reward_store.dart';
 import '../../services/reward_voucher_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_loading_indicator.dart';
+import '../../widgets/owned_voucher_card.dart';
 
 class RedeemRewardsPage extends StatefulWidget {
   const RedeemRewardsPage({
@@ -295,26 +295,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
           for (final voucher in owned)
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: SurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      voucher.offer.title,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    Text('Status: ${voucher.displayStatus}'),
-                    Text('Expires ${formatDayTime(voucher.expiresAt)}'),
-                    Text(
-                      'Minimum order RM ${(voucher.offer.minimumSpendCents / 100).toStringAsFixed(2)}',
-                    ),
-                    if (voucher.usable)
-                      const Text(
-                        'Select this voucher when reviewing your Marketplace order.',
-                      ),
-                  ],
-                ),
-              ),
+              child: OwnedVoucherCard(voucher: voucher),
             ),
           if (moreVouchers)
             TextButton(

@@ -20,6 +20,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/disposal_record_card.dart';
 import '../../widgets/realtime_sections.dart' show SmartBinLocationCard;
 import 'dispose_page.dart' show DisposalDetailPage;
 import 'redeem_rewards_page.dart';
@@ -420,66 +421,28 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                 padding: EdgeInsets.only(bottom: 10),
                 child: Text('Disposal activity could not be refreshed.'),
               ),
-            SurfaceCard(
-              child: records.isEmpty
-                  ? _disposals?.loading == true
-                        ? const Center(child: AppLoadingIndicator(size: 22))
-                        : Text(
-                            owner != null &&
-                                    _disposals != null &&
-                                    _disposals?.readError == null
-                                ? 'No disposal records yet.'
-                                : 'Disposal history is unavailable.',
-                          )
-                  : Column(
-                      children: [
-                        for (final record in records.take(3)) ...[
-                          if (record != records.first)
-                            Divider(height: 22, color: context.colors.lineSoft),
-                          InkWell(
-                            key: ValueKey('home-disposal-${record.disposalId}'),
-                            onTap: () => _openRecord(record),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          record.itemLabel,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                      const Icon(Icons.chevron_right, size: 20),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    _date(record.disposedAt),
-                                    style: TextStyle(
-                                      color: context.colors.muted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  StatusBadge(
-                                    record.statusLabel,
-                                    color: record.disposalStatus == 'accepted'
-                                        ? AppColors.green
-                                        : AppColors.amber,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-            ),
+            if (records.isEmpty)
+              SurfaceCard(
+                child: _disposals?.loading == true
+                    ? const Center(child: AppLoadingIndicator(size: 22))
+                    : Text(
+                        owner != null &&
+                                _disposals != null &&
+                                _disposals?.readError == null
+                            ? 'No disposal records yet.'
+                            : 'Disposal history is unavailable.',
+                      ),
+              )
+            else
+              for (final record in records.take(3)) ...[
+                DisposalHistoryCard(
+                  key: ValueKey('home-disposal-${record.disposalId}'),
+                  record: record,
+                  recordedAt: _date(record.disposedAt),
+                  onTap: () => _openRecord(record),
+                ),
+                const SizedBox(height: 10),
+              ],
           ],
         ),
       );

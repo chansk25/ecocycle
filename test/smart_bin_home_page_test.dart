@@ -441,6 +441,7 @@ void main() {
       );
       await tap(tester, find.byKey(const ValueKey('home-disposal-record-0')));
       expect(find.byType(DisposalDetailPage), findsOneWidget);
+      await tap(tester, find.text('Reference details'));
       expect(find.text('record-0'), findsOneWidget);
       expect(disposals.createCount, 0);
       expect(tester.takeException(), isNull);

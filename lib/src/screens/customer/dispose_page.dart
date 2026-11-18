@@ -15,6 +15,7 @@ import '../../widgets/smart_bin_accepted_items.dart';
 import '../../widgets/app_confirmation.dart';
 import 'smart_bin_demo_page.dart';
 import '../../widgets/disposal_presentation.dart';
+import '../../widgets/disposal_record_card.dart';
 
 class DisposePage extends StatefulWidget {
   const DisposePage({
@@ -362,9 +363,7 @@ class _DisposePageState extends State<DisposePage> with WidgetsBindingObserver {
                         session.labelAt(controller.now),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      Text(
-                        'Session bin: ${_binLabel(controller.bins, session.binCode)}',
-                      ),
+                      Text('Session bin: ${session.binCode}'),
                       Text('Expires ${_date(session.expiredAt)}'),
                       if (controller.readError != null)
                         const Text(
@@ -475,20 +474,10 @@ class _DisposePageState extends State<DisposePage> with WidgetsBindingObserver {
                   ),
                 ),
               for (final record in controller.records) ...[
-                SurfaceCard(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(record.itemLabel),
-                      subtitle: Text(
-                        '${_binLabel(controller.bins, record.binCode)}\n${_date(record.disposedAt)}\n${record.statusLabel}${record.isDemo ? ' · Demo' : ''}',
-                      ),
-                      isThreeLine: true,
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _openDetail(record),
-                    ),
-                  ),
+                DisposalHistoryCard(
+                  record: record,
+                  recordedAt: _date(record.disposedAt),
+                  onTap: () => _openDetail(record),
                 ),
                 const SizedBox(height: 10),
               ],
@@ -699,44 +688,12 @@ class _DisposalDetailPageState extends State<DisposalDetailPage>
           else if (record == null && _error == null)
             const Text('This disposal is unavailable for your account.')
           else if (record != null)
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  StatusBadge(record.statusLabel, color: AppColors.blue),
-                  const SizedBox(height: 16),
-                  Text(
-                    record.itemLabel,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('Recorded: ${_date(record.disposedAt)}'),
-                  const SizedBox(height: 12),
-                  const Text('Disposal ID'),
-                  SelectableText(record.disposalId),
-                  const SizedBox(height: 12),
-                  const Text('Smart Bin code'),
-                  SelectableText(record.binCode),
-                  const SizedBox(height: 12),
-                  const Text('QR session ID'),
-                  SelectableText(record.qrSessionId),
-                  const SizedBox(height: 12),
-                  Text(
-                    record.verifiedAt == null
-                        ? 'Verification: awaiting trusted processing'
-                        : 'Verified: ${_date(record.verifiedAt!)}',
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    record.isDemo
-                        ? 'Demo shortcut: hardware was skipped. Check Rewards for the points recorded in your wallet.'
-                        : 'Points are awarded after the item is accepted, using the reward rule for its item type.',
-                  ),
-                ],
-              ),
+            DisposalRecordDetails(
+              record: record,
+              recordedAt: _date(record.disposedAt),
+              verifiedAt: record.verifiedAt == null
+                  ? null
+                  : _date(record.verifiedAt!),
             ),
         ],
       ),
@@ -756,13 +713,6 @@ Object? _detailData(SmartBinDisposal? record) => record == null
         record.disposedAt,
         record.verifiedAt,
       );
-
-String _binLabel(List<DisposalBin> bins, String id) {
-  for (final bin in bins) {
-    if (bin.binCode == id) return bin.binCode;
-  }
-  return id;
-}
 
 String _date(DateTime value) {
   final date = value.toLocal();

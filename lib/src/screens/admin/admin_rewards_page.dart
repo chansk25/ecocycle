@@ -28,6 +28,13 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
   late final RewardStore store;
   late final StreamSubscription<String?> auth;
   List<RewardAccount> accounts = [];
+  static const walletPageSize = 5;
+  final walletSearch = TextEditingController();
+  List<String?> walletCursors = [null];
+  int walletPage = 0, walletEpoch = 0;
+  bool walletLoading = false;
+  String? walletError;
+  Timer? walletDebounce;
   List<RewardRule> rules = [];
   bool loading = false, moreAccounts = false, moreRules = false;
   String? error, owner;
@@ -41,7 +48,14 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
       if (owner == id) return;
       owner = id;
       epoch++;
+      walletEpoch++;
+      walletDebounce?.cancel();
+      walletSearch.clear();
       setState(() {
+        walletPage = 0;
+        walletCursors = [null];
+        walletLoading = false;
+        walletError = null;
         accounts = [];
         rules = [];
         loading = false;
@@ -57,36 +71,27 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
   @override
   void dispose() {
     epoch++;
+    walletEpoch++;
+    walletDebounce?.cancel();
+    walletSearch.dispose();
     auth.cancel();
     super.dispose();
   }
 
-  Future<void> load({bool nextAccounts = false, bool nextRules = false}) async {
+  Future<void> load({bool nextRules = false}) async {
     if (loading) return;
     final request = ++epoch;
     setState(() {
       loading = true;
       error = null;
     });
+    if (!nextRules) unawaited(loadWallets());
     try {
-      final a = nextRules
-          ? null
-          : await store.accounts(
-              after: nextAccounts ? accounts.last.rewardAccountId : null,
-            );
-      final r = nextAccounts
-          ? null
-          : await store.rules(before: nextRules ? rules.last : null);
+      final r = await store.rules(before: nextRules ? rules.last : null);
       if (!mounted || request != epoch) return;
       setState(() {
-        if (a != null) {
-          accounts = nextAccounts ? [...accounts, ...a.rows] : a.rows;
-          moreAccounts = a.hasMore;
-        }
-        if (r != null) {
-          rules = nextRules ? [...rules, ...r.rows] : r.rows;
-          moreRules = r.hasMore;
-        }
+        rules = nextRules ? [...rules, ...r.rows] : r.rows;
+        moreRules = r.hasMore;
       });
     } catch (e) {
       if (mounted && request == epoch) {
@@ -94,6 +99,64 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
       }
     }
     if (mounted && request == epoch) setState(() => loading = false);
+  }
+
+  Future<void> loadWallets({int? page}) async {
+    walletDebounce?.cancel();
+    final target = page ?? walletPage;
+    if (target < 0 ||
+        target > walletPage + 1 ||
+        (target == walletPage + 1 && (!moreAccounts || accounts.isEmpty))) {
+      return;
+    }
+    final cursor = target == walletPage + 1
+        ? accounts.last.rewardAccountId
+        : walletCursors[target];
+    final request = ++walletEpoch;
+    final requestOwner = store.userId;
+    if (requestOwner == null) return;
+    final query = walletSearch.text.trim();
+    setState(() {
+      walletLoading = true;
+      walletError = null;
+    });
+    try {
+      final result = await store.accounts(
+        after: cursor,
+        search: query,
+        limit: walletPageSize,
+      );
+      if (!mounted || request != walletEpoch || requestOwner != store.userId) {
+        return;
+      }
+      setState(() {
+        accounts = result.rows.take(walletPageSize).toList();
+        moreAccounts = result.hasMore;
+        walletPage = target;
+        walletCursors = [...walletCursors.take(target), cursor];
+      });
+    } catch (e) {
+      if (mounted && request == walletEpoch && requestOwner == store.userId) {
+        setState(() => walletError = rewardErrorMessage(e));
+      }
+    }
+    if (mounted && request == walletEpoch && requestOwner == store.userId) {
+      setState(() => walletLoading = false);
+    }
+  }
+
+  void searchWallets(String value) {
+    walletDebounce?.cancel();
+    walletEpoch++;
+    setState(() {
+      accounts = [];
+      moreAccounts = false;
+      walletPage = 0;
+      walletCursors = [null];
+      walletError = null;
+      walletLoading = true;
+    });
+    walletDebounce = Timer(const Duration(milliseconds: 300), loadWallets);
   }
 
   bool _ruleDialogOpen = false;
@@ -277,7 +340,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
           const Expanded(
             child: AdminHeader(
               title: 'Rewards',
-              subtitle: 'Customer points, reward rules and vouchers',
+              subtitle: 'Vouchers, customer points and reward rules',
               owner: 'Manage',
             ),
           ),
@@ -305,6 +368,12 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
           ),
         ),
       const SizedBox(height: 24),
+      AdminRewardOffersPage(
+        key: voucherKey,
+        embedded: true,
+        store: widget.voucherStore,
+      ),
+      const SizedBox(height: 24),
       const Text(
         'Customer wallets',
         style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
@@ -314,11 +383,55 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
         'Select a customer to view reward history.',
         style: TextStyle(fontSize: 13, color: context.colors.muted),
       ),
-      const SizedBox(height: 4),
-      if (accounts.isEmpty && !loading && error == null)
+      const SizedBox(height: 12),
+      TextField(
+        key: const ValueKey('wallet-search'),
+        controller: walletSearch,
+        maxLength: 200,
+        decoration: InputDecoration(
+          hintText: 'Search customer name or email',
+          counterText: '',
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: walletSearch.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear customer search',
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    walletSearch.clear();
+                    searchWallets('');
+                  },
+                ),
+        ),
+        onChanged: searchWallets,
+      ),
+      if (walletLoading)
         const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('No customer wallets yet.'),
+          padding: EdgeInsets.all(12),
+          child: Center(child: AppLoadingIndicator(size: 22)),
+        ),
+      if (walletError != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(walletError!, style: TextStyle(color: context.colors.red)),
+              TextButton(
+                onPressed: walletLoading ? null : loadWallets,
+                child: const Text('Retry wallets'),
+              ),
+            ],
+          ),
+        ),
+      if (accounts.isEmpty && !walletLoading && walletError == null)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            walletSearch.text.trim().isEmpty
+                ? 'No customer wallets yet.'
+                : 'No customers match your search.',
+          ),
         ),
       if (accounts.isNotEmpty)
         Padding(
@@ -364,7 +477,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
                   AdminRewardWalletCard(
                     key: ValueKey('reward-wallet-${account.rewardAccountId}'),
                     account: account,
-                    onTap: loading
+                    onTap: walletLoading || walletError != null
                         ? null
                         : () => showEcoDialog<void>(
                             context: context,
@@ -377,11 +490,41 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
             ),
           ),
         ),
-      if (moreAccounts)
-        TextButton(
-          onPressed: loading ? null : () => load(nextAccounts: true),
-          child: const Text('More wallets'),
-        ),
+      const SizedBox(height: 12),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          Text(
+            'Page ${walletPage + 1}',
+            style: TextStyle(fontSize: 13, color: context.colors.muted),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OutlinedButton(
+                key: const ValueKey('wallet-previous'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: walletLoading || walletPage == 0
+                    ? null
+                    : () => loadWallets(page: walletPage - 1),
+                child: const Text('Previous'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                key: const ValueKey('wallet-next'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: walletLoading || walletError != null || !moreAccounts
+                    ? null
+                    : () => loadWallets(page: walletPage + 1),
+                child: const Text('Next'),
+              ),
+            ],
+          ),
+        ],
+      ),
       const SizedBox(height: 24),
       Row(
         children: [
@@ -437,12 +580,6 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
           onPressed: loading ? null : () => load(nextRules: true),
           child: const Text('More rules'),
         ),
-      const SizedBox(height: 28),
-      AdminRewardOffersPage(
-        key: voucherKey,
-        embedded: true,
-        store: widget.voucherStore,
-      ),
     ],
   );
 }
