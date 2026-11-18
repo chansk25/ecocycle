@@ -19,17 +19,29 @@ class CollectorAssignmentOption {
     required this.eligible,
     this.reason,
     this.scheduleId,
+    this.recommended = false,
+    this.dayTasks = 0,
+    this.areaName,
+    this.previousStopKm,
   });
   final CollectorAccount collector;
   final bool eligible;
   final String? reason;
   final String? scheduleId;
+  final bool recommended;
+  final int dayTasks;
+  final String? areaName;
+  final double? previousStopKm;
   factory CollectorAssignmentOption.fromMap(Map<String, dynamic> row) =>
       CollectorAssignmentOption(
         collector: CollectorAccount.fromMap(row),
         eligible: row['eligible'] == true,
         reason: row['reason'] as String?,
         scheduleId: row['schedule_id'] as String?,
+        recommended: row['recommended'] == true,
+        dayTasks: (row['day_tasks'] as num?)?.toInt() ?? 0,
+        areaName: row['area_name'] as String?,
+        previousStopKm: (row['previous_stop_km'] as num?)?.toDouble(),
       );
 }
 
@@ -61,13 +73,23 @@ class CollectorScheduleEntry {
       slot = row['time_slot'] as String,
       working = row['schedule_status'] == 'working',
       note = row['note'] as String?,
+      serviceAreaId = row['service_area_id'] as String?,
+      areaName = row['area_name'] as String?,
+      templateId = row['template_id'] as String?,
+      source = row['schedule_source'] as String? ?? 'legacy',
+      createdBy = row['created_by'] as String?,
+      updatedBy = row['updated_by'] as String?,
+      createdAt = DateTime.tryParse(row['created_at'] as String? ?? ''),
+      updatedAt = DateTime.tryParse(row['updated_at'] as String? ?? ''),
       tasks = (row['tasks'] as List? ?? [])
           .map((e) => ScheduleTask.fromMap(Map<String, dynamic>.from(e as Map)))
           .toList();
   final String id, collectorId, slot;
   final DateTime date;
   final bool working;
-  final String? note;
+  final String? note, serviceAreaId, areaName, templateId, createdBy, updatedBy;
+  final String source;
+  final DateTime? createdAt, updatedAt;
   final List<ScheduleTask> tasks;
 }
 
@@ -76,10 +98,13 @@ class ScheduleCapacity {
     : date = DateTime.parse(row['work_date'] as String),
       slot = row['time_slot'] as String,
       capacity = (row['capacity'] as num).toInt(),
-      booked = (row['booked'] as num).toInt();
+      booked = (row['booked'] as num).toInt(),
+      areaName = row['area_name'] as String?,
+      areaId = row['service_area_id'] as String?;
   final DateTime date;
   final String slot;
   final int capacity, booked;
+  final String? areaName, areaId;
   int get remaining => (capacity - booked).clamp(0, capacity);
   bool get understaffed => booked > capacity;
 }
@@ -105,10 +130,16 @@ class CollectorTimetable {
                 ScheduleCapacity.fromMap(Map<String, dynamic>.from(e as Map)),
           )
           .toList(),
+      areaCapacity = (row['area_capacity'] as List? ?? [])
+          .map(
+            (r) =>
+                ScheduleCapacity.fromMap(Map<String, dynamic>.from(r as Map)),
+          )
+          .toList(),
       today = DateTime.parse(row['today'] as String);
   final List<CollectorAccount> collectors;
   final List<CollectorScheduleEntry> entries;
-  final List<ScheduleCapacity> capacity;
+  final List<ScheduleCapacity> capacity, areaCapacity;
   final DateTime today;
   CollectorScheduleEntry? entry(
     String collectorId,

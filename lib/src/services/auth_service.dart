@@ -175,6 +175,11 @@ class SupabaseAuthService implements AuthService {
         code: 'profile_missing',
       );
     }
+    if (row['status'] == 'invited') {
+      throw const AuthFlowException(
+        'Activate your Collector invitation first. Open Staff → Activate collector account.',
+      );
+    }
     if (row['status'] != 'active') {
       throw const AuthFlowException(
         'This account is inactive. Please contact EcoCycle support.',

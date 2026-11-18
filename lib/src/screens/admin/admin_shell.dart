@@ -29,6 +29,9 @@ import 'admin_rewards_page.dart';
 import 'admin_smart_bins_page.dart';
 import 'home_collection_admin_page.dart';
 import 'marketplace_admin_page.dart';
+import 'buyback_payouts_page.dart';
+import '../../widgets/collector_invitation_panel.dart';
+import '../../services/collector_account_store.dart';
 
 class AdminShell extends StatefulWidget {
   const AdminShell({
@@ -40,6 +43,7 @@ class AdminShell extends StatefulWidget {
     this.documentStore,
     this.scheduleStore,
     this.smartBinStore,
+    this.collectorAccountStore,
   });
 
   final HomeCollectionStore? collectionStore;
@@ -49,6 +53,7 @@ class AdminShell extends StatefulWidget {
   final DocumentStore? documentStore;
   final CollectorScheduleStore? scheduleStore;
   final SmartBinAdminStore? smartBinStore;
+  final CollectorAccountStore? collectorAccountStore;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -71,6 +76,7 @@ class _AdminShellState extends State<AdminShell> {
     AdminNavData('Reports & Audit', AppIcons.chart),
     AdminNavData('Notifications', AppIcons.bell),
     AdminNavData('Security', AppIcons.shield),
+    AdminNavData('Buyback payouts', AppIcons.wallet),
   ];
 
   HomeCollectionStore get _store =>
@@ -106,6 +112,7 @@ class _AdminShellState extends State<AdminShell> {
     1 => HomeCollectionAdminPage(store: _store),
     2 => _AdminCollectorsPage(
       store: _store,
+      accountStore: widget.collectorAccountStore,
       scheduleStore: widget.scheduleStore,
       onOpenCollection: () => setState(() => index = 1),
     ),
@@ -122,6 +129,7 @@ class _AdminShellState extends State<AdminShell> {
     ),
     11 => AdminNotificationsPage(store: widget.notificationStore),
     12 => AdminSecurityPage(store: widget.adminStore),
+    13 => const BuybackPayoutsPage(),
     _ => _AdminDesignPage(spec: _moduleSpecs[index]!),
   };
 
@@ -267,76 +275,83 @@ class AdminSideNav extends StatelessWidget {
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(11, 13, 11, 12),
             itemCount: items.length,
-            itemBuilder: (context, i) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (i == 0) const _NavSection('OVERVIEW'),
-                if (i == 1) const _NavSection('COLLECTION & MARKETPLACE'),
-                if (i == 6) const _NavSection('SMART BIN & REWARD'),
-                if (i == 9) const _NavSection('SYSTEM'),
-                Material(
-                  color: i == selectedIndex
-                      ? const Color(0xFF214E45)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadii.sm),
-                  child: InkWell(
-                    onTap: () => onSelected(i),
-                    hoverColor: Colors.white.withValues(alpha: 0.06),
+            itemBuilder: (context, position) {
+              // Keep stable page indices while grouping payouts with collection.
+              final order = items.length == 14
+                  ? const [0, 1, 13, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+                  : List.generate(items.length, (i) => i);
+              final i = order[position];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (i == 0) const _NavSection('OVERVIEW'),
+                  if (i == 1) const _NavSection('COLLECTION & MARKETPLACE'),
+                  if (i == 6) const _NavSection('SMART BIN & REWARD'),
+                  if (i == 9) const _NavSection('SYSTEM'),
+                  Material(
+                    color: i == selectedIndex
+                        ? const Color(0xFF214E45)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(AppRadii.sm),
-                    child: SizedBox(
-                      height: 42,
-                      child: Row(
-                        children: [
-                          AnimatedContainer(
-                            duration: AppMotion.of(context, AppMotion.medium),
-                            width: 3,
-                            height: i == selectedIndex ? 26 : 0,
-                            decoration: BoxDecoration(
-                              color: AppColors.green2,
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.pill,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 11),
-                          Icon(
-                            items[i].icon,
-                            size: 19,
-                            color: context.colors.tone(
-                              i == selectedIndex
-                                  ? Colors.white
-                                  : const Color(0xFFAFBEC0),
-                            ),
-                          ),
-                          const SizedBox(width: 11),
-                          Expanded(
-                            child: Text(
-                              items[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: context.colors.tone(
-                                  i == selectedIndex
-                                      ? Colors.white
-                                      : const Color(0xFFCFDADB),
+                    child: InkWell(
+                      onTap: () => onSelected(i),
+                      hoverColor: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(AppRadii.sm),
+                      child: SizedBox(
+                        height: 42,
+                        child: Row(
+                          children: [
+                            AnimatedContainer(
+                              duration: AppMotion.of(context, AppMotion.medium),
+                              width: 3,
+                              height: i == selectedIndex ? 26 : 0,
+                              decoration: BoxDecoration(
+                                color: AppColors.green2,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
                                 ),
-                                fontSize: 13,
-                                fontWeight: i == selectedIndex
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
                               ),
                             ),
-                          ),
-                          if (!items[i].live) const _SoonTag(),
-                          const SizedBox(width: 8),
-                        ],
+                            const SizedBox(width: 11),
+                            Icon(
+                              items[i].icon,
+                              size: 19,
+                              color: context.colors.tone(
+                                i == selectedIndex
+                                    ? Colors.white
+                                    : const Color(0xFFAFBEC0),
+                              ),
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Text(
+                                items[i].label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: context.colors.tone(
+                                    i == selectedIndex
+                                        ? Colors.white
+                                        : const Color(0xFFCFDADB),
+                                  ),
+                                  fontSize: 13,
+                                  fontWeight: i == selectedIndex
+                                      ? FontWeight.w800
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (!items[i].live) const _SoonTag(),
+                            const SizedBox(width: 8),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 3),
-              ],
-            ),
+                  const SizedBox(height: 3),
+                ],
+              );
+            },
           ),
         ),
         const Divider(color: Color(0xFF365052), height: 1),
@@ -810,10 +825,12 @@ class _AdminCollectorsPage extends StatefulWidget {
     required this.store,
     this.scheduleStore,
     this.onOpenCollection,
+    this.accountStore,
   });
   final HomeCollectionStore store;
   final CollectorScheduleStore? scheduleStore;
   final VoidCallback? onOpenCollection;
+  final CollectorAccountStore? accountStore;
 
   @override
   State<_AdminCollectorsPage> createState() => _AdminCollectorsPageState();
@@ -884,6 +901,8 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
         ],
       ),
       const SizedBox(height: 22),
+      CollectorInvitationPanel(store: widget.accountStore, onChanged: _refresh),
+      const SizedBox(height: 18),
       FutureBuilder<List<CollectorAccount>>(
         future: _collectors,
         builder: (context, snapshot) {
@@ -1044,7 +1063,12 @@ class _CollectorDirectoryRow extends StatelessWidget {
           ],
         );
         final status = StatusBadge(
-          collector.readyForAssignment ? 'Available' : 'Unavailable',
+          collector.readyForAssignment
+              ? 'Available'
+              : ((collector.vehicleNo ?? '').trim().isEmpty ||
+                    (collector.assignedArea ?? '').trim().isEmpty)
+              ? 'Needs setup'
+              : 'Unavailable',
           color: collector.readyForAssignment
               ? AppColors.green
               : AppColors.amber,

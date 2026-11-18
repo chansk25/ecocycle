@@ -262,7 +262,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
           onChanged: (value) =>
               setState(() => _subsystem = value ?? _subsystem),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           key: const Key('notice-audience'),
           initialValue: _audience,
@@ -280,7 +280,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
             });
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         TextField(
           key: const Key('notice-title'),
           controller: _title,
@@ -288,7 +288,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
           maxLength: 80,
           decoration: const InputDecoration(labelText: 'Title'),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 16),
         TextField(
           key: const Key('notice-body'),
           controller: _body,
@@ -303,13 +303,13 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
         ),
         if (_formError != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
               _formError!,
               style: TextStyle(color: context.colors.red),
             ),
           ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerRight,
           child: FilledButton.icon(

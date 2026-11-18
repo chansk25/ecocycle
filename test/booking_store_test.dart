@@ -45,7 +45,7 @@ class _BookingFixture {
         };
       } else if (path.endsWith('/create_customer_pickup_booking')) {
         body = bookingId;
-      } else if (path.endsWith('/pickup_slot_availability')) {
+      } else if (path.endsWith('/pickup_slot_availability_at')) {
         body = [
           {'slot': '09:00-11:00', 'capacity': 2, 'booked': 2, 'available': 0},
           {'slot': '11:00-13:00', 'capacity': 2, 'booked': 1, 'available': 1},
@@ -142,9 +142,22 @@ void main() {
     await fixture.signIn();
     final store = SupabaseBookingStore(fixture.client);
     final slots = await store.slotAvailability(DateTime(2026, 10, 22));
-    expect(jsonDecode(fixture.requests.last.body), {'p_date': '2026-10-22'});
+    expect(jsonDecode(fixture.requests.last.body), {
+      'p_date': '2026-10-22',
+      'p_lat': null,
+      'p_lng': null,
+    });
     expect(slots.first.full, isTrue);
     expect(slots.last.available, 1);
+    await store.slotAvailability(
+      DateTime(2026, 10, 22),
+      pickupPoint: const LatLng(2.5149, 102.8158),
+    );
+    expect(jsonDecode(fixture.requests.last.body), {
+      'p_date': '2026-10-22',
+      'p_lat': 2.5149,
+      'p_lng': 102.8158,
+    });
     await store.refreshHandoverCode(_BookingFixture.bookingId);
     expect(
       fixture.requests.last.url.path,

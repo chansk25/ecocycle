@@ -214,6 +214,7 @@ class _CustomerShellState extends State<CustomerShell> {
           store: widget.accountStore,
           onAccountUpdated: _accountUpdated,
           marketplaceStore: widget.marketplaceStore,
+          rewardStore: widget.rewardStore,
         ),
       ];
     }

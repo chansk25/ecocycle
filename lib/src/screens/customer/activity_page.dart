@@ -1,5 +1,6 @@
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
+import '../shared/buyback_payment_page.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -178,11 +179,17 @@ class _ActivityPageState extends State<ActivityPage> {
     var availability = const <String, SlotAvailability>{};
     try {
       availability = {
-        for (final row in await bookingStore.slotAvailability(date))
+        for (final row in await bookingStore.slotAvailability(
+          date,
+          pickupPoint: booking.pickupPoint,
+        ))
           row.slot: row,
       };
     } catch (_) {
-      // Availability is advisory; the server checks capacity again.
+      if (mounted) {
+        _showMessage('Unable to check service availability. Please try again.');
+      }
+      return;
     }
     if (!mounted) return;
     final slot = await showModalBottomSheet<String>(
@@ -198,11 +205,13 @@ class _ActivityPageState extends State<ActivityPage> {
                 final current =
                     value == booking.pickupTime &&
                     DateUtils.isSameDay(date, booking.pickupDate);
-                final full = !current && (availability[value]?.full ?? false);
+                final full = !current && (availability[value]?.full ?? true);
                 return ListTile(
                   enabled: !full,
                   title: Text(value.replaceAll('-', ' - ')),
-                  subtitle: full ? const Text('Fully booked') : null,
+                  subtitle: full
+                      ? Text(availability[value]?.reason ?? 'Fully booked')
+                      : null,
                   trailing: value == booking.pickupTime
                       ? Icon(AppIcons.check, color: context.colors.green)
                       : null,
@@ -633,9 +642,23 @@ class _BookingCard extends StatelessWidget {
             stacked: true,
             label: 'Payout',
             value: payout.paid
-                ? 'Paid ${formatRm(payout.amount ?? 0)} · ${payout.destination} · ${payout.payoutRef}'
+                ? 'Payment recorded ${formatRm(payout.amount ?? 0)} · ${payout.destination} · ${payout.payoutRef}'
                 : '${payout.destination} · ${payoutStatusLabel(payout.status)}',
           ),
+          if (payout.status == 'paid' || payout.status == 'pending')
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      BuybackPaymentPage(bookingId: booking.bookingId),
+                ),
+              ),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(
+                payout.paid ? 'View payout receipt' : 'View payment progress',
+              ),
+            ),
         ],
         if (booking.wipeConsent case final wipe?) ...[
           const SizedBox(height: 6),
@@ -693,6 +716,11 @@ class _BookingCard extends StatelessWidget {
               label: Text(
                 booking.inspectionStatus == 'pending_customer'
                     ? 'Review final offer'
+                    : const {
+                        'pending_admin',
+                        'revision_required',
+                      }.contains(booking.inspectionStatus)
+                    ? 'Inspection price under review'
                     : 'View inspection and rate',
               ),
             ),

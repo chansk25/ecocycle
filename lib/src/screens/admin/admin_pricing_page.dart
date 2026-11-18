@@ -416,7 +416,7 @@ class _FactorDialogState extends State<_FactorDialog> {
           ),
           onSubmitted: (_) => _save(),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         Text(
           '1.00 keeps the full price. 0.80 takes 20% off.',
           style: TextStyle(color: context.colors.muted, fontSize: 12),
@@ -486,7 +486,7 @@ class _ReferenceDialogState extends State<_ReferenceDialog> {
           ),
           onSubmitted: (_) => _save(),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         SwitchListTile.adaptive(
           key: const Key('reference-active'),
           contentPadding: EdgeInsets.zero,

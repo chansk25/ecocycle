@@ -1,0 +1,31 @@
+import 'service_flow_data.dart';
+
+class BuybackPayment {
+  const BuybackPayment(this.data);
+  final Map<String, dynamic> data;
+  String text(String key) => data[key]?.toString() ?? '';
+  String get bookingId => text('booking_id');
+  String get status => text('status');
+  bool get paid => status == 'paid';
+  bool get cash => text('method') == 'cash';
+  bool get issueOpen => text('issue_status') == 'open';
+  bool get received => data['received_at'] != null;
+  double get amount => (data['amount'] as num?)?.toDouble() ?? 0;
+  String get amountLabel =>
+      data['amount'] == null ? 'Awaiting final offer' : formatRm(amount);
+  String get methodLabel =>
+      PayoutMethod.fromDb(text('method'))?.label ?? text('method');
+  Map<String, dynamic>? get receipt => data['receipt'] is Map
+      ? Map<String, dynamic>.from(data['receipt'] as Map)
+      : null;
+  List<Map<String, dynamic>> get events => (data['events'] as List? ?? [])
+      .map((e) => Map<String, dynamic>.from(e as Map))
+      .toList();
+  String get statusLabel => received
+      ? 'Customer confirmed receipt'
+      : paid
+      ? cash
+            ? 'Cash payment recorded'
+            : 'Transfer recorded'
+      : payoutStatusLabel(status);
+}

@@ -436,6 +436,298 @@ contains transient page rows, a lookahead flag, and a joined bin-ID/code lookup;
 these are display/pagination data only. IDs and timestamp mappings remain the
 existing Phase 2A mappings. See [administrator foundation](../docs/smart_bin_admin_foundation.md).
 
+## Collector invitations and buyback receipts — 17 November 2026
+
+Additive migration `collector_accounts_buyback_20261117.sql`. Checked the existing
+§4.2.2 mappings for User, Collector, Booking_Appointment and Pickup_Task and the
+Buyback_Payout extension below. No original attribute is removed or renamed.
+Passwords remain exclusively in Supabase Auth; neither the administrator form
+nor public tables store passwords or activation codes.
+
+**New entity: Collector_Invitation** (one per normalized email):
+
+| Attribute | Type / constraint | Meaning |
+|---|---|---|
+| invitation_id | uuid PK | Invitation identifier. |
+| email | text unique, lowercase | Invited address; existing accounts require explicit Users & Roles handling. |
+| user_id | nullable uuid unique FK profiles.id | Auth/profile identity provisioned by the server. |
+| display_name, phone | text not null | Staff name and contact details. |
+| vehicle_no, assigned_area | nullable text | Initial work details; area is descriptive, not the geographic schedule boundary. |
+| invited_by | uuid FK profiles.id | Administrator authorizing creation. |
+| delivery_status | text: pending/sent/failed/delivery_unknown | SMTP delivery outcome; sent means accepted by SMTP, not inbox confirmation. |
+| created_at, dispatch_started_at, last_sent_at | timestamptz; last two nullable | Creation, resend throttle and last successful SMTP acceptance. |
+| activated_at | nullable timestamptz | Collector verified the email code and set a password. |
+| attempt_count | integer default 0 | Invitation dispatch attempts. |
+| last_error | nullable text | Safe error text, no credentials or OTPs. |
+
+Existing **User.status → profiles.status** adds `invited` for these accounts.
+Invited profiles are excluded from scheduled capacity and assignment until
+activation. New Collectors start unavailable and need working details and
+published shifts. Existing Collector accounts remain unchanged. The server
+also checks pending invitations in current_app_role; normal role/status edits
+cannot enable an unactivated invitation. Auth app_metadata stores the server's
+collector_invitation_id as a provisioning recovery marker, never a signup role.
+
+**Additional Buyback_Payout attributes:**
+
+| Attribute | Type / default | Meaning |
+|---|---|---|
+| transferred_at | nullable timestamptz | Administrator-entered actual bank transfer time. paid_at remains server recording time. |
+| proof_path | nullable text | Immutable bank proof in private ecocycle-payout-proofs; admin-only read. |
+| receipt_snapshot | nullable jsonb | Frozen receipt number, booking/device/customer, accepted amount, method, masked account, transaction reference and timestamps. Historical paid rows receive a snapshot at migration; unknown transfer time stays NULL. |
+| received_at | nullable timestamptz | Optional customer's acknowledgement; does not alter paid status. |
+| issue_status | text default none: none/open/resolved | Payment support case state. |
+| issue_note, issue_reported_at | nullable text / timestamptz | Customer's current issue and report time. |
+| resolution_note, resolved_at, resolved_by | nullable text / timestamptz / uuid FK profiles.id | Administrator's resolution. |
+| payout_events | jsonb default [] | Append-only guarded history of transfer, failures, issues and resolutions. |
+
+Existing payout statuses stay awaiting_offer/pending/paid/cancelled. Collection
+completion, recorded payment and customer receipt acknowledgement are separate.
+No bank verification or automatic payout API is implied. Pending transfers
+require proof, actual transfer time and a reference before recording. The old
+admin_mark_payout_paid endpoint refuses incomplete legacy requests. Cash still
+uses the assigned Collector's existing guarded payment endpoint and receives a
+receipt automatically. Failed attempts do not produce success mail or receipts.
+Unresolved payment issues also block account deletion, deactivation and role
+changes through the existing open-work checks, even when payout_status is paid.
+
+Storage adds private **ecocycle-payout-proofs**, 5 MB JPEG/PNG/PDF objects; the
+current mobile/web upload UI accepts JPEG/PNG. Only active administrators may
+insert/read; no client update/delete policy. Receipt PDF downloads use the
+existing user's private ecocycle-documents/receipts folder. Receipt numbers use
+BR plus the full payout UUID, avoiding short-reference collisions.
+
+RPCs: reserve_collector_invitation/provision_invited_collector/
+activate_invited_collector (service-only), buyback_payout_details (role and
+ownership guarded), admin_record_buyback_transfer, admin_note_buyback_failure,
+customer_buyback_response and admin_resolve_buyback_issue. New notification
+events: admin_payout_issue and payout_issue_resolved. Existing payout_paid now
+opens the receipt in the app and includes its PDF in the business email worker.
+No old notifications are resent by the migration.
+
+New Edge Function: collector-account; update notification-email. Existing
+business SMTP secrets are reused. COLLECTOR_ACTIVATION_URL is optional for a
+published HTTPS activation page; otherwise ecocycle://activate-collector opens
+the mobile form, with Staff → Activate collector account as the email-code
+fallback. Activation verifies an Auth OTP in an isolated session and returns
+no token to the administrator. The public activation operation never grants
+administrator roles.
+
+## Manual inspection price approval — 16 November 2026
+
+Additive migration: `collection_price_approval_20261116.sql`, after
+`onsite_appraisal_20261116.sql`. Rechecked the extracted Project 1 §4.2.2
+Price_Appraisal, Collector and Pickup_Task attributes; none are removed or
+renamed. The original final_price remains NULL until customer acceptance.
+
+Additional attributes on **Pickup_Inspection**:
+
+| Attribute | SQL type / default | Meaning |
+|---|---|---|
+| price_review_status | text NOT NULL, not_required | not_required, pending, approved or rejected. Preserves the approval outcome after customer response. Historical offers default to not_required. |
+| quote_version | integer NOT NULL, 1; >0 | Incremented on a returned price revision. Admin and Collector mutations must supply the current version. |
+| price_reviewed_by | uuid nullable, FK profiles.id | Active administrator who reviewed this version. Cleared on resubmission; historical decisions remain in history. |
+| price_reviewed_at | timestamptz nullable | Server time of approval or return. |
+| price_review_note | text nullable | Administrator feedback, maximum 1000 characters; rejection requires trimmed 10–1000. |
+| price_review_history | jsonb NOT NULL, [] | Append-only through guarded RPCs: action, version, actor, time, amounts/reason or review note. Submission records both policy limits. No client write grant. |
+
+The existing `offer_status` adds **pending_admin** and **revision_required**.
+Existing pending_customer/accepted/declined remain. Approval compares the
+absolute manual difference from `recommended_price`: direct submission is
+allowed only when difference <=10% **and** <=RM100. Changes caused by the
+inspection answers themselves do not trigger this manual-price gate.
+
+While approval/revision is outstanding, booking/task remain arrived; the
+customer cannot accept, complete collection or trigger payout. Approval changes
+them to awaiting_customer. Revision changes price/reason only and preserves
+condition answers, report, snapshot and photo evidence.
+
+RPCs: `admin_review_inspection_price(uuid,integer,boolean,text)` and
+`collector_revise_inspection_price(uuid,integer,numeric,text)`. Both serialize on
+booking/task/inspection locks, verify role/state/version, and prevent stale or
+duplicate actions. The existing customer response still verifies ownership,
+awaiting_customer and pending_customer. A database trigger additionally blocks
+pending/rejected approvals becoming acceptable offers. Original submit and
+review RPC signatures remain unchanged; review adds status/version/note/time.
+
+Notification settings add admin_price_review, collector_price_review and
+customer_price_review; they use the existing notification/email pipeline.
+Audit events add inspection.price_submitted/approved/rejected. No new Storage
+bucket, secret, Edge Function or public table is required.
+
+FYP data configuration `segamat_demo_service_20261116.sql` uses the existing
+service-area, weekly-template and schedule entities. It adds **no columns**.
+Coverage is a 10 km circle around the saved college map point, explicitly named
+Segamat town & surroundings (FYP), not a district-boundary claim. Two Collectors
+can share an area, with separate templates and one capacity unit per published
+working Collector/slot. The second account is not automatically created.
+
+## On-site appraisal and photo review — 16 November 2026
+
+Additive migration: `onsite_appraisal_20261116.sql`. All original attributes and
+historical records remain. Operating/deployment details: `onsite_appraisal.md`.
+
+| Existing entity | Added attribute | SQL type / default | Meaning |
+|---|---|---|---|
+| price_appraisal | pricing_snapshot | jsonb, nullable | Reference value, all 27 v2 factors, rule version, method, source and capture timestamp saved for new customer estimates. Old rows stay NULL. |
+| pickup_inspection | recommended_price | numeric(10,2), nullable | Server-calculated recommendation from confirmed inspection answers. Separate from proposed/final price. |
+| pickup_inspection | pricing_snapshot | jsonb, nullable | Exact reference/factors used. Source is original_estimate or legacy_current_rules; legacy data is not presented as historical rules. |
+| pickup_inspection | calculation_breakdown | jsonb, nullable | Component factors, raw and capped factors, minimum salvage factor and duplicate-fault safeguards generated by condition_quote. |
+| pickup_inspection | price_adjustment_reason | text, nullable | Required trimmed length 10–1000 when proposed_price differs from recommended_price; maximum 1000. |
+
+New entity **Inspection_Image_Check** (`public.inspection_image_check`):
+
+| Attribute | SQL type / constraint | Meaning |
+|---|---|---|
+| check_id | uuid, PK, generated | Evidence record ID. |
+| pickup_task_id | uuid, NOT NULL, UNIQUE, FK pickup_inspection.pickup_task_id | One saved check for the submitted inspection. |
+| photo_path | text, NOT NULL | Object path in private ecocycle-pickup-proofs; set from validated uploaded proof. |
+| prediction | text, NOT NULL, enum check | cracked, no_obvious_crack or inconclusive. |
+| confidence | double precision, nullable, 0–1 | Model score; not measured accuracy. |
+| model_version | text, NOT NULL, trimmed 1–100 characters | Client-reported model identifier, or unavailable. |
+| image_sha256 | text, NOT NULL, 64 lowercase hex characters | Client hash of exact submitted JPEG; SQL does not inspect pixels. |
+| declared_screen_condition | text, NOT NULL | Screen answer when the selected photo was analysed. |
+| confirmed_screen_condition | text, NOT NULL | Current inspection screen answer, validated against submitted answers. |
+| consistency_status | text, NOT NULL, enum check | Server-derived consistent, possible_mismatch, inconclusive or not_applicable. |
+| resolution_note | text, nullable | Physical check note; required 10–1000 characters except for consistent results; maximum 1000. |
+| reason | text, NOT NULL | Model/fallback explanation, maximum 500 characters. |
+| created_at | timestamptz, NOT NULL, now() | Transaction creation time. |
+
+RPC-only access: RLS enabled; no direct table read/write grants to anon or
+authenticated. `collector_preview_inspection(uuid,jsonb)` requires the assigned,
+active, arrived Collector and a verified handover. It returns suggested price,
+original answers, immutable new-estimate price basis and an ephemeral preview
+checksum. `collector_submit_inspection_v2(uuid,jsonb,integer,text,numeric,text,text,text,jsonb)`
+locks task/booking, recalculates/validates the preview and saves all inspection,
+price and image-check fields atomically. With the subsequent approval migration,
+only within-policy or administrator-approved prices set awaiting_customer.
+The old six-argument submit function refuses submissions requiring an app update.
+`staff_inspection_review(uuid)` admits an active admin or assigned active Collector.
+`customer_collection_review(uuid)` admits only the active owning customer. Both
+review projections add these fields plus item_id/original_answers; these two
+projection values are not new columns. Existing private Storage policies and
+60-second signed links apply. Only customer acceptance records final_price.
+
+The image result is advisory/client-reported. Metadata validation and consistency
+calculation do not certify that the photographed device is genuine or belongs to
+this job. An inconclusive result requires physical verification, not an invented
+AI verdict. No extra photo-based deduction is added to the rule-based price.
+
+## Collector planning phases 1, 2 and 4 — 10 November 2026
+
+Implementation: `collector_planning_20261110.sql`; optional daily execution:
+`collector_planning_cron_20261110.sql`. These are local deployment files; cloud
+installation is a separate step. No phase-3 leave/change-request entity is added.
+
+Rechecked Project 1 §4.2.2: all five original Collector attributes, eight
+Booking_Appointment attributes and seven Pickup_Task attributes remain.
+`collector.assigned_area` remains the original descriptive work-area attribute;
+structured service coverage is an addition, not a replacement. `user.password_hash`
+continues to map only to Supabase Auth. Shared Reward schema/role guards remain intact.
+
+### New entity: Collection_Service_Area (`public.collection_service_area`)
+
+| Attribute | SQL type | Constraint / default | Description |
+|---|---|---|---|
+| service_area_id | uuid | PK; generated | Stable service-area identifier. |
+| name | text | Required; unique; trimmed length 1–100 | Administrator-defined area name. |
+| latitude | double precision | Required; −90 to 90 | Coverage centre latitude. |
+| longitude | double precision | Required; −180 to 180 | Coverage centre longitude. |
+| radius_km | numeric(6,2) | Required; 0.10–100.00 | Coverage radius in kilometres, measured by great-circle distance. |
+| is_active | boolean | Required; true | Enables matching for new pickup locations. |
+| created_by | uuid | Nullable FK → profiles.id | Creating administrator. |
+| updated_by | uuid | Nullable FK → profiles.id | Most recent editing administrator. |
+| created_at | timestamptz | Required; now() | Creation timestamp. |
+| updated_at | timestamptz | Required; now(); set on edit | Latest edit timestamp. |
+
+An active area containing the pickup map point is selected by the nearest centre,
+then UUID for ties. Overlapping coverage does not combine staff from multiple areas.
+Names do not substitute for map coordinates. Area boundary/deactivation changes are
+blocked while future working slots or matching open bookings depend on the area.
+
+### New entity: Collector_Schedule_Template (`public.collector_schedule_template`)
+
+| Attribute | SQL type | Constraint / default | Description |
+|---|---|---|---|
+| template_id | uuid | PK; generated | Weekly-template identifier. |
+| collector_id | uuid | Required; UNIQUE FK → collector.collector_id | One saved weekly template per collector. |
+| service_area_id | uuid | Required FK → collection_service_area.service_area_id | Area for newly generated working slots. |
+| weekly_slots | jsonb | Required object; validated by write RPC | Seven ISO weekday keys `1`–`7`, each containing an array of working slot strings; empty array means off. |
+| effective_from | date | Required | First date covered by the template. |
+| effective_to | date | Nullable; >= effective_from | Last covered date; NULL means no fixed end. |
+| is_active | boolean | Required; true | Allows template publication/generation. |
+| auto_extend | boolean | Required; false | Opt-in generation of missing dates through the next 30 days. |
+| created_by | uuid | Nullable FK → profiles.id | Creating administrator. |
+| updated_by | uuid | Nullable FK → profiles.id | Latest approving/editing administrator. |
+| created_at | timestamptz | Required; now() | Creation timestamp. |
+| updated_at | timestamptz | Required; now(); set on edit | Latest template edit timestamp. |
+| last_generated_at | timestamptz | Nullable | Latest successful automatic-extension check, including checks with zero new dates. |
+| last_generation_error | text | Nullable; writer stores at most 500 characters | Latest extension failure; cleared after success or template save. |
+
+Valid slots: `09:00-11:00`, `11:00-13:00`, `14:00-16:00`, `16:00-18:00`,
+interpreted in Asia/Kuala_Lumpur. Template save does not rewrite published days.
+A weekly example is `{"1":["09:00-11:00","11:00-13:00"],"2":[],"3":[],"4":[],"5":[],"6":[],"7":[]}`.
+
+### Additional attributes on existing entities
+
+| Entity | Attribute | SQL type / constraint | Description |
+|---|---|---|---|
+| collector_schedule | service_area_id | Nullable uuid FK → collection_service_area | Published slot coverage; legacy rows remain NULL until explicitly mapped. |
+| collector_schedule | template_id | Nullable uuid FK → collector_schedule_template | Source template for template-generated rows; NULL for manual/copy/legacy rows. |
+| collector_schedule | schedule_source | Required text; default `legacy`; `legacy/manual/template/copy` | Provenance of the latest slot publication. Automatic generation uses `template`. |
+| booking_appointment | service_area_id | Nullable uuid FK → collection_service_area | Server-matched area at booking creation/rescheduling; legacy rows may remain NULL. |
+
+Original schedule, booking, consent, payout, inspection and task attributes remain.
+Dart `CollectionServiceArea.id` maps `service_area_id`; `CollectorWeeklyTemplate.id`
+maps `template_id`; entry `source` maps `schedule_source`. The newly represented
+schedule audit properties map existing `created_by`, `updated_by`, `created_at`,
+`updated_at` columns; these four columns are not new database additions.
+
+### Publication, capacity and permissions
+
+The UI requests an authenticated server preview before publication. Preview rows,
+`days_to_publish`, `can_publish` and `preview_token` are transient RPC results, not
+stored attributes. The server recomputes the preview before publication. Any
+conflict/stale token rejects the batch without partial changes. Timetable, assignment
+and booking writes use the existing transaction-scoped timetable lock. Published
+rows remain unique by collector/date/slot: one collector supplies one booking place
+per two-hour slot. A future slot does not depend on the current Available switch;
+same-day dispatch still requires Available.
+
+Capacity depends on an active collector account with vehicle/work-area details and
+published working slots in the matched area. No-service, outside-area and full-slot
+responses disable booking. Legacy booking coordinates contribute to the matched area
+count when a stored area is absent; global capacity also remains protected. An
+assigned legacy slot can be labelled with the matching area without changing the
+assignment; moving an assigned slot to a different area or off duty requires
+reassignment. No coordinates/areas are guessed or backfilled during migration.
+
+Fill-only publication preserves any existing date, including explicit off days.
+Replace mode retains booking/capacity guards. Daily automatic extension runs only
+for active opted-in templates, from tomorrow to today + 30, within template dates.
+Manual days, partial days and off days are preserved. Changing a template affects
+future missing dates; changing existing dates requires previewed replace mode.
+
+New tables have RLS enabled and no direct application read/write grants. Guarded
+admin RPCs manage areas/templates/publication. Collectors read only their own
+published timetable; customer slot queries expose availability, not staff identities.
+`area_name`, `day_tasks`, `previous_stop_km` and `recommended` are computed response
+fields, not stored attributes. Recommendation ranks eligible staff by fewer daily
+assignments, then shorter distance from the previous booked stop when available.
+Distance is straight-line, not road travel time or route optimization. Admin approval
+and the final server conflict check remain mandatory.
+
+### Profile integration with the existing shared Reward wallet
+
+Home Collection Profile → Rewards opens the teammate's existing `RewardsPage`.
+Profile uses `profiles.reward_points`, maintained by the existing Reward balance
+projection; wallet uses `get_reward_wallet` → `reward_account.total_points`.
+Returning from the wallet or re-entering/refreshing Profile reloads the projection.
+Smart Bin retains the existing Rewards-tab navigation. No separate reward balance,
+new reward column, automatic earning rule, voucher schema or reward migration is
+introduced by this change. Existing earning/redemption rules remain authoritative.
+
+
 ## Lifetime earned points and accepted-item guidance — 6 November 2026
 
 Rechecked both supplied PDFs, section 4.2.2 (Smart Bin report PDF p.95 and
@@ -1430,3 +1722,19 @@ does not change collection models/stores or perform inference. Missing checks,
 legacy answers, missing photos and read errors have distinct display states.
 Displayed results are labelled client-reported/advisory, and model confidence is
 explicitly not measured accuracy. This viewer adds no persistence attributes.
+
+## PDF document assets (2026-11-17)
+
+`pdf_document_assets_20261117.sql` adds the public Storage bucket
+`ecocycle-document-assets` for OFL document fonts and their licenses only.
+The bucket permits `font/ttf` and `text/plain`, up to 12 MiB per object.
+No authenticated customer/staff upload or modification policy is added.
+Existing public business entities and attributes are unchanged. PDF layouts
+use existing payout receipt snapshots, order/payment fields, wipe timestamps,
+device details and handover serials; no new personal information is stored.
+
+`notification-email` reads versioned font paths from this project's Storage,
+verifies the SHA-256 manifest and caches bytes for the worker lifetime. Flutter
+bundles the same fonts for offline document generation. Generated receipts,
+bank information, customer details and certificates must never be uploaded to
+this public assets bucket. Existing document/proof buckets remain private.

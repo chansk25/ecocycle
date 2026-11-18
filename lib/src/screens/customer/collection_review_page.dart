@@ -1,20 +1,34 @@
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
+import '../shared/buyback_payment_page.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/onsite_collection_data.dart';
-import '../../services/home_collection_store.dart';
 import '../../services/onsite_collection_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/collection_rating.dart';
+import '../../widgets/inspection_price_actions.dart';
+import '../../widgets/inspection_pricing_summary.dart';
+import '../../widgets/appraisal_evidence_button.dart';
 
 class CollectionReviewPage extends StatefulWidget {
-  const CollectionReviewPage({super.key, required this.bookingId, this.store});
+  const CollectionReviewPage({
+    super.key,
+    required this.bookingId,
+    this.store,
+    this.staffView = false,
+    this.canApprovePrice = false,
+    this.canRevisePrice = false,
+  });
 
   final String bookingId;
   final OnsiteCollectionStore? store;
+  final bool staffView;
+  final bool canApprovePrice;
+  final bool canRevisePrice;
 
   @override
   State<CollectionReviewPage> createState() => _CollectionReviewPageState();
@@ -44,7 +58,10 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
   }
 
   void _refresh() => setState(() {
-    _review = store.loadReview(widget.bookingId);
+    _photoUrl = null;
+    _review = widget.staffView
+        ? store.loadStaffReview(widget.bookingId)
+        : store.loadReview(widget.bookingId);
   });
 
   Future<void> _respond({required bool accept}) async {
@@ -132,14 +149,23 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     if (!mounted) return;
     AppNotice.show(
       context,
-      collectionErrorMessage(error),
+      inspectionErrorMessage(error),
       kind: NoticeKind.error,
     );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Collection review')),
+    appBar: AppBar(
+      title: const Text('Collection review'),
+      actions: [
+        IconButton(
+          tooltip: 'Refresh review',
+          onPressed: _busy ? null : _refresh,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
     body: FutureBuilder<CollectionReview?>(
       future: _review,
       builder: (context, snapshot) {
@@ -150,7 +176,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               SurfaceCard(
                 child: Column(
                   children: [
-                    Text(collectionErrorMessage(snapshot.error!)),
+                    Text(inspectionErrorMessage(snapshot.error!)),
                     TextButton.icon(
                       onPressed: _refresh,
                       icon: const Icon(AppIcons.refresh),
@@ -180,6 +206,24 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
 
   Widget _content(CollectionReview review) {
     final pending = review.offerStatus == 'pending_customer';
+    final priceWaiting = review.awaitingPriceApproval;
+    if (priceWaiting && !widget.staffView) {
+      return AppPage(
+        maxWidth: 540,
+        children: [
+          ScreenTitle(
+            title: review.deviceName,
+            subtitle: 'Inspection price under review',
+          ),
+          const SizedBox(height: 16),
+          const SurfaceCard(
+            child: Text(
+              'EcoCycle is confirming the inspected offer. We will notify you when it is ready to accept or decline. Please keep your device until you have accepted the final price.',
+            ),
+          ),
+        ],
+      );
+    }
     return AppPage(
       maxWidth: 540,
       children: [
@@ -190,6 +234,22 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               : 'On-site inspection record',
         ),
         const SizedBox(height: 15),
+        if (review.offerStatus == 'accepted') ...[
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => BuybackPaymentPage(
+                  bookingId: widget.bookingId,
+                  readOnly: widget.staffView,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('Payment progress & receipt'),
+          ),
+          const SizedBox(height: 16),
+        ],
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,7 +265,13 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               const SizedBox(height: 4),
               Text(
                 pending
-                    ? 'Awaiting your decision'
+                    ? widget.staffView
+                          ? 'Awaiting customer decision'
+                          : 'Awaiting your decision'
+                    : priceWaiting
+                    ? (review.offerStatus == 'pending_admin'
+                          ? 'Awaiting administrator approval'
+                          : 'Price revision requested')
                     : review.offerStatus == 'accepted'
                     ? 'Accepted final price'
                     : 'Offer declined',
@@ -230,6 +296,31 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
           ),
         ),
         const SizedBox(height: 16),
+        if (priceWaiting && store is InspectionPriceReviewStore) ...[
+          InspectionPriceActions(
+            review: review,
+            store: store as InspectionPriceReviewStore,
+            admin: widget.canApprovePrice,
+            collector: widget.canRevisePrice,
+            onChanged: _refresh,
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (review.recommendedPrice case final recommended?) ...[
+          InspectionPricingSummary(
+            price: recommended,
+            snapshot: review.pricingSnapshot,
+            breakdown: review.calculationBreakdown,
+            originalAnswers: review.originalAnswers,
+            answers: review.conditionAnswers,
+            adjustmentReason: review.priceAdjustmentReason,
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (widget.staffView && review.itemId != null) ...[
+          AppraisalEvidenceButton(itemId: review.itemId!),
+          const SizedBox(height: 16),
+        ],
         const Text(
           'On-site condition',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
@@ -277,12 +368,14 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               ),
               if (review.conditionAnswers['data_removal'] != null)
                 InfoRow(
-                  label: 'Personal data',
+                  label: 'Data handling',
                   value:
                       review.conditionAnswers['data_removal'] ==
                           'customer_removed'
-                      ? 'Removed by you'
-                      : 'Factory reset by EcoCycle',
+                      ? (widget.staffView
+                            ? 'Removed by customer'
+                            : 'Removed by you')
+                      : 'Reset requested at EcoCycle facility',
                 ),
             ],
           ),
@@ -293,11 +386,20 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 9),
-        SurfaceCard(child: Text(review.inspectionReport)),
+        SurfaceCard(
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(review.inspectionReport, textAlign: TextAlign.start),
+          ),
+        ),
         const SizedBox(height: 12),
         _photo(review.proofImageUrl),
         const SizedBox(height: 16),
-        if (pending) ...[
+        if (review.imageCheck case final check?) ...[
+          InspectionPhotoSummary(check: check),
+          const SizedBox(height: 16),
+        ],
+        if (pending && !widget.staffView) ...[
           Text(
             'The estimate was indicative. Only accept after agreeing to the '
             'inspected price and physical handover. Declining does not record a sale.',
@@ -321,7 +423,12 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               label: const Text('Decline offer'),
             ),
           ),
-        ] else if (review.processRating == null) ...[
+        ] else if (const {
+              'accepted',
+              'declined',
+            }.contains(review.offerStatus) &&
+            review.processRating == null &&
+            !widget.staffView) ...[
           const Text(
             'Rate your visit',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
@@ -343,7 +450,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             maxLines: 3,
             decoration: const InputDecoration(labelText: 'Comments (optional)'),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -352,20 +459,28 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               label: const Text('Submit ratings'),
             ),
           ),
-        ] else
+        ] else if (review.processRating != null)
           SurfaceCard(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                InfoRow(
+                CollectionRating(
                   label: 'Process rating',
-                  value: '${review.processRating}/5',
+                  value: review.processRating,
                 ),
-                InfoRow(
+                const Divider(height: 20),
+                CollectionRating(
                   label: 'Collector rating',
-                  value: '${review.collectorRating}/5',
+                  value: review.collectorRating,
                 ),
                 if (review.ratingComment?.isNotEmpty == true)
-                  Text(review.ratingComment!),
+                  InfoRow(
+                    label: widget.staffView
+                        ? 'Customer comments'
+                        : 'Your comments',
+                    value: review.ratingComment!,
+                    stacked: true,
+                  ),
               ],
             ),
           ),
@@ -384,14 +499,22 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     return FutureBuilder<String>(
       future: _photoUrl,
       builder: (context, snapshot) {
-        if (!snapshot.hasData) return const SizedBox.shrink();
+        if (snapshot.hasError) {
+          return const Text('Photo unavailable. Refresh to try again.');
+        }
+        if (!snapshot.hasData) {
+          return const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: AppLoadingIndicator()),
+          );
+        }
         return ClipRRect(
           borderRadius: BorderRadius.circular(AppRadii.md),
           child: Image.network(
             snapshot.data!,
             height: 190,
             width: double.infinity,
-            fit: BoxFit.cover,
+            fit: BoxFit.contain,
             errorBuilder: (_, _, _) => const Text('Photo unavailable.'),
           ),
         );
@@ -400,28 +523,11 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
   }
 
   Widget _ratingRow(String label, int selected, ValueChanged<int> onSelected) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-            Row(
-              children: [
-                for (var value = 1; value <= 5; value++)
-                  IconButton(
-                    tooltip: '$label: $value stars',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => onSelected(value),
-                    icon: Icon(
-                      value <= selected ? AppIcons.starSolid : AppIcons.star,
-                      color: context.colors.amber,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
+      CollectionRating(
+        label: label,
+        value: selected,
+        onChanged: onSelected,
+        enabled: !_busy,
       );
 }
 

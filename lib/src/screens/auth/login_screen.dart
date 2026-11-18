@@ -11,6 +11,7 @@ import 'auth_navigation.dart';
 import 'auth_validators.dart';
 import 'auth_widgets.dart';
 import 'password_recovery_screens.dart';
+import 'collector_activation_page.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.email, this.message});
@@ -233,6 +234,22 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+      if (_staff)
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: OutlinedButton.icon(
+            onPressed: _loading
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CollectorActivationPage(),
+                    ),
+                  ),
+            icon: const Icon(Icons.mark_email_read_outlined),
+            label: const Text('Activate collector account'),
+          ),
+        ),
       _reveal(
         context,
         !_staff,

@@ -146,7 +146,10 @@ try {
   await test('Project 1 section 4.2.2 retains every implemented entity attribute', async () => {
     const contract = await readFile(new URL('supabase/data_dictionary_contract.md', root), 'utf8');
     const excluded = new Set(['reward_account', 'reward_transaction', 'bin_location', 'smart_bin', 'qr_code_session', 'disposal_record', 'ai_recognition']);
-    const entities = [...contract.split('## Current Supabase mapping')[0].matchAll(/^\| ([a-z_]+) \| (.+) \|$/gm)].filter(([, entity]) => !excluded.has(entity));
+    const original = contract.split('## Original baseline')[1]?.split('## Current Supabase mapping')[0];
+    assert.ok(original, 'Original baseline dictionary section must exist');
+    const entities = [...original.matchAll(/^\| ([a-z_]+) \| (.+) \|$/gm)].filter(([, entity]) => !excluded.has(entity));
+    assert.ok(entities.length >= 10, 'Do not silently skip the original entity table');
     const userMap = { user_id: 'id', full_name: 'display_name', email: 'email', phone_no: 'phone', address: 'address', user_type: 'role', status: 'status', created_at: 'created_at' };
     let columns = 0;
     for (const [, entity, attrs] of entities) for (const attr of attrs.split(', ')) {
@@ -155,7 +158,7 @@ try {
       columns++;
     }
     assert.equal(await scalar("select count(*)::int from information_schema.columns where table_schema='public' and column_name in ('password_hash','encrypted_password')"), 0);
-    return { entities: entities.length, columns, excluded: '7 unimplemented Smart Bin/Reward entities' };
+    return { entities: entities.length, columns, excluded: 'Smart Bin/Reward covered by their dedicated current-module suites' };
   });
 
   await test('ordinary admin cannot promote customers/collectors or modify another admin/owner', async () => {

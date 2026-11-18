@@ -10,9 +10,14 @@ import '../admin/admin_smart_bins_page.dart';
 import '../customer/dispose_page.dart';
 import '../customer/redeem_rewards_page.dart';
 import '../customer/rewards_page.dart';
+import 'buyback_payment_page.dart';
 
 String? notificationActionLabel(AppNotification row, {required bool admin}) =>
     switch (row.relatedType) {
+      'booking'
+          when row.relatedId != null &&
+              ['payout_paid', 'payout_issue_resolved'].contains(row.eventKey) =>
+        'View payment',
       'smart_bin' when admin && row.relatedCode != null => 'View Smart Bin',
       'disposal' when admin && row.relatedCode != null => 'View disposals',
       'disposal' when !admin && row.relatedId != null => 'View disposal',
@@ -32,6 +37,13 @@ Future<void> openNotificationDestination(
   Widget page;
   String title;
   switch (row.relatedType) {
+    case 'booking':
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => BuybackPaymentPage(bookingId: row.relatedId!),
+        ),
+      );
+      return;
     case 'disposal' when !admin:
       await Navigator.of(context).push<void>(
         MaterialPageRoute(

@@ -26,6 +26,18 @@ AppNotification smartNotice(
 );
 
 void main() {
+  test('payment notifications retain their receipt link after merging', () {
+    for (final event in ['payout_paid', 'payout_issue_resolved']) {
+      final row = smartNotice('payment', event: event, type: 'booking');
+      expect(notificationActionLabel(row, admin: false), 'View payment');
+    }
+    final booking = smartNotice(
+      'booking',
+      event: 'booking_created',
+      type: 'booking',
+    );
+    expect(notificationActionLabel(booking, admin: false), isNull);
+  });
   late NotificationFixture store;
   setUp(() => store = NotificationFixture());
   tearDown(() => store.close());

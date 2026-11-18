@@ -2,9 +2,10 @@ import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collector_schedule.dart';
+import '../admin/collection_planning_page.dart';
+import '../../services/collection_planning_store.dart';
 import '../../models/home_collection_data.dart';
 import '../../services/collector_schedule_store.dart';
-import '../../services/home_collection_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -16,8 +17,10 @@ class CollectorTimetablePage extends StatefulWidget {
     this.initialDate,
     this.initialCollectorId,
     this.onOpenTasks,
+    this.planningStore,
   });
   final bool admin;
+  final CollectionPlanningStore? planningStore;
   final CollectorScheduleStore? store;
   final DateTime? initialDate;
   final String? initialCollectorId;
@@ -33,7 +36,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
   late String? _collector = widget.initialCollectorId;
   late bool _week = !widget.admin;
   CollectorTimetable? _data;
-  bool _loading = false, _copying = false;
+  bool _loading = false;
   String? _error;
   int _request = 0;
   DateTime get _start =>
@@ -83,14 +86,13 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
       }
     } catch (e) {
       if (mounted && request == _request) {
-        setState(() => _error = collectionErrorMessage(e));
+        setState(() => _error = collectionPlanningError(e));
       }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
     }
   }
 
-  void _message(String value) => AppNotice.show(context, value);
   Future<void> _pickDate() async {
     final today = _data?.today ?? kualaLumpurToday();
     final date = await showDatePicker(
@@ -110,62 +112,29 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         !date.isAfter(today.add(const Duration(days: 30)));
   }
 
-  Future<void> _edit(CollectorAccount person, DateTime date) async {
-    if (!widget.admin || !_editable(date)) return;
-    final saved = await showEcoDialog<bool>(
-      context: context,
-      builder: (_) => _ScheduleEditor(
-        person: person,
-        date: date,
-        timetable: _data!,
-        store: _store,
+  Future<void> _plan({
+    String mode = 'template',
+    String? collectorId,
+    DateTime? date,
+  }) async {
+    if (_data == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CollectionPlanningPage(
+          collectors: _data!.collectors,
+          store: widget.planningStore,
+          initialCollectorId: collectorId ?? _collector,
+          initialDate: date,
+          initialMode: mode,
+        ),
       ),
     );
-    if (saved == true && mounted) {
-      _message('Schedule saved. Collector notified.');
-      await _reload();
-    }
+    if (mounted) await _reload();
   }
 
-  Future<void> _copy() async {
-    if (_collector == null) {
-      _message('Choose one collector before copying a week.');
-      return;
-    }
-    final start = _date.subtract(Duration(days: _date.weekday - 1));
-    final confirmed = await showEcoDialog<bool>(
-      context: context,
-      builder: (context) => EcoDialog(
-        cancelAction: TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        title: const Text('Copy previous week?'),
-        content: Text(
-          'Copy working slots into the week of ${scheduleDate(start)}. Existing pickups and booking capacity are protected. A conflict cancels the whole copy.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Copy week'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _copying = true);
-    try {
-      final days = await _store.copyPreviousWeek(_collector!, start);
-      if (mounted) {
-        _message('$days days updated.');
-        await _reload();
-      }
-    } catch (e) {
-      if (mounted) _message(collectionErrorMessage(e));
-    } finally {
-      if (mounted) setState(() => _copying = false);
-    }
-  }
+  Future<void> _edit(CollectorAccount person, DateTime date) =>
+      _plan(mode: 'batch', collectorId: person.collectorId, date: date);
+  Future<void> _copy() => _plan(mode: 'copy', date: _date);
 
   Future<void> _task(ScheduleTask task) => showEcoDialog<void>(
     context: context,
@@ -319,14 +288,20 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
           if (widget.admin)
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: _loading || _copying || _collector == null
-                  ? null
-                  : _copy,
+              onPressed: _loading || _collector == null ? null : _copy,
               icon: const Icon(Icons.copy_all),
-              label: Text(_copying ? 'Copying…' : 'Copy previous week'),
+              label: const Text('Copy previous week'),
             ),
         ],
       ),
+      if (widget.admin) ...[
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _loading || _data == null ? null : () => _plan(),
+          icon: const Icon(Icons.auto_awesome_outlined),
+          label: const Text('Weekly templates & service areas'),
+        ),
+      ],
       const SizedBox(height: 12),
       Text(
         'Malaysia time · Each two-hour slot includes travel and onsite inspection.',
@@ -426,11 +401,15 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
               spacing: 12,
               runSpacing: 6,
               children: [
-                for (final cap in _data!.capacity.where(
-                  (c) => scheduleDate(c.date) == scheduleDate(date),
-                ))
+                for (final cap
+                    in (_data!.areaCapacity.isEmpty
+                            ? _data!.capacity
+                            : _data!.areaCapacity)
+                        .where(
+                          (c) => scheduleDate(c.date) == scheduleDate(date),
+                        ))
                   Text(
-                    '${cap.slot}: ${cap.booked}/${cap.capacity} booked',
+                    '${cap.areaName == null ? '' : '${cap.areaName} · '}${cap.slot}: ${cap.booked}/${cap.capacity} booked',
                     style: TextStyle(
                       fontSize: 12,
                       color: cap.understaffed
@@ -494,6 +473,13 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              if (entry?.areaName != null) ...[
+                const SizedBox(height: 5),
+                Text(
+                  entry!.areaName!,
+                  style: TextStyle(fontSize: 12, color: context.colors.muted),
+                ),
+              ],
               if (task != null) ...[
                 const SizedBox(height: 5),
                 Text(task.reference),
@@ -505,143 +491,4 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
       ),
     );
   }
-}
-
-class _ScheduleEditor extends StatefulWidget {
-  const _ScheduleEditor({
-    required this.person,
-    required this.date,
-    required this.timetable,
-    required this.store,
-  });
-  final CollectorAccount person;
-  final DateTime date;
-  final CollectorTimetable timetable;
-  final CollectorScheduleStore store;
-  @override
-  State<_ScheduleEditor> createState() => _ScheduleEditorState();
-}
-
-class _ScheduleEditorState extends State<_ScheduleEditor> {
-  late final _slots = {
-    for (final slot in scheduleSlots)
-      if (widget.timetable
-              .entry(widget.person.collectorId, widget.date, slot)
-              ?.working ??
-          false)
-        slot,
-  };
-  late final _note = TextEditingController(
-    text:
-        widget.timetable.entries
-            .where(
-              (e) =>
-                  e.collectorId == widget.person.collectorId &&
-                  scheduleDate(e.date) == scheduleDate(widget.date),
-            )
-            .firstOrNull
-            ?.note ??
-        '',
-  );
-  bool _saving = false;
-  String? _error;
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await widget.store.saveDay(
-        widget.person.collectorId,
-        widget.date,
-        _slots.toList(),
-        _note.text,
-      );
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = collectionErrorMessage(e);
-          _saving = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_saving,
-    child: EcoDialog(
-      form: true,
-      cancelAction: TextButton(
-        onPressed: _saving ? null : () => Navigator.pop(context, false),
-        child: const Text('Cancel'),
-      ),
-      title: const Text('Edit collector schedule'),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${widget.person.name} · ${scheduleDate(widget.date)}'),
-              const SizedBox(height: 12),
-              const Text('Working slots'),
-              for (final slot in scheduleSlots)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _slots.contains(slot),
-                  title: Text(slot),
-                  subtitle:
-                      (widget.timetable
-                              .entry(
-                                widget.person.collectorId,
-                                widget.date,
-                                slot,
-                              )
-                              ?.tasks
-                              .isNotEmpty ??
-                          false)
-                      ? const Text(
-                          'Pickup assigned · reassign before setting off duty',
-                        )
-                      : null,
-                  onChanged: _saving
-                      ? null
-                      : (value) => setState(() {
-                          if (value == true) {
-                            _slots.add(slot);
-                          } else {
-                            _slots.remove(slot);
-                          }
-                        }),
-                ),
-              TextField(
-                controller: _note,
-                enabled: !_saving,
-                maxLength: 500,
-                maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Note (optional)'),
-              ),
-              if (_error != null)
-                Text(_error!, style: TextStyle(color: context.colors.red)),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Saving…' : 'Save schedule'),
-        ),
-      ],
-    ),
-  );
 }

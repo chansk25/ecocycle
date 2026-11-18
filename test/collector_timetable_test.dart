@@ -1,3 +1,4 @@
+import 'support/planning_fixture.dart';
 import 'package:ecocycle/src/screens/shared/collector_timetable_page.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,7 @@ Future<void> showSchedule(
         body: CollectorTimetablePage(
           admin: admin,
           store: store,
+          planningStore: MemoryPlanningStore(),
           initialDate: date ?? scheduleDay,
           initialCollectorId: collector,
           onOpenTasks: open,
@@ -58,48 +60,21 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('admin edits slots and reloads resulting state', (tester) async {
-    final store = MemoryScheduleStore();
-    await showSchedule(tester, store);
-    expect(find.text('09:00-11:00: 1/2 booked'), findsOneWidget);
-    await tester.tap(find.text('Edit schedule').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckboxListTile, '14:00-16:00'));
-    await tester.tap(find.text('Save schedule'));
-    await tester.pumpAndSettle();
-    expect(store.calls.where((c) => c.startsWith('save:')), hasLength(1));
-    expect(find.text('Off duty'), findsNothing);
-    expect(find.text('Schedule saved. Collector notified.'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-  testWidgets('server conflict stays in editor without false success', (
-    tester,
-  ) async {
-    final store = MemoryScheduleStore()
-      ..saveError =
-          'Reassign the existing pickup before setting this slot off duty.';
-    await showSchedule(tester, store);
-    await tester.tap(find.text('Edit schedule').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckboxListTile, '09:00-11:00'));
-    await tester.tap(find.text('Save schedule'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Reassign the existing pickup'), findsOneWidget);
-    expect(find.text('Edit collector schedule'), findsOneWidget);
-    expect(find.text('Schedule saved. Collector notified.'), findsNothing);
-  });
-  testWidgets('copy week requires confirmation and a single collector', (
+  testWidgets('admin opens reviewed daily planner and copy-week mode', (
     tester,
   ) async {
     final store = MemoryScheduleStore();
     await showSchedule(tester, store, collector: scheduleCollectorId);
+    await tester.tap(find.text('Edit schedule').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Preview changes'), findsOneWidget);
+    expect(store.calls.where((c) => c.startsWith('save:')), isEmpty);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Copy previous week'));
     await tester.pumpAndSettle();
+    expect(find.text('Preview changes'), findsOneWidget);
     expect(store.calls.where((c) => c.startsWith('copy:')), isEmpty);
-    await tester.tap(find.text('Copy week'));
-    await tester.pumpAndSettle();
-    expect(store.calls, contains('copy:$scheduleCollectorId:2026-11-02'));
-    expect(find.text('7 days updated.'), findsOneWidget);
   });
   testWidgets('collector sees own schedule read only and can open a task', (
     tester,

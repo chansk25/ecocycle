@@ -109,10 +109,11 @@ void main() {
             of: metrics,
             matching: find.text(pair.$2),
           );
-          expect(tester.getTopLeft(label).dy, tester.getTopLeft(value).dy);
+          // The nested card has a narrow reading column even on a wide screen.
+          expect(tester.getTopLeft(value).dx, tester.getTopLeft(label).dx);
           expect(
-            tester.getTopLeft(value).dx,
-            greaterThan(tester.getTopRight(label).dx),
+            tester.getTopLeft(value).dy - tester.getBottomLeft(label).dy,
+            greaterThanOrEqualTo(8),
           );
         }
         expect(find.text('Last bin update'), findsOneWidget);
@@ -151,7 +152,9 @@ void main() {
     (tester) async {
       await open(tester, requestedBinId: binCode);
       final action = find.widgetWithText(TextButton, 'Accepted items');
-      await tester.ensureVisible(action);
+      await Scrollable.ensureVisible(tester.element(action), alignment: .5);
+      await tester.pumpAndSettle();
+      expect(action.hitTestable(), findsOneWidget);
       await tester.tap(action);
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);

@@ -1,3 +1,4 @@
+import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -13,12 +14,20 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/appraisal_evidence_button.dart';
+import '../shared/buyback_payment_page.dart';
+import '../../services/buyback_payment_store.dart';
 
 class HomeCollectionAdminPage extends StatefulWidget {
-  const HomeCollectionAdminPage({super.key, this.store, this.exceptionStore});
+  const HomeCollectionAdminPage({
+    super.key,
+    this.store,
+    this.exceptionStore,
+    this.payoutStore,
+  });
 
   final HomeCollectionStore? store;
   final PickupExceptionStore? exceptionStore;
+  final BuybackPaymentStore? payoutStore;
 
   @override
   State<HomeCollectionAdminPage> createState() =>
@@ -65,7 +74,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
 
   Future<void> _refresh() async {
     if (_feed.loading) return;
-    setState(() => _collectors = store.loadCollectors());
+    setState(() {
+      _collectors = store.loadCollectors();
+    });
     await _feed.refresh();
     if (mounted && _feed.error == null) setState(_needsRefresh.clear);
   }
@@ -114,18 +125,17 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _markPayoutPaid(CollectionJob job) async {
-    final reference = await showEcoDialog<String>(
-      context: context,
-      builder: (_) => _PayoutReferenceDialog(job: job),
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => BuybackPaymentPage(
+          bookingId: job.bookingId,
+          admin: true,
+          store: widget.payoutStore,
+        ),
+      ),
     );
-    if (reference != null && mounted) {
-      await _run(
-        job.bookingId,
-        () => store.markPayoutPaid(job.bookingId, reference),
-        progress: 'Recording payout…',
-        success: 'Payout recorded.',
-      );
-    }
+    if (mounted) await _refresh();
   }
 
   Future<void> _startDataWipe(CollectionJob job) async {
@@ -259,7 +269,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       child: Row(
                         children: [
                           Icon(
-                            option.eligible
+                            option.recommended
+                                ? Icons.star_outline
+                                : option.eligible
                                 ? Icons.check_circle_outline
                                 : Icons.block,
                             size: 19,
@@ -269,8 +281,27 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              '${option.collector.name} · ${option.reason ?? "Scheduled and available"}',
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${option.collector.name} · ${option.recommended ? "Recommended" : option.reason ?? "Scheduled and available"}',
+                                  style: TextStyle(
+                                    fontWeight: option.recommended
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                                if (option.eligible)
+                                  Text(
+                                    '${option.areaName ?? option.collector.assignedArea} · ${option.dayTasks} ${option.dayTasks == 1 ? "pickup" : "pickups"} on this date'
+                                    '${option.previousStopKm == null ? "" : " · ${option.previousStopKm!.toStringAsFixed(1)} km from previous stop"}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: context.colors.muted,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ],
@@ -289,7 +320,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                           DropdownMenuItem(
                             value: option.collector.collectorId,
                             child: Text(
-                              '${option.collector.name} · ${option.collector.assignedArea}',
+                              '${option.recommended ? "Recommended · " : ""}${option.collector.name} · ${option.areaName ?? option.collector.assignedArea}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -299,7 +330,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                   ],
                   const SizedBox(height: 12),
                   Text(
-                    'Check the pickup address against the service area. Future assignments use the planned timetable; today also requires Available.',
+                    'Eligible collectors match the pickup area and time slot. Recommendations prefer fewer tasks, then a nearer previous stop. Distances are straight-line hints; check travel time. Admin confirms the assignment. Today also requires Available.',
                     style: TextStyle(fontSize: 12, color: context.colors.muted),
                   ),
                 ],
@@ -392,7 +423,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       labelText: 'Inspected price (RM)',
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   TextField(
                     controller: note,
                     maxLines: 2,
@@ -582,7 +613,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       ],
                       onChanged: (value) => update(() => finding = value!),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     TextField(
                       maxLength: 1000,
                       maxLines: 3,
@@ -1181,6 +1212,14 @@ class _AdminJobCard extends StatelessWidget {
             label: 'On-site offer',
             value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
           ),
+        if (job.inspectionStatus != null)
+          InspectionReviewButton(
+            bookingId: job.bookingId,
+            canApprovePrice: true,
+            label: job.inspectionStatus == 'pending_admin'
+                ? 'Review price adjustment'
+                : null,
+          ),
         if (job.inspectionReport?.isNotEmpty == true)
           InfoRow(
             stacked: true,
@@ -1373,84 +1412,3 @@ class _StatePanel extends StatelessWidget {
 
 /// Owns its text controller, so it is disposed only after the dialog's
 /// closing animation has finished.
-class _PayoutReferenceDialog extends StatefulWidget {
-  const _PayoutReferenceDialog({required this.job});
-
-  final CollectionJob job;
-
-  @override
-  State<_PayoutReferenceDialog> createState() => _PayoutReferenceDialogState();
-}
-
-class _PayoutReferenceDialogState extends State<_PayoutReferenceDialog> {
-  final _reference = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _reference.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final text = _reference.text.trim();
-    if (text.length < 4) {
-      setState(() => _error = 'Enter the transfer reference.');
-      return;
-    }
-    Navigator.pop(context, text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final job = widget.job;
-    final payout = job.payout!;
-    return EcoDialog(
-      form: true,
-      cancelAction: TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      title: const Text('Record payout'),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Send ${formatRm(payout.amount ?? 0)} to '
-              '${payout.accountName ?? job.customerName}.',
-            ),
-            const SizedBox(height: 8),
-            InfoRow(label: 'Method', value: payout.method.label),
-            if (payout.bankName != null)
-              InfoRow(label: 'Bank', value: payout.bankName!),
-            if (payout.accountRef != null)
-              InfoRow(
-                label: payout.method == PayoutMethod.duitnow
-                    ? 'DuitNow ID'
-                    : 'Account number',
-                value: payout.accountRef!,
-              ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _reference,
-              maxLength: 60,
-              decoration: const InputDecoration(
-                labelText: 'Transfer reference',
-                helperText: 'As shown in your banking app',
-              ),
-            ),
-            // Shown inline: a snackbar would sit behind the dialog.
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: context.colors.red)),
-          ],
-        ),
-      ),
-      actions: [
-        FilledButton(onPressed: _save, child: const Text('Mark as paid')),
-      ],
-    );
-  }
-}

@@ -129,8 +129,10 @@ class _BookingStore implements BookingStore {
       refreshed.add(bookingId);
 
   @override
-  Future<List<SlotAvailability>> slotAvailability(DateTime date) async =>
-      const [];
+  Future<List<SlotAvailability>> slotAvailability(
+    DateTime date, {
+    LatLng? pickupPoint,
+  }) async => const [];
 
   @override
   Future<void> cancel(String bookingId) async {}
@@ -540,7 +542,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Paid RM 700.00 · DuitNow transfer · •••• 6789 · DN-1'),
+      find.text(
+        'Payment recorded RM 700.00 · DuitNow transfer · •••• 6789 · DN-1',
+      ),
       findsOneWidget,
     );
     expect(find.text('Handover verified · Serial SN12345'), findsOneWidget);

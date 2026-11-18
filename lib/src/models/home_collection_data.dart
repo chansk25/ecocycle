@@ -244,6 +244,7 @@ class CollectorAccount {
   final String accountStatus;
 
   List<String> get missingAssignmentDetails => [
+    if (accountStatus != 'active') 'account activation is incomplete',
     if (availabilityStatus != 'available') 'availability is not Available',
     if (!(vehicleNo?.trim().isNotEmpty ?? false)) 'vehicle number is missing',
     if (!(assignedArea?.trim().isNotEmpty ?? false)) 'assigned area is missing',

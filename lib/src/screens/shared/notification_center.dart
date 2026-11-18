@@ -592,7 +592,7 @@ class _NotificationCard extends StatelessWidget {
                     style: TextStyle(
                       color: context.colors.muted,
                       fontSize: 13,
-                      height: 1.35,
+                      height: 1.5,
                     ),
                   ),
                   if (actionLabel != null)
@@ -613,7 +613,7 @@ class _NotificationCard extends StatelessWidget {
                     ].join(' · '),
                     style: TextStyle(
                       color: context.colors.muted,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

@@ -104,7 +104,7 @@ class _EditPersonalDetailsScreenState extends State<EditPersonalDetailsScreen> {
                   ),
                   validator: AuthValidators.name,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 TextFormField(
                   initialValue: widget.details.user.email,
                   readOnly: true,

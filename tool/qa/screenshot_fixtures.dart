@@ -161,7 +161,10 @@ class ShotBookingStore implements BookingStore {
   }
 
   @override
-  Future<List<SlotAvailability>> slotAvailability(DateTime date) async => slots;
+  Future<List<SlotAvailability>> slotAvailability(
+    DateTime date, {
+    LatLng? pickupPoint,
+  }) async => slots;
 
   @override
   Future<void> refreshHandoverCode(String bookingId) async =>
@@ -258,6 +261,8 @@ class ShotNotificationStore implements NotificationStore {
 }
 
 class ShotOnsiteStore implements OnsiteCollectionStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   CollectionReview review = const CollectionReview(
     bookingId: 'booking-1',
     bookingStatus: 'awaiting_customer',

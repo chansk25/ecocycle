@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +8,7 @@ import 'app_routes.dart';
 import 'models/app_models.dart';
 import 'screens/auth/auth_navigation.dart';
 import 'screens/auth/session_gate.dart';
+import 'screens/auth/collector_activation_page.dart';
 import 'screens/auth_screens.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
@@ -23,6 +27,8 @@ class EcoCycleApp extends StatefulWidget {
 class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   late final _appearance = widget.appearance ?? AppearanceController();
+  StreamSubscription<Uri>? _activationLinks;
+  bool _activationOpen = false;
 
   AuthService get _auth => widget.authService ?? SupabaseAuthService.instance;
 
@@ -31,11 +37,37 @@ class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.appearance == null) _appearance.load();
+    if (!kIsWeb && widget.authService == null) {
+      final links = AppLinks();
+      _activationLinks = links.uriLinkStream.listen(
+        _openActivation,
+        onError: (Object _) {},
+      );
+      links.getInitialLink().then((uri) {
+        if (uri != null) _openActivation(uri);
+      }, onError: (Object _) {});
+    }
+  }
+
+  void _openActivation(Uri uri) {
+    if (uri.scheme != 'ecocycle' ||
+        uri.host != 'activate-collector' ||
+        _activationOpen ||
+        !mounted) {
+      return;
+    }
+    _activationOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _navigator.currentState?.pushNamed('/activate-collector');
+      _activationOpen = false;
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _activationLinks?.cancel();
     if (widget.appearance == null) _appearance.dispose();
     super.dispose();
   }
@@ -95,6 +127,7 @@ class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
             },
             initialRoute: AppRoutes.login,
             routes: {
+              '/activate-collector': (_) => const CollectorActivationPage(),
               AppRoutes.login: (context) {
                 final args = ModalRoute.of(context)?.settings.arguments;
                 return args is LoginArguments

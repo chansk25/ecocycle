@@ -569,17 +569,22 @@ class _ListingEditorState extends State<_ListingEditor> {
             _field(_name, 'Product name'),
             _field(_price, 'Resale price (RM)', numeric: true),
             _field(_diagnostics, 'Diagnostics summary', maxLines: 2),
-            Row(
-              children: [
-                Expanded(
-                  child: _field(_warranty, 'Warranty months', numeric: true),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _field(_battery, 'Battery health %', numeric: true),
-                ),
-              ],
-            ),
+            if (MediaQuery.sizeOf(context).width < 600 ||
+                MediaQuery.textScalerOf(context).scale(14) > 18) ...[
+              _field(_warranty, 'Warranty months', numeric: true),
+              _field(_battery, 'Battery health %', numeric: true),
+            ] else
+              Row(
+                children: [
+                  Expanded(
+                    child: _field(_warranty, 'Warranty months', numeric: true),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _field(_battery, 'Battery health %', numeric: true),
+                  ),
+                ],
+              ),
             DropdownButtonFormField<String>(
               initialValue: _grade,
               decoration: const InputDecoration(labelText: 'Condition grade'),
@@ -591,7 +596,7 @@ class _ListingEditorState extends State<_ListingEditor> {
               ],
               onChanged: (value) => setState(() => _grade = value ?? 'B'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             if (widget.product != null)
               SwitchListTile(
                 title: const Text('Archive listing'),
@@ -739,7 +744,7 @@ class _ListingEditorState extends State<_ListingEditor> {
     bool numeric = false,
     int maxLines = 1,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: 20),
     child: TextField(
       controller: controller,
       maxLines: maxLines,
@@ -1486,7 +1491,7 @@ class _ShipDialogState extends State<_ShipDialog> {
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(labelText: 'Courier'),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
         TextField(
           key: const Key('tracking-field'),
           controller: _tracking,
@@ -1498,7 +1503,7 @@ class _ShipDialogState extends State<_ShipDialog> {
           ),
           onSubmitted: (_) => _save(),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         Text(
           'The customer is notified with the courier and tracking number.',
           style: TextStyle(color: context.colors.muted, fontSize: 12),

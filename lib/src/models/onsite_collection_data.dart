@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'appraisal_data.dart';
+import 'inspection_pricing_data.dart';
 
 class OnsiteInspectionSubmission {
   const OnsiteInspectionSubmission({
@@ -11,6 +12,9 @@ class OnsiteInspectionSubmission {
     required this.proofJpeg,
     required this.dataRemoval,
     this.batteryHealthPct,
+    this.previewToken,
+    this.priceAdjustmentReason,
+    this.imageCheck,
   });
 
   final String taskId;
@@ -23,6 +27,9 @@ class OnsiteInspectionSubmission {
   final String report;
   final double proposedPrice;
   final Uint8List proofJpeg;
+  final String? previewToken;
+  final String? priceAdjustmentReason;
+  final InspectionPhotoCheck? imageCheck;
 
   Map<String, dynamic> get conditionAnswers => {
     'unlocked': answers.unlocked,
@@ -54,6 +61,16 @@ class CollectionReview {
     this.processRating,
     this.collectorRating,
     this.ratingComment,
+    this.itemId,
+    this.recommendedPrice,
+    this.pricingSnapshot = const {},
+    this.calculationBreakdown = const {},
+    this.originalAnswers = const {},
+    this.priceAdjustmentReason,
+    this.imageCheck,
+    this.priceReviewStatus = 'not_required',
+    this.quoteVersion = 1,
+    this.priceReviewNote,
   });
 
   final String bookingId;
@@ -71,6 +88,18 @@ class CollectionReview {
   final int? processRating;
   final int? collectorRating;
   final String? ratingComment;
+  final String? itemId;
+  final double? recommendedPrice;
+  final Map<String, dynamic> pricingSnapshot;
+  final Map<String, dynamic> calculationBreakdown;
+  final Map<String, dynamic> originalAnswers;
+  final String? priceAdjustmentReason;
+  final Map<String, dynamic>? imageCheck;
+  final String priceReviewStatus;
+  final int quoteVersion;
+  final String? priceReviewNote;
+  bool get awaitingPriceApproval =>
+      offerStatus == 'pending_admin' || offerStatus == 'revision_required';
 
   factory CollectionReview.fromMap(Map<String, dynamic> row) =>
       CollectionReview(
@@ -87,9 +116,28 @@ class CollectionReview {
         proposedPrice: (row['proposed_price'] as num).toDouble(),
         proofImageUrl: row['proof_image_url'] as String? ?? '',
         offerStatus: row['offer_status'] as String,
+        priceReviewStatus:
+            row['price_review_status'] as String? ?? 'not_required',
+        quoteVersion: (row['quote_version'] as num?)?.toInt() ?? 1,
+        priceReviewNote: row['price_review_note'] as String?,
         declineReason: row['decline_reason'] as String?,
         processRating: (row['process_rating'] as num?)?.toInt(),
         collectorRating: (row['collector_rating'] as num?)?.toInt(),
         ratingComment: row['rating_comment'] as String?,
+        itemId: row['item_id'] as String?,
+        recommendedPrice: (row['recommended_price'] as num?)?.toDouble(),
+        pricingSnapshot: Map<String, dynamic>.from(
+          row['pricing_snapshot'] as Map? ?? {},
+        ),
+        calculationBreakdown: Map<String, dynamic>.from(
+          row['calculation_breakdown'] as Map? ?? {},
+        ),
+        originalAnswers: Map<String, dynamic>.from(
+          row['original_answers'] as Map? ?? {},
+        ),
+        priceAdjustmentReason: row['price_adjustment_reason'] as String?,
+        imageCheck: row['image_check'] is Map
+            ? Map<String, dynamic>.from(row['image_check'] as Map)
+            : null,
       );
 }

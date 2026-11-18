@@ -880,6 +880,7 @@ class SectionTitle extends StatelessWidget {
               fontSize: 18,
               fontWeight: FontWeight.w900,
               letterSpacing: -0.2,
+              height: 1.3,
             ),
           ),
         ),
@@ -1038,25 +1039,33 @@ class InfoRow extends StatelessWidget {
           !constraints.hasBoundedWidth ||
           width < 300 ||
           scaler.scale(14) > 19.6;
+      final labelStyle = TextStyle(
+        color: context.colors.muted,
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        height: 1.45,
+      );
       if (!useStack) {
+        final labelPainter = TextPainter(
+          text: TextSpan(text: label, style: labelStyle),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 2,
+        )..layout(maxWidth: labelWidth);
         final painter = TextPainter(
           text: TextSpan(text: value, style: valueStyle),
           textDirection: Directionality.of(context),
           textScaler: scaler,
           maxLines: 2,
         )..layout(maxWidth: width - labelWidth - 16);
-        useStack = painter.didExceedMaxLines;
+        useStack = painter.didExceedMaxLines || labelPainter.didExceedMaxLines;
+        labelPainter.dispose();
         painter.dispose();
       }
       final labelText = Text(
         label,
         textAlign: TextAlign.start,
-        style: TextStyle(
-          color: context.colors.muted,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          height: 1.45,
-        ),
+        style: labelStyle,
       );
       final valueText = Text(
         value,
@@ -1070,7 +1079,7 @@ class InfoRow extends StatelessWidget {
         child: useStack
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [labelText, const SizedBox(height: 5), valueText],
+                children: [labelText, const SizedBox(height: 8), valueText],
               )
             : Row(
                 crossAxisAlignment: CrossAxisAlignment.start,

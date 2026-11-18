@@ -481,7 +481,7 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
               ],
               onChanged: (value) => setState(() => _reason = value ?? _reason),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             TextField(
               key: const Key('return-details'),
               controller: _details,

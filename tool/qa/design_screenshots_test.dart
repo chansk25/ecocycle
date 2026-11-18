@@ -51,6 +51,7 @@ final shotKey = GlobalKey();
 ThemeMode captureMode = ThemeMode.dark;
 late AppearanceController appearance;
 final outDir =
+    Platform.environment['ECOCYCLE_QA_SCREENSHOT_DIR'] ??
     '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/design-refresh-2026-11-02/screenshots';
 Future<void> loadFonts() async {
   for (final family in ['Roboto', 'Ahem']) {
@@ -147,11 +148,8 @@ void main() {
         desktop: true,
       );
       await snap(tester, '01-admin-timetable');
-      await tester.tap(find.text('Edit schedule').first);
-      await tester.pumpAndSettle();
-      await snap(tester, '02-edit-schedule');
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      // Editing now opens the multi-day planning route. Its real fixtures and
+      // publication flow live in collection_planning_screenshots_test.dart.
       await mount(
         tester,
         CollectorTimetablePage(
@@ -163,7 +161,6 @@ void main() {
       await tester.tap(find.text('Day'));
       await tester.pumpAndSettle();
       await snap(tester, '03-collector-schedule');
-      await captureScheduleFlow(tester);
       await captureFeedback(tester);
       await captureEmailAndReturns(tester);
       await mount(
