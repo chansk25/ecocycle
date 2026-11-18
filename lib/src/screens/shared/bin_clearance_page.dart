@@ -18,29 +18,73 @@ class BinClearanceLink extends StatelessWidget {
     required this.admin,
     this.bin,
     this.history = false,
+    this.store,
+    this.hasPending = false,
+    this.onReturn,
   });
-  final bool admin, history;
+  final bool admin, history, hasPending;
   final String? bin;
+  final ClearanceStore? store;
+  final VoidCallback? onReturn;
+
   @override
   Widget build(BuildContext context) => Card(
-    child: ListTile(
-      shape: const RoundedRectangleBorder(),
-      leading: const Icon(Icons.delete_outline),
-      title: const Text('Smart Bin clearances'),
-      subtitle: Text(
-        admin
-            ? 'Assign a bin to a free collection shift'
-            : 'View your bin stops and emptying reports',
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.push(
-        context,
-        StaffAppearance.route<void>(
-          context,
-          builder: (_) =>
-              BinClearancePage(admin: admin, bin: bin, history: history),
+    child: Stack(
+      children: [
+        ListTile(
+          shape: const RoundedRectangleBorder(),
+          leading: Icon(Icons.delete_outline, color: context.colors.green),
+          title: Text(
+            'Smart Bin clearances',
+            semanticsLabel: hasPending
+                ? 'Smart Bin clearances, unfinished tasks'
+                : null,
+            style: TextStyle(
+              color: context.colors.ink,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            admin
+                ? 'Assign a bin to a free collection shift'
+                : 'View bin stops and reports',
+            style: TextStyle(color: context.colors.muted),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            await Navigator.push(
+              context,
+              StaffAppearance.route<void>(
+                context,
+                builder: (_) => BinClearancePage(
+                  admin: admin,
+                  bin: bin,
+                  history: history,
+                  store: store,
+                ),
+              ),
+            );
+            if (context.mounted) onReturn?.call();
+          },
         ),
-      ),
+        if (hasPending)
+          PositionedDirectional(
+            top: 8,
+            end: 10,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                key: const Key('pending-clearance-dot'),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? AppColors.red
+                      : context.colors.red,
+                  shape: BoxShape.circle,
+                ),
+                child: const SizedBox.square(dimension: 10),
+              ),
+            ),
+          ),
+      ],
     ),
   );
 }

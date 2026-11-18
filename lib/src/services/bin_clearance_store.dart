@@ -14,6 +14,10 @@ class BinClearance {
   String get code => row['bin_code'] as String;
   String get status => row['status'] as String;
   String get location => row['location_name'] as String;
+  bool get pendingForCollector => switch (status) {
+    'assigned' || 'en_route' || 'arrived' || 'awaiting_reading' => true,
+    _ => false,
+  };
   bool get history => status == 'completed' || status == 'cancelled';
   String get label => switch (status) {
     'queued' => 'Needs assignment',

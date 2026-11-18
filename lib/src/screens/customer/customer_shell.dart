@@ -576,13 +576,13 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
             gradient: AppGradients.brand,
             borderRadius: BorderRadius.circular(AppRadii.lg),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
                       'Find a Smart Bin',
                       style: TextStyle(
                         color: Colors.white,
@@ -591,33 +591,33 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
                         letterSpacing: -0.7,
                       ),
                     ),
-                    SizedBox(height: 5),
-                    Text(
-                      'A better place for your old electronics.',
-                      style: TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                  ListenableBuilder(
+                    listenable: _refresh,
+                    builder: (context, _) => IconButton(
+                      tooltip: _refresh.refreshing
+                          ? 'Refreshing Smart Bins'
+                          : 'Refresh Smart Bins',
+                      onPressed: _refresh.refreshing ? null : _refresh.refresh,
+                      icon: _refresh.refreshing
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: AppLoadingIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                                semanticsLabel: 'Refreshing Smart Bins',
+                              ),
+                            )
+                          : const Icon(Icons.refresh, color: Colors.white),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              ListenableBuilder(
-                listenable: _refresh,
-                builder: (context, _) => IconButton(
-                  tooltip: _refresh.refreshing
-                      ? 'Refreshing Smart Bins'
-                      : 'Refresh Smart Bins',
-                  onPressed: _refresh.refreshing ? null : _refresh.refresh,
-                  icon: _refresh.refreshing
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: AppLoadingIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                            semanticsLabel: 'Refreshing Smart Bins',
-                          ),
-                        )
-                      : const Icon(Icons.refresh, color: Colors.white),
-                ),
+              const SizedBox(height: 5),
+              const Text(
+                'A better place for your old electronics.',
+                style: TextStyle(color: Colors.white, fontSize: 12),
               ),
             ],
           ),

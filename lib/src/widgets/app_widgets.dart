@@ -198,12 +198,59 @@ class EcoPrimaryBottomNav extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
+  Widget _centerIcon(BuildContext context, Set<WidgetState> states) {
+    final dark = Theme.brightnessOf(context) == Brightness.dark;
+    final pressed = states.contains(WidgetState.pressed);
+    final focused = states.contains(WidgetState.focused);
+    final hovered = states.contains(WidgetState.hovered);
+    return AnimatedScale(
+      scale: pressed ? .96 : 1,
+      duration: AppMotion.of(context, AppMotion.fast),
+      curve: Curves.easeOut,
+      child: Container(
+        width: 62,
+        height: 62,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color.alphaBlend(
+            Colors.white.withValues(
+              alpha: pressed
+                  ? .14
+                  : hovered
+                  ? .08
+                  : 0,
+            ),
+            activeColor,
+          ),
+          border: Border.all(
+            color: focused ? context.colors.ink : context.colors.panel,
+            width: 2,
+          ),
+          boxShadow: dark
+              ? null
+              : const [
+                  BoxShadow(
+                    color: Color(0x2410281F),
+                    offset: Offset(0, 2),
+                    blurRadius: 5,
+                    spreadRadius: -1,
+                  ),
+                ],
+        ),
+        child: Icon(
+          selectedIndex == 2 ? items[2].activeIcon : items[2].icon,
+          color: Colors.white,
+          size: 27,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final centerActive = selectedIndex == 2;
-    final idleLabelColor = Theme.brightnessOf(context) == Brightness.dark
-        ? Colors.white
-        : context.colors.ink;
+    final dark = Theme.brightnessOf(context) == Brightness.dark;
+    final idleLabelColor = dark ? Colors.white : context.colors.ink;
     return SafeArea(
       top: false,
       child: SizedBox(
@@ -227,7 +274,16 @@ class EcoPrimaryBottomNav extends StatelessWidget {
                   border: Border(
                     top: BorderSide(color: context.colors.lineSoft),
                   ),
-                  boxShadow: AppShadows.nav,
+                  boxShadow: dark
+                      ? null
+                      : const [
+                          BoxShadow(
+                            color: Color(0x0C10281F),
+                            offset: Offset(0, -2),
+                            blurRadius: 8,
+                            spreadRadius: -2,
+                          ),
+                        ],
                 ),
                 child: Row(
                   children: List.generate(items.length, (index) {
@@ -250,75 +306,43 @@ class EcoPrimaryBottomNav extends StatelessWidget {
                 widthFactor: .2,
                 child: Center(
                   heightFactor: 1,
-                  child: Tooltip(
-                    message: centerHint,
-                    excludeFromSemantics: true,
-                    child: Semantics(
-                      button: true,
-                      selected: centerActive,
-                      label: centerHint,
-                      onTap: () => onSelected(2),
-                      excludeSemantics: true,
-                      child: OverlayInkAction(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadii.md),
-                        ),
-                        key: centerKey,
-                        onTap: () => onSelected(2),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AnimatedScale(
-                              scale: centerActive ? 1.06 : 1,
-                              duration: AppMotion.of(context, AppMotion.medium),
-                              curve: Curves.easeOutBack,
-                              child: Container(
-                                width: 66,
-                                height: 66,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: activeColor == AppColors.blue
-                                        ? const [
-                                            AppColors.blue,
-                                            AppColors.blueDeep,
-                                          ]
-                                        : const [
-                                            AppColors.green2,
-                                            AppColors.greenDeep,
-                                          ],
-                                  ),
-                                  border: Border.all(
-                                    color: context.colors.panel,
-                                    width: 4,
-                                  ),
-                                  boxShadow: AppShadows.glow(activeColor),
+                  child: Semantics(
+                    button: true,
+                    selected: centerActive,
+                    label: centerHint,
+                    onTap: () => onSelected(2),
+                    excludeSemantics: true,
+                    child: TextButton(
+                      key: centerKey,
+                      onPressed: () => onSelected(2),
+                      clipBehavior: Clip.none,
+                      style:
+                          TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(48, 48),
+                            overlayColor: Colors.transparent,
+                            splashFactory: NoSplash.splashFactory,
+                          ).copyWith(
+                            foregroundBuilder: (context, states, label) =>
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _centerIcon(context, states),
+                                    const SizedBox(height: 5),
+                                    ?label,
+                                  ],
                                 ),
-                                child: Icon(
-                                  centerActive
-                                      ? items[2].activeIcon
-                                      : items[2].icon,
-                                  color: Colors.white,
-                                  size: 27,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              items[2].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: centerActive
-                                    ? context.colors.tone(activeColor)
-                                    : idleLabelColor,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
+                          ),
+                      child: Text(
+                        items[2].label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: centerActive
+                              ? context.colors.tone(activeColor)
+                              : idleLabelColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -905,58 +929,45 @@ class ScreenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final heading = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: context.colors.ink,
-            fontSize: 28,
-            fontWeight: FontWeight.w900,
-            height: 1.18,
-            letterSpacing: -0.4,
-          ),
-        ),
-        if (subtitle.isNotEmpty) ...[
-          const SizedBox(height: 7),
-          Text(
-            subtitle,
-            style: TextStyle(
-              color: context.colors.muted,
-              fontSize: 14,
-              height: 1.34,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ],
+    final heading = Text(
+      title,
+      style: TextStyle(
+        color: context.colors.ink,
+        fontSize: 28,
+        fontWeight: FontWeight.w900,
+        height: 1.18,
+        letterSpacing: -0.4,
+      ),
     );
-    final actions = trailing;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 10),
-      child: actions == null
-          ? heading
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final titleScale =
-                    MediaQuery.textScalerOf(context).scale(28) / 28;
-                if (constraints.maxWidth < 340 * titleScale) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [heading, const SizedBox(height: 8), actions],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: heading),
-                    const SizedBox(width: 12),
-                    actions,
-                  ],
-                );
-              },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (trailing == null)
+            heading
+          else
+            Row(
+              children: [
+                Expanded(child: heading),
+                const SizedBox(width: 8),
+                trailing!,
+              ],
             ),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              style: TextStyle(
+                color: context.colors.muted,
+                fontSize: 14,
+                height: 1.34,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

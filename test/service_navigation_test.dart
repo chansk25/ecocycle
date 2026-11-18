@@ -109,6 +109,7 @@ void main() {
         ('Dispose', AppColors.blue),
       ]) {
         var selected = 0;
+        final hint = label == 'Book' ? 'Book home pickup' : 'Open disposal QR';
         await t.pumpWidget(
           MaterialApp(
             theme: theme,
@@ -131,6 +132,7 @@ void main() {
                   ],
                   selectedIndex: selected,
                   activeColor: accent,
+                  centerHint: hint,
                   onSelected: (index) => update(() => selected = index),
                 ),
               ),
@@ -145,7 +147,11 @@ void main() {
             : palette.ink;
         Color? labelColor() => t.widget<Text>(text).style?.color;
         expect(labelColor(), idle);
-        await t.tap(text);
+        final press = await t.startGesture(t.getCenter(text));
+        await t.pump(const Duration(seconds: 1));
+        expect(find.text(hint), findsNothing);
+        expect(t.getSemantics(find.bySemanticsLabel(hint)).label, hint);
+        await press.up();
         await t.pumpAndSettle();
         expect(labelColor(), palette.tone(accent));
         await t.tap(find.text('Home'));

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
 import 'package:ecocycle/src/screens/customer/dispose_page.dart';
+import 'package:ecocycle/src/screens/customer/smart_bin_demo_page.dart'
+    show smartBinDemoBuildEnabled;
 import 'package:ecocycle/src/services/handover_qr.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/qr_code_view.dart';
@@ -146,6 +148,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('disposal guidance actions share the selector leading edge', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final width in [320.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 844);
+      await open(tester, textScale: width == 320 ? 1.4 : 1);
+      final selector = tester.getRect(
+        find.byType(DropdownButtonFormField<String>),
+      );
+      final accepted = tester.getRect(
+        find.widgetWithText(TextButton, 'Accepted items'),
+      );
+      expect(accepted.left, closeTo(selector.left, 1));
+      expect(accepted.height, greaterThanOrEqualTo(48));
+      final demo = find.widgetWithText(TextButton, 'Try demo workflow');
+      if (smartBinDemoBuildEnabled) {
+        final bounds = tester.getRect(demo);
+        expect(bounds.top, greaterThanOrEqualTo(accepted.bottom));
+        expect(bounds.left, closeTo(accepted.left, 1));
+        expect(
+          tester.getTopLeft(find.text('Try demo workflow')).dx,
+          closeTo(tester.getTopLeft(find.text('Accepted items')).dx, 1),
+        );
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 
   testWidgets(
     'accepted-item guidance lists report categories without starting a session',

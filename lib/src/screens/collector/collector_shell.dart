@@ -3,6 +3,7 @@ import '../../widgets/staff_interactions.dart';
 
 import '../../models/app_models.dart';
 import '../../services/home_collection_store.dart';
+import '../../services/bin_clearance_store.dart';
 import '../../services/notification_store.dart';
 import '../../services/collector_schedule_store.dart';
 import '../../theme/app_icons.dart';
@@ -14,11 +15,13 @@ class CollectorShell extends StatefulWidget {
   const CollectorShell({
     super.key,
     this.collectionStore,
+    this.clearanceStore,
     this.notificationStore,
     this.scheduleStore,
   });
 
   final HomeCollectionStore? collectionStore;
+  final ClearanceStore? clearanceStore;
   final NotificationStore? notificationStore;
   final CollectorScheduleStore? scheduleStore;
 
@@ -67,6 +70,7 @@ class _CollectorShellState extends State<CollectorShell> {
           child: HomeCollectionCollectorPage(
             view: index,
             store: widget.collectionStore,
+            clearanceStore: widget.clearanceStore,
             notificationStore: widget.notificationStore,
             scheduleStore: widget.scheduleStore,
             onOpenTasks: () => setState(() => index = 0),

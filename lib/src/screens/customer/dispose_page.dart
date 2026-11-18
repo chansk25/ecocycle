@@ -146,6 +146,12 @@ class _DisposePageState extends State<DisposePage> with WidgetsBindingObserver {
     }
   }
 
+  static final _guidanceButtonStyle = TextButton.styleFrom(
+    alignment: AlignmentDirectional.centerStart,
+    padding: const EdgeInsetsDirectional.only(end: 12),
+    minimumSize: const Size(48, 48),
+  );
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -267,17 +273,19 @@ class _DisposePageState extends State<DisposePage> with WidgetsBindingObserver {
                       const Text(
                         'No Smart Bins could be loaded. Use Reload to try again.',
                       ),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: 8,
+                    const SizedBox(height: 6),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         TextButton.icon(
+                          style: _guidanceButtonStyle,
                           onPressed: () => showSmartBinAcceptedItems(context),
                           icon: const Icon(Icons.info_outline, size: 17),
                           label: const Text('Accepted items'),
                         ),
                         if (smartBinDemoBuildEnabled)
                           TextButton.icon(
+                            style: _guidanceButtonStyle,
                             onPressed: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => const SmartBinDemoPage(),

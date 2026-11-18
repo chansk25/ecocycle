@@ -37,6 +37,7 @@ import 'onsite_inspection_page.dart';
 import 'pickup_exception_report_page.dart';
 import '../shared/collector_timetable_page.dart';
 import '../../services/collector_schedule_store.dart';
+import '../../services/bin_clearance_store.dart';
 
 class HomeCollectionCollectorPage extends StatefulWidget {
   const HomeCollectionCollectorPage({
@@ -50,6 +51,7 @@ class HomeCollectionCollectorPage extends StatefulWidget {
     this.routingService,
     this.notificationStore,
     this.scheduleStore,
+    this.clearanceStore,
     this.onOpenTasks,
   });
 
@@ -62,6 +64,7 @@ class HomeCollectionCollectorPage extends StatefulWidget {
   final RoadRoutingService? routingService;
   final NotificationStore? notificationStore;
   final CollectorScheduleStore? scheduleStore;
+  final ClearanceStore? clearanceStore;
   final VoidCallback? onOpenTasks;
 
   @override
@@ -70,7 +73,59 @@ class HomeCollectionCollectorPage extends StatefulWidget {
 }
 
 class _HomeCollectionCollectorPageState
-    extends State<HomeCollectionCollectorPage> {
+    extends State<HomeCollectionCollectorPage>
+    with WidgetsBindingObserver {
+  Timer? _clearanceTimer;
+  bool _hasPendingClearances = false;
+  int _clearanceRequest = 0;
+  bool _loadingClearances = false;
+
+  bool get _showsClearanceTasks => widget.view == 0 || widget.view == 1;
+
+  Future<void> _refreshClearances() async {
+    if (!mounted || !_showsClearanceTasks) return;
+    final request = ++_clearanceRequest;
+    _loadingClearances = true;
+    try {
+      final store =
+          widget.clearanceStore ??
+          SupabaseClearanceStore(Supabase.instance.client);
+      final mine = await store.list(null);
+      if (!mounted || request != _clearanceRequest) return;
+      final pending = mine.any((task) => task.pendingForCollector);
+      if (_hasPendingClearances != pending) {
+        setState(() => _hasPendingClearances = pending);
+      }
+    } catch (_) {
+      // A failed read cannot establish that the collector finished their work.
+    } finally {
+      if (request == _clearanceRequest) _loadingClearances = false;
+    }
+  }
+
+  void _scheduleClearanceRefresh() {
+    _clearanceTimer?.cancel();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_showsClearanceTasks ||
+        (state != null && state != AppLifecycleState.resumed)) {
+      return;
+    }
+    _clearanceTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!_loadingClearances && ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(_refreshClearances());
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _scheduleClearanceRefresh();
+    if (state == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(_refreshClearances());
+    }
+  }
+
   HomeCollectionStore get store =>
       widget.store ??
       SupabaseHomeCollectionStore(
@@ -126,12 +181,23 @@ class _HomeCollectionCollectorPageState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleClearanceRefresh();
     _refresh();
   }
 
   @override
   void didUpdateWidget(HomeCollectionCollectorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.clearanceStore != widget.clearanceStore) {
+      _hasPendingClearances = false;
+      _clearanceRequest++;
+    }
+    if (oldWidget.view != widget.view ||
+        oldWidget.clearanceStore != widget.clearanceStore) {
+      _scheduleClearanceRefresh();
+      unawaited(_refreshClearances());
+    }
     if (oldWidget.view != widget.view) {
       _jobs = store.watchJobs();
       if (widget.view != 0) _notificationBookingId = null;
@@ -139,6 +205,7 @@ class _HomeCollectionCollectorPageState
   }
 
   void _refresh() {
+    unawaited(_refreshClearances());
     setState(() {
       _jobs = store.watchJobs();
       _profile = store.loadMyCollectorProfile();
@@ -149,6 +216,8 @@ class _HomeCollectionCollectorPageState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clearanceTimer?.cancel();
     _journeyGeneration++;
     final taskId = _sharingTaskId;
     final subscription = _positionSubscription;
@@ -875,7 +944,12 @@ class _HomeCollectionCollectorPageState
               ),
       ),
       if (widget.view == 0 || widget.view == 1) ...[
-        const BinClearanceLink(admin: false),
+        BinClearanceLink(
+          admin: false,
+          store: widget.clearanceStore,
+          hasPending: _hasPendingClearances,
+          onReturn: _refreshClearances,
+        ),
         const SizedBox(height: 12),
       ],
       switch (widget.view) {
@@ -884,7 +958,12 @@ class _HomeCollectionCollectorPageState
         4 => _profileView(),
         _ => _jobsView(),
       },
-      if (widget.view == 3) const BinClearanceLink(admin: false, history: true),
+      if (widget.view == 3)
+        BinClearanceLink(
+          admin: false,
+          history: true,
+          store: widget.clearanceStore,
+        ),
     ],
   );
 

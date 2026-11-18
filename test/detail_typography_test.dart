@@ -77,12 +77,11 @@ void main() {
           final actions = tester.getRect(
             find.byKey(const ValueKey('title-actions')),
           );
-          if (width == 320 || width == 430 && scale > 1) {
-            expect(actions.top, greaterThan(subtitle.bottom));
-            expect(actions.left, heading.left);
-          } else {
-            expect(actions.left, greaterThan(heading.right));
-          }
+          expect(actions.left, greaterThan(heading.right));
+          expect(actions.center.dy, closeTo(heading.center.dy, 1));
+          expect(actions.right, closeTo(width - 20, 1));
+          expect(subtitle.top, greaterThan(actions.bottom));
+          expect(subtitle.left, heading.left);
           // Values of different lengths share the same reading edge.
           final firstValue = tester.getTopLeft(find.text('128GB'));
           expect(tester.getTopLeft(find.text('88%')).dx, firstValue.dx);

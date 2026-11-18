@@ -438,9 +438,6 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final compact =
-                          constraints.maxWidth < 420 ||
-                          MediaQuery.textScalerOf(context).scale(1) > 1.2;
                       final badge = StatusBadge(
                         _error != null
                             ? 'Status unavailable'
@@ -453,24 +450,16 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                             ? context.colors.muted
                             : AppColors.green,
                       );
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ScreenTitle(
-                            title: 'Notification Center',
-                            subtitle:
-                                'Smart Bin, collection, marketplace and reward alerts',
-                            trailing: compact ? null : badge,
+                      return ScreenTitle(
+                        title: 'Notification Center',
+                        subtitle:
+                            'Smart Bin, collection, marketplace and reward alerts',
+                        trailing: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * .45,
                           ),
-                          if (compact)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: badge,
-                              ),
-                            ),
-                        ],
+                          child: badge,
+                        ),
                       );
                     },
                   ),

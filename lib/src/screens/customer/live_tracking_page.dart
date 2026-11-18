@@ -163,19 +163,13 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     return AppPage(
       maxWidth: 520,
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: ScreenTitle(
-                title: 'Your collector',
-                subtitle: 'Home collection progress',
-              ),
-            ),
-            StatusBadge(
-              _statusText(details.bookingStatus),
-              color: live ? AppColors.green : AppColors.blue,
-            ),
-          ],
+        ScreenTitle(
+          title: 'Your collector',
+          subtitle: 'Home collection progress',
+          trailing: StatusBadge(
+            _statusText(details.bookingStatus),
+            color: live ? AppColors.green : AppColors.blue,
+          ),
         ),
         const SizedBox(height: 18),
         SurfaceCard(
