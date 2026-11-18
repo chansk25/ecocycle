@@ -6,8 +6,9 @@ import '../../app_routes.dart';
 import '../../models/app_models.dart';
 import '../../models/home_collection_data.dart';
 import '../../services/admin_store.dart';
+import '../../services/dashboard_weekly_activity.dart';
 import '../../services/smart_bin_admin_store.dart';
-import '../../services/collection_jobs_controller.dart';
+import '../../services/buyback_payment_store.dart';
 import '../../services/auth_service.dart';
 import '../../services/document_store.dart';
 import '../../services/home_collection_store.dart';
@@ -20,6 +21,8 @@ import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
 import '../shared/notification_center.dart';
 import '../shared/collector_timetable_page.dart';
+import 'admin_dashboard_page.dart';
+export 'admin_dashboard_page.dart' show AdminDashboardPage;
 import 'admin_notifications_page.dart';
 import 'admin_pricing_page.dart';
 import 'admin_reports_page.dart';
@@ -44,6 +47,8 @@ class AdminShell extends StatefulWidget {
     this.scheduleStore,
     this.smartBinStore,
     this.collectorAccountStore,
+    this.payoutStore,
+    this.loadWeek = DashboardWeek.load,
   });
 
   final HomeCollectionStore? collectionStore;
@@ -54,6 +59,8 @@ class AdminShell extends StatefulWidget {
   final CollectorScheduleStore? scheduleStore;
   final SmartBinAdminStore? smartBinStore;
   final CollectorAccountStore? collectorAccountStore;
+  final BuybackPaymentStore? payoutStore;
+  final Future<DashboardWeek> Function() loadWeek;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -61,6 +68,15 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   int index = 0;
+  DashboardQueue? _queue;
+  String? _assignmentId;
+
+  void _navigate(int next, {DashboardQueue? queue, String? assignmentId}) =>
+      setState(() {
+        index = next;
+        _queue = queue;
+        _assignmentId = assignmentId;
+      });
 
   static const navItems = [
     AdminNavData('Dashboard', AppIcons.grid),
@@ -107,9 +123,21 @@ class _AdminShellState extends State<AdminShell> {
   Widget _page() => switch (index) {
     0 => AdminDashboardPage(
       store: _store,
-      onOpenCollection: () => setState(() => index = 1),
+      loadWeek: widget.loadWeek,
+      marketplaceStore: widget.marketplaceStore,
+      onOpenCollection: () => _navigate(1),
+      onAssign: (id) => _navigate(1, assignmentId: id),
+      onOpenQueue: (queue) => _navigate(switch (queue) {
+        DashboardQueue.transfers => 13,
+        DashboardQueue.certificates => 1,
+        DashboardQueue.shipping || DashboardQueue.reviews => 5,
+      }, queue: queue),
     ),
-    1 => HomeCollectionAdminPage(store: _store),
+    1 => HomeCollectionAdminPage(
+      store: _store,
+      assignmentId: _assignmentId,
+      certificatesOnly: _queue == DashboardQueue.certificates,
+    ),
     2 => _AdminCollectorsPage(
       store: _store,
       accountStore: widget.collectorAccountStore,
@@ -118,7 +146,14 @@ class _AdminShellState extends State<AdminShell> {
     ),
     3 => AdminPricingPage(store: widget.adminStore),
     4 => AdminMarketplacePage(store: widget.marketplaceStore),
-    5 => AdminMarketplaceOrdersPage(store: widget.marketplaceStore),
+    5 => AdminMarketplaceOrdersPage(
+      store: widget.marketplaceStore,
+      initialFilter: switch (_queue) {
+        DashboardQueue.shipping => 'ship',
+        DashboardQueue.reviews => 'review',
+        _ => 'all',
+      },
+    ),
     6 => AdminSmartBinsPage(store: widget.smartBinStore),
     7 => AdminSmartBinDisposalsPage(store: widget.smartBinStore),
     8 => const AdminRewardsPage(),
@@ -129,7 +164,10 @@ class _AdminShellState extends State<AdminShell> {
     ),
     11 => AdminNotificationsPage(store: widget.notificationStore),
     12 => AdminSecurityPage(store: widget.adminStore),
-    13 => const BuybackPayoutsPage(),
+    13 => BuybackPayoutsPage(
+      store: widget.payoutStore,
+      transfersOnly: _queue == DashboardQueue.transfers,
+    ),
     _ => _AdminDesignPage(spec: _moduleSpecs[index]!),
   };
 
@@ -161,7 +199,7 @@ class _AdminShellState extends State<AdminShell> {
                 AdminSideNav(
                   selectedIndex: index,
                   items: navItems,
-                  onSelected: (value) => setState(() => index = value),
+                  onSelected: (value) => _navigate(value),
                   onLogout: _logout,
                 ),
                 Expanded(child: content),
@@ -194,7 +232,7 @@ class _AdminShellState extends State<AdminShell> {
               items: navItems,
               onSelected: (value) {
                 Navigator.of(context).pop();
-                setState(() => index = value);
+                _navigate(value);
               },
               onLogout: _logout,
             ),
@@ -489,335 +527,6 @@ class _AdminTopBar extends StatelessWidget {
       ),
     );
   }
-}
-
-class AdminDashboardPage extends StatefulWidget {
-  const AdminDashboardPage({
-    super.key,
-    required this.store,
-    required this.onOpenCollection,
-  });
-  final HomeCollectionStore store;
-  final VoidCallback onOpenCollection;
-
-  @override
-  State<AdminDashboardPage> createState() => _AdminDashboardPageState();
-}
-
-class _AdminDashboardPageState extends State<AdminDashboardPage> {
-  late final _feed = CollectionJobsController(widget.store)
-    ..addListener(_updated);
-
-  void _updated() {
-    if (mounted) setState(() {});
-  }
-
-  void _refresh() => _feed.refresh();
-
-  @override
-  void dispose() {
-    _feed.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AppPage(
-    maxWidth: 1240,
-    padding: const EdgeInsets.fromLTRB(26, 25, 26, 36),
-    children: [
-      Row(
-        children: [
-          const Expanded(
-            child: AdminHeader(
-              title: 'Operations Dashboard',
-              subtitle: 'Collection activity and EcoCycle workspace',
-              owner: 'Admin',
-            ),
-          ),
-          IconButton(
-            tooltip: 'Refresh dashboard',
-            onPressed: _feed.loading ? null : _refresh,
-            icon: _feed.loading
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(AppIcons.refresh, color: context.colors.green),
-          ),
-        ],
-      ),
-      const SizedBox(height: 22),
-      if (_feed.loading)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: Column(
-            children: [
-              LinearProgressIndicator(),
-              SizedBox(height: 6),
-              Text('Loading fresh dashboard data…'),
-            ],
-          ),
-        ),
-      if (_feed.error != null)
-        SurfaceCard(
-          child: Row(
-            children: [
-              Icon(AppIcons.offline, color: context.colors.amber),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  collectionErrorMessage(_feed.error!),
-                  style: TextStyle(color: context.colors.muted),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Retry',
-                onPressed: _refresh,
-                icon: const Icon(AppIcons.refresh),
-              ),
-            ],
-          ),
-        ),
-      Builder(
-        builder: (context) {
-          final jobs = _feed.jobs;
-          if (jobs == null) return const SizedBox.shrink();
-          // Soonest pickups first; the feed itself is newest-date first.
-          final upcoming =
-              jobs
-                  .where(
-                    (j) =>
-                        j.bookingStatus == 'pending' ||
-                        j.bookingStatus == 'confirmed' ||
-                        j.isActive,
-                  )
-                  .toList()
-                ..sort(CollectionJob.bySchedule);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              StatsRow(
-                stats: [
-                  StatData(
-                    '${jobs.where((j) => j.bookingStatus == 'pending').length}',
-                    'New requests',
-                    AppIcons.inbox,
-                    color: AppColors.amber,
-                  ),
-                  StatData(
-                    '${jobs.where((j) => j.bookingStatus == 'confirmed').length}',
-                    'To dispatch',
-                    AppIcons.userPlus,
-                    color: AppColors.blue,
-                  ),
-                  StatData(
-                    '${jobs.where((j) => j.isActive).length}',
-                    'Active pickups',
-                    AppIcons.truck,
-                  ),
-                  StatData(
-                    '${jobs.where((j) => j.bookingStatus == 'completed').length}',
-                    'Completed',
-                    AppIcons.taskDone,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final schedule = _DashboardSchedule(
-                    jobs: upcoming.take(5).toList(),
-                    onOpen: widget.onOpenCollection,
-                  );
-                  const workspace = _DashboardWorkspace();
-                  if (constraints.maxWidth < 770) {
-                    return Column(
-                      children: [
-                        schedule,
-                        const SizedBox(height: 16),
-                        workspace,
-                      ],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 3, child: schedule),
-                      const SizedBox(width: 16),
-                      const Expanded(flex: 2, child: workspace),
-                    ],
-                  );
-                },
-              ),
-            ],
-          );
-        },
-      ),
-    ],
-  );
-}
-
-class _DashboardSchedule extends StatelessWidget {
-  const _DashboardSchedule({required this.jobs, required this.onOpen});
-  final List<CollectionJob> jobs;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) => SurfaceCard(
-    padding: const EdgeInsets.all(18),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Collection schedule',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: onOpen,
-              icon: const Icon(AppIcons.arrowRight, size: 17),
-              label: const Text('Open dispatch'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        if (jobs.isEmpty)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                'No active collection requests',
-                style: TextStyle(color: context.colors.muted),
-              ),
-            ),
-          )
-        else
-          for (final job in jobs) ...[
-            Divider(height: 1, color: context.colors.line),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: context.colors.greenSoft,
-                      borderRadius: BorderRadius.circular(AppRadii.sm),
-                    ),
-                    child: Icon(
-                      AppIcons.devices,
-                      color: context.colors.green,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          job.customerName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          job.deviceName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${job.pickupDate.day}/${job.pickupDate.month} · ${job.pickupTime}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        collectionStatusLabel(job.bookingStatus),
-                        style: TextStyle(
-                          color: context.colors.green,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-      ],
-    ),
-  );
-}
-
-class _DashboardWorkspace extends StatelessWidget {
-  const _DashboardWorkspace();
-
-  @override
-  Widget build(BuildContext context) => SurfaceCard(
-    padding: const EdgeInsets.all(18),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Workspace',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 13),
-        _line(context, AppIcons.truck, 'Home collection', 'Live'),
-        _line(context, AppIcons.store, 'Marketplace', 'Live'),
-        _line(context, AppIcons.trash, 'Smart bins', 'Coming soon'),
-        _line(context, AppIcons.chart, 'Reports', 'Live'),
-      ],
-    ),
-  );
-
-  Widget _line(
-    BuildContext context,
-    IconData icon,
-    String name,
-    String state,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 11),
-    child: Row(
-      children: [
-        Icon(icon, size: 19, color: context.colors.muted),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            name,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ),
-        Text(
-          state,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: state == 'Live'
-                ? context.colors.green
-                : context.colors.muted,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _AdminCollectorsPage extends StatefulWidget {

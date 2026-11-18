@@ -23,9 +23,13 @@ class HomeCollectionAdminPage extends StatefulWidget {
     this.store,
     this.exceptionStore,
     this.payoutStore,
+    this.assignmentId,
+    this.certificatesOnly = false,
   });
 
   final HomeCollectionStore? store;
+  final String? assignmentId;
+  final bool certificatesOnly;
   final PickupExceptionStore? exceptionStore;
   final BuybackPaymentStore? payoutStore;
 
@@ -53,7 +57,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   final _needsRefresh = <String>{};
   String? _selectedId;
   String _query = '';
-  int _filter = 0;
+  late int _filter = widget.certificatesOnly ? 2 : 0;
+  late bool _certificatesOnly = widget.certificatesOnly;
+  late String? _assignmentToOpen = widget.assignmentId;
 
   @override
   void initState() {
@@ -63,7 +69,21 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   }
 
   void _updated() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final id = _assignmentToOpen;
+    if (id == null || _feed.jobs == null) return;
+    _assignmentToOpen = null;
+    _selectedId = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final job = _feed.jobs?.where((j) => j.bookingId == id).firstOrNull;
+      if (job?.bookingStatus == 'confirmed' && job?.collectorId == null) {
+        _assign(job!);
+      } else {
+        _message('This booking is no longer waiting for assignment.');
+      }
+    });
   }
 
   @override
@@ -736,6 +756,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     selected: {_filter},
                     onSelectionChanged: (value) => setState(() {
                       _filter = value.first;
+                      _certificatesOnly = false;
                       _selectedId = null;
                     }),
                   );
@@ -761,10 +782,25 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                 },
               ),
               const SizedBox(height: 18),
+              if (_filter == 2)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilterChip(
+                    label: const Text('Awaiting wipe confirmation'),
+                    selected: _certificatesOnly,
+                    onSelected: (value) =>
+                        setState(() => _certificatesOnly = value),
+                  ),
+                ),
+              if (_filter == 2) const SizedBox(height: 12),
               FutureBuilder<List<CollectorAccount>>(
                 future: _collectors,
                 builder: (context, collectorSnapshot) {
                   final visible = jobs
+                      .where(
+                        (job) =>
+                            !_certificatesOnly || job.canIssueWipeCertificate,
+                      )
                       .where(
                         (job) => switch (_filter) {
                           0 =>
@@ -794,6 +830,8 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                           ? 'No bookings waiting for dispatch.'
                           : _filter == 1
                           ? 'No pickups in progress.'
+                          : _certificatesOnly
+                          ? 'No certificates awaiting wipe confirmation.'
                           : 'No past pickups yet.',
                       onRetry: _refresh,
                     );

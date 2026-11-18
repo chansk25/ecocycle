@@ -49,6 +49,13 @@ class MarketplaceOrder {
 
   bool get isPaid => payment?.paymentStatus == 'paid';
 
+  bool get readyToShip =>
+      isPaid &&
+      status == 'processing' &&
+      shippedAt == null &&
+      (returnRequest == null || returnRequest!.status == 'rejected');
+  bool get needsReturnDecision => returnRequest?.status == 'requested';
+
   /// What the customer may ask for now: cancel before shipping, or return
   /// within [returnWindow] of delivery. The server checks the same rules.
   /// [returnRequest] is the latest request; a declined cancellation does not

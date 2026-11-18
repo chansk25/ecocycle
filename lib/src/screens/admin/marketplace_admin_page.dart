@@ -757,7 +757,12 @@ class _ListingEditorState extends State<_ListingEditor> {
 }
 
 class AdminMarketplaceOrdersPage extends StatefulWidget {
-  const AdminMarketplaceOrdersPage({super.key, this.store});
+  const AdminMarketplaceOrdersPage({
+    super.key,
+    this.store,
+    this.initialFilter = 'all',
+  });
+  final String initialFilter;
   final MarketplaceStore? store;
 
   @override
@@ -771,13 +776,14 @@ class _AdminMarketplaceOrdersPageState
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
   late Future<List<MarketplaceOrder>> _orders;
   String? _busyId;
-  String _filter = 'all';
+  late String _filter = widget.initialFilter;
 
   static const _filters = <String, String>{
     'all': 'All orders',
     'ship': 'To ship',
     'transit': 'In transit',
     'requests': 'Returns & cancellations',
+    'review': 'Awaiting review',
   };
 
   @override
@@ -793,7 +799,8 @@ class _AdminMarketplaceOrdersPageState
   void _message(String text) => AppNotice.show(context, text);
 
   bool _visible(MarketplaceOrder order) => switch (_filter) {
-    'ship' => order.status == 'processing',
+    'ship' => order.readyToShip,
+    'review' => order.needsReturnDecision,
     'transit' => order.status == 'shipped',
     'requests' => order.returnRequest != null,
     _ => true,

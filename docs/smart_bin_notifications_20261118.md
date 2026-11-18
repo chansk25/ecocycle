@@ -160,3 +160,16 @@ OS push and physical ESP32 delivery were not exercised during deployment.
 
 [Deployment summary](F:/StudioProjects1/EcoCycle_Local_Artifacts/smart-bin-notifications-2026-11-18/deployment/verification-summary.json)
 and [scheduled monitor health](F:/StudioProjects1/EcoCycle_Local_Artifacts/smart-bin-notifications-2026-11-18/deployment/read-only-monitor-health.json).
+
+## Deferred issue — Collector notification bell
+
+The shared bell calls `sync_my_notifications` and then
+`sync_smart_bin_notifications` when opened in the foreground, on resume and
+on its one-minute timer. The second call returns PostgreSQL error `42501`
+for a Collector because the Smart Bin function accepts customers and admins.
+The first call completes independently, and the bell still reads stored alerts.
+
+When revisiting this issue, keep the general reminder sync for all active roles
+and call the Smart Bin sync only for customers and admins. Verify that a
+Collector receives an assignment notification without sending the Smart Bin
+request, and that customer and admin reminders still sync.

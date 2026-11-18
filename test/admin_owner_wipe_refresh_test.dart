@@ -8,6 +8,7 @@ import 'package:ecocycle/src/screens/admin/admin_users_page.dart';
 import 'package:ecocycle/src/screens/admin/home_collection_admin_page.dart';
 import 'package:ecocycle/src/services/collection_jobs_controller.dart';
 import 'package:ecocycle/src/services/home_collection_store.dart';
+import 'package:ecocycle/src/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -291,7 +292,8 @@ void main() {
     store.response!.complete([hc.jobWithStatus('confirmed')]);
     await tester.pumpAndSettle();
     expect(find.text('Refresh unavailable'), findsNothing);
-    expect(find.text('Ready to assign'), findsOneWidget);
+    final stats = tester.widget<StatsRow>(find.byType(StatsRow)).stats;
+    expect(stats.singleWhere((s) => s.label == 'To dispatch').value, '1');
     expect(store.loads, 2);
   });
 

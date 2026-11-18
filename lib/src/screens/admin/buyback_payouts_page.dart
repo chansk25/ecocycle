@@ -9,7 +9,8 @@ import '../../widgets/app_widgets.dart';
 import '../shared/buyback_payment_page.dart';
 
 class BuybackPayoutsPage extends StatefulWidget {
-  const BuybackPayoutsPage({super.key, this.store});
+  const BuybackPayoutsPage({super.key, this.store, this.transfersOnly = false});
+  final bool transfersOnly;
   final BuybackPaymentStore? store;
   @override
   State<BuybackPayoutsPage> createState() => _BuybackPayoutsPageState();
@@ -19,7 +20,8 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
   late final store =
       widget.store ?? SupabaseBuybackPaymentStore(Supabase.instance.client);
   late Future<List<BuybackPayment>> rows = store.load();
-  String filter = 'pending', query = '';
+  late String filter = widget.transfersOnly ? 'transfers' : 'pending';
+  String query = '';
   void refresh() => setState(() {
     rows = store.load();
   });
@@ -57,6 +59,7 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
         children: [
           for (final f in [
             ('pending', 'To pay'),
+            ('transfers', 'Transfers to pay'),
             ('paid', 'Recorded'),
             ('issues', 'Payment issues'),
             ('all', 'All'),
@@ -83,6 +86,9 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
               .where(
                 (p) =>
                     (filter == 'all' ||
+                        (filter == 'transfers' &&
+                            p.status == 'pending' &&
+                            !p.cash) ||
                         (filter == 'issues'
                             ? p.issueOpen
                             : p.status == filter)) &&
