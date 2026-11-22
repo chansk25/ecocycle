@@ -1,6 +1,7 @@
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/logout_confirmation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -202,24 +203,30 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _signOut() async {
     if (_signingOut) return;
-    setState(() => _signingOut = true);
-    try {
-      await AuthScope.of(context).signOut();
-      if (!mounted) return;
-      Navigator.of(
-        context,
-      ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-    } catch (error) {
-      if (mounted) {
-        AppNotice.show(
-          context,
-          authErrorMessage(error),
-          kind: NoticeKind.error,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _signingOut = false);
-    }
+    await confirmEcoLogout(
+      context,
+      onConfirmed: () async {
+        if (!mounted) return;
+        setState(() => _signingOut = true);
+        try {
+          await AuthScope.of(context).signOut();
+          if (!mounted) return;
+          Navigator.of(
+            context,
+          ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+        } catch (error) {
+          if (mounted) {
+            AppNotice.show(
+              context,
+              authErrorMessage(error),
+              kind: NoticeKind.error,
+            );
+          }
+        } finally {
+          if (mounted) setState(() => _signingOut = false);
+        }
+      },
+    );
   }
 
   Future<void> _deleteAccount() async {

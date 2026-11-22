@@ -75,10 +75,21 @@ void main() {
           theme: narrow ? AppTheme.dark : AppTheme.light,
           textScale: narrow ? 1.4 : 1,
         );
-        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        final selector = find.byType(DropdownButtonFormField<String>);
+        final placeholder = find.text('Select Smart Bin');
+        expect(placeholder, findsOneWidget);
+        expect(
+          tester.getCenter(placeholder).dy,
+          closeTo(tester.getCenter(selector).dy, 1),
+        );
+        await tester.tap(selector);
         await tester.pumpAndSettle();
         await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
         await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(find.text('SB-JHR-001 · Community Hall')).dy,
+          closeTo(tester.getCenter(selector).dy, 1),
+        );
         final metrics = find.byKey(const ValueKey('disposal-bin-metrics'));
         expect(metrics, findsOneWidget);
         expect(
@@ -118,7 +129,7 @@ void main() {
             greaterThanOrEqualTo(8),
           );
         }
-        expect(find.text('Last bin update'), findsOneWidget);
+        expect(find.text('Last bin update'), findsNothing);
         expect(store.createCount, 0);
         expect(find.byType(QrCodeView), findsNothing);
         expect(tester.takeException(), isNull);
@@ -149,6 +160,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a completed historical disposal does not replace the default choose-bin prompt',
+    (tester) async {
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(store.time, status: 'used'),
+        'closed_at': store.time.toIso8601String(),
+      });
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(store.time),
+          'disposal_status': 'accepted',
+        }),
+      ];
+      await open(tester);
+      expect(find.text('Choose a Smart Bin'), findsOneWidget);
+      expect(find.text('Generate QR'), findsOneWidget);
+      expect(find.text('Deposit recorded'), findsNothing);
+      expect(find.text('QR used · session closed'), findsNothing);
+      expect(find.text('Refresh QR'), findsNothing);
+      await tester.scrollUntilVisible(find.text('Disposal history'), 150);
+      await tester.pumpAndSettle();
+      expect(find.text('Disposal history'), findsOneWidget);
+      expect(store.records.single.disposalStatus, 'accepted');
+      expect(store.createCount, 0);
+    },
+  );
   testWidgets('disposal guidance actions share the selector leading edge', (
     tester,
   ) async {

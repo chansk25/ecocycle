@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:ecocycle/src/services/reward_voucher_store.dart';
 import 'package:ecocycle/src/services/reward_store.dart';
 import 'package:ecocycle/src/models/reward_voucher_data.dart';
+import 'package:ecocycle/src/models/reward_tier_benefits.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,46 @@ void main() {
     store = SupabaseRewardVoucherStore(fixture.client);
   });
   tearDown(() => fixture.client.dispose());
+  test(
+    'tier-aware redemption sends only expected server quote fields and preserves the retry key',
+    () async {
+      await fixture.signIn();
+      final requests = <Map<String, dynamic>>[];
+      var fail = true;
+      fixture.extraResponder = (r) async {
+        if (!r.url.path.endsWith('redeem_reward_offer_with_benefit')) {
+          return null;
+        }
+        requests.add(Map<String, dynamic>.from(jsonDecode(r.body) as Map));
+        return http.Response(
+          jsonEncode(
+            fail ? {'code': 'XX000', 'message': 'Unknown result'} : 'voucher-1',
+          ),
+          fail ? 500 : 200,
+          request: r,
+          headers: {'content-type': 'application/json'},
+        );
+      };
+      final quote = RewardBenefitQuote.fromMap({
+        'base_points_cost': 300,
+        'points_cost': 285,
+        'tier_level': 'silver',
+        'discount_percent': 5,
+        'policy_revision': 1,
+      });
+      await expectLater(
+        store.redeem('offer-1', quote: quote),
+        throwsA(isA<PostgrestException>()),
+      );
+      fail = false;
+      expect(await store.redeem('offer-1', quote: quote), 'voucher-1');
+      expect(requests[0], requests[1]);
+      expect(requests[0]['p_expected_points'], 285);
+      expect(requests[0]['p_expected_revision'], 1);
+      expect(requests[0]['p_expected_tier'], 'silver');
+      expect(requests[0].containsKey('p_discount_percent'), false);
+    },
+  );
   test(
     'failed publication reports the saved voucher without creating it again',
     () async {

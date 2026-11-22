@@ -334,6 +334,9 @@ void main() {
     await start(tester, auth);
     expect(find.text('Choose your service'), findsOneWidget);
     await tapVisible(tester, find.text('Log out'));
+    expect(auth.profile, isNotNull);
+    expect(auth.signOutCount, 0);
+    await tapVisible(tester, find.text('Confirm logout'));
     expect(auth.profile, isNull);
     expect(find.text('Welcome back'), findsOneWidget);
   });

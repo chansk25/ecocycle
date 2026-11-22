@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/logout_confirmation.dart';
 import '../../widgets/staff_interactions.dart';
 import '../../widgets/eco_brand_mark.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -113,23 +114,26 @@ class _AdminShellState extends State<AdminShell> {
         CollectionRole.admin,
       );
 
-  Future<void> _logout() async {
-    try {
-      await AuthScope.of(context).signOut();
-      if (!mounted) return;
-      Navigator.of(
-        context,
-      ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-    } catch (error) {
-      if (mounted) {
-        AppNotice.show(
+  Future<void> _logout() => confirmEcoLogout(
+    context,
+    onConfirmed: () async {
+      try {
+        await AuthScope.of(context).signOut();
+        if (!mounted) return;
+        Navigator.of(
           context,
-          authErrorMessage(error),
-          kind: NoticeKind.error,
-        );
+        ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+      } catch (error) {
+        if (mounted) {
+          AppNotice.show(
+            context,
+            authErrorMessage(error),
+            kind: NoticeKind.error,
+          );
+        }
       }
-    }
-  }
+    },
+  );
 
   Widget _page() => switch (index) {
     0 => AdminDashboardPage(

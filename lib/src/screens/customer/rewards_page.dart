@@ -13,6 +13,7 @@ import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/reward_tier_journey.dart';
+import '../../widgets/reward_tier_benefits.dart';
 
 class RewardsPage extends StatefulWidget {
   const RewardsPage({
@@ -744,6 +745,8 @@ class _TierDetailsDialog extends StatelessWidget {
               lifetimeEarnedPoints: lifetimeEarnedPoints,
             ),
             const SizedBox(height: 18),
+            RewardTierBenefitsDetails(store: store),
+            const SizedBox(height: 18),
             const Text(
               'Your level reflects the points you have earned from verified, '
               'eligible activities across EcoCycle over time. Each customer '
@@ -758,7 +761,9 @@ class _TierDetailsDialog extends StatelessWidget {
             const SizedBox(height: 6),
             const Text(
               'Verified eligible activity earnings count towards your level. '
-              'Opening balances and manual balance adjustments do not count.',
+              'Opening balances and manual balance adjustments do not count. '
+              'Earn through accepted Smart Bin disposals and eligible Marketplace purchases. '
+              'Purchase points become available after the seven-day return window.',
             ),
             const SizedBox(height: 14),
             const Text(
@@ -773,8 +778,8 @@ class _TierDetailsDialog extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             const Text(
-              'Example: earn 600 points to reach Silver. Spend 500 on a voucher '
-              'and you have 100 available points, while remaining Silver.',
+              'Example: earn 150 points to reach Silver. Redeeming vouchers '
+              'reduces your available balance, while you remain Silver.',
             ),
           ],
         ),

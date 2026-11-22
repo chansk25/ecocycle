@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -36,7 +37,7 @@ class DeviceSmartBinPositionSource implements SmartBinPositionSource {
         'Allow location access to navigate from your current position.',
       );
     }
-    return _sample(
+    return smartBinPositionSample(
       await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.bestForNavigation,
@@ -52,22 +53,31 @@ class DeviceSmartBinPositionSource implements SmartBinPositionSource {
       accuracy: LocationAccuracy.bestForNavigation,
       distanceFilter: 0,
     ),
-  ).map(_sample);
+  ).map(smartBinPositionSample);
+}
 
-  PositionSample _sample(Position position) {
-    if (!validMapCoordinates(position.latitude, position.longitude)) {
-      throw const SmartBinLocationException(
-        'The device returned an invalid location. Retry location.',
-      );
-    }
-    return PositionSample(
-      point: LatLng(position.latitude, position.longitude),
-      accuracyMeters: position.hasAccuracy
-          ? position.accuracy
-          : double.infinity,
-      sampledAt: position.timestamp,
+/// The web plugin supplies the browser's accuracy but does not populate the
+/// newer hasAccuracy flag. A positive finite web accuracy is still usable.
+/// Its missing-accuracy fallback is zero, which must remain unknown here.
+PositionSample smartBinPositionSample(
+  Position position, {
+  bool browser = kIsWeb,
+}) {
+  if (!validMapCoordinates(position.latitude, position.longitude)) {
+    throw const SmartBinLocationException(
+      'The device returned an invalid location. Retry location.',
     );
   }
+  final accuracy = position.accuracy;
+  final knownAccuracy =
+      position.hasAccuracy || (browser && accuracy.isFinite && accuracy > 0);
+  return PositionSample(
+    point: LatLng(position.latitude, position.longitude),
+    accuracyMeters: knownAccuracy && accuracy.isFinite && accuracy >= 0
+        ? accuracy
+        : double.infinity,
+    sampledAt: position.timestamp,
+  );
 }
 
 class SmartBinLocationException implements Exception {

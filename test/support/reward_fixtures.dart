@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:ecocycle/src/models/marketplace_purchase_points.dart';
 import 'package:ecocycle/src/models/reward_data.dart';
+import 'package:ecocycle/src/models/reward_tier_benefits.dart';
 import 'package:ecocycle/src/services/reward_store.dart';
 
 Map<String, dynamic> walletRow({
@@ -53,6 +55,13 @@ Map<String, dynamic> ruleRow() => {
 };
 
 class MemoryRewardStore implements RewardStore {
+  MarketplacePurchasePoints? purchase;
+  @override
+  Future<MarketplacePurchasePoints?> purchasePoints(String orderId) async {
+    if (failure != null) throw failure!;
+    return purchase;
+  }
+
   @override
   String? userId = 'user-a';
   final auth = StreamController<String?>.broadcast(sync: true);
@@ -62,6 +71,45 @@ class MemoryRewardStore implements RewardStore {
   List<RewardTransaction> transactions = [];
   List<RewardRule> ruleData = [];
   Object? failure;
+  AdminRewardTierBenefits benefitPolicy = AdminRewardTierBenefits.fromMap({
+    'policy_id': true,
+    'silver_percent': 5,
+    'gold_percent': 10,
+    'revision': 1,
+    'updated_at': '2026-11-21T00:00:00Z',
+    'updated_by': null,
+  });
+  final benefitEdits = <(int, int, int)>[];
+  @override
+  Future<RewardTierBenefits> tierBenefits() async {
+    if (failure != null) throw failure!;
+    return benefitPolicy;
+  }
+
+  @override
+  Future<AdminRewardTierBenefits> adminTierBenefits() async {
+    if (failure != null) throw failure!;
+    return benefitPolicy;
+  }
+
+  @override
+  Future<void> saveTierBenefits({
+    required int silverPercent,
+    required int goldPercent,
+    required int expectedRevision,
+  }) async {
+    if (failure != null) throw failure!;
+    benefitEdits.add((silverPercent, goldPercent, expectedRevision));
+    benefitPolicy = AdminRewardTierBenefits.fromMap({
+      'policy_id': true,
+      'silver_percent': silverPercent,
+      'gold_percent': goldPercent,
+      'revision': expectedRevision + 1,
+      'updated_at': '2026-11-21T00:00:00Z',
+      'updated_by': userId,
+    });
+  }
+
   Completer<RewardAccount>? pending;
   int loads = 0;
   String? requestedSource, requestedType, cursor;
@@ -155,6 +203,33 @@ class MemoryRewardStore implements RewardStore {
     } else {
       editedRules.add((existing, rule));
     }
+  }
+
+  @override
+  Future<void> createSmartBinRule({
+    required String itemType,
+    required int points,
+    required String requestId,
+  }) async {
+    if (failure != null) throw failure!;
+    createdRules.add({
+      'source_type': 'smart_bin_disposal',
+      'item_category': normalizeRewardItemType(itemType),
+      'base_points': points,
+      '_request_id': requestId,
+    });
+    ruleData = [
+      ...ruleData,
+      RewardRule.fromMap({
+        ...ruleRow(),
+        'rule_id': requestId,
+        'rule_key': 'smart_bin_item_$requestId',
+        'item_category': normalizeRewardItemType(itemType),
+        'base_points': points,
+        'max_points': points > 0 ? points : 1,
+        'is_active': false,
+      }),
+    ];
   }
 
   @override

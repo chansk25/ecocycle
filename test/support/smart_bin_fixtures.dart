@@ -63,6 +63,15 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   List<SmartBinDisposal> records = [];
   int createCount = 0, cancelCount = 0, loads = 0, lastLimit = 0;
   bool hasMore = false;
+  List<String> acceptedItemTypes = [
+    'usb_cable',
+    'phone_charger',
+    'wired_earphones',
+    'computer_mouse',
+  ];
+  int acceptedItemLoads = 0;
+  Object? acceptedItemError;
+  Completer<List<String>>? acceptedItemLoading;
 
   @override
   Stream<String?> get accountChanges => auth.stream;
@@ -70,6 +79,15 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   Stream<void> changes(String customer) => events.stream;
   @override
   Future<List<DisposalBin>> bins() async => [DisposalBin.fromMap(binRow(time))];
+  @override
+  Future<List<String>> acceptedItems() async {
+    acceptedItemLoads++;
+    if (acceptedItemError != null) throw acceptedItemError!;
+    return acceptedItemLoading == null
+        ? List.of(acceptedItemTypes)
+        : acceptedItemLoading!.future;
+  }
+
   @override
   Future<DisposalSnapshot> load({int limit = 30}) async {
     loads++;

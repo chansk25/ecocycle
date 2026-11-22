@@ -311,7 +311,9 @@ class _BinClearancePageState extends State<BinClearancePage> {
         'Start clearance',
         Icons.play_arrow,
         () => run(t, () => store.advance(t, 'start')),
-        enabled: row['work_date'] == scheduleDate(kualaLumpurToday()),
+        enabled:
+            row['clearance_anytime'] == true ||
+            row['work_date'] == scheduleDate(kualaLumpurToday()),
       );
     }
     if (!admin && ['assigned', 'en_route'].contains(t.status)) {

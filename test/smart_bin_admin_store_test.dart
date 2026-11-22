@@ -24,6 +24,8 @@ class _Fixture {
   bool canDelete = false;
   Object? lifecycleResponse;
   Object? connectionResponse;
+  Object? registrationResponse = 'SB-0001';
+  Completer<void>? blockedRegistration;
   Completer<void>? blocked;
   Completer<void>? blockedConnections;
   static const user = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -127,6 +129,9 @@ class _Fixture {
         case 'admin_delete_smart_bin':
         case 'admin_restore_smart_bin':
           value = (jsonDecode(request.body) as Map)['p_bin_code'];
+        case 'admin_register_smart_bin':
+          if (blockedRegistration != null) await blockedRegistration!.future;
+          value = registrationResponse;
         case 'qr_code_session':
           if (blocked != null) await blocked!.future;
           value = [
@@ -667,6 +672,123 @@ void main() {
       expect(f.dataRequests, isEmpty);
     },
   );
+
+  test(
+    'automatic registration sends a stable request ID and no manually chosen code',
+    () async {
+      await f.signIn();
+      final code = await store.registerBin(
+        requestId: sessionId,
+        locationName: ' New hall ',
+        address: ' New address ',
+        latitude: 2.6,
+        longitude: 102.9,
+      );
+      expect(code, 'SB-0001');
+      final req = f.requests.singleWhere(
+        (r) => r.url.path.endsWith('admin_register_smart_bin'),
+      );
+      expect(jsonDecode(req.body), {
+        'p_request_id': sessionId,
+        'p_location_name': 'New hall',
+        'p_address': 'New address',
+        'p_latitude': 2.6,
+        'p_longitude': 102.9,
+      });
+      expect(
+        f.requests.any((r) => r.url.path.endsWith('admin_save_smart_bin')),
+        isFalse,
+      );
+    },
+  );
+  test(
+    'missing automatic registration backend is a definite failure, without falling back to manual save',
+    () async {
+      await f.signIn();
+      f.failure = 'admin_register_smart_bin';
+      f.failureCode = 'PGRST202';
+      await expectLater(
+        store.registerBin(
+          requestId: sessionId,
+          locationName: 'Hall',
+          address: 'Address',
+          latitude: 2.6,
+          longitude: 102.9,
+        ),
+        throwsA(
+          isA<SmartBinAdminException>().having(
+            (e) => e.registrationRejected,
+            'registrationRejected',
+            true,
+          ),
+        ),
+      );
+      expect(
+        f.requests.any((r) => r.url.path.endsWith('admin_save_smart_bin')),
+        isFalse,
+      );
+    },
+  );
+  test(
+    'invalid registration responses are not reported as successful creates',
+    () async {
+      await f.signIn();
+      for (final response in [null, true, 'MANUAL-CODE', 'SB-1']) {
+        f.registrationResponse = response;
+        await expectLater(
+          store.registerBin(
+            requestId: sessionId,
+            locationName: 'Hall',
+            address: 'Address',
+            latitude: 2.6,
+            longitude: 102.9,
+          ),
+          throwsA(isA<SmartBinAdminException>()),
+        );
+      }
+    },
+  );
+  test(
+    'non-admin cannot request an automatically generated bin code',
+    () async {
+      await f.signIn();
+      f.role = 'customer';
+      await expectLater(
+        store.registerBin(
+          requestId: sessionId,
+          locationName: 'Hall',
+          address: 'Address',
+          latitude: 2.6,
+          longitude: 102.9,
+        ),
+        throwsA(isA<SmartBinAdminException>()),
+      );
+      expect(
+        f.requests.any((r) => r.url.path.endsWith('admin_register_smart_bin')),
+        isFalse,
+      );
+    },
+  );
+  test('late registration response is discarded after sign-out', () async {
+    await f.signIn();
+    f.blockedRegistration = Completer<void>();
+    final future = store.registerBin(
+      requestId: sessionId,
+      locationName: 'Hall',
+      address: 'Address',
+      latitude: 2.6,
+      longitude: 102.9,
+    );
+    final checked = expectLater(future, throwsA(isA<SmartBinAdminException>()));
+    while (!f.requests.any(
+      (r) => r.url.path.endsWith('admin_register_smart_bin'),
+    )) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await f.client.auth.signOut();
+    f.blockedRegistration!.complete();
+    await checked;
+  });
   test(
     'missing management RPC is reported without pretending to save',
     () async {

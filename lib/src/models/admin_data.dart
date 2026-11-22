@@ -2,6 +2,8 @@
 /// security overview (admin_operations_setup.sql).
 library;
 
+import 'smart_bin_report_data.dart';
+
 DateTime? _date(Object? value) =>
     value == null ? null : DateTime.parse(value.toString());
 
@@ -237,11 +239,13 @@ const reportKinds = <String, String>{
   'bookings': 'Pickup bookings',
   'orders': 'Marketplace orders',
   'payouts': 'Buyback payouts',
+  ...smartBinReportKinds,
 };
 
 /// CSV column order for each report. The server returns JSON objects, whose
 /// key order is not preserved, so the order is fixed here.
 const reportColumns = <String, List<String>>{
+  ...smartBinReportColumns,
   'bookings': [
     'reference',
     'created_at',
@@ -343,6 +347,8 @@ const auditFilters = <String, String>{
   'order': 'Orders & refunds',
   'pricing': 'Pricing',
   'setting': 'Settings & notices',
+  'smart_bin': 'Smart Bins',
+  'rewards': 'Rewards & vouchers',
 };
 
 /// Which audit actions each filter shows.
@@ -351,6 +357,11 @@ bool auditMatches(String filter, AuditEntry entry) => switch (filter) {
   'pricing' => entry.action.startsWith('pricing.'),
   'setting' =>
     entry.targetType == 'setting' || entry.targetType == 'announcement',
+  'smart_bin' =>
+    entry.targetType == 'smart_bin' || entry.action.startsWith('smart_bin.'),
+  'rewards' =>
+    entry.targetType.startsWith('reward_') ||
+        entry.action.startsWith('reward.'),
   _ => entry.targetType == filter,
 };
 

@@ -2,3 +2,7 @@
 # Only the Smart Bin device endpoint uses custom per-device authentication.
 [functions.smart-bin-device]
 verify_jwt = false
+
+# Verifies the bearer token via Auth and requires an active admin inside the handler.
+[functions.search-bin-locations]
+verify_jwt = false

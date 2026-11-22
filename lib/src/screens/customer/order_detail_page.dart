@@ -13,6 +13,8 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/order_item_thumbnail.dart';
+import '../../widgets/marketplace_purchase_points.dart';
+import '../../services/reward_store.dart';
 
 /// Resolve a notification against the buyer's current order before showing actions.
 class CustomerOrderByIdPage extends StatefulWidget {
@@ -75,11 +77,13 @@ class OrderDetailPage extends StatefulWidget {
     this.store,
     this.documents,
     this.onChanged,
+    this.rewards,
   });
 
   final MarketplaceOrder order;
   final MarketplaceStore? store;
   final DocumentStore? documents;
+  final RewardStore? rewards;
 
   /// Called after the customer sends a request, so the order list refreshes.
   final VoidCallback? onChanged;
@@ -92,6 +96,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   late MarketplaceOrder _order = widget.order;
   bool _sending = false;
   bool _requested = false;
+  bool _demoReturnWindowEnded = false;
 
   MarketplaceStore get _store =>
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
@@ -141,7 +146,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final payment = order.payment;
     final request = order.returnRequest;
     final delivered = order.status == 'completed' ? order.completedAt : null;
-    final available = _requested ? null : order.requestTypeAvailable();
+    final available = _requested || _demoReturnWindowEnded
+        ? null
+        : order.requestTypeAvailable();
+    final marketplaceStore = widget.store;
+    final rewards =
+        widget.rewards ??
+        (marketplaceStore is SupabaseMarketplaceStore
+            ? SupabaseRewardStore(marketplaceStore.client)
+            : null);
     return Scaffold(
       appBar: AppBar(),
       body: AppPage(
@@ -153,6 +166,17 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             trailing: OrderStatusBadge(order.status),
           ),
           const SizedBox(height: 10),
+          if (rewards != null)
+            MarketplacePurchasePointsCard(
+              key: ValueKey('${order.orderId}:${request?.status}'),
+              orderId: order.orderId,
+              store: rewards,
+              onDemoWindowEnded: () {
+                if (mounted && !_demoReturnWindowEnded) {
+                  setState(() => _demoReturnWindowEnded = true);
+                }
+              },
+            ),
           for (final item in order.items) ...[
             SurfaceCard(
               child: Row(

@@ -26,10 +26,16 @@ class AdminRewardRuleCard extends StatelessWidget {
     required this.rule,
     required this.onEdit,
     required this.onDelete,
+    this.onToggle,
   });
 
   final RewardRule rule;
-  final VoidCallback? onEdit, onDelete;
+  final VoidCallback? onEdit, onDelete, onToggle;
+  bool get marketplace => rule.sourceType == 'marketplace_order';
+  Color _accent(BuildContext context) =>
+      marketplace ? context.colors.blue : context.colors.green;
+  Color _accentSoft(BuildContext context) =>
+      marketplace ? context.colors.blueSoft : context.colors.greenSoft;
 
   Widget _heading(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,12 +44,14 @@ class AdminRewardRuleCard extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: context.colors.greenSoft,
+          color: _accentSoft(context),
           borderRadius: BorderRadius.circular(14),
         ),
         child: Icon(
-          smartBinItemIcon(rule.itemCategory),
-          color: context.colors.green,
+          rule.sourceType == 'marketplace_order'
+              ? Icons.shopping_bag_outlined
+              : smartBinItemIcon(rule.itemCategory),
+          color: _accent(context),
           size: 25,
         ),
       ),
@@ -53,7 +61,9 @@ class AdminRewardRuleCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              rewardRuleItemLabel(rule.itemCategory),
+              rule.sourceType == 'marketplace_order'
+                  ? 'Marketplace purchases'
+                  : rewardRuleItemLabel(rule.itemCategory),
               style: TextStyle(
                 fontSize: 19,
                 fontWeight: FontWeight.w800,
@@ -72,12 +82,12 @@ class AdminRewardRuleCard extends StatelessWidget {
   );
 
   Widget _status(BuildContext context) =>
-      RewardPublicationBadge(active: rule.isActive);
+      RewardPublicationBadge(active: rule.isActive, activeLabel: 'Active');
 
   Widget _points(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     decoration: BoxDecoration(
-      color: context.colors.greenSoft.withValues(alpha: .45),
+      color: _accentSoft(context).withValues(alpha: .45),
       borderRadius: BorderRadius.circular(14),
     ),
     child: Column(
@@ -88,20 +98,22 @@ class AdminRewardRuleCard extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.center,
           child: Text(
-            '${rule.basePoints} points',
+            '${rule.basePoints} ${rule.basePoints == 1 ? 'point' : 'points'}',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 25,
               fontWeight: FontWeight.w800,
-              color: context.colors.green,
+              color: _accent(context),
             ),
           ),
         ),
         const SizedBox(height: 2),
         Text(
-          rule.sourceType == 'smart_bin_disposal'
-              ? 'per accepted item'
-              : 'base points',
+          switch (rule.sourceType) {
+            'smart_bin_disposal' => 'per accepted item',
+            'marketplace_order' => 'per RM10 spent',
+            _ => 'base points',
+          },
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: context.colors.muted),
         ),
@@ -120,24 +132,52 @@ class AdminRewardRuleCard extends StatelessWidget {
       ),
       PopupMenuButton<String>(
         tooltip: 'More rule actions',
-        enabled: onDelete != null,
+        enabled: onToggle != null || onDelete != null,
         icon: Icon(Icons.more_vert, color: context.colors.ink, size: 24),
-        onSelected: (_) => onDelete?.call(),
+        onSelected: (action) =>
+            action == 'state' ? onToggle?.call() : onDelete?.call(),
         itemBuilder: (context) => [
           PopupMenuItem(
-            value: 'delete',
+            value: 'state',
+            enabled: onToggle != null,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.delete_outline, color: context.colors.red, size: 20),
+                Icon(
+                  rule.isActive
+                      ? Icons.pause_circle_outline
+                      : Icons.play_circle_outline,
+                  size: 20,
+                ),
                 const SizedBox(width: 10),
-                Text(
-                  'Delete rule',
-                  style: TextStyle(color: context.colors.red),
+                Flexible(
+                  child: Text(
+                    rule.isActive ? 'Deactivate rule' : 'Activate rule',
+                  ),
                 ),
               ],
             ),
           ),
+          if (rule.sourceType != 'marketplace_order')
+            PopupMenuItem(
+              value: 'delete',
+              enabled: onDelete != null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.delete_outline,
+                    color: context.colors.red,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Delete rule',
+                    style: TextStyle(color: context.colors.red),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     ],
@@ -180,7 +220,7 @@ class AdminRewardRuleCard extends StatelessWidget {
             const SizedBox(height: 14),
             _points(context),
           ],
-          if (rule.sourceType != 'smart_bin_disposal') ...[
+          if (rule.sourceType != 'smart_bin_disposal' && !marketplace) ...[
             const SizedBox(height: 14),
             Divider(height: 1, color: context.colors.lineSoft),
             const SizedBox(height: 12),

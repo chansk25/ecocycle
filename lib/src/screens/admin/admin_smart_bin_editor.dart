@@ -1,24 +1,52 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../models/smart_bin_disposal_data.dart';
 import '../../services/smart_bin_admin_store.dart';
+import '../../services/bin_location_search_service.dart';
+import '../../services/reverse_geocoding_service.dart';
+import '../../services/smart_bin_distance.dart';
+import '../../widgets/app_widgets.dart';
+import '../../widgets/staff_interactions.dart';
+import '../../theme/app_icons.dart';
+import '../customer/pickup_map_picker.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_notice.dart';
 
-Future<bool?> showAdminBinEditor(
+Future<String?> showAdminBinEditor(
   BuildContext context,
   SmartBinAdminStore store, {
   DisposalBin? record,
-}) => showEcoDialog<bool>(
+  BinLocationSearchService? locationSearch,
+  ReverseGeocodingService? geocoder,
+  TileProvider? tileProvider,
+}) => showEcoDialog<String>(
   context: context,
-  builder: (_) => _BinEditor(store: store, record: record),
+  builder: (_) => _BinEditor(
+    store: store,
+    record: record,
+    locationSearch: locationSearch,
+    geocoder: geocoder,
+    tileProvider: tileProvider,
+  ),
 );
 
 class _BinEditor extends StatefulWidget {
-  const _BinEditor({required this.store, this.record});
+  const _BinEditor({
+    required this.store,
+    this.record,
+    this.locationSearch,
+    this.geocoder,
+    this.tileProvider,
+  });
   final SmartBinAdminStore store;
   final DisposalBin? record;
+  final BinLocationSearchService? locationSearch;
+  final ReverseGeocodingService? geocoder;
+  final TileProvider? tileProvider;
   @override
   State<_BinEditor> createState() => _BinEditorState();
 }
@@ -26,13 +54,17 @@ class _BinEditor extends StatefulWidget {
 class _BinEditorState extends State<_BinEditor> {
   final form = GlobalKey<FormState>();
   final _errorKey = GlobalKey();
-  String? submittedCode;
+  final registrationRequest = const Uuid().v4();
+  bool registrationPending = false;
   late final String? owner;
   late final StreamSubscription<String?> auth;
   late final TextEditingController code, name, address, latitude, longitude;
   bool accepting = false;
   String? error;
   bool saving = false, accessChanged = false;
+  bool picking = false;
+  String? suggestedAddress;
+  bool get editingAllowed => !saving && !registrationPending;
   @override
   void initState() {
     super.initState();
@@ -75,44 +107,113 @@ class _BinEditorState extends State<_BinEditor> {
         : null;
   }
 
+  Future<void> _pickPoint() async {
+    if (saving ||
+        registrationPending ||
+        picking ||
+        accessChanged ||
+        owner == null ||
+        widget.store.userId != owner) {
+      return;
+    }
+    final lat = double.tryParse(latitude.text.trim()),
+        lon = double.tryParse(longitude.text.trim());
+    final point = lat != null && lon != null && validMapCoordinates(lat, lon)
+        ? LatLng(lat, lon)
+        : null;
+    setState(() => picking = true);
+    try {
+      final selection = await Navigator.of(context).push<PickupMapSelection>(
+        StaffAppearance.route(
+          context,
+          builder: (_) => PickupMapPicker(
+            initialPoint: point,
+            geocoder: widget.geocoder,
+            tileProvider: widget.tileProvider,
+            searchService:
+                widget.locationSearch ??
+                SupabaseBinLocationSearchService(Supabase.instance.client),
+            title: 'Choose bin location',
+            instructions:
+                'Search for a place, then zoom in and tap the exact bin location.',
+          ),
+        ),
+      );
+      if (!mounted ||
+          selection == null ||
+          accessChanged ||
+          widget.store.userId != owner) {
+        return;
+      }
+      setState(() {
+        latitude.text = selection.point.latitude.toString();
+        longitude.text = selection.point.longitude.toString();
+        suggestedAddress = pinAddressSuggestion(
+          address,
+          selection.suggestedAddress,
+        );
+        error = null;
+      });
+      if (selection.lookupWarning != null) {
+        AppNotice.show(context, selection.lookupWarning!);
+      }
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   Future<void> save() async {
     if (saving ||
+        picking ||
         accessChanged ||
         owner == null ||
         !form.currentState!.validate()) {
       return;
     }
     setState(() {
-      submittedCode ??= code.text.trim().toUpperCase();
-      code.text = submittedCode!;
+      if (widget.record == null) registrationPending = true;
       saving = true;
       error = null;
     });
     try {
-      await widget.store.saveBin(
-        code: code.text,
-        locationName: name.text,
-        address: address.text,
-        latitude: double.parse(latitude.text.trim()),
-        longitude: double.parse(longitude.text.trim()),
-        acceptingDisposals: accepting,
-        expected: widget.record,
-      );
+      var savedCode = code.text;
+      if (widget.record == null) {
+        savedCode = await widget.store.registerBin(
+          requestId: registrationRequest,
+          locationName: name.text,
+          address: address.text,
+          latitude: double.parse(latitude.text.trim()),
+          longitude: double.parse(longitude.text.trim()),
+        );
+      } else {
+        await widget.store.saveBin(
+          code: code.text,
+          locationName: name.text,
+          address: address.text,
+          latitude: double.parse(latitude.text.trim()),
+          longitude: double.parse(longitude.text.trim()),
+          acceptingDisposals: accepting,
+          expected: widget.record,
+        );
+      }
       if (!mounted) return;
       if (widget.store.userId != owner) {
         setState(() => accessChanged = true);
         return;
       }
-      Navigator.pop(context, true);
+      Navigator.pop(context, savedCode);
     } catch (e) {
       if (mounted) {
         setState(() {
           error = smartBinAdminError(e);
-          // Only definite SQL transaction rejections release the entered code.
-          // Gateway/network timeouts may follow a commit: retry the same key.
-          if (e is PostgrestException &&
-              RegExp(r'^(22|23|40|42|55)[0-9A-Z]{3}$').hasMatch(e.code ?? '')) {
-            submittedCode = null;
+          // An uncertain response keeps the UUID and all submitted details.
+          // Only confirmed transaction rejections allow editing them again.
+          if ((e is PostgrestException &&
+                  RegExp(
+                    r'^(22|23|40|42|55)[0-9A-Z]{3}$',
+                  ).hasMatch(e.code ?? '')) ||
+              (e is SmartBinAdminException && e.registrationRejected)) {
+            registrationPending = false;
           }
         });
         FocusScope.of(context).unfocus();
@@ -139,11 +240,9 @@ class _BinEditorState extends State<_BinEditor> {
   Widget build(BuildContext context) => EcoDialog(
     form: true,
     scrollable: true,
-    title: Text(
-      widget.record == null ? 'Register Smart Bin' : 'Edit Smart Bin',
-    ),
+    title: Text(widget.record == null ? 'Add Smart Bin' : 'Edit Smart Bin'),
     cancelAction: TextButton(
-      onPressed: saving ? null : () => Navigator.pop(context, false),
+      onPressed: saving ? null : () => Navigator.pop(context),
       child: const Text('Cancel'),
     ),
     content: SizedBox(
@@ -158,30 +257,22 @@ class _BinEditorState extends State<_BinEditor> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextFormField(
-                    controller: code,
-                    enabled:
-                        !saving &&
-                        widget.record == null &&
-                        submittedCode == null,
-                    textCapitalization: TextCapitalization.characters,
-                    maxLength: 50,
-                    decoration: const InputDecoration(
-                      labelText: 'Permanent bin code',
-                      helperText:
-                          'Unique and cannot be changed after registration.',
+                  if (widget.record != null) ...[
+                    TextFormField(
+                      controller: code,
+                      readOnly: true,
+                      enabled: !saving,
+                      decoration: const InputDecoration(
+                        labelText: 'Permanent bin code',
+                        helperText:
+                            'Unique and cannot be changed after registration.',
+                      ),
                     ),
-                    validator: (value) =>
-                        RegExp(
-                          r'^[A-Z0-9][A-Z0-9_-]{0,49}$',
-                        ).hasMatch((value ?? '').trim().toUpperCase())
-                        ? null
-                        : 'Use 1-50 letters, numbers, hyphens or underscores.',
-                  ),
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 12),
+                  ],
                   TextFormField(
                     controller: name,
-                    enabled: !saving,
+                    enabled: editingAllowed,
                     maxLength: 255,
                     decoration: const InputDecoration(
                       labelText: 'Location name',
@@ -189,9 +280,28 @@ class _BinEditorState extends State<_BinEditor> {
                     validator: requiredText,
                   ),
                   const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    key: const ValueKey('bin-map-picker'),
+                    onPressed:
+                        !editingAllowed ||
+                            picking ||
+                            accessChanged ||
+                            owner == null
+                        ? null
+                        : _pickPoint,
+                    icon: const Icon(AppIcons.mapPin),
+                    label: const Text('Choose location on map'),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6, bottom: 12),
+                    child: Text(
+                      'Search or tap the map to fill coordinates automatically.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
                   TextFormField(
                     controller: address,
-                    enabled: !saving,
+                    enabled: editingAllowed,
                     maxLength: 65535,
                     maxLines: 3,
                     decoration: const InputDecoration(
@@ -200,10 +310,19 @@ class _BinEditorState extends State<_BinEditor> {
                     ),
                     validator: requiredText,
                   ),
+                  if (suggestedAddress != null && editingAllowed)
+                    AddressSuggestion(
+                      address: suggestedAddress!,
+                      onUse: () => setState(() {
+                        address.text = suggestedAddress!;
+                        suggestedAddress = null;
+                      }),
+                      onDismiss: () => setState(() => suggestedAddress = null),
+                    ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: latitude,
-                    enabled: !saving,
+                    enabled: editingAllowed,
                     keyboardType: const TextInputType.numberWithOptions(
                       signed: true,
                       decimal: true,
@@ -214,7 +333,7 @@ class _BinEditorState extends State<_BinEditor> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: longitude,
-                    enabled: !saving,
+                    enabled: editingAllowed,
                     keyboardType: const TextInputType.numberWithOptions(
                       signed: true,
                       decimal: true,

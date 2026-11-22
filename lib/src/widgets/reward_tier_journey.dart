@@ -12,9 +12,9 @@ class RewardTierJourney extends StatelessWidget {
   final String currentTier;
   final int? lifetimeEarnedPoints;
   static const _levels = [
-    ('basic', 'Basic', '0–499 qualifying earned points'),
-    ('silver', 'Silver', '500–1,999 qualifying earned points'),
-    ('gold', 'Gold', '2,000 or more qualifying earned points'),
+    ('basic', 'Basic', '0–99 qualifying earned points'),
+    ('silver', 'Silver', '100–199 qualifying earned points'),
+    ('gold', 'Gold', '200 or more qualifying earned points'),
   ];
 
   @override
@@ -55,8 +55,8 @@ class RewardTierJourney extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(switch (current) {
-            0 => 'Next level: Silver at 500 qualifying earned points.',
-            1 => 'Next level: Gold at 2,000 qualifying earned points.',
+            0 => 'Next level: Silver at 100 qualifying earned points.',
+            1 => 'Next level: Gold at 200 qualifying earned points.',
             2 => 'You have reached the highest level.',
             _ => 'Your current level is not listed in this guide.',
           }, style: TextStyle(color: context.colors.muted)),

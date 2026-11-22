@@ -216,14 +216,6 @@ class DisposalRecordDetails extends StatelessWidget {
               ],
             ),
           ),
-          if (record.isDemo)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                'Demo disposal · Hardware checks were skipped.',
-                style: TextStyle(fontSize: 12, color: context.colors.muted),
-              ),
-            ),
           const SizedBox(height: 12),
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),

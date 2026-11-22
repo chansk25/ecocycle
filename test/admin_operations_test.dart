@@ -2,6 +2,7 @@ import 'support/notice_helpers.dart';
 import 'dart:convert';
 
 import 'package:ecocycle/src/models/admin_data.dart';
+import 'package:ecocycle/src/models/smart_bin_report_data.dart';
 import 'package:ecocycle/src/screens/admin/admin_pricing_page.dart';
 import 'package:ecocycle/src/screens/admin/admin_reports_page.dart';
 import 'package:ecocycle/src/screens/admin/admin_security_page.dart';
@@ -35,6 +36,63 @@ AdminUser account(
 );
 
 class FakeAdminStore implements AdminStore {
+  @override
+  Future<SmartBinReportSummary> smartBinReportSummary(
+    DateTime from,
+    DateTime to,
+  ) async => SmartBinReportSummary.fromMap({
+    'bins': {
+      for (final key in [
+        'total',
+        'normal',
+        'almost_full',
+        'full',
+        'unavailable',
+        'archived',
+        'connected',
+      ])
+        key: 0,
+    },
+    'disposals': {
+      for (final key in [
+        'total',
+        'accepted',
+        'rejected',
+        'pending',
+        'reviewed',
+        'real',
+        'demo',
+      ])
+        key: 0,
+    },
+    'qr_activity': {
+      for (final key in [
+        'total',
+        'used',
+        'waiting',
+        'expired',
+        'failed',
+        'real',
+        'demo',
+      ])
+        key: 0,
+    },
+    'rewards': {
+      for (final key in [
+        'earned',
+        'smart_bin_earned',
+        'redeemed',
+        'reversed',
+        'refunded',
+        'wallets',
+        'wallet_balance',
+        'vouchers_issued',
+        'vouchers_used',
+      ])
+        key: 0,
+    },
+    'items': [],
+  });
   bool owner = false;
   Object? ownerError;
   final calls = <String>[];
@@ -249,6 +307,18 @@ Future<void> pumpPage(WidgetTester tester, Widget page) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> selectReportView(WidgetTester tester, String view) async {
+  final target = find.byKey(ValueKey('report-view-$view'));
+  await tester.scrollUntilVisible(
+    target,
+    -500,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('Users & Roles', () {
     testWidgets('lists accounts and filters by role, status and search', (
@@ -429,8 +499,8 @@ void main() {
         DateTime(2026, 9, 23),
         DateTime(2026, 10, 22),
       ));
-      expect(find.text('RM 5,196.00'), findsOneWidget);
-      expect(find.text('Bookings completed'), findsOneWidget);
+      expect(find.text('RM 5,196.00'), findsWidgets);
+      expect(find.text('What happened to pickup bookings?'), findsOneWidget);
       await tapAfterNotice(tester, find.text('This month'));
       await tester.pumpAndSettle();
       expect(store.summaries.last, (
@@ -451,6 +521,7 @@ void main() {
           today: DateTime(2026, 10, 22),
         ),
       );
+      await selectReportView(tester, 'exports');
       await tapAfterNotice(
         tester,
         find.byKey(const ValueKey('download-payouts')),
@@ -501,6 +572,7 @@ void main() {
           today: DateTime(2026, 10, 22),
         ),
       );
+      await selectReportView(tester, 'exports');
       await tapAfterNotice(tester, find.byKey(const ValueKey('copy-bookings')));
       await tester.pumpAndSettle();
       expect(copied, startsWith('reference,created_at,customer,device,'));
@@ -515,6 +587,7 @@ void main() {
           today: DateTime(2026, 10, 22),
         ),
       );
+      await selectReportView(tester, 'audit');
       expect(find.text('battery / weak: 0.700 to 0.750'), findsOneWidget);
       expect(
         find.text('Chong Collector: customer to collector'),
@@ -579,6 +652,19 @@ void main() {
     ]) {
       await tapAfterNotice(tester, find.text(nav).first);
       await tester.pumpAndSettle();
+      if (nav == 'Reports & Audit') {
+        await selectReportView(tester, 'exports');
+        await tester.scrollUntilVisible(
+          find.text(title),
+          500,
+          scrollable: find
+              .descendant(
+                of: find.byType(AdminReportsPage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+      }
       expect(find.text(title), findsOneWidget, reason: nav);
       expect(find.text('Coming soon'), findsNothing, reason: nav);
     }

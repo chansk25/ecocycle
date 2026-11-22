@@ -223,7 +223,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SmartBinDetailsPage), findsOneWidget);
         expect(find.text('Smart Bin details'), findsOneWidget);
-        expect(find.text('Last bin update: 01/01/2020 12:30'), findsOneWidget);
+        expect(find.byKey(const ValueKey('smart-bin-last-update')), findsNothing);
+        expect(find.textContaining('Last bin update'), findsNothing);
         expect(
           tester
               .widget<Text>(
@@ -310,10 +311,7 @@ void main() {
             tester.getBottomLeft(find.text('Address not provided.')).dy,
           ),
         );
-        expect(
-          tester.getTopLeft(find.text('Accepted items')).dy,
-          greaterThan(tester.getBottomLeft(directions).dy),
-        );
+        expect(find.text('Accepted items'), findsNothing);
         await tester.ensureVisible(directions);
         await tester.pumpAndSettle();
         tester.view.physicalSize = const Size(320, 800);

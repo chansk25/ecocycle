@@ -16,6 +16,7 @@ class Fixture {
   String? missing;
   String missingCode = 'PGRST202';
   Completer<void>? pendingHistory;
+  Object? acceptedItemsResponse = ['phone_charger', 'computer_mouse'];
   String get token {
     String part(Object value) =>
         base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
@@ -60,6 +61,8 @@ class Fixture {
           ];
         case 'smart_bin':
           body = [binRow(now)];
+        case 'get_smart_bin_accepted_items':
+          body = acceptedItemsResponse;
         case 'qr_code_session':
           body = [sessionRow(now)];
         case 'disposal_record':
@@ -109,6 +112,7 @@ void main() {
     () async {
       for (final call in <Future<Object?> Function()>[
         store.bins,
+        store.acceptedItems,
         store.load,
         () => store.create(binCode),
         () => store.cancel(sessionId),
@@ -120,6 +124,29 @@ void main() {
     },
   );
 
+  test(
+    'accepted items use the protected read RPC without customer or bin parameters',
+    () async {
+      await fixture.signIn();
+      expect(await store.acceptedItems(), ['phone_charger', 'computer_mouse']);
+      final request = fixture.requests.last;
+      expect(request.url.path, '/rest/v1/rpc/get_smart_bin_accepted_items');
+      expect(jsonDecode(request.body), isEmpty);
+    },
+  );
+  test(
+    'malformed accepted-item responses are rejected rather than using a fixed list',
+    () async {
+      await fixture.signIn();
+      fixture.acceptedItemsResponse = {
+        'items': ['usb_cable'],
+      };
+      await expectLater(
+        store.acceptedItems(),
+        throwsA(isA<DisposalException>()),
+      );
+    },
+  );
   test(
     'history and detail resolve customer through Auth user, never supplied identity',
     () async {

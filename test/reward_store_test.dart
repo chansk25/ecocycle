@@ -63,6 +63,18 @@ class RewardHttpFixture {
           body = [walletRow()];
         case 'admin_list_reward_rules':
           body = [ruleRow()];
+        case 'get_reward_tier_benefits':
+          body = {'silver_percent': 5, 'gold_percent': 10, 'revision': 1};
+        case 'admin_get_reward_tier_benefits':
+        case 'admin_save_reward_tier_benefits':
+          body = {
+            'policy_id': true,
+            'silver_percent': 5,
+            'gold_percent': 10,
+            'revision': 1,
+            'updated_at': '2026-11-21T00:00:00Z',
+            'updated_by': null,
+          };
         case 'admin_create_reward_rule':
         case 'admin_save_reward_rule':
           body = 'rule-1';
@@ -105,18 +117,57 @@ void main() {
     () async {
       for (final call in <Future<Object?> Function()>[
         store.wallet,
+        () => store.purchasePoints('order-a'),
         () => store.history('other'),
         store.accounts,
         store.rules,
         () => store.createRule({}),
         () => store.setRuleActive('rule', true),
         () => store.saveRule({}),
+        () => store.createSmartBinRule(
+          itemType: 'Battery',
+          points: 10,
+          requestId: '00000000-0000-4000-8000-000000000001',
+        ),
         () => store.changeRuleState(RewardRule.fromMap(ruleRow()), true),
         () => store.deleteRule(RewardRule.fromMap(ruleRow())),
+        store.tierBenefits,
+        store.adminTierBenefits,
+        () => store.saveTierBenefits(
+          silverPercent: 5,
+          goldPercent: 10,
+          expectedRevision: 1,
+        ),
       ]) {
         await expectLater(call(), throwsA(isA<RewardException>()));
       }
       expect(fixture.requests, isEmpty);
+    },
+  );
+  test(
+    'benefit settings read complete admin metadata and update only rates with a revision guard',
+    () async {
+      await fixture.signIn();
+      final rates = await store.tierBenefits();
+      expect(rates.silverPercent, 5);
+      expect(rates.goldPercent, 10);
+      final policy = await store.adminTierBenefits();
+      expect(policy.policyId, true);
+      expect(policy.updatedBy, isNull);
+      await store.saveTierBenefits(
+        silverPercent: 10,
+        goldPercent: 20,
+        expectedRevision: policy.revision,
+      );
+      expect(
+        fixture.requests.last.url.path,
+        '/rest/v1/rpc/admin_save_reward_tier_benefits',
+      );
+      expect(jsonDecode(fixture.requests.last.body), {
+        'p_silver_percent': 10,
+        'p_gold_percent': 20,
+        'p_expected_revision': 1,
+      });
     },
   );
   test(
@@ -129,6 +180,36 @@ void main() {
       final request = fixture.requests.last;
       expect(request.url.path, '/rest/v1/rpc/get_reward_wallet');
       expect(jsonDecode(request.body), isEmpty);
+    },
+  );
+  test(
+    'creating an inactive manual rule normalizes the item and uses one RPC',
+    () async {
+      await fixture.signIn();
+      fixture.extraResponder = (request) async =>
+          request.url.path.endsWith('admin_create_smart_bin_reward_rule')
+          ? http.Response(
+              jsonEncode('00000000-0000-4000-8000-000000000002'),
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            )
+          : null;
+      await store.createSmartBinRule(
+        itemType: ' Phone--Charger ',
+        points: 20,
+        requestId: '00000000-0000-4000-8000-000000000001',
+      );
+      final request = fixture.requests.last;
+      expect(
+        request.url.path,
+        '/rest/v1/rpc/admin_create_smart_bin_reward_rule',
+      );
+      expect(jsonDecode(request.body), {
+        'p_item_type': 'phone_charger',
+        'p_points': 20,
+        'p_request_id': '00000000-0000-4000-8000-000000000001',
+      });
     },
   );
   test(

@@ -461,7 +461,8 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
               key: ValueKey('demo-bin-$selected'),
               initialValue: selected,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Select Smart Bin'),
+              hint: const Text('Select Smart Bin'),
+              decoration: const InputDecoration(),
               items: [
                 for (final b in eligible)
                   DropdownMenuItem(

@@ -8,6 +8,7 @@ abstract class SmartBinDisposalStore {
   String? get userId;
   Stream<String?> get accountChanges;
   Future<List<DisposalBin>> bins();
+  Future<List<String>> acceptedItems();
   Future<DisposalSnapshot> load({int limit = 30});
   Future<IssuedDisposalQr> create(String binId);
   Future<void> cancel(String sessionId);
@@ -60,6 +61,20 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
         .order('bin_code');
     _checkUser(owner);
     return rows.map(DisposalBin.fromMap).toList();
+  }
+
+  @override
+  Future<List<String>> acceptedItems() async {
+    final owner = _requireUser();
+    final result = await _client.rpc(
+      'get_smart_bin_accepted_items',
+      params: const {},
+    );
+    _checkUser(owner);
+    if (result is! List || result.any((item) => item is! String)) {
+      throw const DisposalException('Accepted items could not be loaded.');
+    }
+    return result.cast<String>().toList(growable: false);
   }
 
   @override

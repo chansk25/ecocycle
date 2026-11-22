@@ -107,7 +107,7 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
       data.store,
       record: record as DisposalBin?,
     );
-    if (saved == true &&
+    if (saved != null &&
         mounted &&
         data.owner == owner &&
         data.store.userId == owner) {
@@ -115,9 +115,11 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
       if (mounted && data.owner == owner && data.store.userId == owner) {
         await AppNotice.show(
           context,
-          record == null ? 'Smart Bin registered.' : 'Smart Bin updated.',
+          record == null
+              ? 'Smart Bin added.\nBin code: $saved'
+              : 'Smart Bin updated.',
           title: record == null
-              ? 'Registered successfully!'
+              ? 'Added successfully!'
               : 'Updated successfully!',
           kind: NoticeKind.success,
           centerMessage: true,
@@ -327,7 +329,9 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
             children: [
               Expanded(
                 child: AdminHeader(
-                  title: directory ? 'Smart Bins' : 'Smart Bin disposals',
+                  title: directory
+                      ? 'Existing Smart Bins'
+                      : 'Smart Bin disposals',
                   subtitle: directory
                       ? 'Bin locations, fill levels and latest updates'
                       : 'Disposal records and QR activity',
@@ -344,43 +348,8 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          SurfaceCard(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.info_outline, color: context.colors.green, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    directory
-                        ? 'Fill levels show the bin\'s last reading. The bin must also be connected before it can accept items.'
-                        : 'A QR scan allows a deposit. A disposal record shows the reported deposit and its result. Points are shown only when recorded in the reward history.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (directory) ...[
-            BinClearanceLink(
-              admin: true,
-              bin: widget.initialSearch.isEmpty ? null : widget.initialSearch,
-            ),
-            const SizedBox(height: 18),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: data.accessDenied || data.owner == null
-                    ? null
-                    : () => _edit(),
-                icon: const Icon(Icons.add),
-                label: const Text('Register bin'),
-              ),
-            ),
-          ],
           if (!directory) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             Wrap(
               spacing: 10,
               runSpacing: 8,
@@ -442,70 +411,103 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
             onChanged: (value) => data.filter(search: value),
           ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 14,
-            runSpacing: 12,
-            children: [
-              SizedBox(
-                width: 250,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('${data.section}-${data.status}'),
-                  initialValue: data.status,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Status'),
-                  items: [
-                    for (final f in filters.entries)
-                      DropdownMenuItem(value: f.key, child: Text(f.value)),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) data.filter(status: value);
-                  },
-                ),
-              ),
-              if (disposals)
-                SizedBox(
-                  width: 250,
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey('admin-disposal-period-${data.period}'),
-                    initialValue: data.period,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Date'),
-                    items: [
-                      for (final option in smartBinAdminDisposalPeriods.entries)
-                        DropdownMenuItem(
-                          value: option.key,
-                          child: Text(option.value),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) data.filter(period: value);
-                    },
-                  ),
-                ),
-              if (bins || disposals)
-                SizedBox(
-                  width: 300,
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey('admin-bin-sort-${data.sort}'),
-                    initialValue: data.sort,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Sort by',
-                      prefixIcon: Icon(Icons.swap_vert),
+          LayoutBuilder(
+            builder: (context, size) {
+              final fields = Wrap(
+                key: const ValueKey('admin-bin-filters'),
+                spacing: 14,
+                runSpacing: 12,
+                children: [
+                  SizedBox(
+                    width: 250,
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey('${data.section}-${data.status}'),
+                      initialValue: data.status,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Status'),
+                      items: [
+                        for (final f in filters.entries)
+                          DropdownMenuItem(value: f.key, child: Text(f.value)),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) data.filter(status: value);
+                      },
                     ),
-                    items: [
-                      for (final option in sortOptions.entries)
-                        DropdownMenuItem(
-                          value: option.key,
-                          child: Text(option.value),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) data.filter(sort: value);
-                    },
                   ),
-                ),
-            ],
+                  if (disposals)
+                    SizedBox(
+                      width: 250,
+                      child: DropdownButtonFormField<String>(
+                        key: ValueKey('admin-disposal-period-${data.period}'),
+                        initialValue: data.period,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Date'),
+                        items: [
+                          for (final option
+                              in smartBinAdminDisposalPeriods.entries)
+                            DropdownMenuItem(
+                              value: option.key,
+                              child: Text(option.value),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) data.filter(period: value);
+                        },
+                      ),
+                    ),
+                  if (bins || disposals)
+                    SizedBox(
+                      width: 300,
+                      child: DropdownButtonFormField<String>(
+                        key: ValueKey('admin-bin-sort-${data.sort}'),
+                        initialValue: data.sort,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Sort by',
+                          prefixIcon: Icon(Icons.swap_vert),
+                        ),
+                        items: [
+                          for (final option in sortOptions.entries)
+                            DropdownMenuItem(
+                              value: option.key,
+                              child: Text(option.value),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) data.filter(sort: value);
+                        },
+                      ),
+                    ),
+                ],
+              );
+              if (!directory) return fields;
+              final add = FilledButton.icon(
+                key: const ValueKey('admin-add-bin'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: data.accessDenied || data.owner == null
+                    ? null
+                    : () => _edit(),
+                icon: const Icon(Icons.add),
+                label: const Text('Add bin'),
+              );
+              if (size.maxWidth >= 760) {
+                return Row(
+                  children: [
+                    Expanded(child: fields),
+                    const SizedBox(width: 16),
+                    add,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  fields,
+                  const SizedBox(height: 12),
+                  Align(alignment: Alignment.centerRight, child: add),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 18),
           if (data.error != null) ...[
@@ -606,6 +608,21 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                   ],
                 ),
               ],
+            ),
+          ],
+          if (directory) ...[
+            const SizedBox(height: 24),
+            Divider(color: context.colors.line),
+            const SizedBox(height: 16),
+            const Text(
+              'Smart Bin Collection',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            BinClearanceLink(
+              key: const ValueKey('admin-bin-clearances'),
+              admin: true,
+              bin: widget.initialSearch.isEmpty ? null : widget.initialSearch,
             ),
           ],
         ],
@@ -805,14 +822,16 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                                 : context.colors.muted,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            connected ? 'Connected' : 'Disconnected',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: connected
-                                  ? context.colors.green
-                                  : context.colors.muted,
+                          Flexible(
+                            child: Text(
+                              connected ? 'Connected' : 'Disconnected',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: connected
+                                    ? context.colors.green
+                                    : context.colors.muted,
+                              ),
                             ),
                           ),
                         ],

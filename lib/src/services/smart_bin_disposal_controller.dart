@@ -19,7 +19,7 @@ class SmartBinDisposalController extends ChangeNotifier {
   StreamSubscription<String?>? _auth;
   StreamSubscription<void>? _changes;
   Timer? _timer;
-  String? _owner, _watchedCustomer, _payload;
+  String? _owner, _watchedCustomer, _payload, _currentSessionId;
   DateTime? _serverTime, _receivedAt;
   bool _disposed = false, _active = false, _trusted = false;
   int _version = 0, _ticks = 0, _limit = 30;
@@ -62,11 +62,29 @@ class SmartBinDisposalController extends ChangeNotifier {
       selectedBinId != null &&
       !operationOpen;
 
-  bool get canCancel => !busy && !loading && session?.sessionStatus == 'active';
+  bool get canCancel =>
+      !busy && !loading && currentSession?.sessionStatus == 'active';
+
+  /// Completed sessions stay in history. Only a resumed or newly started
+  /// workflow (including its result during this visit) occupies the QR card.
+  DisposalQrSession? get currentSession =>
+      session?.qrSessionId == _currentSessionId ? session : null;
+
+  bool _canResume(DisposalQrSession? value, List<SmartBinDisposal> history) {
+    if (value == null) return false;
+    final record = history
+        .where((r) => r.qrSessionId == value.qrSessionId)
+        .firstOrNull;
+    if (record != null) return record.disposalStatus == 'pending';
+    return value.usableAt(now) ||
+        (value.sessionStatus == 'used' &&
+            value.closedAt == null &&
+            (value.evidenceDeadline?.isAfter(now) ?? false));
+  }
 
   SmartBinDisposal? get currentDisposal {
     for (final record in records) {
-      if (record.qrSessionId == session?.qrSessionId) return record;
+      if (record.qrSessionId == currentSession?.qrSessionId) return record;
     }
     return null;
   }
@@ -86,6 +104,7 @@ class SmartBinDisposalController extends ChangeNotifier {
       _receivedAt = null;
       _elapsed.reset();
       session = null;
+      _currentSessionId = null;
       records = [];
       bins = [];
       selectedBinId = null;
@@ -120,6 +139,15 @@ class SmartBinDisposalController extends ChangeNotifier {
     if (_active == active) return;
     _active = active;
     _trusted = false;
+    if (!active &&
+        !busy &&
+        currentSession != null &&
+        !_canResume(session, records)) {
+      selectedBinId = null;
+    }
+    // Every visit revalidates what can still be resumed. A result that arrived
+    // while away belongs in history, rather than becoming the new QR prompt.
+    _currentSessionId = null;
     // A read started before suspension must not validate a QR on resume.
     // Mutating calls still finish, but their secret remains hidden off-screen.
     if (!active && _refreshing) {
@@ -134,6 +162,7 @@ class SmartBinDisposalController extends ChangeNotifier {
     if (busy || session?.usableAt(now) == true || operationOpen) return;
     if (selectedBinId != id) _actionError = null;
     selectedBinId = id;
+    if (!_canResume(session, records)) _currentSessionId = null;
     binSelectionNotice = null;
     _publish();
   }
@@ -159,6 +188,7 @@ class SmartBinDisposalController extends ChangeNotifier {
       }
     } else if (bins.any((bin) => bin.binCode == id)) {
       selectedBinId = id;
+      if (!_canResume(session, records)) _currentSessionId = null;
       _actionError = null;
     } else {
       binSelectionNotice =
@@ -198,6 +228,11 @@ class SmartBinDisposalController extends ChangeNotifier {
       }
       session = snapshot.session;
       records = snapshot.records;
+      if (session?.qrSessionId != _currentSessionId) {
+        _currentSessionId = _canResume(session, records)
+            ? session?.qrSessionId
+            : null;
+      }
       hasMore = snapshot.hasMore;
       if (session?.usableAt(now) == true || operationOpen) {
         selectedBinId = bins.any((bin) => bin.binCode == session!.binCode)
@@ -258,6 +293,7 @@ class SmartBinDisposalController extends ChangeNotifier {
           .timeout(const Duration(seconds: 15));
       if (!_valid(version, owner)) return;
       session = issued.session;
+      _currentSessionId = issued.session.qrSessionId;
       // Subtract the entire request duration conservatively. A slow network
       // must never lengthen a QR's server-issued lifetime.
       _serverTime = issued.serverTime.add(requestTime.elapsed);
@@ -334,6 +370,7 @@ class SmartBinDisposalController extends ChangeNotifier {
   // Compare values rather than newly decoded object identities. An unchanged
   // poll should not rebuild AppPage, repaint its QR or disturb scroll position.
   List<Object?> _viewData() => [
+    _currentSessionId,
     selectedBinId,
     binSelectionNotice,
     error,

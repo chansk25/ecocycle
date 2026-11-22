@@ -153,6 +153,7 @@ void main() {
       await search(t, 'nobody');
       expect(find.text('No customers match your search.'), findsOneWidget);
       expect(find.byType(AdminRewardWalletCard), findsNothing);
+      await reveal(t, find.byTooltip('Clear customer search'), delta: -200);
       await t.tap(find.byTooltip('Clear customer search'));
       await t.pump(const Duration(milliseconds: 350));
       await t.pumpAndSettle();

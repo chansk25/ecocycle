@@ -8,6 +8,7 @@ import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'support/smart_bin_navigation_fixtures.dart';
@@ -74,6 +75,95 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   }
+
+  testWidgets(
+    'valid browser GPS without the accuracy-presence flag displays a route',
+    (tester) async {
+      gps.sample = smartBinPositionSample(
+        Position(
+          latitude: 2.51,
+          longitude: 102.81,
+          timestamp: now,
+          accuracy: 8,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+        ),
+        browser: true,
+      );
+      await open(tester, start: false);
+      expect(routes.requests, hasLength(1));
+      expect(find.text('Route preview'), findsOneWidget);
+      expect(find.byType(PolylineLayer), findsOneWidget);
+      expect(find.text('Location accuracy: ±8 m'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('bin-start-navigation')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'unknown and coarse location explain why a route is unavailable',
+    (tester) async {
+      gps.sample = sample(
+        const LatLng(2.51, 102.81),
+        accuracy: double.infinity,
+      );
+      await open(tester, start: false);
+      expect(routes.requests, isEmpty);
+      expect(
+        find.text('Location accuracy is unavailable. Retry location.'),
+        findsOneWidget,
+      );
+      expect(find.byType(PolylineLayer), findsNothing);
+      gps.changes.add(sample(const LatLng(2.51, 102.81), accuracy: 900));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Location is too approximate to calculate a route.'),
+        findsOneWidget,
+      );
+      expect(find.text('Location accuracy: ±900 m'), findsOneWidget);
+      expect(routes.requests, isEmpty);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('bin-start-navigation')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'future-dated GPS asks for a new reading rather than waiting silently',
+    (tester) async {
+      gps.sample = sample(
+        const LatLng(2.51, 102.81),
+        at: now.add(const Duration(minutes: 2)),
+      );
+      await open(tester, start: false);
+      expect(
+        find.text('The device location time is invalid. Retry location.'),
+        findsOneWidget,
+      );
+      expect(routes.requests, isEmpty);
+      gps.changes.add(sample(const LatLng(2.51, 102.81)));
+      await tester.pumpAndSettle();
+      expect(find.text('Route preview'), findsOneWidget);
+      await finish(tester);
+    },
+  );
 
   testWidgets(
     'Get directions previews whole route and waits for explicit Start navigation',
@@ -225,7 +315,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(
-        find.text('Waiting for a fresh, accurate GPS location…'),
+        find.text('Your location is out of date. Retry location.'),
         findsOneWidget,
       );
       expect(find.byType(PolylineLayer), findsNothing);

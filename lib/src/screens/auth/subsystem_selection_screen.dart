@@ -1,5 +1,6 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/logout_confirmation.dart';
 
 import '../../models/app_models.dart';
 import '../../services/auth_service.dart';
@@ -72,20 +73,23 @@ class SubsystemSelectionScreen extends StatelessWidget {
       ),
       const SizedBox(height: 20),
       TextButton.icon(
-        onPressed: () async {
-          try {
-            await AuthScope.of(context).signOut();
-            if (context.mounted) returnToLogin(context);
-          } catch (error) {
-            if (context.mounted) {
-              AppNotice.show(
-                context,
-                authErrorMessage(error),
-                kind: NoticeKind.error,
-              );
+        onPressed: () => confirmEcoLogout(
+          context,
+          onConfirmed: () async {
+            try {
+              await AuthScope.of(context).signOut();
+              if (context.mounted) returnToLogin(context);
+            } catch (error) {
+              if (context.mounted) {
+                AppNotice.show(
+                  context,
+                  authErrorMessage(error),
+                  kind: NoticeKind.error,
+                );
+              }
             }
-          }
-        },
+          },
+        ),
         icon: const Icon(AppIcons.logOut, size: 18),
         label: const Text('Log out'),
       ),

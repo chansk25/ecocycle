@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:ecocycle/src/models/reward_data.dart';
 import 'package:ecocycle/src/models/reward_voucher_data.dart';
+import 'package:ecocycle/src/models/reward_tier_benefits.dart';
 import 'package:ecocycle/src/services/reward_voucher_store.dart';
 import 'reward_fixtures.dart';
 
@@ -49,6 +50,7 @@ class MemoryVoucherStore implements RewardVoucherStore {
   Completer<void>? pending;
   Object? failure;
   int redemptions = 0;
+  RewardBenefitQuote? lastQuote;
   @override
   Future<RewardPage<RewardOffer>> offers({String? after}) async =>
       RewardPage(catalogue, false);
@@ -56,13 +58,18 @@ class MemoryVoucherStore implements RewardVoucherStore {
   Future<RewardPage<RewardVoucher>> vouchers({String? after}) async =>
       RewardPage(owned, false);
   @override
-  Future<String> redeem(String offerId) async {
+  Future<String> redeem(String offerId, {RewardBenefitQuote? quote}) async {
     redemptions++;
+    lastQuote = quote;
     if (pending != null) await pending!.future;
     if (failure != null) throw failure!;
-    rewards.account = RewardAccount.fromMap(
-      walletRow(points: rewards.account.totalPoints - 500),
-    );
+    rewards.account = RewardAccount.fromMap({
+      ...walletRow(
+        points: rewards.account.totalPoints - (quote?.pointsCost ?? 500),
+      ),
+      'tier_level': rewards.account.tierLevel,
+      'lifetime_earned_points': rewards.account.lifetimeEarnedPoints,
+    });
     owned = [RewardVoucher.fromMap(voucherRow())];
     return 'voucher-1';
   }

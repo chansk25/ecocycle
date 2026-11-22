@@ -15,6 +15,12 @@ import {itemTypeRateScenarios} from './smart_bin_item_type_rates_scenarios.mjs';
 import {simpleRuleScenarios} from './reward_rule_simple_admin_scenarios.mjs';
 import {ruleDeleteScenarios} from './reward_rule_delete_scenarios.mjs';
 import {notificationScenarios} from './smart_bin_notification_scenarios.mjs';
+import {reportScenarios} from './smart_bin_admin_report_scenarios.mjs';
+import {autoCodeScenarios} from './smart_bin_auto_code_scenarios.mjs';
+import {uniqueRuleScenarios} from './reward_rule_publish_unique_scenarios.mjs';
+import {activationSupportScenarios} from './reward_rule_activation_support_scenarios.mjs';
+import {acceptedItemScenarios} from './smart_bin_customer_accepted_items_scenarios.mjs';
+import {clearanceReviewScenarios} from './bin_clearance_review_scenarios.mjs';
 // Disposable local PostgreSQL. No hosted project, credentials or SQL execution.
 const db=new PGlite({extensions:{pgcrypto}});
 const root=new URL('../../',import.meta.url);
@@ -621,5 +627,11 @@ try {
   await simpleRuleScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector,bin});
   await ruleDeleteScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector,bin});
   await notificationScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector,bin});
+  await reportScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector,bin});
+  await autoCodeScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector,bin});
+  await uniqueRuleScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector});
+  await activationSupportScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector});
+  await acceptedItemScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector});
+  await clearanceReviewScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector});
   console.log(`RESULT ${passed} passed; disposable local PostgreSQL only; concurrent connections not tested.`);
 }catch(error){console.error('FAIL',error.message);process.exitCode=1;}finally{await db.close();}

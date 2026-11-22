@@ -4,6 +4,7 @@ import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/logout_confirmation.dart';
 import '../../widgets/staff_interactions.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
@@ -856,20 +857,23 @@ class _HomeCollectionCollectorPageState
     }
   }
 
-  Future<void> _logout() async {
-    try {
-      // Stopping location sharing must not block signing out when offline.
-      await _pauseSharing().catchError((Object _) {});
-      if (!mounted) return;
-      await AuthScope.of(context).signOut();
-      if (!mounted) return;
-      Navigator.of(
-        context,
-      ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-    } catch (error) {
-      if (mounted) _message(collectionErrorMessage(error));
-    }
-  }
+  Future<void> _logout() => confirmEcoLogout(
+    context,
+    onConfirmed: () async {
+      try {
+        // Stopping location sharing must not block signing out when offline.
+        await _pauseSharing().catchError((Object _) {});
+        if (!mounted) return;
+        await AuthScope.of(context).signOut();
+        if (!mounted) return;
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+      } catch (error) {
+        if (mounted) _message(collectionErrorMessage(error));
+      }
+    },
+  );
 
   @override
   Widget build(BuildContext context) => AppPage(

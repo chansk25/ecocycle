@@ -182,6 +182,23 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
   bool _preciseGps(PositionSample sample) =>
       _fresh(sample) &&
       sample.accuracyMeters <= maxPreciseNavigationAccuracyMeters;
+
+  String _locationStatus(PositionSample? sample) {
+    if (sample == null) return 'Waiting for your current location…';
+    final accuracy = sample.accuracyMeters;
+    if (!accuracy.isFinite || accuracy < 0) {
+      return 'Location accuracy is unavailable. Retry location.';
+    }
+    final age = _now.difference(sample.sampledAt);
+    if (age < const Duration(seconds: -5)) {
+      return 'The device location time is invalid. Retry location.';
+    }
+    if (age > const Duration(seconds: 40)) {
+      return 'Your location is out of date. Retry location.';
+    }
+    return 'Location is too approximate to calculate a route.';
+  }
+
   double _tolerance(PositionSample sample) =>
       (sample.accuracyMeters * 2).clamp(60.0, 1000.0);
   bool get _nearBin =>
@@ -372,7 +389,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
               (_loadingGps
                   ? 'Finding your current location…'
                   : !routeGps
-                  ? 'Waiting for a fresh, accurate GPS location…'
+                  ? _locationStatus(position)
                   : _routing
                   ? 'Calculating road route…'
                   : _routeError ??
@@ -644,12 +661,23 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                             fontSize: 11,
                           ),
                         ),
-                        if (position != null && _fresh(position))
+                        if (position != null &&
+                            position.accuracyMeters.isFinite &&
+                            position.accuracyMeters >= 0)
                           Text(
-                            'GPS accuracy: ±${position.accuracyMeters.round()} m',
+                            'Location accuracy: ±${position.accuracyMeters.round()} m',
                             style: TextStyle(
                               color: context.colors.muted,
                               fontSize: 11,
+                            ),
+                          ),
+                        if (position != null && !routeGps)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Check device Location and browser permissions, then retry. '
+                              'A phone may provide a more precise location.',
+                              style: TextStyle(fontSize: 12),
                             ),
                           ),
                         if (_locationError != null ||

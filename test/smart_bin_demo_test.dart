@@ -64,6 +64,13 @@ void main() {
         expect(find.text('Demo mode'), findsOneWidget);
         expect(find.byType(DisposalPageHeader), findsOneWidget);
         expect(find.byType(DisposalProgress), findsOneWidget);
+        expect(
+          tester.getCenter(find.text('SB-JHR-001 · Community Hall')).dy,
+          closeTo(
+            tester.getCenter(find.byType(DropdownButtonFormField<String>)).dy,
+            1,
+          ),
+        );
         final summary = find.byKey(const ValueKey('demo-bin-summary'));
         final badge = find.descendant(
           of: summary,

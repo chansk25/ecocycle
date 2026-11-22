@@ -5,6 +5,9 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import {offerAdminScenarios} from './reward_offer_admin_actions_scenarios.mjs';
 import {walletSearchScenarios} from './reward_wallet_admin_search_scenarios.mjs';
+import {tierBenefitScenarios} from './reward_tier_benefits_scenarios.mjs';
+import {tierThresholdScenarios} from './reward_tier_thresholds_scenarios.mjs';
+import {purchaseRewardScenarios} from './marketplace_purchase_rewards_scenarios.mjs';
 
 // Isolated PostgreSQL fixture. No live database, credentials or network.
 // PGlite serializes requests: separate-connection concurrency remains a release gate.
@@ -300,10 +303,10 @@ try {
     assert.equal(wallet.total_points,168);
   });
   const offerData={offer_key:'rm5',title:'RM5 Marketplace voucher',points_cost:500,discount_cents:500,minimum_spend_cents:700,validity_days:30,stock_limit:10,terms:'One voucher per order. Valid 30 days.'};
-  async function fundedOffer(stock=10){
+  async function fundedOffer(stock=10,key=offerData.offer_key){
     await actor();
     await q("insert into public.reward_transaction(reward_account_id,source_type,points,transaction_type,idempotency_key,reason,balance_after) values($1,'legacy_opening_balance',2000,'adjust',$2,'Fixture only',0)",[aa,randomUUID()]);
-    await actor(ids.admin); const o=await scalar('select public.admin_create_reward_offer($1)',[JSON.stringify({...offerData,stock_limit:stock})]);
+    await actor(ids.admin); const o=await scalar('select public.admin_create_reward_offer($1)',[JSON.stringify({...offerData,offer_key:key,stock_limit:stock})]);
     await q('select public.admin_publish_reward_offer($1,true)',[o]);
     await actor(ids.a);return o;
   }
@@ -342,14 +345,14 @@ try {
     await actor();assert.equal(await scalar('select count(*)::int from public.reward_redemption'),0);
     assert.equal(await scalar('select redeemed_count from public.reward_offer where offer_id=$1',[offer]),0);assert.equal(await balance(),2000);
   });
-  async function voucherCheckout(){
-    const offer=await fundedOffer();
+  async function voucherCheckout(price=800){
+    const offer=await fundedOffer(10,randomUUID());
     const entitlement=await scalar('select public.redeem_reward_offer($1,$2)',[offer,randomUUID()]);
     await actor();
     const adminId=await scalar('select admin_id from public.admin where user_id=$1',[ids.admin]);
     const item=await scalar("insert into public.e_waste_item(customer_id,category,brand,model,condition_status,capacity,reference_id) values($1,'Smartphone','QA','Phone','used','128GB',(select min(reference_id) from public.appraisal_price_reference)) returning item_id",[ca]);
     const refurb=await scalar("insert into public.refurbishment_record(item_id,admin_id,condition_before,condition_after,repair_note,refurbishment_cost,refurbishment_status) values($1,$2,'used','tested','tested',10,'listed') returning refurbishment_id",[item,adminId]);
-    const product=await scalar("insert into public.marketplace_product(item_id,refurbishment_id,product_name,price,category,brand,model,capacity,grade,diagnostics,warranty_months) values($1,$2,'Voucher test',800,'Smartphone','QA','Phone','128GB','A','All diagnostic checks passed',3) returning product_id",[item,refurb]);
+    const product=await scalar("insert into public.marketplace_product(item_id,refurbishment_id,product_name,price,category,brand,model,capacity,grade,diagnostics,warranty_months) values($1,$2,'Voucher test',$3,'Smartphone','QA','Phone','128GB','A','All diagnostic checks passed',3) returning product_id",[item,refurb,price]);
     await actor(null,'service_role');
     const checkout=await scalar('select public.marketplace_reserve_checkout($1,$2,$3)',[ids.a,JSON.stringify([{product_id:product,quantity:1}]),'Fixture address, Kuala Lumpur']);
     return {checkout,entitlement};
@@ -421,6 +424,9 @@ try {
   await actor();
   await offerAdminScenarios({db,q,scalar,actor,rejects,test,root,ids,aa,voucherCheckout});
   await walletSearchScenarios({db,q,scalar,actor,rejects,test,root,ids});
+  await tierBenefitScenarios({db,q,scalar,actor,rejects,test,root,ids,voucherCheckout});
+  await tierThresholdScenarios({db,q,scalar,actor,rejects,test,root,ids});
+  await purchaseRewardScenarios({db,q,scalar,actor,rejects,test,root,ids,aa,voucherCheckout});
   const walletDefinition=await scalar("select pg_get_functiondef('public.get_reward_wallet()'::regprocedure)");
   await db.exec(walletDefinition.replace('return result;', '-- teammate extension\n  return result;'));
   await assert.rejects(()=>db.exec(earnedMigration),/Unknown get_reward_wallet/);

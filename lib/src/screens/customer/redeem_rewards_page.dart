@@ -118,9 +118,9 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
       context: context,
       title: 'Redeem voucher?',
       target: offer.title,
-      subtitle: '${offer.pointsCost} points',
+      subtitle: '${offer.customerPointsCost} points',
       message:
-          '${offer.pointsCost} points will be deducted.\nValid for ${offer.validityDays} days.\n${offer.terms}',
+          '${offer.customerPointsCost} points will be deducted.${offer.pointsSaved > 0 ? '\nLevel benefit: ${offer.pointsSaved} fewer points.' : ''}\nValid for ${offer.validityDays} days.\n${offer.terms}',
       confirmLabel: 'Confirm redemption',
       canConfirm: () =>
           mounted &&
@@ -142,7 +142,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
       error = null;
     });
     try {
-      await widget.vouchers!.redeem(offer.offerId);
+      await widget.vouchers!.redeem(offer.offerId, quote: offer.benefitQuote);
       if (!mounted || request != epoch) return;
       setState(() {
         selected = null;
@@ -165,7 +165,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
     final affordable =
         selection != null &&
         account != null &&
-        account!.totalPoints >= selection.pointsCost &&
+        account!.totalPoints >= selection.customerPointsCost &&
         selection.inStock;
     return AppPage(
       children: [
@@ -243,7 +243,21 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
                               const SizedBox(width: 10),
                               Expanded(child: Text(offer.title)),
                               const SizedBox(width: 8),
-                              Text('${offer.pointsCost} pts'),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text('${offer.customerPointsCost} pts'),
+                                  if (offer.pointsSaved > 0)
+                                    Text(
+                                      '${offer.pointsCost} pts',
+                                      style: TextStyle(
+                                        decoration: TextDecoration.lineThrough,
+                                        fontSize: 12,
+                                        color: context.colors.muted,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
                         ),
@@ -257,6 +271,17 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
                       child: const Text('More options'),
                     ),
                   if (selection != null) ...[
+                    if (selection.pointsSaved > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '${selection.benefitQuote!.tierLabel} benefit: ${selection.pointsSaved} fewer points (${selection.benefitQuote!.discountPercent}%).',
+                          style: TextStyle(
+                            color: context.colors.green,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     Text(
                       'Minimum order: RM ${(selection.minimumSpendCents / 100).toStringAsFixed(2)} · Valid ${selection.validityDays} days',
                     ),

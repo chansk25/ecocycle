@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/admin_data.dart';
+import '../models/smart_bin_report_data.dart';
 import 'error_messages.dart';
 
 /// Admin workspace: accounts, pricing, reports, audit trail and security
@@ -19,6 +20,10 @@ abstract class AdminStore {
   Future<void> updatePriceReference(int referenceId, double price, bool active);
 
   Future<ReportSummary> reportSummary(DateTime from, DateTime to);
+  Future<SmartBinReportSummary> smartBinReportSummary(
+    DateTime from,
+    DateTime to,
+  );
   Future<List<Map<String, dynamic>>> reportRows(
     String kind,
     DateTime from,
@@ -163,12 +168,44 @@ class SupabaseAdminStore implements AdminStore {
   }
 
   @override
+  Future<SmartBinReportSummary> smartBinReportSummary(
+    DateTime from,
+    DateTime to,
+  ) async {
+    _signedIn();
+    final owner = currentUserId;
+    try {
+      final result = await _client.rpc(
+        'admin_smart_bin_report_summary',
+        params: {'p_from': _day(from), 'p_to': _day(to)},
+      );
+      if (currentUserId != owner) {
+        throw const AdminException('Your account changed. Please refresh.');
+      }
+      return SmartBinReportSummary.fromMap(
+        Map<String, dynamic>.from(result as Map),
+      );
+    } on PostgrestException catch (error) {
+      if (isMissingDatabaseSetup(error)) {
+        throw const AdminException(
+          'Smart Bin and reward reporting is not available yet. The reporting database update needs to be installed.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
   Future<ReportSummary> reportSummary(DateTime from, DateTime to) async {
     _signedIn();
+    final owner = currentUserId;
     final result = await _client.rpc(
       'admin_report_summary',
       params: {'p_from': _day(from), 'p_to': _day(to)},
     );
+    if (currentUserId != owner) {
+      throw const AdminException('Your account changed. Please refresh.');
+    }
     return ReportSummary.fromMap(Map<String, dynamic>.from(result as Map));
   }
 
@@ -179,19 +216,69 @@ class SupabaseAdminStore implements AdminStore {
     DateTime to,
   ) async {
     _signedIn();
+    if (smartBinReportKinds.containsKey(kind)) {
+      final owner = currentUserId;
+      final rows = <Map<String, dynamic>>[];
+      String? cursor;
+      while (true) {
+        final result = await _readSmartBinReport(
+          'admin_smart_bin_report_rows',
+          params: {
+            'p_kind': kind,
+            'p_from': _day(from),
+            'p_to': _day(to),
+            'p_after': cursor,
+          },
+        );
+        if (currentUserId != owner) {
+          throw const AdminException('Your account changed. Please try again.');
+        }
+        final page = (result as List).cast<Map<String, dynamic>>();
+        rows.addAll(page.take(500));
+        if (page.length <= 500) return rows;
+        final next = page[499]['_cursor'] as String;
+        if (next == cursor) {
+          throw const AdminException(
+            'The report could not finish. Please try again.',
+          );
+        }
+        cursor = next;
+      }
+    }
+    final owner = currentUserId;
     final result = await _client.rpc(
       'admin_report_rows',
       params: {'p_kind': kind, 'p_from': _day(from), 'p_to': _day(to)},
     );
+    if (currentUserId != owner) {
+      throw const AdminException('Your account changed. Please refresh.');
+    }
     return [
       for (final row in (result as List?) ?? const [])
         Map<String, dynamic>.from(row as Map),
     ];
   }
 
+  Future<dynamic> _readSmartBinReport(
+    String function, {
+    required Map<String, dynamic> params,
+  }) async {
+    try {
+      return await _client.rpc(function, params: params);
+    } on PostgrestException catch (error) {
+      if (isMissingDatabaseSetup(error)) {
+        throw const AdminException(
+          'Smart Bin and reward reporting is not available yet. The reporting database update needs to be installed.',
+        );
+      }
+      rethrow;
+    }
+  }
+
   @override
   Future<List<AuditEntry>> loadAudit() async {
     _signedIn();
+    final owner = currentUserId;
     final rows = await _client
         .from('audit_log')
         .select(
@@ -200,6 +287,9 @@ class SupabaseAdminStore implements AdminStore {
         )
         .order('created_at', ascending: false)
         .limit(300);
+    if (currentUserId != owner) {
+      throw const AdminException('Your account changed. Please refresh.');
+    }
     return rows.map(AuditEntry.fromMap).toList();
   }
 

@@ -66,6 +66,14 @@ abstract class SmartBinAdminStore {
   Stream<String?> get accountChanges;
   Stream<void> changes();
 
+  Future<String> registerBin({
+    required String requestId,
+    required String locationName,
+    required String address,
+    required double latitude,
+    required double longitude,
+  });
+
   Future<void> saveBin({
     required String code,
     required String locationName,
@@ -93,9 +101,14 @@ abstract class SmartBinAdminStore {
 }
 
 class SmartBinAdminException implements Exception {
-  const SmartBinAdminException(this.message, {this.accessDenied = false});
+  const SmartBinAdminException(
+    this.message, {
+    this.accessDenied = false,
+    this.registrationRejected = false,
+  });
   final String message;
   final bool accessDenied;
+  final bool registrationRejected;
 }
 
 String smartBinAdminError(Object error) {
@@ -274,6 +287,55 @@ class SupabaseSmartBinAdminStore implements SmartBinAdminStore {
             'is_unavailable': expected.status == 'unavailable',
           },
   });
+
+  @override
+  Future<String> registerBin({
+    required String requestId,
+    required String locationName,
+    required String address,
+    required double latitude,
+    required double longitude,
+  }) async {
+    final owner = await _admin();
+    try {
+      final code = await _client
+          .rpc(
+            'admin_register_smart_bin',
+            params: {
+              'p_request_id': requestId,
+              'p_location_name': locationName.trim(),
+              'p_address': address.trim(),
+              'p_latitude': latitude,
+              'p_longitude': longitude,
+            },
+          )
+          .timeout(const Duration(seconds: 25));
+      _checkOwner(owner);
+      if (code is! String || !RegExp(r'^SB-[0-9]{4,19}$').hasMatch(code)) {
+        throw const SmartBinAdminException(
+          'The registration response could not be confirmed. Retry Save with the same details, or close and refresh the bin list.',
+        );
+      }
+      return code;
+    } on PostgrestException catch (error) {
+      if (const {'PGRST202', '42883'}.contains(error.code)) {
+        throw const SmartBinAdminException(
+          'Automatic bin codes are not available yet. The database update needs to be installed.',
+          registrationRejected: true,
+        );
+      }
+      rethrow;
+    } on TimeoutException {
+      throw const SmartBinAdminException(
+        'Registration could not be confirmed. Retry Save with the same details, or close and refresh the bin list.',
+      );
+    } catch (error) {
+      if (error is SmartBinAdminException || error is AuthException) rethrow;
+      throw const SmartBinAdminException(
+        'Registration could not be confirmed. Retry Save with the same details, or close and refresh the bin list.',
+      );
+    }
+  }
 
   Map<String, dynamic> _lifecycleParameters(DisposalBin expected) => {
     'p_bin_code': expected.binCode,

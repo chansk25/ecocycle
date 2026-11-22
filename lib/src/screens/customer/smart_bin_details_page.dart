@@ -6,14 +6,6 @@ import 'smart_bin_navigation_page.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/smart_bin_status.dart';
-import '../../widgets/smart_bin_accepted_items.dart';
-
-String _binUpdateTime(DateTime value) {
-  final local = value.toLocal();
-  String two(int number) => '$number'.padLeft(2, '0');
-  return '${two(local.day)}/${two(local.month)}/${local.year} '
-      '${two(local.hour)}:${two(local.minute)}';
-}
 
 class SmartBinDetailsPage extends StatefulWidget {
   const SmartBinDetailsPage({
@@ -140,14 +132,6 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
                     ),
                   ),
                 const SizedBox(height: 14),
-                if (widget.bin.lastUpdated case final updated?) ...[
-                  Text(
-                    'Last bin update: ${_binUpdateTime(updated)}',
-                    key: const ValueKey('smart-bin-last-update'),
-                    style: TextStyle(color: context.colors.muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 14),
-                ],
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -234,8 +218,6 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
                   const SizedBox(height: 12),
                   Text(_error!, style: TextStyle(color: context.colors.red)),
                 ],
-                const SizedBox(height: 14),
-                const SmartBinAcceptedItems(),
               ],
             ),
           ),

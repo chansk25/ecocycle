@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../models/reward_data.dart';
 import '../models/reward_voucher_data.dart';
+import '../models/reward_tier_benefits.dart';
 import 'reward_store.dart';
 
 abstract class RewardVoucherStore {
@@ -10,7 +11,7 @@ abstract class RewardVoucherStore {
   Stream<String?> get accountChanges;
   Future<RewardPage<RewardOffer>> offers({String? after});
   Future<RewardPage<RewardVoucher>> vouchers({String? after});
-  Future<String> redeem(String offerId);
+  Future<String> redeem(String offerId, {RewardBenefitQuote? quote});
 }
 
 abstract class AdminRewardOfferStore {
@@ -70,7 +71,7 @@ class SupabaseRewardVoucherStore
     RewardVoucher.fromMap,
   );
   @override
-  Future<String> redeem(String offerId) async {
+  Future<String> redeem(String offerId, {RewardBenefitQuote? quote}) async {
     final owner = client.auth.currentUser?.id;
     if (owner == null) {
       throw const RewardException('Please sign in to redeem rewards.');
@@ -87,7 +88,20 @@ class SupabaseRewardVoucherStore
       throw const RewardException('Your account changed. Please reload.');
     }
     final id =
-        await _rpc('redeem_reward_offer', {'p_offer_id': offerId, 'p_key': key})
+        await _rpc(
+              quote == null
+                  ? 'redeem_reward_offer'
+                  : 'redeem_reward_offer_with_benefit',
+              {
+                'p_offer_id': offerId,
+                'p_key': key,
+                if (quote != null) ...{
+                  'p_expected_points': quote.pointsCost,
+                  'p_expected_revision': quote.policyRevision,
+                  'p_expected_tier': quote.tierLevel,
+                },
+              },
+            )
             as String;
     // A lost/timed-out response preserves the same request key across restarts.
     await preferences.remove(storageKey);

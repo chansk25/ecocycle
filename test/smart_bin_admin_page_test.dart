@@ -50,6 +50,34 @@ void main() {
     return store;
   }
 
+  testWidgets(
+    'desktop Add bin sits to the right of filters and clearances follows pagination',
+    (tester) async {
+      await open(tester);
+      final add = find.byKey(const ValueKey('admin-add-bin'));
+      final filters = find.byKey(const ValueKey('admin-bin-filters'));
+      expect(find.text('Register bin'), findsNothing);
+      expect(
+        tester.getRect(add).left,
+        greaterThan(tester.getRect(filters).right),
+      );
+      expect(
+        (tester.getCenter(add).dy - tester.getCenter(filters).dy).abs(),
+        lessThan(2),
+      );
+      final clearance = find.byKey(const ValueKey('admin-bin-clearances'));
+      await tester.scrollUntilVisible(
+        clearance,
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        tester.getRect(clearance).top,
+        greaterThan(tester.getRect(find.text('Next')).bottom),
+      );
+    },
+  );
+
   for (final narrow in [false, true]) {
     testWidgets(
       'monitoring and bin details fit ${narrow ? 'mobile dark' : 'desktop'}',
@@ -327,8 +355,15 @@ void main() {
       );
       expect(find.textContaining('recent update'), findsNothing);
       expect(
-        tester.widget<TextFormField>(find.byType(TextFormField).first).enabled,
-        isFalse,
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byType(TextFormField).first,
+                matching: find.byType(TextField),
+              ),
+            )
+            .readOnly,
+        isTrue,
       );
       await tester.enterText(find.byType(TextFormField).at(1), 'Updated hall');
       await tester.ensureVisible(find.byType(SwitchListTile));
@@ -349,17 +384,17 @@ void main() {
     (tester) async {
       final store = await open(tester, narrow: true);
       expect(find.text('Locations'), findsNothing);
-      await tester.tap(find.text('Register bin'));
+      await tester.tap(find.text('Add bin'));
       await tester.pumpAndSettle();
       expect(find.text('Choose location'), findsNothing);
       final inputs = find.byType(TextFormField);
-      expect(inputs, findsNWidgets(5));
+      expect(inputs, findsNWidgets(4));
+      expect(find.text('Permanent bin code'), findsNothing);
       for (final entry in <int, String>{
-        0: 'NEW-BIN',
-        1: 'New hall',
-        2: 'New address',
-        3: '91',
-        4: '102.8',
+        0: 'New hall',
+        1: 'New address',
+        2: '91',
+        3: '102.8',
       }.entries) {
         await tester.ensureVisible(inputs.at(entry.key));
         await tester.enterText(inputs.at(entry.key), entry.value);
@@ -369,32 +404,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.writes, isEmpty);
       expect(find.textContaining('Enter a number from'), findsOneWidget);
-      await tester.ensureVisible(inputs.at(3));
-      await tester.enterText(inputs.at(3), '2.5');
+      await tester.ensureVisible(inputs.at(2));
+      await tester.enterText(inputs.at(2), '2.5');
       await tester.ensureVisible(find.text('Save'));
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(store.writes.single['code'], 'NEW-BIN');
+      expect(store.writes.single['code'], 'SB-0001');
       expect(store.writes.single['latitude'], 2.5);
       expect(store.writes.single['address'], 'New address');
       expect(store.writes.single['accepting'], false);
-      expect(find.text('Registered successfully!'), findsOneWidget);
+      expect(find.text('Added successfully!'), findsOneWidget);
+      expect(find.textContaining('Bin code: SB-0001'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
   testWidgets(
-    'an uncertain create freezes its code and retries that same identifier',
+    'an uncertain create freezes its details and retries the same request',
     (tester) async {
       final store = await open(tester);
-      await tester.tap(find.text('Register bin'));
+      await tester.tap(find.text('Add bin'));
       await tester.pumpAndSettle();
       final inputs = find.byType(TextFormField);
       for (final entry in <int, String>{
-        0: 'sb-new',
-        1: 'New hall',
-        2: 'New address',
-        3: '2.6',
-        4: '102.9',
+        0: 'New hall',
+        1: 'New address',
+        2: '2.6',
+        3: '102.9',
       }.entries) {
         await tester.ensureVisible(inputs.at(entry.key));
         await tester.enterText(inputs.at(entry.key), entry.value);
@@ -407,12 +442,14 @@ void main() {
       expect(tester.widget<TextFormField>(inputs.first).enabled, isFalse);
       expect(
         tester.widget<TextFormField>(inputs.first).controller!.text,
-        'SB-NEW',
+        'New hall',
       );
       store.error = null;
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(store.writes.single['code'], 'SB-NEW');
+      expect(store.writes.single['code'], 'SB-0001');
+      expect(store.registrations, hasLength(2));
+      expect(store.registrations.toSet(), hasLength(1));
     },
   );
   testWidgets('a backend failure leaves editor open and shows an error', (
@@ -431,6 +468,35 @@ void main() {
     expect(find.text('Editing backend not installed.'), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
   });
+
+  testWidgets(
+    'a rejected registration unlocks location details for correction',
+    (tester) async {
+      final store = await open(tester);
+      await tester.tap(find.text('Add bin'));
+      await tester.pumpAndSettle();
+      final inputs = find.byType(TextFormField);
+      for (final entry in <int, String>{
+        0: 'New hall',
+        1: 'New address',
+        2: '2.6',
+        3: '102.9',
+      }.entries) {
+        await tester.ensureVisible(inputs.at(entry.key));
+        await tester.enterText(inputs.at(entry.key), entry.value);
+      }
+      store.error = const PostgrestException(
+        message: 'Duplicate address',
+        code: '23505',
+      );
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextFormField>(inputs.first).enabled, isTrue);
+      expect(find.text('Permanent bin code'), findsNothing);
+      expect(store.writes, isEmpty);
+    },
+  );
   for (final (width, height, scale) in [
     (1280.0, 600.0, 1.0),
     (390.0, 600.0, 1.0),

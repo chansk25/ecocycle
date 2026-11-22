@@ -1,10 +1,17 @@
+import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/reward_data.dart';
+import '../models/reward_tier_benefits.dart';
+import '../models/marketplace_purchase_points.dart';
+
+String normalizeRewardItemType(String value) =>
+    value.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '_');
 
 abstract class RewardStore {
   String? get userId;
   Stream<String?> get accountChanges;
   Future<RewardAccount> wallet();
+  Future<MarketplacePurchasePoints?> purchasePoints(String orderId);
   Future<RewardPage<RewardTransaction>> history(
     String accountId, {
     RewardTransaction? before,
@@ -22,13 +29,102 @@ abstract class RewardStore {
   Future<void> createRule(Map<String, dynamic> rule);
   Future<void> setRuleActive(String ruleId, bool active);
   Future<void> saveRule(Map<String, dynamic> rule, {RewardRule? existing});
+  Future<void> createSmartBinRule({
+    required String itemType,
+    required int points,
+    required String requestId,
+  });
   Future<void> changeRuleState(RewardRule rule, bool active);
   Future<void> deleteRule(RewardRule rule);
+  Future<RewardTierBenefits> tierBenefits();
+  Future<AdminRewardTierBenefits> adminTierBenefits();
+  Future<void> saveTierBenefits({
+    required int silverPercent,
+    required int goldPercent,
+    required int expectedRevision,
+  });
 }
 
-class SupabaseRewardStore implements RewardStore {
+abstract class MarketplacePurchaseDemoStore {
+  Future<MarketplacePurchasePoints> skipPurchaseWait(String orderId);
+}
+
+class SupabaseRewardStore implements RewardStore, MarketplacePurchaseDemoStore {
   SupabaseRewardStore(this.client);
   final SupabaseClient client;
+  @override
+  Future<MarketplacePurchasePoints> skipPurchaseWait(String orderId) async {
+    try {
+      final result = await _rpc('demo_skip_marketplace_purchase_wait', {
+        'p_order_id': orderId,
+      }).timeout(const Duration(seconds: 15));
+      return MarketplacePurchasePoints.fromMap(
+        Map<String, dynamic>.from(result as Map),
+      );
+    } on PostgrestException catch (error) {
+      if (['PGRST202', '42883'].contains(error.code)) {
+        throw const RewardException(
+          'The purchase demo update is not available yet.',
+        );
+      }
+      if (error.code == '22023') throw RewardException(error.message);
+      if (error.code == '42501') {
+        throw const RewardException(
+          'This demo needs Demo shortcuts enabled, an approved test account and a demo purchase.',
+        );
+      }
+      rethrow;
+    } on TimeoutException {
+      throw const RewardException(
+        'The demo result could not be confirmed. Refresh purchase points before trying again.',
+      );
+    }
+  }
+
+  @override
+  Future<MarketplacePurchasePoints?> purchasePoints(String orderId) async {
+    final row = await _rpc('get_marketplace_purchase_points', {
+      'p_order_id': orderId,
+    }).timeout(const Duration(seconds: 15));
+    return row == null
+        ? null
+        : MarketplacePurchasePoints.fromMap(
+            Map<String, dynamic>.from(row as Map),
+          );
+  }
+
+  @override
+  Future<RewardTierBenefits> tierBenefits() async => RewardTierBenefits.fromMap(
+    Map<String, dynamic>.from(
+      await _rpc(
+            'get_reward_tier_benefits',
+          ).timeout(const Duration(seconds: 15))
+          as Map,
+    ),
+  );
+  @override
+  Future<AdminRewardTierBenefits> adminTierBenefits() async =>
+      AdminRewardTierBenefits.fromMap(
+        Map<String, dynamic>.from(
+          await _rpc(
+                'admin_get_reward_tier_benefits',
+              ).timeout(const Duration(seconds: 15))
+              as Map,
+        ),
+      );
+  @override
+  Future<void> saveTierBenefits({
+    required int silverPercent,
+    required int goldPercent,
+    required int expectedRevision,
+  }) async {
+    await _rpc('admin_save_reward_tier_benefits', {
+      'p_silver_percent': silverPercent,
+      'p_gold_percent': goldPercent,
+      'p_expected_revision': expectedRevision,
+    }).timeout(const Duration(seconds: 15));
+  }
+
   @override
   String? get userId => client.auth.currentUser?.id;
   @override
@@ -141,6 +237,19 @@ class SupabaseRewardStore implements RewardStore {
   }
 
   @override
+  Future<void> createSmartBinRule({
+    required String itemType,
+    required int points,
+    required String requestId,
+  }) async {
+    await _rpc('admin_create_smart_bin_reward_rule', {
+      'p_item_type': normalizeRewardItemType(itemType),
+      'p_points': points,
+      'p_request_id': requestId,
+    });
+  }
+
+  @override
   Future<void> changeRuleState(RewardRule rule, bool active) async {
     await _rpc('admin_change_reward_rule_state', {
       'p_rule_id': rule.ruleId,
@@ -175,6 +284,12 @@ class RewardException implements Exception {
 String rewardErrorMessage(Object error) {
   if (error is RewardException) return error.message;
   if (error is PostgrestException) {
+    if (error.message.contains('Level benefits changed')) {
+      return 'Level benefits changed. Refresh and try again.';
+    }
+    if (error.message.contains('Voucher point cost changed')) {
+      return 'Your voucher point cost changed. Refresh the catalogue and confirm again.';
+    }
     if (['PGRST202', 'PGRST205', '42P01', '42883'].contains(error.code)) {
       return 'Rewards are not available yet. Your existing points have not been changed.';
     }
@@ -198,6 +313,15 @@ String rewardErrorMessage(Object error) {
     }
     if (error.message.contains('rule key already exists')) {
       return 'This rule already exists. Use Edit rule to change it.';
+    }
+    if (error.message.contains('This item already has a rule')) {
+      return 'This item already has a rule. Edit the existing rule.';
+    }
+    if (error.message.contains('not supported by the Smart Bin')) {
+      return 'This item is not supported by the Smart Bin yet. The rule stays inactive.';
+    }
+    if (error.code == '22023' && error.message.contains('Enter an item type')) {
+      return 'Enter a valid item type and whole number of points.';
     }
     if (error.message.contains('Administrator required')) {
       return 'An active administrator account is required.';

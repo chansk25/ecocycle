@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 class RewardPublicationBadge extends StatelessWidget {
-  const RewardPublicationBadge({super.key, required this.active});
+  const RewardPublicationBadge({
+    super.key,
+    required this.active,
+    this.activeLabel = 'Published',
+  });
   final bool active;
+  final String activeLabel;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -28,7 +33,7 @@ class RewardPublicationBadge extends StatelessWidget {
         const SizedBox(width: 6),
         Flexible(
           child: Text(
-            active ? 'Published' : 'Inactive',
+            active ? activeLabel : 'Inactive',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

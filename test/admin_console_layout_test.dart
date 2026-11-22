@@ -26,7 +26,7 @@ const adminSections = {
   'AI Pricing': ('AI Pricing', 'Pricing rules'),
   'Marketplace': ('Marketplace', 'Catalogue'),
   'Orders & Payments': ('Orders & Payments', 'Fulfilment'),
-  'Smart Bins': ('Smart Bins', 'Manage'),
+  'Smart Bins': ('Existing Smart Bins', 'Manage'),
   'Disposals': ('Smart Bin disposals', 'Records'),
   'Rewards': ('Rewards', 'Manage'),
   'Users & Roles': ('Users & Roles', 'Permissions'),

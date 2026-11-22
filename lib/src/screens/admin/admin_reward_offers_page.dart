@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../models/reward_voucher_data.dart';
 import '../../services/reward_store.dart';
 import '../../services/reward_voucher_store.dart';
@@ -111,7 +112,7 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
       loading = false;
       error = failure;
     });
-    final reload = failure == null || action == 'publish';
+    final reload = failure == null || ['publish', 'activate'].contains(action);
     final expectedEpoch = reload ? epoch + 1 : epoch;
     if (reload) await load();
     if (!mounted || requestOwner != store.userId || epoch != expectedEpoch) {
@@ -122,6 +123,7 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
       'edit' => 'updated',
       'delete' => 'deleted',
       'publish' => 'published',
+      'activate' => 'activated',
       _ => 'deactivated',
     };
     final failureTitle = switch (action) {
@@ -129,6 +131,7 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
       'edit' => 'update',
       'delete' => 'deletion',
       'publish' => 'publishing',
+      'activate' => 'activation',
       _ => 'deactivation',
     };
     await AppNotice.show(
@@ -156,10 +159,6 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
     if (!mounted) return;
     setState(() => dialogOpen = false);
     if (data == null || request != epoch || owner != store.userId) return;
-    if (data['_action'] == 'state' && offer != null) {
-      await publish(offer, discardChanges: data['_discard_changes'] == true);
-      return;
-    }
     if (offer == null || offer.isActive) {
       final yes = await showEcoConfirmation(
         context: context,
@@ -187,20 +186,21 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
     );
   }
 
-  Future<void> publish(RewardOffer offer, {bool discardChanges = false}) async {
+  Future<void> changeActivation(RewardOffer offer) async {
     if (busy) return;
     final request = epoch;
     final yes = await showEcoConfirmation(
       context: context,
-      title: offer.isActive ? 'Deactivate voucher?' : 'Publish voucher?',
+      title: offer.isActive ? 'Deactivate voucher?' : 'Activate voucher?',
       target: offer.title,
       subtitle:
           '${offer.pointsCost} points · RM ${(offer.discountCents / 100).toStringAsFixed(2)} discount',
-      message:
-          '${offer.isActive ? 'Stop new redemptions? Existing customer vouchers stay valid.' : 'Make this voucher available for customers to redeem?'}${discardChanges ? '\nUnsaved changes will be discarded.' : ''}',
+      message: offer.isActive
+          ? 'Stop new redemptions? Existing customer vouchers stay valid.'
+          : 'Make this voucher available for customers to redeem?',
       confirmLabel: offer.isActive
           ? 'Confirm deactivation'
-          : 'Confirm publishing',
+          : 'Confirm activation',
       destructive: offer.isActive,
       canConfirm: () =>
           mounted && request == epoch && owner == store.userId && !busy,
@@ -209,7 +209,7 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
       return;
     }
     await perform(
-      offer.isActive ? 'deactivate' : 'publish',
+      offer.isActive ? 'deactivate' : 'activate',
       () => store.publishOffer(offer, !offer.isActive),
     );
   }
@@ -249,8 +249,29 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
         tooltip: 'More voucher actions',
         enabled: !busy,
         icon: Icon(Icons.more_vert, color: context.colors.ink, size: 24),
-        onSelected: (_) => delete(offer),
+        onSelected: (action) =>
+            action == 'state' ? changeActivation(offer) : delete(offer),
         itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'state',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  offer.isActive
+                      ? Icons.pause_circle_outline
+                      : Icons.play_circle_outline,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    offer.isActive ? 'Deactivate voucher' : 'Activate voucher',
+                  ),
+                ),
+              ],
+            ),
+          ),
           PopupMenuItem(
             value: 'delete',
             child: Row(
@@ -258,9 +279,11 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
               children: [
                 Icon(Icons.delete_outline, color: context.colors.red, size: 20),
                 const SizedBox(width: 10),
-                Text(
-                  'Delete voucher',
-                  style: TextStyle(color: context.colors.red),
+                Flexible(
+                  child: Text(
+                    'Delete voucher',
+                    style: TextStyle(color: context.colors.red),
+                  ),
                 ),
               ],
             ),
@@ -288,15 +311,16 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
           ),
           if (constraints.maxWidth >= 560) ...[
             createButton,
-            const SizedBox(width: 8),
+            if (!widget.embedded) const SizedBox(width: 8),
           ],
-          IconButton(
-            tooltip: 'Refresh offers',
-            onPressed: busy ? null : load,
-            icon: loading
-                ? const AppLoadingIndicator(size: 20)
-                : const Icon(Icons.refresh),
-          ),
+          if (!widget.embedded)
+            IconButton(
+              tooltip: 'Refresh offers',
+              onPressed: busy ? null : load,
+              icon: loading
+                  ? const AppLoadingIndicator(size: 20)
+                  : const Icon(Icons.refresh),
+            ),
         ],
       );
       return Column(
@@ -384,7 +408,10 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
                       ),
                     ],
                   );
-                  final status = RewardPublicationBadge(active: offer.isActive);
+                  final status = RewardPublicationBadge(
+                    active: offer.isActive,
+                    activeLabel: 'Active',
+                  );
                   if (constraints.maxWidth < 820 ||
                       MediaQuery.textScalerOf(context).scale(1) > 1.2) {
                     return Column(
@@ -481,10 +508,9 @@ class _OfferDialog extends StatefulWidget {
 class _OfferDialogState extends State<_OfferDialog> {
   final form = GlobalKey<FormState>();
   late final Map<String, TextEditingController> fields;
-  late final Map<String, String> initialFields;
+  late final String offerKey;
   late final Map<String, FocusNode> focus;
   static const examples = {
-    'offer_key': 'e.g. rm5_voucher',
     'title': 'e.g. RM5 voucher',
     'points_cost': 'e.g. 500',
     'discount_cents': 'e.g. 500',
@@ -497,9 +523,9 @@ class _OfferDialogState extends State<_OfferDialog> {
   @override
   void initState() {
     super.initState();
+    offerKey = widget.offer?.offerKey ?? 'voucher_${const Uuid().v4()}';
     fields = {
       for (final e in {
-        'offer_key': widget.offer?.offerKey ?? '',
         'title': widget.offer?.title ?? '',
         'points_cost': widget.offer?.pointsCost.toString() ?? '',
         'discount_cents': widget.offer?.discountCents.toString() ?? '',
@@ -516,9 +542,6 @@ class _OfferDialogState extends State<_OfferDialog> {
           ..addListener(() {
             if (mounted) setState(() {});
           }),
-    };
-    initialFields = {
-      for (final entry in fields.entries) entry.key: entry.value.text,
     };
     auth = widget.changes.listen((_) {
       if (mounted && !widget.canEdit()) Navigator.of(context).pop();
@@ -539,10 +562,10 @@ class _OfferDialogState extends State<_OfferDialog> {
 
   void save() {
     if (!widget.canEdit() || !form.currentState!.validate()) return;
-    final data = <String, dynamic>{};
+    final data = <String, dynamic>{'offer_key': offerKey};
     for (final e in fields.entries) {
       final text = e.value.text.trim();
-      data[e.key] = ['offer_key', 'title', 'terms'].contains(e.key)
+      data[e.key] = ['title', 'terms'].contains(e.key)
           ? text
           : text.isEmpty
           ? null
@@ -578,10 +601,9 @@ class _OfferDialogState extends State<_OfferDialog> {
                   focusNode: focus[e.key],
                   minLines: e.key == 'terms' ? 2 : 1,
                   maxLines: e.key == 'terms' ? 4 : 1,
-                  keyboardType: ['offer_key', 'title', 'terms'].contains(e.key)
+                  keyboardType: ['title', 'terms'].contains(e.key)
                       ? TextInputType.text
                       : TextInputType.number,
-                  readOnly: widget.offer != null && e.key == 'offer_key',
                   decoration: InputDecoration(
                     floatingLabelBehavior: FloatingLabelBehavior.always,
                     helperText: e.key == 'stock_limit'
@@ -591,7 +613,6 @@ class _OfferDialogState extends State<_OfferDialog> {
                         ? examples[e.key]
                         : null,
                     labelText: switch (e.key) {
-                      'offer_key' => 'Offer key',
                       'title' => 'Title',
                       'points_cost' => 'Points cost',
                       'discount_cents' => 'Discount (cents)',
@@ -603,12 +624,8 @@ class _OfferDialogState extends State<_OfferDialog> {
                   ),
                   validator: (value) {
                     final text = value!.trim();
-                    if (['offer_key', 'title', 'terms'].contains(e.key)) {
-                      final limit = e.key == 'offer_key'
-                          ? 100
-                          : e.key == 'title'
-                          ? 120
-                          : 1000;
+                    if (['title', 'terms'].contains(e.key)) {
+                      final limit = e.key == 'title' ? 120 : 1000;
                       return text.isEmpty || text.length > limit
                           ? 'Enter 1–$limit characters.'
                           : null;
@@ -646,45 +663,56 @@ class _OfferDialogState extends State<_OfferDialog> {
               ),
             if (widget.offer != null) ...[
               const SizedBox(height: 20),
-              SurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: widget.offer!.isActive
+                      ? context.colors.greenSoft.withValues(alpha: .35)
+                      : context.colors.field,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: context.colors.lineSoft),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 16,
+                  runSpacing: 12,
                   children: [
-                    Text(
-                      'Voucher status',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.colors.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      widget.offer!.isActive ? 'Published' : 'Inactive',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        if (!widget.canEdit()) return;
-                        Navigator.pop(context, <String, dynamic>{
-                          '_action': 'state',
-                          '_discard_changes': fields.entries.any(
-                            (e) =>
-                                e.value.text.trim() !=
-                                initialFields[e.key]!.trim(),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: widget.offer!.isActive
+                                ? context.colors.greenSoft
+                                : context.colors.panel,
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        });
-                      },
-                      icon: Icon(
-                        widget.offer!.isActive
-                            ? Icons.pause_circle_outline
-                            : Icons.publish_outlined,
-                      ),
-                      label: Text(
-                        widget.offer!.isActive
-                            ? 'Deactivate voucher'
-                            : 'Publish voucher',
-                      ),
+                          child: Icon(
+                            Icons.local_offer_outlined,
+                            size: 21,
+                            color: widget.offer!.isActive
+                                ? context.colors.green
+                                : context.colors.muted,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Voucher status',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: context.colors.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                    RewardPublicationBadge(
+                      active: widget.offer!.isActive,
+                      activeLabel: 'Active',
                     ),
                   ],
                 ),

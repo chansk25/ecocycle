@@ -1,5 +1,280 @@
 # Project 1 section 4.2.2 data contract
 
+## Marketplace purchase wait demo — applied 22 November 2026
+
+Rechecked the original section 4.2.2 orders, order_item, payment, reward_account
+and reward_transaction attributes and their approved mappings. Every original
+attribute and all ten existing private purchase receipt attributes remain.
+The demo proposal adds one nullable finite private receipt timestamp,
+`reward_private.marketplace_purchase_reward.demo_wait_skipped_at`, mapped to
+`MarketplacePurchasePoints.demoWaitSkippedAt`. This additional attribute is
+reported to the project owner for separate live SQL approval. Its read projection
+also adds `demo_skip_available` → `demoSkipAvailable` and `can_skip_demo_wait` →
+`canSkipDemoWait`; these are computed flags, not stored columns. Older responses
+default to no demo access. No original field is omitted, renamed or repurposed.
+
+The shortcut uses the normal wallet/ledger settlement and existing transaction
+calculation JSON to mark a demo credit. Order delivery dates and the original
+receipt `eligible_at` remain unchanged. Installation releases no points and
+enables no accounts or settings. See the
+[demo scope, safeguards and validation](../docs/marketplace_purchase_wait_demo_20261122.md).
+The owner separately approved the exact migration and additional private
+timestamp. Its reviewed SHA256 matched before execution. All 16 installed
+definition/schema/access/schedule checks passed; complete-row fingerprints for
+all 16 existing data groups matched before and after. The new marker remains
+null on every existing receipt. Installation released no points, added no demo
+audit event and changed no order dates, balances, rates, vouchers or demo controls.
+
+## Visual Reports & Audit — 22 November 2026
+
+The report redesign reuses the existing read-only reporting projections and
+all section 4.2.2 mappings below. Every stored entity and model attribute is
+retained. Charts, derived explanatory figures and the aggregate PDF introduce
+no persisted attribute, entity, column, table or RPC. The existing CSV column
+sets remain unchanged. Session checks only discard stale read/export responses
+after an account change. No live SQL is required. See the
+[report definitions and validation](../docs/admin_visual_reports_20261122.md).
+
+## Marketplace purchase earning — applied 22 November 2026
+
+Rechecked the original orders/order_item/payment/reward account/transaction
+entities and approved mappings. Every original field and all existing model
+attributes remain. One new private receipt entity is reported to the owner:
+`reward_private.marketplace_purchase_reward` contains `order_id` uuid PK/FK,
+`rule_id` uuid FK, `points` integer, `eligible_spend_cents` bigint,
+`points_per_rm10` integer, `created_at` timestamptz, nullable `eligible_at`
+timestamptz, `state` text, nullable `transaction_id` uuid FK and nullable
+`processed_at` timestamptz. The new `MarketplacePurchasePoints` projection
+retains all ten attributes under their direct camelCase mappings. Its computed
+`holdForReturn` flag is a read projection, not a column.
+
+The proposal reuses all 18 reward-rule fields for one initial active Marketplace
+purchase rule (1 point per complete RM10 after discounts). Rate edits use the
+existing rule APIs; order receipts preserve their original rate. Pending points
+are held until after the existing seven-day return window and resolved returns,
+then enter the existing wallet and ledger as `marketplace_order`. Existing
+`calculation_breakdown` JSON records the purchase calculation without new ledger
+columns. No weight, password, original field rename or public table extension
+is introduced. See the [full mapping and rollout scope](../docs/marketplace_purchase_rewards_20261122.md).
+The owner separately approved the ten added attributes and exact migration.
+Only that approved SQL was applied after its SHA256 guard passed. All 15 live
+definition/access/schema/trigger/schedule checks passed; the initial rule is
+active at one point per RM10, the receipt table is empty, and the authorized
+background job has run successfully. Before/after complete-row fingerprints
+match for all 13 existing business-data groups. No customer payment or earning
+was created to test installation, and no old order was enrolled.
+
+## Reward level thresholds — applied 21 November 2026
+
+Rechecked section 4.2.2 reward account/transaction attributes and the approved
+shared mapping. Basic 0–99, Silver 100–199 and Gold 200+ use the same derived
+lifetime qualifying earnings. All five original reward account attributes and
+all existing transaction/model attributes remain. `tier_level` and, only when
+it changes, `updated_at` are recalculated for existing wallets; `total_points`
+is unchanged. There is no new entity, column, attribute, model or API. The
+six-field benefit policy and immutable redemption snapshots are unchanged.
+This supersedes the older numeric thresholds documented below. See
+[scope and validation](../docs/reward_tier_thresholds_20261121.md).
+Only the separately approved threshold SQL was applied after its SHA256 guard
+passed. All three live definition/access/tier-consistency checks passed; full
+before/after fingerprints confirmed unchanged existing business data. Both
+current wallets already remained Basic under the new thresholds.
+
+## Reward level benefits — applied 21 November 2026
+
+Rechecked the original section 4.2.2 reward account/transaction attributes and
+the approved shared reward/voucher mappings. All original entity and model
+attributes remain, including the 18 current voucher-offer attributes. This
+proposal adds one private singleton `reward_private.tier_benefit_policy` with
+six attributes, reported to the owner for approval: `policy_id` boolean PK,
+`silver_percent` smallint, `gold_percent` smallint, `revision` bigint,
+`updated_at` timestamptz and nullable `updated_by` uuid. Their complete Dart
+mapping is `AdminRewardTierBenefits.policyId`, inherited `silverPercent`,
+`goldPercent`, `revision`, and `updatedAt`/`updatedBy`. `updated_by` is audit
+metadata without a new FK restricting profile deletion. Basic remains 0%;
+the proposed initial Silver/Gold rates are 5%/10%, editable only by admins.
+
+The customer rates projection exposes only percentages/revision. The computed
+five-field `RewardBenefitQuote` is returned under `RewardOffer.benefitQuote`;
+it adds no offer column and is excluded from the unchanged 18-field `toMap()`
+snapshot. Existing ledger `calculation_breakdown` JSON records the exact benefit
+quote used by each future voucher redemption. No original field is renamed or
+removed; original vouchers, ledger entries, balances, thresholds, earning rules
+and cash discounts remain unchanged. See the
+[complete mapping and validation](../docs/reward_tier_benefits_20261121.md).
+The owner approved these six additional attributes and the exact SQL, which
+was applied after its SHA256 guard passed. All 13 live definition/schema/access
+checks passed. Complete-row before/after fingerprints confirmed unchanged rules,
+wallets, ledger entries, disposals, offers and customer vouchers. Only the new
+private policy row was seeded; no live test redemption was created.
+
+## Customer accepted-item guidance — applied 21 November 2026
+
+Rechecked the section 4.2.2 Smart Bin, disposal and reward mappings and the
+approved shared rule extension. Every original entity field and existing model
+attribute remains. The new customer read projection returns existing
+`reward_rule.item_category` keys as `List<String>`; no entity, model field,
+stored attribute, table or column is added. Eligibility filters use existing
+source, active/deletion state, effective dates and the installed support helper.
+The fixed display-only list is removed from bin details; it was never a per-bin
+dictionary attribute. The Dispose guidance now uses the shared current accepted
+list. No QR, acceptance, reward or hardware persistence behavior changes. See
+[scope and validation](../docs/smart_bin_customer_accepted_items_20261121.md).
+Only the exact accepted-items SQL was applied after separate owner approval.
+All four installed definition/access checks passed. Before/after complete-row
+fingerprints confirmed unchanged rules, wallets, ledger entries, disposals,
+offers and customer vouchers. The API schema reload was requested.
+
+## Inactive Smart Bin rules and supported activation — applied 21 November 2026
+
+Rechecked the original section 4.2.2 reward account/transaction attributes and
+the approved shared rule mapping. Every original field and all 18 current rule
+attributes remain. The existing `is_active` defaults to false for manual rule
+creation, and the server checks the configured supported-item catalogue on
+activation. Manual names retain the existing `item_category` normalization;
+`rule_key` retains UUID retry identity. No model field, attribute, table or column
+is added. The new support helper and activation trigger are code-only policy
+checks and do not change AI/hardware acceptance or other reward sources. The
+approved SQL changes no existing records during installation and aborts if an
+unsupported rule is currently active. See
+[scope and validation](../docs/reward_rule_activation_support_20261121.md).
+The exact approved file was applied after separate owner approval. All 11 live
+definition/permission/trigger checks passed; complete-row fingerprints confirmed
+unchanged rules, wallets, ledger entries, disposals, offers and customer vouchers.
+The private helper definitions were checked through metadata without granting
+the read-only CLI role access to execute them.
+
+## Manual Smart Bin rule publication — applied 21 November 2026
+
+Rechecked the extracted section 4.2.2 reward account/transaction entities and
+the approved shared rule mappings. Every original entity attribute and all 18
+current `reward_rule` attributes remain. Manually entered Item type maps to the
+existing `item_category` key after case/separator normalization; the existing
+`rule_key` stores the form's publishing UUID identity. No new attribute, model
+field, table or column is proposed. New rules publish atomically through one
+admin RPC. The new database insert guard prevents a new logical rule for an
+already configured Smart Bin category, whether its existing rule is active or
+inactive. Existing revisions, duplicate rows and reward references remain;
+editing retains item identity and all optimistic snapshot fields. Manual naming
+does not expand hardware/demo acceptance or train AI. See
+[scope and validation](../docs/reward_rule_publish_unique_20261121.md).
+The exact approved SQL was applied after separate owner authorization. All eight
+installed-body/permission/trigger checks passed. Before/after complete-row
+fingerprints confirmed unchanged rules, wallets, ledger entries, disposals,
+voucher offers and customer vouchers. No other migration was applied.
+
+## Automatic bin codes — local proposal, 21 November 2026
+
+Rechecked section 4.2.2 `smart_bin.bin_code` (VARCHAR(50), unique, required) and
+the approved flattened directory mapping. All nine current public Smart Bin
+attributes and every existing entity/model remain. Existing codes are not
+renamed or reformatted. No public column, reward field or location attribute
+is added. Add bin omits the code input and obtains a permanent `SB-0001`-style code at Save; Edit keeps
+the existing code read-only. Location/date/status filtering is unchanged.
+
+`smart_bin_auto_code_20261121.sql` proposes one protected registration RPC and
+two private operational objects, reported here for the owner's review:
+
+| Object / attribute | Type | Purpose |
+|---|---|---|
+| `smart_bin_private.bin_code_number` | bigint sequence, NO CYCLE | Atomic increasing code source; existing and previously allocated codes are skipped. |
+| `smart_bin_private.registration_request.request_id` | uuid PK | Stable per-form registration request, generated by the client. |
+| `actor_id` | uuid, required | Authenticated admin who submitted it. No FK is added to profiles, so this metadata does not introduce account-deletion restrictions. |
+| `bin_code` | varchar(50), unique, required | Assigned permanent code. No FK to smart_bin: the receipt survives bin deletion and prevents automatic reuse. |
+| `request_data` | jsonb object, required | Trimmed location name/address and numeric latitude/longitude used to reject conflicting retries. No QR/device/reward secrets. |
+| `created_at` | timestamptz, required, default now() | Server receipt time. |
+
+The RPC uses the existing admin-management lock and save function, so validation,
+location uniqueness, audit and initial Unavailable status stay intact. Registration
+and its receipt commit together. Same-admin, same-details retries return the
+original code, including after edits/archive. A deleted bin is not resurrected by
+retry. Automatic allocation never reuses a code kept in the receipt table. Legacy
+manual APIs remain unchanged for compatibility; the application Add form no
+longer calls them or supplies a chosen code.
+
+The private receipt is operational metadata, not a new public dictionary entity.
+RLS and explicit revoked grants deny application table/sequence access; only the
+active-admin SECURITY DEFINER RPC is executable by authenticated accounts.
+The client keeps the request UUID and locks submitted fields after an uncertain
+response; a definite transaction rejection unlocks fields for correction. These
+are transient UI states, not public bin attributes. Sequential codes may have
+gaps after rejected/rolled-back attempts. Counter/receipt data is not reset on
+reinstall. Live SQL remains pending separate owner approval.
+
+## Administrator bin map selection and search — 21 November 2026
+
+Checked the section 4.2.2 Smart Bin/location source tables and the approved
+flattened directory mapping below. All nine existing bin attributes, existing
+entity models, status/ESP32 checks and history relationships remain unchanged.
+No tables, columns, new entities or SQL functions are added by this feature.
+
+Register/Edit reuse `PickupMapPicker` with optional bin-specific text and search.
+The confirmed pin fills existing `latitude` and `longitude`; it is not persisted
+until the existing Save action. Address suggestions fill an empty existing
+`address` field, or are offered for review without overwriting entered text.
+Manual coordinate/address entry stays available. The customer pickup picker
+keeps its original default wording and reverse-lookup behavior.
+
+`BinLocationMatch` is a transient external-service projection, not a replacement
+dictionary model: Geoapify `lat`/`lon` map to response `latitude`/`longitude` and
+Dart `point`; `formatted` maps to `address`; `name`/`address_line1` supplies
+`label`. Search query/results, selection, loading/error states and suggested
+addresses are UI-only. No new location/name attribute is stored.
+
+The new `search-bin-locations` Edge Function verifies bearer tokens through
+Supabase Auth, checks active/non-deleted admin role, and uses the existing
+server-side `GEOAPIFY_API_KEY`. Explicit searches use the existing shared
+geocoder quota slot; there is no new cache/table or search-on-every-keystroke.
+Provider requests prefer Malaysia, return at most five matches, and do not
+expose provider keys/raw errors. Search/reverse lookup failure still permits
+manual map selection and address entry. No existing function or business
+record is replaced by deployment.
+
+The new Edge Function was deployed alone to shared ecoCycle and verified ACTIVE
+at version 1. All ten pre-existing deployed function metadata records are
+unchanged. Live CORS and missing/invalid-token rejection checks passed; no hosted
+bin or reward data was created. No SQL migration was needed. See
+`docs/admin_bin_map_picker_20261121.md` for implementation and validation.
+
+## Admin Smart Bin and reward reports — applied 19 November 2026
+
+Rechecked section 4.2.2 using `artifacts/data-dictionary-2026-11-02/source/report_all_tables.json`:
+Smart Bin (six original fields), QR activity (six), disposal (seven), reward account
+(five) and reward transaction (seven), against the approved bin-code mapping and
+subsequent extensions below. `smart_bin_admin_reports_20261119.sql` adds only two
+admin-only read functions. No entity, stored attribute, existing function or record
+is added, omitted, renamed or modified. Existing dictionary models remain intact.
+
+`SmartBinReportSummary` / `ReportItemTotals` are read projections: `bins`, `disposals`,
+`qr_activity` (Dart `qrActivity`), `rewards` and `items` contain aggregate counts/point
+totals. They are not replacement entity models. Item rows group the recorded
+`item_type`; real/demo counts use existing `is_demo`. QR expiry is calculated from
+`expired_at` without changing `session_status`. Current bin counts exclude archived
+rows from operational bands and connectivity, and use the existing 90-second active
+device heartbeat. Inventory and wallet balances are explicitly current snapshots.
+
+Activity uses inclusive Malaysia calendar dates: disposal `disposed_at`, QR
+`created_at`, ledger `created_at`, voucher issuance `issued_at`, voucher use `used_at`.
+Reward earnings, redemptions, earned-point reversals and redemption refunds are
+separate ledger sums; balances are
+never inferred from accepted disposal counts. Shared reward/voucher totals include
+all sources and normal-wallet demo awards. Voucher exports use their original
+`offer_id` join even after catalogue edits/deletion, and select by issuance date.
+
+CSV projections use `status` aliases for existing status fields, `source` for a
+real/demo display label, `customer` for the profile display name, and RM conversions
+`discount_rm` / `minimum_order_rm` from existing cents fields. `awarded_points`,
+`reversed_points` and `net_points` are current ledger totals for each selected
+disposal. `_cursor` is a transient stable identifier used to retrieve every export
+page (500 plus a lookahead), never an additional stored attribute. Export timestamps
+are UTC. No password/hash, QR token/hash, device secret, payment account number,
+reward idempotency key or calculation evidence is selected.
+
+The owner separately approved this exact migration; it was applied to shared
+ecoCycle after the dependency/name/hash preflight. Read-only postchecks verified
+both installed bodies and all 12 configuration/grant checks. See
+`docs/smart_bin_admin_reports_20261119.md` for the installation record.
+
 ## Smart Bin alerts on the Admin Dashboard · 18 November 2026
 
 Install `admin_dashboard_bin_alerts_20261118.sql` after the existing bin dispatch and Smart Bin notification migrations. This admin-only read projection adds no stored entity or attribute to Project 1 section 4.2.2. The existing Smart Bin directory, private device heartbeat, notification checkpoint and open clearance supply the data.
@@ -16,7 +291,7 @@ The preview counts distinct operational rows and lists initial setup separately.
 
 ## Shared Home Collection and Smart Bin dispatch — 18 November 2026
 
-Install `bin_dispatch_20261118.sql` after the collector planning and Smart Bin notification migrations. This is a local migration pending installation on the shared project.
+Install `bin_dispatch_20261118.sql` after the collector planning and Smart Bin notification migrations. A read-only review on 22 November 2026 confirmed the feature is installed on the shared project. Its live schema also includes newer RFID changes absent from this checkout: the additional required boolean `bin_clearance.rfid_managed` (default false), derived `clearance_anytime` list flag and private per-bin anytime setting. These additions are reported to the owner in the [review](../docs/smart_bin_clearance_review_20261122.md). The complete returned row remains retained by `BinClearance.row`; the UI now honors the derived anytime flag when enabling Start. No live schema or stored attribute was changed in the review. Reconcile the newer source before reapplying the original SQL.
 
 ### Public entity · bin_clearance
 
@@ -133,6 +408,14 @@ The active background job also completed a scheduled run successfully. See
 
 ## Voucher catalogue edit and delete — applied 18 November 2026
 
+UI simplification on 21 November 2026: Create voucher generates the existing
+`reward_offer.offer_key` as `voucher_<UUID v4>` once per form; Create and Edit
+hide this internal identifier. Edit retains the original key in its save payload.
+Rechecked the section 4.2.2 reward tables and approved voucher mappings: all
+attributes remain, with no new attribute, schema change or live SQL required.
+Activate/Deactivate now uses the catalogue card's action menu and the existing
+confirmation; editing voucher details does not change publication state.
+
 Checked the section 4.2.2 extraction (`report_all_tables.json`, tables 12–13)
 against the original reward account/transaction mappings and the approved
 voucher extension below. All original fields and all 17 offer attributes remain.
@@ -169,8 +452,11 @@ The UUID token is generated once per form and stays within the existing 100-char
 limit, allowing new independent rules after deletion without reusing old keys.
 Edits always send the exact existing key. This adds no attributes or schema/API
 changes and rewrites no stored keys, rates or records. The fixed reward-source
-control is also hidden on Smart Bin edits. Other source forms retain their
-existing controls. Existing typed 18-attribute optimistic snapshots remain.
+control is also hidden on Smart Bin edits. On 21 November 2026, new rules were
+fixed to `smart_bin_disposal` and the source selector was hidden on creation;
+the existing `source_type` attribute remains in the save payload. Other existing
+source rules retain their original source and edit controls. Existing typed
+18-attribute optimistic snapshots remain.
 
 ## Rule deletion and card actions — applied 18 November 2026
 

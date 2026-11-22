@@ -58,6 +58,117 @@ void main() {
       expect(notifications, 0);
     },
   );
+  for (final status in ['active', 'used']) {
+    testWidgets(
+      'a valid restored $status session remains the current workflow',
+      (tester) async {
+        store.session = DisposalQrSession.fromMap(
+          sessionRow(clock, status: status),
+        );
+        await tester.pumpWidget(_ControllerHost(controller));
+        controller.start();
+        await tester.pump();
+        expect(controller.currentSession!.qrSessionId, sessionId);
+        expect(controller.qrPayload, isNull);
+        expect(controller.selectedBinId, binCode);
+        expect(controller.operationOpen, status == 'used');
+        expect(store.createCount, 0);
+        expect(store.cancelCount, 0);
+      },
+    );
+  }
+  for (final status in ['accepted', 'rejected', 'reviewed']) {
+    testWidgets(
+      'a restored $status disposal stays in history instead of the QR card',
+      (tester) async {
+        store.session = DisposalQrSession.fromMap({
+          ...sessionRow(clock, status: 'used'),
+          'closed_at': clock.toIso8601String(),
+        });
+        store.records = [
+          SmartBinDisposal.fromMap({
+            ...disposalRow(clock),
+            'disposal_status': status,
+          }),
+        ];
+        await tester.pumpWidget(_ControllerHost(controller));
+        controller.start();
+        await tester.pump();
+        expect(controller.session, isNotNull);
+        expect(controller.currentSession, isNull);
+        expect(controller.currentDisposal, isNull);
+        expect(controller.records.single.disposalStatus, status);
+        expect(controller.canCancel, false);
+        expect(store.createCount, 0);
+        controller.selectBin(binCode);
+        expect(controller.canCreate, true);
+      },
+    );
+  }
+  testWidgets(
+    'a completed result is shown during its visit and resets after leaving',
+    (tester) async {
+      await ready(tester);
+      await controller.create();
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(clock, status: 'used'),
+        'closed_at': clock.toIso8601String(),
+      });
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(clock),
+          'disposal_status': 'accepted',
+        }),
+      ];
+      await controller.refresh();
+      expect(controller.currentDisposal!.disposalStatus, 'accepted');
+      controller.setActive(false);
+      controller.setActive(true);
+      await tester.pump();
+      expect(controller.currentSession, isNull);
+      expect(controller.selectedBinId, isNull);
+      expect(controller.records.single.disposalStatus, 'accepted');
+      expect(store.createCount, 1);
+    },
+  );
+  testWidgets(
+    'a disposal completed while away is not restored as a new workflow',
+    (tester) async {
+      await ready(tester);
+      await controller.create();
+      controller.setActive(false);
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(clock, status: 'used'),
+        'closed_at': clock.toIso8601String(),
+      });
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(clock),
+          'disposal_status': 'accepted',
+        }),
+      ];
+      controller.setActive(true);
+      await tester.pump();
+      expect(controller.currentSession, isNull);
+      expect(controller.records.single.disposalStatus, 'accepted');
+      expect(store.createCount, 1);
+    },
+  );
+  testWidgets('a pending deposit with a closed QR is still resumed', (
+    tester,
+  ) async {
+    store.session = DisposalQrSession.fromMap({
+      ...sessionRow(clock, status: 'used'),
+      'closed_at': clock.toIso8601String(),
+    });
+    store.records = [SmartBinDisposal.fromMap(disposalRow(clock))];
+    await tester.pumpWidget(_ControllerHost(controller));
+    controller.start();
+    await tester.pump();
+    expect(controller.currentSession, isNotNull);
+    expect(controller.currentDisposal!.disposalStatus, 'pending');
+    expect(store.createCount, 0);
+  });
 
   testWidgets('navigation selection waits for the authenticated snapshot', (
     tester,

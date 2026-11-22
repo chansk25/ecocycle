@@ -1,4 +1,6 @@
 // All approved offer/redemption attributes are retained; snake_case -> camelCase.
+import 'reward_tier_benefits.dart';
+
 class RewardOffer {
   RewardOffer.fromMap(Map<String, dynamic> m)
     : offerId = m['offer_id'] as String,
@@ -22,7 +24,15 @@ class RewardOffer {
       createdAt = DateTime.parse(m['created_at'] as String),
       deletedAt = m['deleted_at'] == null
           ? null
-          : DateTime.parse(m['deleted_at'] as String);
+          : DateTime.parse(m['deleted_at'] as String),
+      benefitQuote = m['benefit_quote'] == null
+          ? null
+          : RewardBenefitQuote.fromMap(
+              Map<String, dynamic>.from(m['benefit_quote'] as Map),
+            );
+  final RewardBenefitQuote? benefitQuote;
+  int get customerPointsCost => benefitQuote?.pointsCost ?? pointsCost;
+  int get pointsSaved => pointsCost - customerPointsCost;
   final String offerId, offerKey, title, rewardKind, terms, createdBy;
   final int version,
       pointsCost,

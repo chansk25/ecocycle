@@ -167,7 +167,7 @@ class _DisposePageState extends State<DisposePage> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
-        final session = controller.session;
+        final session = controller.currentSession;
         final current = controller.currentDisposal;
         final payload = controller.qrPayload;
         final generationFailed =
@@ -238,9 +238,8 @@ class _DisposePageState extends State<DisposePage> with WidgetsBindingObserver {
                       key: ValueKey('bin-${controller.selectedBinId}'),
                       initialValue: controller.selectedBinId,
                       isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Select Smart Bin',
-                      ),
+                      hint: const Text('Select Smart Bin'),
+                      decoration: const InputDecoration(),
                       items: controller.bins
                           .map(
                             (bin) => DropdownMenuItem(
@@ -279,7 +278,10 @@ class _DisposePageState extends State<DisposePage> with WidgetsBindingObserver {
                       children: [
                         TextButton.icon(
                           style: _guidanceButtonStyle,
-                          onPressed: () => showSmartBinAcceptedItems(context),
+                          onPressed: () => showSmartBinAcceptedItems(
+                            context,
+                            store: controller.store,
+                          ),
                           icon: const Icon(Icons.info_outline, size: 17),
                           label: const Text('Accepted items'),
                         ),
@@ -560,8 +562,6 @@ class _SelectedBinDetails extends StatelessWidget {
               value: '${bin.fillLevel.toStringAsFixed(0)}%',
             ),
           ],
-          divider(),
-          _BinInfoRow(label: 'Last bin update', value: _date(bin.lastUpdated)),
         ],
       ),
     );

@@ -4,14 +4,18 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/admin_data.dart';
-import '../../models/app_models.dart';
 import '../../models/service_flow_data.dart';
+import '../../models/smart_bin_report_data.dart';
+import '../../models/collector_schedule.dart' show kualaLumpurToday;
 import '../../services/admin_store.dart';
 import '../../services/document_store.dart';
+import '../../services/operational_report_pdf.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import 'admin_widgets.dart';
+import 'admin_smart_bin_report.dart';
+import 'admin_collection_market_report.dart';
 
 /// Operational report for a period, CSV exports and the audit trail of
 /// admin and system actions (Project 1 section 4.3, Reports).
@@ -21,7 +25,7 @@ class AdminReportsPage extends StatefulWidget {
   final AdminStore? store;
   final DocumentStore? documents;
 
-  /// Fixed date for tests; defaults to the device's today.
+  /// Fixed date for tests; defaults to today in Malaysia.
   final DateTime? today;
 
   @override
@@ -34,14 +38,24 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   late final DocumentStore _documents =
       widget.documents ?? SupabaseDocumentStore(Supabase.instance.client);
   late final DateTime _today = DateUtils.dateOnly(
-    widget.today ?? DateTime.now(),
+    widget.today ?? kualaLumpurToday(),
   );
   late DateTimeRange _period = _preset('30d');
   String _presetKey = '30d';
   Future<ReportSummary>? _summary;
+  Future<SmartBinReportSummary>? _smartBinSummary;
   Future<List<AuditEntry>>? _audit;
   String _auditFilter = 'all';
   String? _busyExport;
+  String _view = 'reports';
+  String _auditSearch = '';
+  final _auditSearchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _auditSearchController.dispose();
+    super.dispose();
+  }
 
   static const _presets = <String, String>{
     '7d': 'Last 7 days',
@@ -74,6 +88,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
 
   void _reload() => setState(() {
     _summary = _store.reportSummary(_period.start, _period.end);
+    _smartBinSummary = _store.smartBinReportSummary(_period.start, _period.end);
     _audit = _store.loadAudit();
   });
 
@@ -83,6 +98,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     _presetKey = key;
     _period = _preset(key);
     _summary = _store.reportSummary(_period.start, _period.end);
+    _smartBinSummary = _store.smartBinReportSummary(_period.start, _period.end);
   });
 
   Future<void> _pickRange() async {
@@ -101,23 +117,35 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
       _presetKey = 'custom';
       _period = picked;
       _summary = _store.reportSummary(_period.start, _period.end);
+      _smartBinSummary = _store.smartBinReportSummary(
+        _period.start,
+        _period.end,
+      );
     });
   }
 
   String get _periodLabel =>
       '${formatDay(_period.start)} – ${formatDay(_period.end)}';
 
-  String _fileName(String kind) {
+  String _fileName(String kind, [DateTimeRange? selectedPeriod]) {
     String day(DateTime d) =>
         '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
-    return 'reports/ecocycle_${kind}_${day(_period.start)}-${day(_period.end)}.csv';
+    final selected = selectedPeriod ?? _period;
+    final period = kind == 'smart_bins'
+        ? 'current_${day(_today)}'
+        : '${day(selected.start)}-${day(selected.end)}';
+    return 'reports/ecocycle_${kind}_$period.csv';
   }
 
-  Future<String?> _csv(String kind) async {
-    final rows = await _store.reportRows(kind, _period.start, _period.end);
+  Future<String?> _csv(String kind, DateTimeRange selected) async {
+    final rows = await _store.reportRows(kind, selected.start, selected.end);
     if (rows.isEmpty) {
       if (mounted) {
-        _message('No ${reportKinds[kind]!.toLowerCase()} in this period.');
+        _message(
+          kind == 'smart_bins'
+              ? 'No Smart Bins registered.'
+              : 'No ${reportKinds[kind]!.toLowerCase()} in this period.',
+        );
       }
       return null;
     }
@@ -125,29 +153,71 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   }
 
   Future<void> _download(String kind) async {
+    final selected = _period;
+    final owner = _store.currentUserId;
+    final fileName = _fileName(kind, selected);
     setState(() => _busyExport = kind);
     try {
-      final csv = await _csv(kind);
+      final csv = await _csv(kind, selected);
       if (csv == null) return;
-      await _documents.saveAndOpen(_fileName(kind), csvBytes(csv), 'text/csv');
+      if (!mounted || _store.currentUserId != owner) return;
+      await _documents.saveAndOpen(fileName, csvBytes(csv), 'text/csv');
     } catch (error) {
-      if (mounted) _message(documentErrorMessage(error));
+      if (mounted) {
+        _message(
+          error is AdminException ? error.message : documentErrorMessage(error),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busyExport = null);
     }
   }
 
   Future<void> _copy(String kind) async {
+    final selected = _period;
+    final owner = _store.currentUserId;
     setState(() => _busyExport = kind);
     try {
-      final csv = await _csv(kind);
+      final csv = await _csv(kind, selected);
       if (csv == null) return;
+      if (!mounted || _store.currentUserId != owner) return;
       await Clipboard.setData(ClipboardData(text: csv));
       if (mounted) {
         _message('${reportKinds[kind]} copied. Paste into a spreadsheet.');
       }
     } catch (error) {
       if (mounted) _message(adminErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busyExport = null);
+    }
+  }
+
+  Future<void> _downloadReport() async {
+    if (_busyExport != null) return;
+    final selected = _period,
+        summary = _summary!,
+        smart = _smartBinSummary!,
+        owner = _store.currentUserId;
+    setState(() => _busyExport = 'pdf');
+    try {
+      final collection = await summary, bins = await smart;
+      if (!mounted || _store.currentUserId != owner) return;
+      final bytes = await buildOperationalReportPdf(
+        collection: collection,
+        smartBins: bins,
+        from: selected.start,
+        to: selected.end,
+        generatedAt: _today,
+      );
+      if (!mounted || _store.currentUserId != owner) return;
+      final name = _fileName('overview', selected).replaceAll('.csv', '.pdf');
+      await _documents.saveAndOpen(name, bytes, 'application/pdf');
+    } catch (error) {
+      if (mounted) {
+        _message(
+          error is AdminException ? error.message : documentErrorMessage(error),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busyExport = null);
     }
@@ -163,7 +233,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
           const Expanded(
             child: AdminHeader(
               title: 'Reports & Audit',
-              subtitle: 'Operational summary, CSV exports and audit trail',
+              subtitle: 'Understand activity, review results and trace changes',
               owner: 'Analytics',
             ),
           ),
@@ -178,42 +248,109 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
       Wrap(
         spacing: 8,
         runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          for (final entry in _presets.entries)
+          for (final entry in {
+            'reports': 'Visual reports',
+            'exports': 'Export data',
+            'audit': 'Audit trail',
+          }.entries)
             ChoiceChip(
+              key: ValueKey('report-view-${entry.key}'),
               label: Text(entry.value),
-              selected: _presetKey == entry.key,
-              onSelected: (_) => _choosePreset(entry.key),
+              selected: _view == entry.key,
+              onSelected: (_) => setState(() => _view = entry.key),
             ),
-          ActionChip(
-            key: const Key('custom-period'),
-            avatar: const Icon(AppIcons.calendar, size: 16),
-            label: Text(_presetKey == 'custom' ? _periodLabel : 'Custom'),
-            onPressed: _pickRange,
-          ),
         ],
       ),
-      const SizedBox(height: 6),
-      Text(
-        '$_periodLabel · Malaysia time',
-        style: TextStyle(color: context.colors.muted, fontSize: 12),
-      ),
-      const SizedBox(height: 14),
-      FutureBuilder<ReportSummary>(
-        future: _summary,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return SurfaceCard(child: Text(adminErrorMessage(snapshot.error!)));
-          }
-          if (!snapshot.hasData) return const AdminLoading();
-          return _SummaryView(summary: snapshot.data!);
-        },
-      ),
       const SizedBox(height: 18),
-      _exportCard(),
-      const SizedBox(height: 18),
-      _auditCard(),
+      if (_view != 'audit') ...[
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final entry in _presets.entries)
+              ChoiceChip(
+                label: Text(entry.value),
+                selected: _presetKey == entry.key,
+                onSelected: (_) => _choosePreset(entry.key),
+              ),
+            ActionChip(
+              key: const Key('custom-period'),
+              avatar: const Icon(AppIcons.calendar, size: 16),
+              label: Text(_presetKey == 'custom' ? _periodLabel : 'Custom'),
+              onPressed: _pickRange,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '$_periodLabel · Malaysia time',
+          style: TextStyle(color: context.colors.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+      ],
+      if (_view == 'reports') ...[
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton.icon(
+            key: const Key('download-visual-report'),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: _busyExport == null ? _downloadReport : null,
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: Text(
+              _busyExport == 'pdf'
+                  ? 'Preparing report…'
+                  : 'Download report (PDF)',
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        FutureBuilder<ReportSummary>(
+          future: _summary,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const AdminLoading();
+            }
+            if (snapshot.hasError) {
+              return SurfaceCard(
+                child: Text(adminErrorMessage(snapshot.error!)),
+              );
+            }
+            if (!snapshot.hasData) return const AdminLoading();
+            return AdminCollectionMarketReport(summary: snapshot.data!);
+          },
+        ),
+        const SizedBox(height: 18),
+        FutureBuilder<SmartBinReportSummary>(
+          future: _smartBinSummary,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const AdminLoading();
+            }
+            if (snapshot.hasError) {
+              return SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Smart Bins & rewards',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(adminErrorMessage(snapshot.error!)),
+                  ],
+                ),
+              );
+            }
+            if (!snapshot.hasData) return const AdminLoading();
+            return AdminSmartBinReport(summary: snapshot.data!);
+          },
+        ),
+        const SizedBox(height: 18),
+      ],
+      if (_view == 'exports') _exportCard(),
+      if (_view == 'audit') _auditCard(),
     ],
   );
 
@@ -227,8 +364,8 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
           const AdminCardTitle(
             'Export CSV',
             subtitle:
-                'For the selected period. Bank and DuitNow account numbers '
-                'are never exported.',
+                'Selected period; bin inventory shows current data. Vouchers are filtered by issue date. '
+                'Demo records are labelled. Times in CSV files use UTC.',
           ),
           Divider(height: 1, color: context.colors.line),
           for (final entry in reportKinds.entries)
@@ -292,8 +429,9 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AdminCardTitle(
-            'Audit trail',
-            subtitle: 'Who changed what. Newest first, last 300 entries.',
+            'Recent audit activity',
+            subtitle:
+                'Who changed what. Latest 300 entries, independent of the report period.',
             trailing: SizedBox(
               width: 190,
               child: DropdownButtonFormField<String>(
@@ -313,6 +451,19 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: TextField(
+              key: const Key('audit-search'),
+              controller: _auditSearchController,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search person, action or record',
+              ),
+              onChanged: (value) =>
+                  setState(() => _auditSearch = value.trim().toLowerCase()),
+            ),
+          ),
           Divider(height: 1, color: context.colors.line),
           FutureBuilder<List<AuditEntry>>(
             future: _audit,
@@ -322,15 +473,74 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
               }
               if (!snapshot.hasData) return const AdminLoading();
               final entries = snapshot.data!
-                  .where((entry) => auditMatches(_auditFilter, entry))
+                  .where(
+                    (entry) =>
+                        auditMatches(_auditFilter, entry) &&
+                        '${entry.summary} ${entry.actorLabel} ${entry.action} ${entry.targetType} ${entry.targetId ?? ''}'
+                            .toLowerCase()
+                            .contains(_auditSearch),
+                  )
                   .toList();
               if (entries.isEmpty) {
-                return const AdminPanelMessage('No activity recorded yet.');
+                return AdminPanelMessage(
+                  _auditSearch.isEmpty && _auditFilter == 'all'
+                      ? 'No activity recorded yet.'
+                      : 'No recent actions match your filters.',
+                );
               }
               return Column(
                 children: [
                   for (final entry in entries)
                     ListTile(
+                      onTap: () => showEcoDialog<void>(
+                        context: context,
+                        builder: (_) => EcoDialog(
+                          title: const Text('Audit details'),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                entry.summary,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              InfoRow(label: 'Person', value: entry.actorLabel),
+                              InfoRow(
+                                label: 'Role',
+                                value: entry.actorRole ?? 'Not recorded',
+                              ),
+                              InfoRow(
+                                label: 'Recorded',
+                                value: formatDayTime(entry.createdAt),
+                              ),
+                              InfoRow(label: 'Action', value: entry.action),
+                              InfoRow(
+                                label: 'Record type',
+                                value: entry.targetType,
+                              ),
+                              if (entry.targetId != null)
+                                InfoRow(
+                                  label: 'Record reference',
+                                  value: entry.targetId!,
+                                  selectable: true,
+                                ),
+                            ],
+                          ),
+                          actions: [
+                            FilledButton(
+                              onPressed: () => Navigator.of(
+                                context,
+                                rootNavigator: true,
+                              ).pop(),
+                              child: const Text('Got it'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
                       dense: true,
                       leading: SoftIcon(
                         icon: _auditIcon(entry),
@@ -356,6 +566,9 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
 }
 
 IconData _auditIcon(AuditEntry entry) => switch (entry.targetType) {
+  'smart_bin' => AppIcons.trash,
+  'reward_rule' || 'reward_transaction' || 'reward_account' => AppIcons.gift,
+  'reward_offer' || 'reward_redemption' => AppIcons.coupon,
   'user' => AppIcons.user,
   'booking' => AppIcons.truck,
   'order' => AppIcons.receipt,
@@ -377,112 +590,4 @@ Color _auditColor(AuditEntry entry) {
     'setting' || 'announcement' => AppColors.amber,
     _ => AppColors.green,
   };
-}
-
-/// `1 refund`, `3 refunds`, `1 payout paid`.
-String _count(int n, String noun, [String suffix = '']) =>
-    '$n $noun${n == 1 ? '' : 's'}${suffix.isEmpty ? '' : ' $suffix'}';
-
-class _SummaryView extends StatelessWidget {
-  const _SummaryView({required this.summary});
-
-  final ReportSummary summary;
-
-  String _rating(double? value) =>
-      value == null ? '—' : '${value.toStringAsFixed(1)} / 5';
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      StatsRow(
-        stats: [
-          StatData('${summary.bookings}', 'Pickup bookings', AppIcons.calendar),
-          StatData(
-            '${summary.collectionsCompleted}',
-            'Collections completed',
-            AppIcons.taskDone,
-            color: AppColors.blue,
-          ),
-          StatData(
-            formatRm(summary.buybackValue),
-            'Buyback offers accepted',
-            AppIcons.wallet,
-            color: AppColors.purple,
-          ),
-          StatData(
-            '${summary.visitExceptions}',
-            'Visit exceptions',
-            AppIcons.warning,
-            color: AppColors.amber,
-          ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      StatsRow(
-        stats: [
-          StatData(
-            formatRm(summary.payoutsPaidAmount),
-            _count(summary.payoutsPaidCount, 'payout', 'paid'),
-            AppIcons.checkCircle,
-          ),
-          StatData(
-            formatRm(summary.payoutsPendingAmount),
-            '${_count(summary.payoutsPendingCount, 'payout', 'waiting')} (all time)',
-            AppIcons.time,
-            color: AppColors.amber,
-          ),
-          StatData(
-            formatRm(summary.revenue),
-            _count(summary.orders, 'marketplace order'),
-            AppIcons.shoppingBag,
-            color: AppColors.blue,
-          ),
-          StatData(
-            formatRm(summary.refundsAmount),
-            _count(summary.refundsCount, 'refund'),
-            AppIcons.undo,
-            color: AppColors.red,
-          ),
-        ],
-      ),
-      const SizedBox(height: 10),
-      SurfaceCard(
-        child: Wrap(
-          spacing: 22,
-          runSpacing: 12,
-          children: [
-            _Figure('New customers', '${summary.newCustomers}'),
-            _Figure('Process rating', _rating(summary.avgProcessRating)),
-            _Figure('Collector rating', _rating(summary.avgCollectorRating)),
-            for (final entry in summary.bookingsByStatus.entries)
-              _Figure(
-                'Bookings ${entry.key.replaceAll('_', ' ')}',
-                '${entry.value}',
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
-class _Figure extends StatelessWidget {
-  const _Figure(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        value,
-        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-      ),
-      Text(label, style: TextStyle(color: context.colors.muted, fontSize: 12)),
-    ],
-  );
 }

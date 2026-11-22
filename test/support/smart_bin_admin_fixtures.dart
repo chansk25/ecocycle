@@ -28,6 +28,8 @@ class MemorySmartBinAdminStore implements SmartBinAdminStore {
   Completer<void>? removalPending;
   final removals = <String>[];
   final writes = <Map<String, dynamic>>[];
+  final registrations = <String>[];
+  final registrationCodes = <String, String>{};
   final now = DateTime.now().toUtc();
 
   @override
@@ -77,6 +79,33 @@ class MemorySmartBinAdminStore implements SmartBinAdminStore {
           : null,
       connectionsUnavailable: connectionsUnavailable,
     );
+  }
+
+  @override
+  Future<String> registerBin({
+    required String requestId,
+    required String locationName,
+    required String address,
+    required double latitude,
+    required double longitude,
+  }) async {
+    registrations.add(requestId);
+    if (error != null) throw error!;
+    if (registrationCodes.containsKey(requestId)) {
+      return registrationCodes[requestId]!;
+    }
+    final code =
+        'SB-${(registrationCodes.length + 1).toString().padLeft(4, '0')}';
+    await saveBin(
+      code: code,
+      locationName: locationName,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      acceptingDisposals: false,
+    );
+    registrationCodes[requestId] = code;
+    return code;
   }
 
   @override

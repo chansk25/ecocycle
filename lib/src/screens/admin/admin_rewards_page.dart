@@ -12,6 +12,7 @@ import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/admin_reward_rule_card.dart';
 import '../../widgets/admin_reward_wallet_card.dart';
+import '../../widgets/admin_tier_benefits_section.dart';
 import '../customer/rewards_page.dart';
 import 'admin_reward_offers_page.dart';
 
@@ -25,6 +26,7 @@ class AdminRewardsPage extends StatefulWidget {
 
 class _AdminRewardsPageState extends State<AdminRewardsPage> {
   final voucherKey = GlobalKey<AdminRewardOffersPageState>();
+  final tierBenefitsKey = GlobalKey<AdminTierBenefitsSectionState>();
   late final RewardStore store;
   late final StreamSubscription<String?> auth;
   List<RewardAccount> accounts = [];
@@ -178,6 +180,11 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
         context: context,
         builder: (_) => _RuleDialog(
           rule: rule,
+          existingItems: {
+            for (final r in rules)
+              if (r.sourceType == 'smart_bin_disposal' && r.deletedAt == null)
+                normalizeRewardItemType(r.itemCategory),
+          },
           accountChanges: store.accountChanges,
           canEdit: () => requestOwner != null && store.userId == requestOwner,
         ),
@@ -186,19 +193,20 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
       _ruleDialogOpen = false;
     }
     if (data == null || !mounted || store.userId != requestOwner) return;
-    if (data['_action'] == 'state' && rule != null) {
-      await publish(rule, discardChanges: data['_discard_changes'] == true);
-      return;
-    }
-    if (rule?.isActive == true) {
+    if (rule == null || rule.isActive) {
       final confirmed = await showEcoConfirmation(
         context: context,
-        title: 'Save rule changes?',
-        target: rewardRuleItemLabel(rule!.itemCategory),
-        subtitle: '${data['base_points']} points per accepted item',
-        message:
-            'Use the updated rule for future rewards? Previously awarded points stay unchanged.',
-        confirmLabel: 'Confirm changes',
+        title: rule == null ? 'Create rule?' : 'Save rule changes?',
+        target: rule?.sourceType == 'marketplace_order'
+            ? 'Marketplace purchases'
+            : rewardRuleItemLabel(data['item_category'] as String),
+        subtitle: rule?.sourceType == 'marketplace_order'
+            ? '${data['base_points']} points per RM10 spent'
+            : '${data['base_points']} points per accepted item',
+        message: rule == null
+            ? 'Save this rule as Inactive? Activate it when the bin supports the item.'
+            : 'Use the updated rule for future rewards? Previously awarded points stay unchanged.',
+        confirmLabel: rule == null ? 'Create rule' : 'Confirm changes',
         canConfirm: () => mounted && store.userId == requestOwner && !loading,
       );
       if (confirmed != true || !mounted || store.userId != requestOwner) return;
@@ -209,7 +217,15 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
     });
     String? failure;
     try {
-      await store.saveRule(data, existing: rule);
+      if (rule == null) {
+        await store.createSmartBinRule(
+          itemType: data['item_category'] as String,
+          points: data['base_points'] as int,
+          requestId: data['_request_id'] as String,
+        );
+      } else {
+        await store.saveRule(data, existing: rule);
+      }
     } catch (e) {
       failure = rewardErrorMessage(e);
     }
@@ -218,13 +234,13 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
       loading = false;
       error = failure;
     });
-    if (failure == null) await load();
+    if (failure == null || rule == null) await load();
     if (!mounted || store.userId != requestOwner) return;
     await AppNotice.show(
       context,
       failure ??
           (rule == null
-              ? 'Reward rule saved. Open Edit rule to publish it when you are ready.'
+              ? 'Reward rule created as Inactive.'
               : 'Reward rule updated. Previously awarded points are unchanged.'),
       title: failure == null
           ? (rule == null
@@ -237,25 +253,23 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
     );
   }
 
-  Future<void> publish(RewardRule rule, {bool discardChanges = false}) async {
+  Future<void> changeActivation(RewardRule rule) async {
     if (loading || _ruleDialogOpen) return;
     final requestOwner = store.userId;
     final confirmed = await showEcoConfirmation(
       context: context,
-      title: rule.isActive ? 'Deactivate this rule?' : 'Publish this rule?',
+      title: rule.isActive ? 'Deactivate this rule?' : 'Activate this rule?',
       target: rewardRuleItemLabel(rule.itemCategory),
-      message:
-          (rule.isActive
-              ? 'Stop using this rule for future rewards? Previously awarded points stay unchanged.'
-              : rule.sourceType == 'smart_bin_disposal'
-              ? 'Start using these points for accepted items now?'
-              : 'Publish this rule using its configured dates and rates?') +
-          (discardChanges
-              ? ' Unsaved changes in the edit window will be discarded.'
-              : ''),
+      message: (rule.isActive
+          ? 'Stop using this rule for future rewards? Previously awarded points stay unchanged.'
+          : rule.sourceType == 'smart_bin_disposal'
+          ? 'Activate this rule for accepted items? The item must be supported by the Smart Bin.'
+          : rule.sourceType == 'marketplace_order'
+          ? 'Activate earning for future Marketplace purchases? Pending orders keep their original rate.'
+          : 'Activate this rule using its configured dates and rates?'),
       confirmLabel: rule.isActive
           ? 'Confirm deactivation'
-          : 'Confirm publishing',
+          : 'Confirm activation',
       destructive: rule.isActive,
       canConfirm: () => mounted && requestOwner == store.userId && !loading,
     );
@@ -282,14 +296,14 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
       failure ??
           (rule.isActive
               ? 'Reward rule deactivated.'
-              : 'Reward rule published.'),
+              : 'Reward rule activated.'),
       title: failure == null
           ? (rule.isActive
                 ? 'Rule deactivated successfully!'
-                : 'Rule published successfully!')
+                : 'Rule activated successfully!')
           : (rule.isActive
                 ? 'Rule deactivation unsuccessful'
-                : 'Rule publishing unsuccessful'),
+                : 'Rule activation unsuccessful'),
       kind: failure == null ? NoticeKind.success : NoticeKind.error,
     );
   }
@@ -359,6 +373,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
                 : () {
                     load();
                     voucherKey.currentState?.load();
+                    tierBenefitsKey.currentState?.load();
                   },
             icon: loading
                 ? const AppLoadingIndicator(size: 22)
@@ -380,6 +395,12 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
         embedded: true,
         store: widget.voucherStore,
       ),
+      const SizedBox(height: 24),
+      Divider(height: 1, color: context.colors.line),
+      const SizedBox(height: 24),
+      AdminTierBenefitsSection(key: tierBenefitsKey, store: store),
+      const SizedBox(height: 24),
+      Divider(height: 1, color: context.colors.line),
       const SizedBox(height: 24),
       const Text(
         'Customer wallets',
@@ -535,12 +556,34 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
         ],
       ),
       const SizedBox(height: 24),
+      Divider(height: 1, color: context.colors.line),
+      const SizedBox(height: 24),
+      const Text(
+        'Reward rules',
+        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 5),
+      Text(
+        'Set points for accepted items and Marketplace purchases.',
+        style: TextStyle(fontSize: 13, color: context.colors.muted),
+      ),
+      if (rules.any((r) => r.sourceType == 'marketplace_order')) ...[
+        const SizedBox(height: 24),
+        _ruleGroupHeader(
+          'Marketplace',
+          'Points for purchases after discounts.',
+        ),
+        ..._ruleCards('marketplace_order'),
+        const SizedBox(height: 28),
+        Divider(height: 1, color: context.colors.lineSoft),
+      ],
+      const SizedBox(height: 24),
       Row(
         children: [
-          const Expanded(
-            child: Text(
-              'Reward rules',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          Expanded(
+            child: _ruleGroupHeader(
+              'Smart Bin',
+              'Points for each accepted item.',
             ),
           ),
           FilledButton.icon(
@@ -551,39 +594,28 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
           ),
         ],
       ),
-      const SizedBox(height: 12),
-      SurfaceCard(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.info_outline, color: context.colors.green, size: 20),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Text(
-                'Set points for accepted items. Publish a rule to start using it.',
-              ),
-            ),
-          ],
-        ),
-      ),
       const SizedBox(height: 2),
-      if (rules.isEmpty && !loading && error == null)
+      if (!rules.any((r) => r.sourceType == 'smart_bin_disposal') &&
+          !moreRules &&
+          !loading &&
+          error == null)
         const Padding(
           padding: EdgeInsets.all(16),
           child: Text(
-            'No reward rules yet. Create a rule to set the points for each item type.',
+            'No Smart Bin rules yet. Create a rule to set the points for each item type.',
           ),
         ),
-      for (final rule in rules)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: AdminRewardRuleCard(
-            key: ValueKey('reward-rule-${rule.ruleId}'),
-            rule: rule,
-            onEdit: loading ? null : () => edit(rule),
-            onDelete: loading ? null : () => delete(rule),
-          ),
+      ..._ruleCards('smart_bin_disposal'),
+      if (rules.any((r) => r.sourceType == 'home_collection')) ...[
+        const SizedBox(height: 28),
+        Divider(height: 1, color: context.colors.lineSoft),
+        const SizedBox(height: 24),
+        _ruleGroupHeader(
+          'Home Collection',
+          'Points for eligible collection activities.',
         ),
+        ..._ruleCards('home_collection'),
+      ],
       if (moreRules)
         TextButton(
           onPressed: loading ? null : () => load(nextRules: true),
@@ -591,6 +623,37 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
         ),
     ],
   );
+
+  Widget _ruleGroupHeader(String title, String subtitle) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 5),
+      Text(
+        subtitle,
+        style: TextStyle(fontSize: 13, color: context.colors.muted),
+      ),
+    ],
+  );
+
+  List<Widget> _ruleCards(String source) => [
+    for (final rule in rules.where((r) => r.sourceType == source))
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: AdminRewardRuleCard(
+          key: ValueKey('reward-rule-${rule.ruleId}'),
+          rule: rule,
+          onEdit: loading ? null : () => edit(rule),
+          onToggle: loading ? null : () => changeActivation(rule),
+          onDelete: loading || source == 'marketplace_order'
+              ? null
+              : () => delete(rule),
+        ),
+      ),
+  ];
 }
 
 class _HistoryDialog extends StatefulWidget {
@@ -695,10 +758,12 @@ class _HistoryDialogState extends State<_HistoryDialog> {
 class _RuleDialog extends StatefulWidget {
   const _RuleDialog({
     this.rule,
+    required this.existingItems,
     required this.accountChanges,
     required this.canEdit,
   });
   final RewardRule? rule;
+  final Set<String> existingItems;
   final Stream<String?> accountChanges;
   final bool Function() canEdit;
   @override
@@ -709,10 +774,10 @@ class _RuleDialogState extends State<_RuleDialog> {
   final form = GlobalKey<FormState>();
   final _newRuleToken = const Uuid().v4();
   late final Map<String, TextEditingController> fields;
-  late String source;
-  late final Map<String, String> initialFields;
+  late final String source;
   late final StreamSubscription<String?> identity;
-  bool get simple => source == 'smart_bin_disposal';
+  bool get marketplace => source == 'marketplace_order';
+  bool get simple => source == 'smart_bin_disposal' || marketplace;
   @override
   void initState() {
     super.initState();
@@ -722,7 +787,11 @@ class _RuleDialogState extends State<_RuleDialog> {
     fields = {
       for (final e in <String, String>{
         'rule_key': r?.ruleKey ?? '',
-        'item_category': r?.itemCategory ?? 'usb_cable',
+        'item_category': r == null
+            ? ''
+            : r.sourceType == 'smart_bin_disposal'
+            ? rewardRuleItemLabel(r.itemCategory)
+            : r.itemCategory,
         'base_points': r?.basePoints.toString() ?? '',
         'weight_points_per_kg': r?.weightPointsPerKg.toString() ?? '0',
         'max_points': r?.maxPoints.toString() ?? '',
@@ -734,7 +803,6 @@ class _RuleDialogState extends State<_RuleDialog> {
       }.entries)
         e.key: TextEditingController(text: e.value),
     };
-    initialFields = {for (final e in fields.entries) e.key: e.value.text};
     identity = widget.accountChanges.listen((_) {
       if (mounted && !widget.canEdit()) Navigator.of(context).pop();
     });
@@ -770,25 +838,42 @@ class _RuleDialogState extends State<_RuleDialog> {
           : text;
     }
     if (simple) {
-      data['rule_key'] =
-          widget.rule?.ruleKey ??
-          'smart_bin_${fields['item_category']!.text}_$_newRuleToken';
+      data['item_category'] =
+          widget.rule?.itemCategory ??
+          normalizeRewardItemType(fields['item_category']!.text);
+      if (widget.rule == null) {
+        data.remove('rule_key');
+        data['_request_id'] = _newRuleToken;
+      } else {
+        data['rule_key'] = widget.rule!.ruleKey;
+      }
+    }
+    if (marketplace) {
+      data.addAll({
+        'weight_points_per_kg': 0,
+        'max_points': 2147483647,
+        'campaign_bonus_points': 0,
+        'campaign_start_at': null,
+        'campaign_end_at': null,
+        'effective_from': widget.rule!.effectiveFrom.toUtc().toIso8601String(),
+        'effective_to': null,
+      });
     }
     Navigator.pop(context, data);
   }
 
-  void changeStatus() {
-    if (!widget.canEdit()) return;
-    Navigator.pop(context, <String, dynamic>{
-      '_action': 'state',
-      '_discard_changes': fields.entries.any(
-        (e) => e.value.text.trim() != initialFields[e.key]!.trim(),
-      ),
-    });
-  }
-
   String? validate(String key, String? value) {
     final text = value!.trim();
+    if (simple && key == 'item_category') {
+      final normalized = normalizeRewardItemType(text);
+      if (!RegExp(r'^[a-z][a-z0-9_]{0,99}$').hasMatch(normalized)) {
+        return 'Enter an item type using letters, numbers and spaces.';
+      }
+      if (widget.rule == null && widget.existingItems.contains(normalized)) {
+        return 'This item already has a rule. Edit the existing rule.';
+      }
+      return null;
+    }
     if (key.endsWith('_at') || key.startsWith('effective_')) {
       if (text.isEmpty && key != 'effective_from') return null;
       return DateTime.tryParse(text) == null ||
@@ -833,14 +918,16 @@ class _RuleDialogState extends State<_RuleDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              simple
+              marketplace
+                  ? 'Set the points earned for each RM10 of products after discounts. Changes apply to future purchases. Pending orders keep their original rate.'
+                  : simple
                   ? widget.rule == null
-                        ? 'Set the points for one accepted item. Publish the rule when you are ready.'
+                        ? 'New rules start inactive. Activate them when the bin supports the item.'
                         : 'Update the points for this item. Previous awards stay unchanged.'
                   : 'Dates use ISO format with a time zone, e.g. 2026-12-01T00:00:00+08:00. Campaign dates must both be supplied when a bonus is set.',
             ),
             const SizedBox(height: 12),
-            if (!simple || widget.rule == null)
+            if (!simple)
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: source,
@@ -859,66 +946,53 @@ class _RuleDialogState extends State<_RuleDialog> {
                       ),
                     ),
                 ],
-                onChanged: widget.rule != null
-                    ? null
-                    : (s) => setState(() => source = s!),
+                onChanged: null,
               ),
             for (final e in fields.entries)
-              if (!simple || ['item_category', 'base_points'].contains(e.key))
+              if ((!simple ||
+                      ['item_category', 'base_points'].contains(e.key)) &&
+                  !(marketplace && e.key == 'item_category'))
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: simple && e.key == 'item_category'
-                      ? DropdownButtonFormField<String>(
-                          initialValue:
-                              smartBinRewardItems.containsKey(e.value.text)
-                              ? e.value.text
-                              : null,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Item type',
-                          ),
-                          items: [
-                            for (final item in smartBinRewardItems.entries)
-                              DropdownMenuItem(
-                                value: item.key,
-                                child: Text(item.value),
-                              ),
-                          ],
-                          validator: (v) =>
-                              v == null ? 'Choose an item type.' : null,
-                          onChanged: widget.rule != null
-                              ? null
-                              : (v) => setState(() => e.value.text = v!),
-                        )
-                      : TextFormField(
-                          controller: e.value,
-                          readOnly: e.key == 'rule_key' && widget.rule != null,
-                          keyboardType: e.key.endsWith('points')
-                              ? TextInputType.number
-                              : TextInputType.text,
-                          decoration: InputDecoration(
-                            labelText: switch (e.key) {
-                              'rule_key' => 'Rule key',
-                              'item_category' =>
-                                'Category key (e.g. usb_cable)',
-                              'base_points' =>
-                                simple
-                                    ? 'Points per accepted item'
-                                    : 'Base points',
-                              'weight_points_per_kg' =>
-                                'Optional points per kg',
-                              'max_points' => 'Maximum points per activity',
-                              'campaign_bonus_points' =>
-                                'Campaign bonus points',
-                              'effective_from' => 'Effective from',
-                              'effective_to' => 'Effective until (optional)',
-                              'campaign_start_at' =>
-                                'Campaign start (optional)',
-                              _ => 'Campaign end (optional)',
-                            },
-                          ),
-                          validator: (v) => validate(e.key, v),
-                        ),
+                  child: TextFormField(
+                    controller: e.value,
+                    readOnly:
+                        widget.rule != null &&
+                        (e.key == 'rule_key' ||
+                            (simple && e.key == 'item_category')),
+                    keyboardType: e.key.endsWith('points')
+                        ? TextInputType.number
+                        : TextInputType.text,
+                    decoration: InputDecoration(
+                      hintText:
+                          simple &&
+                              e.key == 'item_category' &&
+                              widget.rule == null
+                          ? 'e.g. Phone charger'
+                          : null,
+                      labelText: switch (e.key) {
+                        'rule_key' => 'Rule key',
+                        'item_category' =>
+                          simple
+                              ? 'Item type'
+                              : 'Category key (e.g. usb_cable)',
+                        'base_points' =>
+                          marketplace
+                              ? 'Points per RM10 spent'
+                              : simple
+                              ? 'Points per accepted item'
+                              : 'Base points',
+                        'weight_points_per_kg' => 'Optional points per kg',
+                        'max_points' => 'Maximum points per activity',
+                        'campaign_bonus_points' => 'Campaign bonus points',
+                        'effective_from' => 'Effective from',
+                        'effective_to' => 'Effective until (optional)',
+                        'campaign_start_at' => 'Campaign start (optional)',
+                        _ => 'Campaign end (optional)',
+                      },
+                    ),
+                    validator: (v) => validate(e.key, v),
+                  ),
                 ),
             if (widget.rule != null) ...[
               const SizedBox(height: 18),
@@ -941,39 +1015,12 @@ class _RuleDialogState extends State<_RuleDialog> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      widget.rule!.isActive ? 'Published' : 'Inactive',
+                      widget.rule!.isActive ? 'Active' : 'Inactive',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: widget.rule!.isActive
                             ? context.colors.green
                             : context.colors.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: changeStatus,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: widget.rule!.isActive
-                            ? context.colors.red
-                            : context.colors.green,
-                        side: BorderSide(
-                          color:
-                              (widget.rule!.isActive
-                                      ? context.colors.red
-                                      : context.colors.green)
-                                  .withValues(alpha: .35),
-                        ),
-                      ),
-                      icon: Icon(
-                        widget.rule!.isActive
-                            ? Icons.pause_circle_outline
-                            : Icons.publish_outlined,
-                        size: 20,
-                      ),
-                      label: Text(
-                        widget.rule!.isActive
-                            ? 'Deactivate rule'
-                            : 'Publish rule',
                       ),
                     ),
                   ],
@@ -991,7 +1038,7 @@ class _RuleDialogState extends State<_RuleDialog> {
     actions: [
       FilledButton(
         onPressed: save,
-        child: Text(widget.rule == null ? 'Save rule' : 'Save changes'),
+        child: Text(widget.rule == null ? 'Create rule' : 'Save changes'),
       ),
     ],
   );

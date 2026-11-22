@@ -34,17 +34,11 @@ void main() {
   }
 
   Future<void> state(WidgetTester tester, {bool active = true}) async {
-    await edit(tester);
-    final target = find.text(active ? 'Deactivate voucher' : 'Publish voucher');
-    await tester.scrollUntilVisible(
-      target,
-      150,
-      scrollable: find
-          .ancestor(of: target, matching: find.byType(Scrollable))
-          .first,
-    );
+    await tester.tap(find.byTooltip('More voucher actions'));
     await tester.pumpAndSettle();
-    await tester.tap(target);
+    await tester.tap(
+      find.text(active ? 'Deactivate voucher' : 'Activate voucher'),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -66,11 +60,15 @@ void main() {
       )) {
         expect(field.controller!.text, isEmpty);
       }
-      final key = find.byKey(const ValueKey('voucher-field-offer_key'));
-      expect(find.text('e.g. rm5_voucher'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('voucher-field-offer_key')),
+        findsNothing,
+      );
+      final key = find.byKey(const ValueKey('voucher-field-title'));
+      expect(find.text('e.g. RM5 voucher'), findsOneWidget);
       await tester.tap(key);
       await tester.pumpAndSettle();
-      expect(find.text('e.g. rm5_voucher'), findsNothing);
+      expect(find.text('e.g. RM5 voucher'), findsNothing);
       await tester.enterText(key, 'my_new_offer');
       expect(
         tester.widget<TextFormField>(key).controller!.text,
@@ -85,13 +83,12 @@ void main() {
   );
 
   testWidgets(
-    'publish new voucher confirms once and uses only administrator input',
+    'publish generates an internal key and confirms administrator input once',
     (tester) async {
       await open(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Create voucher'));
       await tester.pumpAndSettle();
       for (final entry in {
-        'offer_key': 'custom_voucher',
         'title': 'Custom RM2 voucher',
         'points_cost': '200',
         'discount_cents': '200',
@@ -109,8 +106,17 @@ void main() {
       expect(store.createdOffers, isEmpty);
       await tester.tap(find.text('Confirm publishing'));
       await tester.pumpAndSettle();
+      final generatedKey = store.createdOffers.single['offer_key'];
+      expect(
+        generatedKey,
+        matches(
+          RegExp(
+            r'^voucher_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ),
+        ),
+      );
       expect(store.createdOffers.single, {
-        'offer_key': 'custom_voucher',
+        'offer_key': generatedKey,
         'title': 'Custom RM2 voucher',
         'points_cost': 200,
         'discount_cents': 200,
@@ -133,17 +139,10 @@ void main() {
       expect(find.text('Deactivate'), findsNothing);
       await edit(tester);
       expect(find.text('Edit voucher'), findsOneWidget);
-      expect(
-        tester
-            .widget<TextField>(
-              find.descendant(
-                of: find.widgetWithText(TextFormField, 'Offer key'),
-                matching: find.byType(TextField),
-              ),
-            )
-            .readOnly,
-        true,
-      );
+      expect(find.text('Offer key'), findsNothing);
+      expect(find.text('Deactivate voucher'), findsNothing);
+      expect(find.text('Publish voucher'), findsNothing);
+      expect(find.text('Activate voucher'), findsNothing);
       expect(
         tester
             .widget<TextFormField>(
@@ -172,6 +171,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.editedOffers.single.$1.pointsCost, 500);
       expect(store.editedOffers.single.$2['points_cost'], 600);
+      expect(
+        store.editedOffers.single.$2['offer_key'],
+        store.editedOffers.single.$1.offerKey,
+      );
       expect(find.text('Voucher updated successfully!'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -201,7 +204,7 @@ void main() {
       expect(store.catalogue.single.isActive, false);
     },
   );
-  testWidgets('deactivation is inside Edit and cancellation does not write', (
+  testWidgets('deactivation is in the menu and cancellation does not write', (
     tester,
   ) async {
     await open(tester);
@@ -220,33 +223,22 @@ void main() {
     expect(find.text('Voucher deactivated successfully!'), findsOneWidget);
   });
   testWidgets(
-    'publication discards unsaved form changes only after confirmation',
+    'menu activation confirms once and does not edit voucher details',
     (tester) async {
       await open(tester, active: false);
-      await edit(tester);
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Title'),
-        'Unsaved',
-      );
-      final button = find.text('Publish voucher');
-      await tester.scrollUntilVisible(
-        button,
-        150,
-        scrollable: find
-            .ancestor(of: button, matching: find.byType(Scrollable))
-            .first,
-      );
-      await tester.tap(button);
+      await state(tester, active: false);
+      expect(find.text('Activate voucher?'), findsOneWidget);
+      expect(store.publicationChanges, isEmpty);
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Unsaved changes will be discarded.'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Confirm publishing'));
+      expect(store.publicationChanges, isEmpty);
+      await state(tester, active: false);
+      await tester.tap(find.text('Confirm activation'));
       await tester.pumpAndSettle();
       expect(store.publicationChanges.single, ('offer-1', true));
       expect(store.editedOffers, isEmpty);
       expect(store.catalogue.single.title, 'RM5 Marketplace voucher');
+      expect(find.text('Voucher activated successfully!'), findsOneWidget);
     },
   );
   testWidgets(
