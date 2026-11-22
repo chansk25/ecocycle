@@ -1,0 +1,42 @@
+{
+  "version": "bin_item_v2",
+  "labels": [
+    "computer_mouse",
+    "phone_charger",
+    "other"
+  ],
+  "supervised_subclasses": [
+    "computer_mouse",
+    "phone_charger",
+    "cable",
+    "empty",
+    "game_controller",
+    "headphones",
+    "keyboard",
+    "laptop",
+    "misc",
+    "monitor",
+    "nonphone_adapter",
+    "phone",
+    "speaker",
+    "watch"
+  ],
+  "semantic_weight": 0.25,
+  "neighbor_weight": 0,
+  "classifier_sha256": "22679fe807da9e82f5d0fddccedbbe7557731ff85485e488e57df4b955020d0c",
+  "minimum_probability": {
+    "computer_mouse": 0.85,
+    "phone_charger": 0.8
+  },
+  "minimum_semantic": {
+    "computer_mouse": 0.24,
+    "phone_charger": 0.26
+  },
+  "training_review_sha256": "aeeb213ddc6798ff892ee921836ac3d9a17ed10b32cb83e76ff915841fcbafa7",
+  "catalogue_splits_sha256": "612f71df69e8f747225d690d97f61b673e76c18cd18831f0437fa7c5f37ff69a",
+  "field_manifest_sha256": {
+    "etid": "ba72af24e57614105dbb8bcdb7f511bf3951d097c60f6a9f65ede940131c7a6e",
+    "final_field": "996f3b86424c49fbc5bee4717b430e8e4a386e31af5f1568bdcfa8001f69582f"
+  },
+  "physical_bin_validated": false
+}

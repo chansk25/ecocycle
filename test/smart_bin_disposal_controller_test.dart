@@ -27,6 +27,7 @@ void main() {
     controller.start();
     await tester.pump();
     controller.selectBin(binCode);
+    controller.selectCategory(DisposalItemCategory.mouse);
   }
 
   testWidgets(

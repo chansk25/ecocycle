@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:ecocycle/src/services/smart_bin_admin_store.dart';
 import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
+import 'package:ecocycle/src/models/smart_bin_admin_disposal.dart';
 import 'smart_bin_fixtures.dart';
 
 class MemorySmartBinAdminStore implements SmartBinAdminStore {
@@ -29,6 +30,32 @@ class MemorySmartBinAdminStore implements SmartBinAdminStore {
   final removals = <String>[];
   final writes = <Map<String, dynamic>>[];
   final now = DateTime.now().toUtc();
+  late Map<String, dynamic> review = {
+    'disposal_id': disposalId,
+    'disposal_status': 'pending',
+    'points': 0,
+    'pending_reason': 'tray_uncertain',
+  };
+  final decisions = <(bool, String?)>[];
+  @override
+  Future<MouseReviewDetail> mouseReview(String id) async =>
+      MouseReviewDetail.fromMap(review);
+  @override
+  Future<MouseReviewDetail> decideMouseReview(
+    String id, {
+    required bool approve,
+    String? reason,
+  }) async {
+    decisions.add((approve, reason));
+    review = {
+      ...review,
+      'disposal_status': approve ? 'accepted' : 'rejected',
+      'points': approve ? 100 : 0,
+      'review_note': reason,
+      'credited_basis': approve ? 'admin_review' : null,
+    };
+    return MouseReviewDetail.fromMap(review);
+  }
 
   @override
   Future<SmartBinAdminResult> load(

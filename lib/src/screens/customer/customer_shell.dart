@@ -245,6 +245,7 @@ class _CustomerShellState extends State<CustomerShell> {
         store: widget.disposalStore,
         requestedBinId: _disposalBinId,
         requestVersion: _disposalRequestVersion,
+        onViewRewards: () => _setIndex(3),
       ),
       RewardsPage(active: index == 3, store: widget.rewardStore),
       ProfilePage(

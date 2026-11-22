@@ -340,6 +340,13 @@ class RewardTransactionCard extends StatelessWidget {
                     value: t.rewardTransactionId,
                     selectable: true,
                   ),
+                  if (t.sourceType == 'smart_bin_disposal' &&
+                      t.sourceId != null)
+                    InfoRow(
+                      label: 'Disposal ID',
+                      value: t.sourceId!,
+                      selectable: true,
+                    ),
                   if (t.reversesTransactionId != null)
                     const Text(
                       'This transaction reverses an earlier movement.',

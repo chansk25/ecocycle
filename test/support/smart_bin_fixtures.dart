@@ -9,10 +9,15 @@ const customerId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 const disposalId = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
 final qrPayload = 'ecocycle:disposal:v1:$sessionId:${'a' * 64}';
 
-Map<String, dynamic> sessionRow(DateTime now, {String status = 'active'}) => {
+Map<String, dynamic> sessionRow(
+  DateTime now, {
+  String status = 'active',
+  String? category = 'computer_mouse',
+}) => {
   'qr_session_id': sessionId,
   'customer_id': customerId,
   'bin_code': binCode,
+  'declared_category': category,
   'session_status': status,
   'created_at': now.toIso8601String(),
   'expired_at': now.add(const Duration(minutes: 2)).toIso8601String(),
@@ -62,7 +67,63 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   DisposalQrSession? session;
   List<SmartBinDisposal> records = [];
   int createCount = 0, cancelCount = 0, loads = 0, lastLimit = 0;
+  final issuedCategories = <DisposalItemCategory>[];
   bool hasMore = false;
+  DisposalStationState station = const DisposalStationState(StationStage.ready);
+  final stationActions = <({String session, String kind, String request})>[];
+  final stationReads = <({String session, bool photo})>[];
+  final mouseRechecks = <String>[];
+  @override
+  Future<DisposalStationState> requestMouseRecheck(String id) async {
+    mouseRechecks.add(id);
+    station = DisposalStationState(
+      StationStage.mousePending,
+      disposalId: id,
+      points: 0,
+      pendingReason: station.pendingReason,
+      recheckStatus: 'requested',
+    );
+    return station;
+  }
+
+  Completer<DisposalStationState>? pendingStationAction;
+
+  @override
+  Future<DisposalStationState> stationState(
+    String sessionId, {
+    required bool includePhoto,
+  }) async {
+    stationReads.add((session: sessionId, photo: includePhoto));
+    return includePhoto
+        ? station
+        : DisposalStationState(
+            station.stage,
+            captureId: station.captureId,
+            detectedItem: station.detectedItem,
+            disposalId: station.disposalId,
+            points: station.points,
+            pendingReason: station.pendingReason,
+            creditedBasis: station.creditedBasis,
+            reviewNote: station.reviewNote,
+            canRecheck: station.canRecheck,
+            recheckStatus: station.recheckStatus,
+          );
+  }
+
+  @override
+  Future<DisposalStationState> requestStationAction(
+    String sessionId,
+    String kind,
+    String requestId,
+  ) async {
+    stationActions.add((session: sessionId, kind: kind, request: requestId));
+    if (pendingStationAction != null) return pendingStationAction!.future;
+    return station = DisposalStationState(
+      kind == 'capture'
+          ? StationStage.captureRequested
+          : StationStage.trayRequested,
+    );
+  }
 
   @override
   Stream<String?> get accountChanges => auth.stream;
@@ -85,11 +146,17 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   }
 
   @override
-  Future<IssuedDisposalQr> create(String bin) async {
+  Future<IssuedDisposalQr> create(
+    String bin,
+    DisposalItemCategory category,
+  ) async {
     createCount++;
+    issuedCategories.add(category);
     if (createError != null) throw createError!;
     if (creation != null) return creation!.future;
-    session = DisposalQrSession.fromMap(sessionRow(time));
+    session = DisposalQrSession.fromMap(
+      sessionRow(time, category: category.code),
+    );
     return IssuedDisposalQr(
       session: session!,
       payload: qrPayload,
@@ -102,7 +169,11 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
     cancelCount++;
     if (cancelError != null) throw cancelError!;
     session = DisposalQrSession.fromMap({
-      ...sessionRow(time, status: 'failed'),
+      ...sessionRow(
+        time,
+        status: 'failed',
+        category: session?.declaredCategory?.code,
+      ),
       'failure_reason': 'cancelled',
       'closed_at': time.toIso8601String(),
     });

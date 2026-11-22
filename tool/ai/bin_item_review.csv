@@ -1,0 +1,821 @@
+source_member,label,decision,reason,product_group
+Charger/1.png,phone_charger,keep,Compact Samsung UK wall head; USB outlet visible on another view of this unit.,charger_samsung_uk_rect
+Charger/2.png,phone_charger,keep,Compact Samsung UK wall head; USB outlet visible on another view of this unit.,charger_samsung_uk_rect
+Charger/3.png,unknown,exclude,"Isolated end face or pins, little evidence of charger function in this view.",charger_samsung_uk_rect
+Charger/4.png,unknown,exclude,"Isolated end face or pins, little evidence of charger function in this view.",charger_samsung_uk_rect
+Charger/6.png,unknown,exclude,"Isolated end face or pins, little evidence of charger function in this view.",charger_samsung_uk_rect
+Charger/7.png,phone_charger,keep,Compact Samsung UK wall head; USB outlet visible on another view of this unit.,charger_samsung_uk_rect
+Charger/8.png,phone_charger,keep,"Matched views of the compact phone-brand wall brick, same printing and pins.",charger_black_round_69
+Charger/9.png,phone_charger,keep,"Matched views of the compact phone-brand wall brick, same printing and pins.",charger_black_round_69
+Charger/10.png,phone_charger,keep,"Matched views of the compact phone-brand wall brick, same printing and pins.",charger_black_round_69
+Charger/13.png,unknown,exclude,Blank end or pins without enough distinguishing charging detail.,charger_apple_uk_tri_usb
+Charger/14.png,unknown,exclude,Blank end or pins without enough distinguishing charging detail.,charger_apple_uk_tri_usb
+Charger/15.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/18.png,phone_charger,keep,"Matched 22.5 W phone wall charger, including the outlet face.",charger_white_22w
+Charger/19.png,phone_charger,keep,"Matched 22.5 W phone wall charger, including the outlet face.",charger_white_22w
+Charger/20.png,phone_charger,keep,"Matched 22.5 W phone wall charger, including the outlet face.",charger_white_22w
+Charger/21.png,phone_charger,keep,"Matched 22.5 W phone wall charger, including the outlet face.",charger_white_22w
+Charger/23.png,phone_charger,keep,TECNO phone fast charger; matching views and red USB outlet.,charger_tecno_70w
+Charger/25.png,phone_charger,keep,TECNO phone fast charger; matching views and red USB outlet.,charger_tecno_70w
+Charger/26.png,phone_charger,keep,TECNO phone fast charger; matching views and red USB outlet.,charger_tecno_70w
+Charger/27.png,phone_charger,keep,TECNO phone fast charger; matching views and red USB outlet.,charger_tecno_70w
+Charger/29.png,phone_charger,keep,"Same aged square wall adapter shown from several angles, with a USB-A outlet.",charger_white_square_aged
+Charger/30.png,phone_charger,keep,"Same aged square wall adapter shown from several angles, with a USB-A outlet.",charger_white_square_aged
+Charger/31.png,phone_charger,keep,"Same aged square wall adapter shown from several angles, with a USB-A outlet.",charger_white_square_aged
+Charger/32.png,phone_charger,keep,"Same aged square wall adapter shown from several angles, with a USB-A outlet.",charger_white_square_aged
+Charger/33.png,phone_charger,keep,"Same aged square wall adapter shown from several angles, with a USB-A outlet.",charger_white_square_aged
+Charger/34.png,phone_charger,keep,"Same aged square wall adapter shown from several angles, with a USB-A outlet.",charger_white_square_aged
+Charger/35.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/36.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/37.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/38.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/39.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/40.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/41.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/42.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/43.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/44.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/45.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/46.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/47.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/48.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/49.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/50.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/51.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/52.png,unknown,exclude,"Fixed-lead AC/DC adapter, exact powered device or barrel/phone connector is unclear.",charger_black_dc_lead
+Charger/53.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/54.png,unknown,exclude,Only a dark UK plug and side visible; charging socket or model cannot be confirmed.,charger_unidentified_uk_black
+Charger/55.png,phone_charger,keep,Dual USB-C wall charger; wattage markings and other views confirm phone charging ports.,charger_dual_usb_45
+Charger/56.png,phone_charger,keep,Dual USB-C wall charger; wattage markings and other views confirm phone charging ports.,charger_dual_usb_45
+Charger/57.png,phone_charger,keep,Dual USB-C wall charger; wattage markings and other views confirm phone charging ports.,charger_dual_usb_45
+Charger/58.png,phone_charger,keep,Mains charger shown with a separate USB phone cable.,charger_white_a_usb_lead
+Charger/59.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/60.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/61.png,other,negative,ASUS square notebook-style brick with fixed right-angle barrel connector.,charger_asus_barrel_square
+Charger/62.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/63.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/64.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/65.png,phone_charger,keep,Compact Amazon USB wall adapter rated for portable devices.,charger_amazon_9w
+Charger/66.png,phone_charger,keep,Same complete compact USB-C wall adapter with replaceable mains plug; outlet visible in second view.,charger_removable_mains_usbc
+Charger/67.png,phone_charger,keep,Dual USB-C wall charger; wattage markings and other views confirm phone charging ports.,charger_dual_usb_45
+Charger/68.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/69.png,unknown,exclude,"Folding blades only, no identifiable USB port or rating.",charger_fold_black_unknown
+Charger/70.png,phone_charger,keep,Compact Amazon USB wall adapter rated for portable devices.,charger_amazon_9w
+Charger/71.png,other,negative,"Clarisonic personal-care appliance charging puck, dock or its dedicated lead.",charger_clarisonic_dock
+Charger/72.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/73.png,unknown,exclude,Item/section with removable plug; complete phone adapter function not visible.,charger_mains_module_unverified
+Charger/74.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/75.png,phone_charger,keep,vivo phone charger with phone brand and output markings on prong face.,charger_vivo
+Charger/76.png,phone_charger,keep,Compact wall head with explicit Qualcomm Quick Charge branding.,charger_insee_quickcharge
+Charger/77.png,unknown,exclude,Tethered AC power supply with a hidden output connector or device use not established.,charger_fixed_lead_ambiguous
+Charger/78.png,phone_charger,keep,Matched round USB wall charger with fold-side USB-A outlet.,charger_google_round
+Charger/79.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/80.png,phone_charger,keep,Dark EU mains adapter with multiple USB charging outputs.,charger_black_eu_square_usb
+Charger/81.png,phone_charger,keep,Mains charging brick and separate USB charging cable.,charger_dark_cord_flat
+Charger/82.png,unknown,exclude,"Prong side only, no USB port, phone mark or identifying detail.",charger_plain_prongs
+Charger/83.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/84.png,phone_charger,keep,Wall-mounted cylinder with visible USB-A output.,charger_black_wall_cylinder
+Charger/85.png,unknown,exclude,Specialty adapter with extra connector; USB socket alone does not establish a standard phone head.,charger_black_label_barrel
+Charger/86.png,unknown,exclude,Specialty adapter with extra connector; USB socket alone does not establish a standard phone head.,charger_black_label_barrel
+Charger/87.png,phone_charger,keep,"Bright orange folding-prong mobile wall charger, paired with phone cable or other view.",charger_orange_w_usb
+Charger/88.png,other,negative,ASUS notebook power supply with fixed DC barrel connector.,charger_asus_barrel_long
+Charger/89.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/90.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/91.png,unknown,exclude,Personal-care accessory or its dedicated USB adapter; ambiguous positive/negative for a universal USB head.,charger_clarisonic_mixed
+Charger/92.png,other,negative,ASUS square notebook-style brick with fixed right-angle barrel connector.,charger_asus_barrel_square
+Charger/93.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/94.png,phone_charger,keep,Dual USB-C wall charger; wattage markings and other views confirm phone charging ports.,charger_dual_usb_45
+Charger/95.png,other,negative,Tethered round DC connector; separate from a phone USB wall charger.,charger_dc_barrel_black
+Charger/96.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/97.png,unknown,exclude,Tethered AC power supply with a hidden output connector or device use not established.,charger_fixed_lead_ambiguous
+Charger/98.png,phone_charger,keep,Compact wall head with explicit Qualcomm Quick Charge branding.,charger_insee_quickcharge
+Charger/99.png,phone_charger,keep,"Matched Sony compact wall head, multiple mains plug or USB output views.",charger_sony_uk_usb
+Charger/100.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/101.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/102.png,phone_charger,keep,Compact folding wall head with USB outlet; also shown with separate cable.,charger_black_flat_usb
+Charger/103.png,unknown,exclude,Smooth dark rectangular object and loose lead; mains input/port not visible.,charger_black_flat_unknown
+Charger/104.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/105.png,phone_charger,keep,Mains brick present with separate phone charge cable.,charger_white_phone_lead
+Charger/106.png,phone_charger,keep,Compact Insignia wall charging cube with visible USB outlet and folding pins.,charger_insignia
+Charger/107.png,phone_charger,keep,Small Apple-style USB charging cube with flat mains pins.,charger_apple_us_cube
+Charger/108.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/109.png,phone_charger,keep,Foldable wall charging adapter marked USB Certified Charger.,charger_certified_usb_fold
+Charger/110.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/111.png,phone_charger,keep,Wall charging cube with flat mains pins and USB-A output.,charger_small_purple_usb
+Charger/112.png,other,negative,ASUS square notebook-style brick with fixed right-angle barrel connector.,charger_asus_barrel_square
+Charger/113.png,unknown,exclude,Only the pins and outline are visible.,charger_bare_pinface
+Charger/114.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/115.png,other,negative,Tethered round DC connector; separate from a phone USB wall charger.,charger_dc_barrel_black
+Charger/116.png,phone_charger,keep,vivo phone charger with phone brand and output markings on prong face.,charger_vivo
+Charger/117.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/118.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/119.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/120.png,phone_charger,keep,Mains brick present with separate phone charge cable.,charger_white_phone_lead
+Charger/121.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/122.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/123.png,phone_charger,keep,Mains brick present with separate phone charge cable.,charger_white_phone_lead
+Charger/124.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/125.png,unknown,exclude,Tethered AC power supply with a hidden output connector or device use not established.,charger_fixed_lead_ambiguous
+Charger/126.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/127.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/128.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/129.png,phone_charger,keep,Black Samsung Super Fast Charging USB-C phone head.,charger_samsung_superfast
+Charger/130.png,phone_charger,keep,Black Samsung Super Fast Charging USB-C phone head.,charger_samsung_superfast
+Charger/131.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/132.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/133.png,unknown,exclude,High-current 5.2 V supply for unspecified hardware; no USB outlet or phone evidence visible.,charger_amazon_5v_high_current
+Charger/134.png,unknown,exclude,High-current 5.2 V supply for unspecified hardware; no USB outlet or phone evidence visible.,charger_amazon_5v_high_current
+Charger/135.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/136.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/137.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/138.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/139.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/140.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/141.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/142.png,phone_charger,keep,OnePlus / DASH smartphone wall charger; recognizable markings in matched angle set.,charger_oneplus_dash
+Charger/143.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/144.png,phone_charger,keep,"Matched Sony compact wall head, multiple mains plug or USB output views.",charger_sony_uk_usb
+Charger/145.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/146.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/147.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/148.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/149.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/150.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/151.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/152.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/153.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/154.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/155.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/156.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/157.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/158.png,phone_charger,keep,EU phone-style compact charger resembling conventional USB travel head. Shape matches marked adapters.,charger_white_compact_eu
+Charger/159.png,phone_charger,keep,"UK plug USB-C PD wall charger explicitly labelled, same body in multiple views.",charger_pd_ring_uk
+Charger/160.png,phone_charger,keep,"UK plug USB-C PD wall charger explicitly labelled, same body in multiple views.",charger_pd_ring_uk
+Charger/161.png,phone_charger,keep,"UK plug USB-C PD wall charger explicitly labelled, same body in multiple views.",charger_pd_ring_uk
+Charger/162.png,phone_charger,keep,Matched round USB wall charger with fold-side USB-A outlet.,charger_google_round
+Charger/163.png,unknown,exclude,Only a flat round top with logo; function invisible in this crop.,charger_google_round
+Charger/164.png,phone_charger,keep,Matched round USB wall charger with fold-side USB-A outlet.,charger_google_round
+Charger/165.png,phone_charger,keep,Matched round USB wall charger with fold-side USB-A outlet.,charger_google_round
+Charger/166.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/167.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/168.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/169.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/170.png,phone_charger,keep,Anker multiport USB phone charger with folding prongs and matching views.,charger_anker_multi
+Charger/171.png,phone_charger,keep,Anker multiport USB phone charger with folding prongs and matching views.,charger_anker_multi
+Charger/172.png,phone_charger,keep,Anker multiport USB phone charger with folding prongs and matching views.,charger_anker_multi
+Charger/173.png,phone_charger,keep,Anker multiport USB phone charger with folding prongs and matching views.,charger_anker_multi
+Charger/174.png,phone_charger,keep,Anker multiport USB phone charger with folding prongs and matching views.,charger_anker_multi
+Charger/175.png,phone_charger,keep,"Apple USB power adapter with mains prongs, USB-A outlet or separate phone cable.",charger_apple_12w_uk
+Charger/176.png,phone_charger,keep,"Apple USB power adapter with mains prongs, USB-A outlet or separate phone cable.",charger_apple_12w_uk
+Charger/177.png,phone_charger,keep,"Apple USB power adapter with mains prongs, USB-A outlet or separate phone cable.",charger_apple_12w_uk
+Charger/178.png,phone_charger,keep,"Apple USB power adapter with mains prongs, USB-A outlet or separate phone cable.",charger_apple_12w_uk
+Charger/179.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/180.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/181.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/182.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/183.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/184.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/185.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/186.png,other,negative,"Large Apple notebook power brick with integral cable, shown wound around brick.",charger_apple_laptop_brick
+Charger/187.png,other,negative,"Large Apple notebook power brick with integral cable, shown wound around brick.",charger_apple_laptop_brick
+Charger/188.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/189.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/190.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/191.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/192.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/193.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/194.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/195.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/196.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/197.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/198.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/199.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/200.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/201.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/202.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/203.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/204.png,phone_charger,keep,"Matched Sony compact wall head, multiple mains plug or USB output views.",charger_sony_uk_usb
+Charger/205.png,phone_charger,keep,"Matched Sony compact wall head, multiple mains plug or USB output views.",charger_sony_uk_usb
+Charger/206.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/207.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/208.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/209.png,phone_charger,keep,"Huawei phone charging series; logo, markings or matching side/USB views.",charger_huawei_supercharge
+Charger/210.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/211.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/212.png,phone_charger,keep,Rounded square folding UK USB-C phone charging head in multiple views.,charger_apple_uk_pd
+Charger/213.png,unknown,exclude,Tethered AC power supply with a hidden output connector or device use not established.,charger_fixed_lead_ambiguous
+Charger/214.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/215.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/216.png,unknown,exclude,Smooth dark rectangular object and loose lead; mains input/port not visible.,charger_black_flat_unknown
+Charger/217.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/218.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/219.png,phone_charger,keep,Compact Amazon USB wall adapter rated for portable devices.,charger_amazon_9w
+Charger/220.png,phone_charger,keep,Compact Amazon USB wall adapter rated for portable devices.,charger_amazon_9w
+Charger/221.png,phone_charger,keep,Same complete compact USB-C wall adapter with replaceable mains plug; outlet visible in second view.,charger_removable_mains_usbc
+Charger/222.png,phone_charger,keep,Same complete compact USB-C wall adapter with replaceable mains plug; outlet visible in second view.,charger_removable_mains_usbc
+Charger/223.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/224.png,phone_charger,keep,"Mains head with outlet at opposite end, repeated Kyocera smartphone 5 V AC adapter views.",charger_usb_black_plug
+Charger/225.png,phone_charger,keep,"Mains head with outlet at opposite end, repeated Kyocera smartphone 5 V AC adapter views.",charger_usb_black_plug
+Charger/226.png,phone_charger,keep,"Mains head with outlet at opposite end, repeated Kyocera smartphone 5 V AC adapter views.",charger_usb_black_plug
+Charger/227.png,phone_charger,keep,"Mains head with outlet at opposite end, repeated Kyocera smartphone 5 V AC adapter views.",charger_usb_black_plug
+Charger/228.png,phone_charger,keep,"Mains head with outlet at opposite end, repeated Kyocera smartphone 5 V AC adapter views.",charger_usb_black_plug
+Charger/229.png,unknown,exclude,"Blank, featureless side; alone indistinguishable from many objects.",charger_usb_black_plug
+Charger/230.png,phone_charger,keep,"Mains head with outlet at opposite end, repeated Kyocera smartphone 5 V AC adapter views.",charger_usb_black_plug
+Charger/231.png,phone_charger,keep,"Matched flat mains-to-USB charging head and separate USB cable, outlet visible in matched view.",charger_slim_square_5v
+Charger/232.png,phone_charger,keep,"Matched flat mains-to-USB charging head and separate USB cable, outlet visible in matched view.",charger_slim_square_5v
+Charger/233.png,phone_charger,keep,"Matched flat mains-to-USB charging head and separate USB cable, outlet visible in matched view.",charger_slim_square_5v
+Charger/234.png,phone_charger,keep,"Matched flat mains-to-USB charging head and separate USB cable, outlet visible in matched view.",charger_slim_square_5v
+Charger/235.png,phone_charger,keep,"Matched flat mains-to-USB charging head and separate USB cable, outlet visible in matched view.",charger_slim_square_5v
+Charger/236.png,other,negative,USB cable in isolation; no mains charger body.,charger_cable_only
+Charger/237.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/238.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/239.png,unknown,exclude,"Dark Lenovo module, no identifiable phone USB charging outlet or phone compatibility.",charger_lenovo_unverified
+Charger/240.png,unknown,exclude,"Dark Lenovo module, no identifiable phone USB charging outlet or phone compatibility.",charger_lenovo_unverified
+Charger/241.png,phone_charger,keep,Compact Amazon USB wall adapter rated for portable devices.,charger_amazon_9w
+Charger/242.png,other,negative,"Clarisonic personal-care appliance charging puck, dock or its dedicated lead.",charger_clarisonic_dock
+Charger/243.png,other,negative,"Clarisonic personal-care appliance charging puck, dock or its dedicated lead.",charger_clarisonic_dock
+Charger/244.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/245.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/246.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/247.png,other,negative,Tethered round DC connector; separate from a phone USB wall charger.,charger_dc_barrel_black
+Charger/248.png,other,negative,Tethered round DC connector; separate from a phone USB wall charger.,charger_dc_barrel_black
+Charger/249.png,other,negative,Tethered round DC connector; separate from a phone USB wall charger.,charger_dc_barrel_black
+Charger/250.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/251.png,unknown,exclude,Fixed cable/micro connector; phone use and precise adapter model cannot be confirmed.,charger_fixed_uk_cable
+Charger/252.png,unknown,exclude,Fixed cable/micro connector; phone use and precise adapter model cannot be confirmed.,charger_fixed_uk_cable
+Charger/253.png,unknown,exclude,Fixed cable/micro connector; phone use and precise adapter model cannot be confirmed.,charger_fixed_uk_cable
+Charger/254.png,unknown,exclude,"Partial flat Sony component, detachable plug face visible; USB charging function unclear.",charger_sony_plug_partial
+Charger/255.png,unknown,exclude,"Partial flat Sony component, detachable plug face visible; USB charging function unclear.",charger_sony_plug_partial
+Charger/256.png,phone_charger,keep,UK 5 V USB wall power adapter with twin USB-A ports or matching rating plate.,charger_uk_multi_usb
+Charger/257.png,phone_charger,keep,UK 5 V USB wall power adapter with twin USB-A ports or matching rating plate.,charger_uk_multi_usb
+Charger/258.png,phone_charger,keep,UK 5 V USB wall power adapter with twin USB-A ports or matching rating plate.,charger_uk_multi_usb
+Charger/259.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/260.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/261.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/262.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/263.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/264.png,phone_charger,keep,Google USB-C wall charger and matching prong/port views or separate USB-C cable.,charger_google_wall_usbc
+Charger/265.png,phone_charger,keep,Google USB-C wall charger and matching prong/port views or separate USB-C cable.,charger_google_wall_usbc
+Charger/266.png,phone_charger,keep,Google USB-C wall charger and matching prong/port views or separate USB-C cable.,charger_google_wall_usbc
+Charger/267.png,phone_charger,keep,Google USB-C wall charger and matching prong/port views or separate USB-C cable.,charger_google_wall_usbc
+Charger/268.png,phone_charger,keep,Small Apple-style USB charging cube with flat mains pins.,charger_apple_us_cube
+Charger/269.png,phone_charger,keep,Small Apple-style USB charging cube with flat mains pins.,charger_apple_us_cube
+Charger/270.png,phone_charger,keep,Small Apple-style USB charging cube with flat mains pins.,charger_apple_us_cube
+Charger/271.png,phone_charger,keep,Small Apple-style USB charging cube with flat mains pins.,charger_apple_us_cube
+Charger/272.png,phone_charger,keep,Small Apple-style USB charging cube with flat mains pins.,charger_apple_us_cube
+Charger/273.png,phone_charger,keep,vivo phone charger with phone brand and output markings on prong face.,charger_vivo
+Charger/274.png,phone_charger,keep,Rounded USB-C phone-power wall adapter with folding blades.,charger_apple_usbc_fold
+Charger/275.png,phone_charger,keep,Rounded USB-C phone-power wall adapter with folding blades.,charger_apple_usbc_fold
+Charger/276.png,phone_charger,keep,Compact wall charger with USB-A outlet and fixed mains pins.,charger_black_usb_single
+Charger/277.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/278.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/279.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/280.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/281.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/282.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/283.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/284.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/285.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/286.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/287.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/288.png,phone_charger,keep,Small white USB portable-device wall adapter; matched outlet/prong views.,charger_white_5v_simple
+Charger/289.png,phone_charger,keep,Small white USB portable-device wall adapter; matched outlet/prong views.,charger_white_5v_simple
+Charger/290.png,phone_charger,keep,Small white USB portable-device wall adapter; matched outlet/prong views.,charger_white_5v_simple
+Charger/291.png,phone_charger,keep,Small white USB portable-device wall adapter; matched outlet/prong views.,charger_white_5v_simple
+Charger/292.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/293.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/294.png,other,negative,"Google Chromecast wired-network power adapter; Ethernet jack, dedicated lead and matching views.",charger_chromecast_ethernet
+Charger/295.png,phone_charger,keep,Amazon 5 V USB portable-device charger with model/rating text.,charger_amazon_5v
+Charger/296.png,phone_charger,keep,"Compact Samsung wall charger, visible USB-C socket and matching label side.",charger_samsung_white_eu
+Charger/297.png,phone_charger,keep,"Compact Samsung wall charger, visible USB-C socket and matching label side.",charger_samsung_white_eu
+Charger/298.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/299.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/300.png,unknown,exclude,Specialty adapter with extra connector; USB socket alone does not establish a standard phone head.,charger_black_label_barrel
+Charger/301.png,unknown,exclude,Specialty adapter with extra connector; USB socket alone does not establish a standard phone head.,charger_black_label_barrel
+Charger/302.png,phone_charger,keep,"Bright orange folding-prong mobile wall charger, paired with phone cable or other view.",charger_orange_w_usb
+Charger/303.png,unknown,exclude,Tethered ASUS-branded USB-C power supply; cannot distinguish laptop-specific brick from a phone head.,charger_asus_captive_usb
+Charger/304.png,unknown,exclude,Tethered ASUS-branded USB-C power supply; cannot distinguish laptop-specific brick from a phone head.,charger_asus_captive_usb
+Charger/305.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/306.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/307.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/308.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/309.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/310.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/311.png,unknown,exclude,Personal-care accessory or its dedicated USB adapter; ambiguous positive/negative for a universal USB head.,charger_clarisonic_mixed
+Charger/312.png,other,negative,"Clarisonic personal-care appliance charging puck, dock or its dedicated lead.",charger_clarisonic_dock
+Charger/313.png,unknown,exclude,Personal-care accessory or its dedicated USB adapter; ambiguous positive/negative for a universal USB head.,charger_clarisonic_mixed
+Charger/314.png,unknown,exclude,Tethered ASUS-branded USB-C power supply; cannot distinguish laptop-specific brick from a phone head.,charger_asus_captive_usb
+Charger/315.png,unknown,exclude,Tethered ASUS-branded USB-C power supply; cannot distinguish laptop-specific brick from a phone head.,charger_asus_captive_usb
+Charger/316.png,phone_charger,keep,Belkin UK USB-C wall charger shown from three angles.,charger_belkin_uk_usbc
+Charger/317.png,phone_charger,keep,Belkin UK USB-C wall charger shown from three angles.,charger_belkin_uk_usbc
+Charger/318.png,phone_charger,keep,Belkin UK USB-C wall charger shown from three angles.,charger_belkin_uk_usbc
+Charger/319.png,unknown,exclude,"JBL-branded or similar tethered adapter, appears to supply audio equipment; output/phone use ambiguous.",charger_jbl_fixed
+Charger/320.png,unknown,exclude,"JBL-branded or similar tethered adapter, appears to supply audio equipment; output/phone use ambiguous.",charger_jbl_fixed
+Charger/321.png,unknown,exclude,"JBL-branded or similar tethered adapter, appears to supply audio equipment; output/phone use ambiguous.",charger_jbl_fixed
+Charger/322.png,phone_charger,keep,"UK plug USB-C PD wall charger explicitly labelled, same body in multiple views.",charger_pd_ring_uk
+Charger/323.png,phone_charger,keep,"UK plug USB-C PD wall charger explicitly labelled, same body in multiple views.",charger_pd_ring_uk
+Charger/324.png,phone_charger,keep,"UK plug USB-C PD wall charger explicitly labelled, same body in multiple views.",charger_pd_ring_uk
+Charger/325.png,phone_charger,keep,Dual USB-C wall charger; wattage markings and other views confirm phone charging ports.,charger_dual_usb_45
+Charger/326.png,other,negative,Tethered round DC connector; separate from a phone USB wall charger.,charger_dc_barrel_black
+Charger/327.png,other,negative,Tethered round DC connector; separate from a phone USB wall charger.,charger_dc_barrel_black
+Charger/328.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/329.png,phone_charger,keep,LG mains USB charger alongside matching separate cable.,charger_lg_usb_wall
+Charger/330.png,phone_charger,keep,ASUS compact USB wall charger label and matching side.,charger_asus_usb_black_eu
+Charger/331.png,phone_charger,keep,ASUS compact USB wall charger label and matching side.,charger_asus_usb_black_eu
+Charger/332.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/333.png,unknown,exclude,Close-up of a USB socket; mains charging body and pins cannot be seen.,charger_port_only
+Charger/334.png,phone_charger,keep,"Black mains adapter, USB-A output clearly visible.",charger_black_wall_multi
+Charger/335.png,phone_charger,keep,"Matched Sony compact wall head, multiple mains plug or USB output views.",charger_sony_uk_usb
+Charger/336.png,phone_charger,keep,White wall charging cube photographed alongside a separate phone USB cable.,charger_square_usb_white_cable
+Charger/337.png,phone_charger,keep,White wall charging cube photographed alongside a separate phone USB cable.,charger_square_usb_white_cable
+Charger/338.png,other,negative,USB cable in isolation; no mains charger body.,charger_cable_only
+Charger/339.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/340.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/341.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/342.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/343.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/344.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/345.png,phone_charger,keep,"White PD phone charging head, prong and USB-C output views.",charger_pixel_pd_white
+Charger/346.png,phone_charger,keep,"White PD phone charging head, prong and USB-C output views.",charger_pixel_pd_white
+Charger/347.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/348.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/349.png,unknown,exclude,"Audio-accessory-branded supply; lacks phone-use evidence, even if a USB-compatible outlet is present.",charger_jbl_bose_supplies
+Charger/350.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/351.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/352.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/353.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/354.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/355.png,phone_charger,keep,"Same compact ASUS USB-A wall charger, including USB outlet and matching multiple side views.",charger_asus_usb_black_eu
+Charger/356.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/357.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/358.png,phone_charger,keep,"Samsung Adaptive Fast Charging EU phone adapter, several views.",charger_samsung_adaptive_eu
+Charger/359.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/360.png,unknown,exclude,Large smooth folding power brick; device use or outlet type not visible.,charger_white_folding_brick
+Charger/361.png,unknown,exclude,"Dark wall adapter, modular plug and no phone-specific outlet or legible rating in view.",charger_blue_ambiguous
+Charger/362.png,unknown,exclude,"Dark wall adapter, modular plug and no phone-specific outlet or legible rating in view.",charger_blue_ambiguous
+Charger/363.png,phone_charger,keep,Multiport USB wall charger with matched side text/output views.,charger_multi_usb_dark
+Charger/364.png,phone_charger,keep,Multiport USB wall charger with matched side text/output views.,charger_multi_usb_dark
+Charger/365.png,phone_charger,keep,Small white USB wall cube with USB-A output.,charger_white_small_usb_a
+Charger/366.png,unknown,exclude,"Only a black UK plug face, no identifiable phone/USB output.",charger_uk_bare_label
+Charger/367.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/368.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/369.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/370.png,phone_charger,keep,"SONY phone-format USB wall adapter, matched EU/label/outlet views.",charger_sony_eu_usb
+Charger/371.png,unknown,exclude,Large folding USB-C laptop-class wall supply; visually insufficient evidence of a phone charger.,charger_monoprice_big
+Charger/372.png,unknown,exclude,Large folding USB-C laptop-class wall supply; visually insufficient evidence of a phone charger.,charger_monoprice_big
+Charger/373.png,unknown,exclude,"Generic AC adapter regulatory face only, no identifiable phone rating/connector.",charger_black_ko
+Charger/374.png,phone_charger,keep,"ASUS portable USB wall charger, 5 V output, phone USB cable or matching outlet view.",charger_asus_5v_usb_a
+Charger/375.png,other,negative,ASUS square notebook-style brick with fixed right-angle barrel connector.,charger_asus_barrel_square
+Charger/376.png,other,negative,ASUS square notebook-style brick with fixed right-angle barrel connector.,charger_asus_barrel_square
+Charger/377.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/378.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/379.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/380.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/381.png,phone_charger,keep,"UK triangular USB wall head; matching side, pin and USB outlet views.",charger_apple_uk_tri_usb
+Charger/382.png,unknown,exclude,"JBL-branded or similar tethered adapter, appears to supply audio equipment; output/phone use ambiguous.",charger_jbl_fixed
+Charger/383.png,unknown,exclude,"JBL-branded or similar tethered adapter, appears to supply audio equipment; output/phone use ambiguous.",charger_jbl_fixed
+Charger/384.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/385.png,unknown,exclude,65 W or other fixed-lead wall supply; phone versus laptop or other host cannot be resolved.,charger_fixed_high_wattage
+Charger/386.png,phone_charger,keep,Multi-output USB-C/A wall charger; matched side/prong/outlet views.,charger_orange_multiport
+Charger/387.png,phone_charger,keep,Multi-output USB-C/A wall charger; matched side/prong/outlet views.,charger_orange_multiport
+Charger/388.png,unknown,exclude,"Google-branded large block, folding blades or featureless sides; no phone charging outlet or identifying model visible.",charger_google_white_black
+Charger/389.png,unknown,exclude,"Google-branded large block, folding blades or featureless sides; no phone charging outlet or identifying model visible.",charger_google_white_black
+Charger/390.png,unknown,exclude,"Google-branded large block, folding blades or featureless sides; no phone charging outlet or identifying model visible.",charger_google_white_black
+Charger/391.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/392.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/393.png,phone_charger,keep,Rounded USB-C phone-power wall adapter with folding blades.,charger_apple_usbc_fold
+Charger/394.png,phone_charger,keep,vivo phone charger with phone brand and output markings on prong face.,charger_vivo
+Charger/395.png,unknown,exclude,Tethered AC power supply with a hidden output connector or device use not established.,charger_fixed_lead_ambiguous
+Charger/396.png,phone_charger,keep,USB portable wall adapters with clear Quick Charge or USB-A outlet/mains pins.,charger_qc3_generic
+Charger/397.png,phone_charger,keep,USB portable wall adapters with clear Quick Charge or USB-A outlet/mains pins.,charger_qc3_generic
+Charger/398.png,phone_charger,keep,USB portable wall adapters with clear Quick Charge or USB-A outlet/mains pins.,charger_qc3_generic
+Charger/399.png,phone_charger,keep,USB portable wall adapters with clear Quick Charge or USB-A outlet/mains pins.,charger_qc3_generic
+Charger/400.png,phone_charger,keep,USB portable wall adapters with clear Quick Charge or USB-A outlet/mains pins.,charger_qc3_generic
+Charger/401.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/402.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/403.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/404.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/405.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/406.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/407.png,phone_charger,keep,Samsung phone travel charger with removable phone cable or fast-charging markings.,charger_samsung_black_travel
+Charger/408.png,other,negative,"DJI power brick with a separate output cable, not a phone wall charger.",charger_dji_power_brick
+Charger/409.png,unknown,exclude,"Fixed proprietary handset or dock connector, outside the removable USB wall-head definition.",charger_old_phone_dock_connector
+Charger/410.png,phone_charger,keep,"UK multiport 65 W GaN USB charging head, multiple views including USB outlets/model.",charger_uk_gaN
+Charger/411.png,phone_charger,keep,"UK multiport 65 W GaN USB charging head, multiple views including USB outlets/model.",charger_uk_gaN
+Charger/412.png,phone_charger,keep,"UK multiport 65 W GaN USB charging head, multiple views including USB outlets/model.",charger_uk_gaN
+Charger/413.png,unknown,exclude,Large high-power supply with fixed blades; phone-specific function/model cannot be confirmed.,charger_large_usbc_supply
+Charger/414.png,unknown,exclude,Large high-power supply with fixed blades; phone-specific function/model cannot be confirmed.,charger_large_usbc_supply
+Charger/415.png,other,negative,Only the detachable AC plug module with appliance-side AC connector; the charging electronics are absent.,charger_ac_duckhead_only
+Charger/416.png,phone_charger,keep,White slim rectangular wall head with fixed prongs and USB socket.,charger_white_skinny_wall_usb
+Mouse/001_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_001
+Mouse/001_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_001
+Mouse/002_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/002_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/002_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/002_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/002_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/002_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/002_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/002_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_002
+Mouse/003_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_003
+Mouse/003_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_003
+Mouse/003_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_003
+Mouse/003_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_003
+Mouse/004_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_004
+Mouse/004_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_004
+Mouse/004_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_004
+Mouse/004_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_004
+Mouse/004_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_004
+Mouse/004_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_004
+Mouse/005_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_005
+Mouse/005_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_005
+Mouse/005_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_005
+Mouse/005_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_005
+Mouse/005_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_005
+Mouse/006_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_006
+Mouse/006_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_006
+Mouse/006_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_006
+Mouse/006_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_006
+Mouse/006_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_006
+Mouse/006_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_006
+Mouse/007_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_007
+Mouse/007_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_007
+Mouse/007_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_007
+Mouse/007_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_007
+Mouse/008_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_008
+Mouse/008_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_008
+Mouse/008_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_008
+Mouse/008_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_008
+Mouse/009_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_009
+Mouse/009_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_009
+Mouse/010_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_010
+Mouse/010_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_010
+Mouse/010_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_010
+Mouse/011_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_011
+Mouse/011_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_011
+Mouse/012_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_012
+Mouse/013_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_013
+Mouse/013_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_013
+Mouse/013_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_013
+Mouse/013_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_013
+Mouse/014_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_014
+Mouse/014_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_014
+Mouse/014_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_014
+Mouse/014_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_014
+Mouse/014_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_014
+Mouse/014_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_014
+Mouse/014_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_014
+Mouse/015_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_09.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_10.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_11.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_12.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_13.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_14.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/015_15.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_015
+Mouse/016_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_016
+Mouse/016_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_016
+Mouse/016_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_016
+Mouse/016_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_016
+Mouse/017_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_017
+Mouse/017_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_017
+Mouse/018_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_018
+Mouse/018_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_018
+Mouse/018_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_018
+Mouse/018_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_018
+Mouse/018_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_018
+Mouse/019_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_019
+Mouse/019_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_019
+Mouse/020_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_020
+Mouse/020_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_020
+Mouse/020_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_020
+Mouse/020_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_020
+Mouse/021_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_021
+Mouse/021_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_021
+Mouse/021_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_021
+Mouse/021_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_021
+Mouse/022_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_022
+Mouse/022_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_022
+Mouse/022_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_022
+Mouse/022_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_022
+Mouse/022_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_022
+Mouse/023_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/023_09.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_023
+Mouse/024_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_024
+Mouse/024_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_024
+Mouse/024_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_024
+Mouse/024_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_024
+Mouse/025_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_025
+Mouse/025_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_025
+Mouse/025_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_025
+Mouse/025_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_025
+Mouse/025_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_025
+Mouse/026_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_026
+Mouse/026_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_026
+Mouse/026_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_026
+Mouse/026_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_026
+Mouse/027_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_027
+Mouse/027_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_027
+Mouse/028_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_028
+Mouse/030_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_030
+Mouse/030_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_030
+Mouse/030_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_030
+Mouse/030_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_030
+Mouse/031_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_031
+Mouse/031_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_031
+Mouse/031_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_031
+Mouse/031_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_031
+Mouse/031_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_031
+Mouse/031_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_031
+Mouse/031_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_031
+Mouse/032_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_032
+Mouse/032_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_032
+Mouse/032_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_032
+Mouse/032_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_032
+Mouse/032_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_032
+Mouse/033_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_033
+Mouse/034_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_034
+Mouse/034_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_034
+Mouse/034_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_034
+Mouse/034_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_034
+Mouse/035_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_035
+Mouse/036_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_036
+Mouse/036_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_036
+Mouse/036_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_036
+Mouse/037_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_037
+Mouse/038_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_038
+Mouse/038_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_038
+Mouse/039_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/039_09.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_039
+Mouse/040_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_040
+Mouse/040_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_040
+Mouse/040_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_040
+Mouse/041_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_041
+Mouse/041_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_041
+Mouse/041_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_041
+Mouse/041_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_041
+Mouse/041_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_041
+Mouse/042_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_042
+Mouse/042_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_042
+Mouse/042_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_042
+Mouse/043_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_043
+Mouse/043_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_043
+Mouse/044_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_044
+Mouse/044_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_044
+Mouse/044_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_044
+Mouse/044_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_044
+Mouse/044_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_044
+Mouse/045_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_045
+Mouse/045_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_045
+Mouse/045_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_045
+Mouse/046_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_046
+Mouse/046_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_046
+Mouse/046_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_046
+Mouse/046_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_046
+Mouse/047_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_047
+Mouse/047_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_047
+Mouse/047_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_047
+Mouse/047_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_047
+Mouse/048_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/048_09.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_048
+Mouse/049_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_049
+Mouse/049_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_049
+Mouse/050_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_050
+Mouse/050_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_050
+Mouse/050_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_050
+Mouse/050_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_050
+Mouse/050_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_050
+Mouse/052_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_052
+Mouse/052_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_052
+Mouse/052_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_052
+Mouse/052_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_052
+Mouse/052_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_052
+Mouse/053_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_053
+Mouse/053_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_053
+Mouse/053_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_053
+Mouse/053_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_053
+Mouse/054_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_054
+Mouse/054_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_054
+Mouse/054_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_054
+Mouse/054_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_054
+Mouse/054_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_054
+Mouse/056_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_056
+Mouse/056_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_056
+Mouse/056_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_056
+Mouse/056_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_056
+Mouse/056_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_056
+Mouse/056_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_056
+Mouse/056_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_056
+Mouse/057_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_057
+Mouse/057_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_057
+Mouse/057_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_057
+Mouse/057_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_057
+Mouse/057_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_057
+Mouse/058_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_058
+Mouse/058_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_058
+Mouse/058_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_058
+Mouse/058_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_058
+Mouse/058_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_058
+Mouse/058_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_058
+Mouse/060_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_060
+Mouse/060_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_060
+Mouse/060_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_060
+Mouse/060_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_060
+Mouse/061_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_061
+Mouse/061_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_061
+Mouse/061_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_061
+Mouse/061_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_061
+Mouse/062_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_062
+Mouse/062_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_062
+Mouse/062_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_062
+Mouse/062_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_062
+Mouse/063_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/063_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/063_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/063_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/063_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/063_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/063_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/063_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_063
+Mouse/064_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_09.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_10.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_11.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_12.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_13.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_14.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/064_15.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_064
+Mouse/065_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_065
+Mouse/065_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_065
+Mouse/065_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_065
+Mouse/065_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_065
+Mouse/066_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_066
+Mouse/066_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_066
+Mouse/066_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_066
+Mouse/066_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_066
+Mouse/068_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_068
+Mouse/069_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_069
+Mouse/069_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_069
+Mouse/069_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_069
+Mouse/069_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_069
+Mouse/069_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_069
+Mouse/069_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_069
+Mouse/070_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_070
+Mouse/070_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_070
+Mouse/070_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_070
+Mouse/070_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_070
+Mouse/070_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_070
+Mouse/071_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_071
+Mouse/071_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_071
+Mouse/071_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_071
+Mouse/071_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_071
+Mouse/071_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_071
+Mouse/071_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_071
+Mouse/071_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_071
+Mouse/072_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_072
+Mouse/072_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_072
+Mouse/072_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_072
+Mouse/072_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_072
+Mouse/073_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_073
+Mouse/073_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_073
+Mouse/073_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_073
+Mouse/073_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_073
+Mouse/073_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_073
+Mouse/073_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_073
+Mouse/074_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_074
+Mouse/074_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_074
+Mouse/074_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_074
+Mouse/074_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_074
+Mouse/074_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_074
+Mouse/075_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_075
+Mouse/075_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_075
+Mouse/075_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_075
+Mouse/077_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_077
+Mouse/077_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_077
+Mouse/077_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_077
+Mouse/077_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_077
+Mouse/077_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_077
+Mouse/077_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_077
+Mouse/078_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_078
+Mouse/078_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_078
+Mouse/078_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_078
+Mouse/078_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_078
+Mouse/078_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_078
+Mouse/079_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_079
+Mouse/079_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_079
+Mouse/079_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_079
+Mouse/079_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_079
+Mouse/080_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_080
+Mouse/080_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_080
+Mouse/080_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_080
+Mouse/081_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_081
+Mouse/081_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_081
+Mouse/081_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_081
+Mouse/081_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_081
+Mouse/082_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_082
+Mouse/082_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_082
+Mouse/082_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_082
+Mouse/083_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_083
+Mouse/083_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_083
+Mouse/083_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_083
+Mouse/084_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_084
+Mouse/084_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_084
+Mouse/084_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_084
+Mouse/085_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/085_09.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_085
+Mouse/086_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_086
+Mouse/086_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_086
+Mouse/086_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_086
+Mouse/086_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_086
+Mouse/086_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_086
+Mouse/086_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_086
+Mouse/087_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_087
+Mouse/087_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_087
+Mouse/087_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_087
+Mouse/087_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_087
+Mouse/087_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_087
+Mouse/087_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_087
+Mouse/087_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_087
+Mouse/088_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_088
+Mouse/088_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_088
+Mouse/088_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_088
+Mouse/088_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_088
+Mouse/088_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_088
+Mouse/089_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_089
+Mouse/089_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_089
+Mouse/089_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_089
+Mouse/090_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_090
+Mouse/090_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_090
+Mouse/090_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_090
+Mouse/090_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_090
+Mouse/090_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_090
+Mouse/091_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_091
+Mouse/091_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_091
+Mouse/091_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_091
+Mouse/092_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_092
+Mouse/092_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_092
+Mouse/092_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_092
+Mouse/092_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_092
+Mouse/092_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_092
+Mouse/093_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/093_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/093_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/093_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/093_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/093_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/093_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/093_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_093
+Mouse/094_01.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_02.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_03.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_04.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_05.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_06.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_07.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_08.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_09.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_10.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_11.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094
+Mouse/094_12.png,computer_mouse,keep,Retained from the source computer Mouse class.,mouse_094

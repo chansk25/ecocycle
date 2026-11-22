@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../models/smart_bin_disposal_data.dart';
+import '../services/smart_bin_disposal_store.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
 
@@ -121,16 +122,179 @@ class DisposalHistoryCard extends StatelessWidget {
   );
 }
 
+class MouseDisposalReceipt extends StatelessWidget {
+  const MouseDisposalReceipt({
+    super.key,
+    required this.result,
+    this.onViewRewards,
+    this.store,
+    this.onRefresh,
+  });
+
+  final DisposalStationState result;
+  final VoidCallback? onViewRewards;
+  final SmartBinDisposalStore? store;
+  final Future<void> Function()? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final rewarded = result.stage == StationStage.mouseRewarded;
+    final rejected = result.stage == StationStage.mouseRejected;
+    final message = rejected
+        ? (result.reviewNote?.trim().isNotEmpty == true
+              ? result.reviewNote!
+              : 'The administrator declined this disposal. No points were added.')
+        : rewarded
+        ? switch (result.creditedBasis) {
+            'admin_review' =>
+              'An administrator approved this disposal. Your points are in Rewards.',
+            'demo_cycle' =>
+              'The tray completed its cycle. Your points are in Rewards.',
+            'tray_empty' =>
+              'Disposal complete. The bin confirmed the tray was empty and your points are in Rewards.',
+            _ => 'Disposal complete. Your points are in Rewards.',
+          }
+        : switch (result.pendingReason) {
+            'object_present' =>
+              'The bin still saw an object on the tray. No points have been added.',
+            'reward_unavailable' || 'account_unavailable' =>
+              'Your mouse disposal was recorded. The reward needs review before points can be added.',
+            _ =>
+              'The bin could not confirm an empty tray. No points have been added.',
+          };
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          StatusBadge(
+            rewarded
+                ? '+${result.points} points'
+                : rejected
+                ? 'Review declined'
+                : 'Pending confirmation',
+            color: rewarded
+                ? AppColors.green
+                : rejected
+                ? AppColors.red
+                : AppColors.amber,
+          ),
+          const SizedBox(height: 10),
+          if (rejected && result.reviewNote?.trim().isNotEmpty == true)
+            const Text(
+              'Reason from the administrator',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          Text(message),
+          if (result.stage == StationStage.mousePending) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'An administrator can review the photos for this disposal.',
+            ),
+            if (result.recheckStatus != null)
+              Text(switch (result.recheckStatus) {
+                'requested' ||
+                'capturing' => 'The bin is taking the additional tray photo…',
+                'available' => 'The additional photo is available for review.',
+                'failed' || 'expired' =>
+                  'The additional photo was unavailable. The original disposal is still under review.',
+                _ => '',
+              }),
+            if (result.canRecheck && store != null && onRefresh != null)
+              _MouseRecheckButton(
+                store: store!,
+                disposalId: result.disposalId!,
+                onRefresh: onRefresh!,
+              ),
+          ],
+          if (rewarded && onViewRewards != null) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: onViewRewards,
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              label: const Text('View rewards'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MouseRecheckButton extends StatefulWidget {
+  const _MouseRecheckButton({
+    required this.store,
+    required this.disposalId,
+    required this.onRefresh,
+  });
+  final SmartBinDisposalStore store;
+  final String disposalId;
+  final Future<void> Function() onRefresh;
+  @override
+  State<_MouseRecheckButton> createState() => _MouseRecheckButtonState();
+}
+
+class _MouseRecheckButtonState extends State<_MouseRecheckButton> {
+  bool _busy = false;
+  String? _error;
+  Future<void> _request() async {
+    if (_busy) return;
+    final owner = widget.store.userId;
+    if (owner == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.store
+          .requestMouseRecheck(widget.disposalId)
+          .timeout(const Duration(seconds: 12));
+    } catch (_) {
+      if (mounted && widget.store.userId == owner) {
+        setState(
+          () => _error =
+              'Could not confirm the photo request. Checking the latest status…',
+        );
+      }
+    } finally {
+      if (mounted && widget.store.userId == owner) {
+        await widget.onRefresh();
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        onPressed: _busy ? null : _request,
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: Text(_busy ? 'Requesting photo…' : 'Take one more tray photo'),
+      ),
+      if (_error case final message?) Text(message),
+    ],
+  );
+}
+
 class DisposalRecordDetails extends StatelessWidget {
   const DisposalRecordDetails({
     super.key,
     required this.record,
     required this.recordedAt,
     this.verifiedAt,
+    this.receipt,
+    this.store,
+    this.onRefresh,
   });
   final SmartBinDisposal record;
   final String recordedAt;
   final String? verifiedAt;
+  final DisposalStationState? receipt;
+  final SmartBinDisposalStore? store;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +305,10 @@ class DisposalRecordDetails extends StatelessWidget {
         'This item was accepted. View Rewards for the points recorded in your wallet.',
       'reviewed' =>
         'This disposal has been reviewed. View Rewards for any points recorded.',
-      _ => 'Your item is waiting for a recognition result.',
+      _ =>
+        record.hardwareMouse
+            ? 'Your mouse disposal is waiting for confirmation.'
+            : 'Your item is waiting for a recognition result.',
     };
     return SurfaceCard(
       padding: const EdgeInsets.all(20),
@@ -184,38 +351,45 @@ class DisposalRecordDetails extends StatelessWidget {
             InfoRow(label: 'Verified', value: verifiedAt!),
           ],
           const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              color: tone.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(AppRadii.sm),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  record.disposalStatus == 'accepted'
-                      ? Icons.check_circle_outline
-                      : record.disposalStatus == 'rejected'
-                      ? Icons.cancel_outlined
-                      : Icons.info_outline,
-                  color: tone,
-                  size: 21,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    message,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Theme.of(context).colorScheme.onSurface,
-                      height: 1.5,
+          if (receipt case final result?)
+            MouseDisposalReceipt(
+              result: result,
+              store: store,
+              onRefresh: onRefresh,
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: tone.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    record.disposalStatus == 'accepted'
+                        ? Icons.check_circle_outline
+                        : record.disposalStatus == 'rejected'
+                        ? Icons.cancel_outlined
+                        : Icons.info_outline,
+                    color: tone,
+                    size: 21,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context).colorScheme.onSurface,
+                        height: 1.5,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           if (record.isDemo)
             Padding(
               padding: const EdgeInsets.only(top: 12),

@@ -1,16 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../models/smart_bin_disposal_data.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'app_notice.dart';
-
-/// Shared collection scope from the Smart Bin report, section 2.1.5.
-/// Informational guidance; this does not configure hardware or AI validation.
-const smartBinAcceptedItems = [
-  ('USB cables', Icons.usb),
-  ('Phone chargers', Icons.power_outlined),
-  ('Wired earphones', Icons.headphones_outlined),
-  ('Computer mice', Icons.mouse_outlined),
-];
 
 class SmartBinAcceptedItems extends StatelessWidget {
   const SmartBinAcceptedItems({super.key});
@@ -28,10 +21,14 @@ class SmartBinAcceptedItems extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: [
-          for (final (label, icon) in smartBinAcceptedItems)
+          for (final category in DisposalItemCategory.values)
             Chip(
-              avatar: Icon(icon, size: 17, color: context.colors.green),
-              label: Text(label, style: const TextStyle(fontSize: 12)),
+              avatar: Icon(
+                smartBinItemIcon(category.code),
+                size: 17,
+                color: context.colors.green,
+              ),
+              label: Text(category.label, style: const TextStyle(fontSize: 12)),
               backgroundColor: context.colors.field,
               side: BorderSide(color: context.colors.lineSoft),
             ),
@@ -39,7 +36,7 @@ class SmartBinAcceptedItems extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       Text(
-        'Smart Bin collection is limited to these small electronic accessories.',
+        'Choose one item per QR. For a phone charger, use the wall adapter.',
         style: TextStyle(fontSize: 12, color: context.colors.muted),
       ),
     ],

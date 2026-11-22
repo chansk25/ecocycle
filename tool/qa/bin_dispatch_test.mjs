@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
+import {clearanceDoorScenarios} from './bin_clearance_door_scenarios.mjs';
+import {clearanceAnytimeScenarios} from './bin_clearance_anytime_scenarios.mjs';
 const port=Number(process.env.ECOCYCLE_TEST_PGPORT);
 if(!Number.isInteger(port)||port<1024)throw Error('Set ECOCYCLE_TEST_PGPORT for a local disposable PostgreSQL cluster.');
 const {Client}=createRequire(import.meta.url)(process.env.ECOCYCLE_TEST_PG_MODULE||'pg');
@@ -157,4 +159,7 @@ try{
   assert.equal(await count("select count(*)::int from public.bin_clearance where bin_code='QA-FIRST' and status='completed'"),1);
   console.log('PASS completed clearance retained, a new fill cycle queues exactly one new job');
   console.log('PASS collector start, arrival, required proof, report alert and verification by authenticated telemetry');
+  await migrate('smart_bin_clearance_door_20261121');
+  await clearanceDoorScenarios({db,left,right,employee,client,actor,rpc,count,task,ids,a,b,spare,device,bin});
+  await clearanceAnytimeScenarios({db,migrate,actor,rpc,count,task,ids,a,area,booking,bin});
 }finally{for(const c of connections.reverse())await c.end();}

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:ecocycle/src/screens/admin/admin_smart_bins_page.dart';
 import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
 import 'package:ecocycle/src/models/smart_bin_admin_disposal.dart';
@@ -8,6 +9,7 @@ import 'package:ecocycle/src/widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'support/smart_bin_admin_fixtures.dart';
 import 'support/smart_bin_fixtures.dart';
@@ -50,6 +52,81 @@ void main() {
     return store;
   }
 
+  for (final approve in [false, true]) {
+    testWidgets(
+      'admin reviews a real mouse disposal and submits ${approve ? 'approval' : 'a rejection reason'}',
+      (tester) async {
+        final store = await open(tester, activity: true, narrow: !approve);
+        final photo = base64Encode(
+          img.encodeJpg(img.Image(width: 32, height: 24)),
+        );
+        store.review.addAll({
+          'before_photo_base64': photo,
+          'after_photo_base64': photo,
+          'recheck_photo_base64': photo,
+        });
+        store.rowsOverride = [
+          SmartBinAdminDisposal.fromMap({
+            ...disposalRow(store.now),
+            'disposal_status': 'pending',
+            'item_type': 'computer_mouse',
+            'location_name': 'Test bin',
+            'mouse_review': true,
+            'awarded_points': 0,
+            'reversed_points': 0,
+          }),
+        ];
+        await tester.tap(find.byTooltip('Refresh Smart Bin data'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Review disposal').hitTestable(),
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Review disposal'));
+        await tester.pumpAndSettle();
+        expect(find.text('Before the tray opened'), findsOneWidget);
+        expect(find.text('After the tray returned'), findsOneWidget);
+        expect(find.text('Additional tray photo'), findsOneWidget);
+        if (approve) {
+          await tester.ensureVisible(find.text('Approve and award 100 points'));
+          await tester.tap(find.text('Approve and award 100 points'));
+          await tester.pumpAndSettle();
+          expect(find.text('Accepted · 100 points awarded'), findsOneWidget);
+          expect(store.decisions, [(true, null)]);
+        } else {
+          await tester.ensureVisible(find.text('Reject disposal'));
+          await tester.tap(find.text('Reject disposal'));
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Submit rejection'),
+                )
+                .onPressed,
+            isNull,
+          );
+          await tester.enterText(
+            find.widgetWithText(TextField, 'Reason for rejection'),
+            'Mouse was still on tray.',
+          );
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Submit rejection'));
+          await tester.tap(find.text('Submit rejection'));
+          await tester.pumpAndSettle();
+          expect(find.text('Rejected · 0 points'), findsOneWidget);
+          expect(
+            find.textContaining('Mouse was still on tray.'),
+            findsOneWidget,
+          );
+          expect(store.decisions, [(false, 'Mouse was still on tray.')]);
+        }
+        expect(find.text('Approve and award 100 points'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   for (final narrow in [false, true]) {
     testWidgets(
       'monitoring and bin details fit ${narrow ? 'mobile dark' : 'desktop'}',
