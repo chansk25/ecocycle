@@ -275,6 +275,183 @@ ecoCycle after the dependency/name/hash preflight. Read-only postchecks verified
 both installed bodies and all 12 configuration/grant checks. See
 `docs/smart_bin_admin_reports_20261119.md` for the installation record.
 
+## Administrative review of physical mouse disposals · 22 November 2026
+
+`smart_bin_mouse_review_20261122.sql` keeps section 4.2.2's existing disposal,
+recognition and wallet attributes. The existing recognition `review_note` stores the
+administrator's explanation. New private recognition fields `reviewed_by` and
+`reviewed_at` identify the decision maker and time, `cycle_confirmed` records the
+station's acknowledgement of both actuator commands, and `credited_basis` distinguishes
+the original empty-image check, a confirmed demonstration cycle and an administrator's
+approval. Historical stations may have a null cycle acknowledgement. Each administrative
+decision is recorded in the existing audit log. The wallet's unique original disposal
+ID protects both automatic and administrative 100-point credits during concurrent retries.
+
+The new private `mouse_rephoto` table records `command_id`, unique `disposal_id`,
+`requested_at`, `claimed_at`, `finished_at` and optional JPEG `photo`. A customer
+can request one supplementary image on their pending physical mouse receipt within
+90 seconds of the original tray claim. An intervening verified customer visit or
+collector clearance ends eligibility. The device checks this binding again when
+it returns the image. The reviewer can open the original photo, post-return photo
+and supplementary image independently of the paginated admin disposal list.
+
+Only the linked demonstration bin `SB-ABC-003` starts in temporary cycle-reward mode.
+The new private `mouse_cycle_reward_bin` table holds `bin_code`, `enabled` and
+`enabled_since`. The server uses the actual actuator claim time for eligibility.
+After calibrating the installed tray, the database owner can restore empty-image
+verification immediately with:
+
+```sql
+update smart_bin_private.mouse_cycle_reward_bin
+set enabled=false where bin_code='SB-ABC-003';
+```
+
+To start another demonstration interval, set `enabled=true, enabled_since=clock_timestamp()`
+on the same row. Each receipt preserves the decision basis in force when awarded.
+
+## Mouse disposal and reward after the tray returns · 22 November 2026
+
+`smart_bin_mouse_rewards_20261122.sql` maps section 4.2.2's
+`ai_recognition` entity to `smart_bin_private.ai_recognition`. Its dictionary
+attributes are `recognition_id`, `disposal_id`, `detected_item`,
+`confidence_score`, `recognition_status`, `review_note` and `recognized_at`.
+Recognition and disposal IDs use the project's UUID keys. Confidence records
+the pre-release mouse classifier score scaled to 0–100. A successful empty
+tray check and wallet entry yields `accepted`; a case awaiting confirmation
+uses `manual_review`. The optional free-text review note is available for an
+administrator.
+
+The additional private attributes are `capture_command_id` (the matched
+pre-release capture), `after_outcome` (empty, occupied or uncertain),
+`after_photo` (the bounded JPEG from the inside camera, nullable after camera
+or station failure), and `pending_reason` (the reason automatic completion
+could not proceed). Its disposal's existing `device_event_id` holds the
+one-shot tray command ID. Device authentication and session ownership restrict
+the evidence and result. Customer history uses the existing disposal record.
+The wallet uses one existing Smart Bin earn transaction keyed by disposal ID.
+The customer's station snapshot adds the recorded points, disposal ID and
+pending reason. No public table attributes change.
+
+## Recognition of the item on the physical tray · 22 November 2026
+
+`smart_bin_tray_recognition_20261122.sql` adds one private attribute,
+`smart_bin_private.station_command.recognition`. Each successful capture can
+store its camera JPEG and a machine result together. The result contains
+`model_version`, `label` (`computer_mouse`, `phone_charger` or `unknown`) and
+`confidence` on a 0–1 scale. Historical captures can have a null result.
+The customer reads the latest capture and its match status. Only the bin's
+authenticated device can submit a prediction. A retake creates its own
+capture ID; a tray-opening command names the current matched capture.
+
+These records describe the item on the tray **before** the customer releases
+it. The section 4.2.2 post-disposal recognition entity is associated with a
+disposal ID, a 0–100 confidence score and a review result. The pre-release
+check creates no disposal, acceptance or reward record. The existing QR,
+disposal and post-disposal attribute mappings continue to apply.
+
+## Customer-declared e-waste category on a Smart Bin QR · 22 November 2026
+
+`smart_bin_qr_declared_category_20261122.sql` extends the section 4.2.2 QR
+session entity with one public attribute, `qr_code_session.declared_category`.
+For each new physical disposal QR, the customer selects `computer_mouse` or
+`phone_charger` before issuance. The latter denotes a phone's wall charger.
+These codes use the existing Smart Bin item vocabulary. Historical QR sessions
+and simulated sessions can have a null declaration.
+
+The create RPC takes `p_bin_code` and `p_declared_category`. It saves the
+declaration on the specific QR session and returns it to the customer. The
+device receives that session's declaration after successful QR verification.
+The QR still carries the existing session ID and token. A declaration records
+the customer's selection. An inspected item, its recognition result and any
+awarded points belong to their respective later stages.
+
+## Anytime clearance for the physical demonstration bin · 21 November 2026
+
+`smart_bin_clearance_anytime_20261121.sql` adds a private, database-owner
+configuration table `smart_bin_private.clearance_anytime_bin` with `bin_code`
+(foreign key to the actual bin) and `enabled`. Installation enables the
+existing physical demo bin `SB-ABC-003`. The owner can set its flag to false
+to restore normal scheduling. On installations created before that bin exists,
+the owner can register it after provisioning. No existing task, shift, trip or
+assignment is edited. There are no new public table attributes.
+
+The staff-only `bin_clearance_list` adds a derived `clearance_anytime` boolean.
+The assigned collector can start this bin's clearance on any date. Its trip
+can run alongside an operational clearance or home pickup. Operational trips
+retain their existing mutual exclusion rules. For this bin, the admin-only
+`bin_clearance_anytime_options(p_task)` returns one eligible working shift
+per collector, nearest the Malaysian calendar date, including its `work_date`.
+Admins assign the returned `schedule_id` through the existing revision-checked
+`dispatch_bin_clearance` RPC. The dated options RPC still supports choosing
+a specific shift. Demo shifts may be in the past, beyond the usual 30 days or
+past today's slot end time. Area, staff, booking capacity, occupied shifts and
+same-day collector availability continue to be checked. RFID access, proof
+and capacity verification continue through the existing clearance workflow.
+
+## Smart Bin collector RFID and clearance proof · 21 November 2026
+
+Apply `smart_bin_clearance_door_20261121.sql` after `bin_dispatch_20261118.sql`
+and deploy the matching `smart-bin-device` Edge handler. The new public
+attribute `bin_clearance.rfid_managed` identifies clearances using a provisioned
+station. The flag persists across device revocation. Completed historical tasks
+keep their original mode. Every existing clearance and Smart Bin attribute
+remains available. A managed task requires an assigned collector to start the
+trip, mark arrival, scan their registered badge, and use their phone to upload
+and save proof to the existing private `bin-clearance-proof` bucket.
+
+| Private entity | Additional attributes |
+| --- | --- |
+| `smart_bin_private.badge_key` | `singleton`, `pepper` (database-generated secret for UID fingerprints). |
+| `smart_bin_private.collector_badge` | `collector_id`, `binding_id`, `fingerprint`, `last_four`. Each collector and UID can have one current binding. |
+| `smart_bin_private.badge_change` | `change_id`, `changed_at`, `collector_id`, `binding_id`, `prior_binding_id`, `source`, `actor_user`, `db_actor`. |
+| `smart_bin_private.clearance_scan` | `device_id`, `request_id`, `scanned_at`, `fingerprint`, `authorized`, `task_id`, `binding_id`. |
+| `smart_bin_private.clearance_door_command` | `command_id`, `request_id`, `task_id`, `device_id`, `collector_id`, `binding_id`, `kind`, `created_at`, `expires_at`, `claim_request_id`, `claimed_at`, `finished_at`, `succeeded`. |
+
+The admin app uses `admin_collector_badge` and `admin_set_collector_badge`
+to inspect the final four characters, bind, replace or revoke a card. Passing a
+null UID revokes it. Database-owner initialization uses
+`smart_bin_private.owner_set_collector_badge` and records the real database
+actor with source `database_owner`. The existing private Storage policy allows
+the assigned collector to upload after the opening acknowledgement or after
+they inspect an opening with a lost acknowledgement. The collector and admin
+can read task photos. `save_bin_clearance_photo` persists the path in the
+existing `proof_path` field; `request_bin_clearance_close` requires that
+same path. `bin_clearance_door_state` returns `managed`, `stage` and `proof_path`.
+
+The device submits `clearance_scan` with a canonical hex UID and a fresh UUID
+per presentation. A valid scan permits a 15-second open command for the
+device's own bin and arrived task. `clearance_claim` takes an optional request
+UUID (the station persists it before polling) and grants each command once.
+Expired claims with no outcome appear as `unconfirmed_command`, including
+the original claim UUID, for receipt reconciliation. The collector's close
+command expires in 40 seconds. `clearance_result` records positive and negative
+firmware acknowledgements. The last unsuperseded claim accepts a delayed receipt.
+These records describe servo commands; this prototype has no door-position switch.
+After a positive close receipt the task awaits a new valid device sample with
+fill below 70% and a sampling time at or after the receipt. The original 90%
+queue threshold and admin notification `sb_bin_full` apply.
+
+## Smart Bin station capture and manual tray command · 21 November 2026
+
+`smart_bin_station_20261121.sql` extends the existing authenticated, consumed
+hardware QR flow. Section 4.2.2's public Smart Bin, QR and disposal entities
+keep all their attributes. A tray acknowledgement closes the QR session using
+its existing `closed_at` field. An uncertain actuator failure also sets
+`failure_reason=tray_command_failed`. Neither action writes an accepted
+disposal, records a detected drop, classifies an item or credits a wallet.
+
+The new private operational entity `smart_bin_private.station_command` has
+`command_id` (customer-generated UUID for safe retries), `qr_session_id`
+(parent verified session), `kind` (capture/open_tray), `created_at`,
+`expires_at` (45 seconds or the remaining session window), `claimed_at`,
+`succeeded`, `finished_at`, and `photo` (one completed JPEG, maximum 256 KiB
+per verified session). A session can have a new capture attempt after failure
+or timeout, and at most one tray attempt. A missing acknowledgement never
+redelivers a hardware command. The owner may retrieve the private photo through
+the authenticated station state RPC; no object is published by URL. Command
+and photo records follow their parent on deletion. There is no automatic
+time-based image purge in this migration.
+
 ## Smart Bin alerts on the Admin Dashboard · 18 November 2026
 
 Install `admin_dashboard_bin_alerts_20261118.sql` after the existing bin dispatch and Smart Bin notification migrations. This admin-only read projection adds no stored entity or attribute to Project 1 section 4.2.2. The existing Smart Bin directory, private device heartbeat, notification checkpoint and open clearance supply the data.
@@ -311,6 +488,7 @@ Install `bin_dispatch_20261118.sql` after the collector planning and Smart Bin n
 | proof_path | text | After submission | Private bin-clearance-proof object path under the task UUID |
 | verified_at | timestamptz | After verification | Device sample time of a qualifying reading after arrival |
 | verified_fill | numeric | After verification | Measured fill percentage confirming emptying |
+| rfid_managed | boolean | Yes | A provisioned device controls the collector door for this clearance (21 November migration). |
 
 One bin can have many historical clearances and one open clearance. One scheduled collector slot can serve one home pickup or one clearance. Every non-cancelled, non-rejected customer booking reserves capacity, including requests awaiting confirmation or assignment. Dispatch and customer booking submission acquire the same transaction lock. Malaysian customer booking and rescheduling dates span tomorrow through day 30 inclusive. Staff may schedule a bin today while the collector is available and the shift has time remaining.
 
@@ -1239,7 +1417,8 @@ profile columns. Their complete attributes are:
 
 - `smart_bin_private.device`: `device_id`, `bin_id`, `label`, `secret_hash`,
   `created_at`, `revoked_at`, `last_seen_at`, `window_started_at`, `request_count`,
-  `telemetry_sequence`, `telemetry_fill_level`, `telemetry_sampled_at`.
+  `telemetry_sequence`, `telemetry_fill_level`, `telemetry_sampled_at`,
+  `telemetry_distance_cm` (added by `smart_bin_station_distance_20261121.sql`).
 - `smart_bin_private.session_secret`: `qr_session_id`, `token_hash`.
 - `smart_bin_private.event`: `event_id`, `event_type`, `qr_session_id`,
   `device_id`, `actor_id`, `occurred_at`.
@@ -1255,6 +1434,13 @@ this deliberately strengthens the report's nullable constraint; the attribute
 and its name remain intact. Applying to existing null references fails rather
 than inventing QR sessions or deleting records. Device telemetry sequence/fill/
 UTC sample time are new operational attributes for freshness and replay checks.
+The station's authenticated `telemetry` action accepts an optional numeric
+`distance_cm` between 2 and 400 inclusive. The latest accepted sample stores
+the measured HC-SR04 distance in this private device row and writes its
+computed percentage to `public.smart_bin.fill_level` in the same transaction.
+Distance participates in the sequence/replay check. A newer percentage-only
+sample clears the device's previous distance. The customer App reads the
+percentage from the existing bin record.
 The statuses `accepted`, `rejected`, `reviewed` are reserved for future trusted
 processing; this phase has no acceptance or reward endpoint. `verified_at` on a
 disposal stays null until future evidence review accepts it.

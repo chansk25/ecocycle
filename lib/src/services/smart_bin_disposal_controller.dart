@@ -18,7 +18,7 @@ class SmartBinDisposalController extends ChangeNotifier {
   bool _refreshing = false, _refreshAgain = false;
   StreamSubscription<String?>? _auth;
   StreamSubscription<void>? _changes;
-  Timer? _timer;
+  Timer? _timer, _qrExpiry;
   String? _owner, _watchedCustomer, _payload, _currentSessionId;
   DateTime? _serverTime, _receivedAt;
   bool _disposed = false, _active = false, _trusted = false;
@@ -27,6 +27,7 @@ class SmartBinDisposalController extends ChangeNotifier {
   List<DisposalBin> bins = [];
   List<SmartBinDisposal> records = [];
   DisposalQrSession? session;
+  DisposalItemCategory? _draftCategory;
   String? selectedBinId, readError, _actionError;
   String? _requestedBinId, binSelectionNotice;
   String? get actionError => _actionError;
@@ -50,16 +51,33 @@ class SmartBinDisposalController extends ChangeNotifier {
       ? _payload
       : null;
 
+  bool get stationActive =>
+      _active && _trusted && !busy && _owner == store.userId;
+
   bool get operationOpen =>
       session?.sessionStatus == 'used' &&
       session?.closedAt == null &&
       (session?.evidenceDeadline?.isAfter(now) ?? false);
+
+  bool get categoryLocked =>
+      operationOpen ||
+      (session?.usableAt(now) == true && session?.declaredCategory != null);
+
+  bool get renewingQr =>
+      session?.binCode == selectedBinId &&
+      (session?.sessionStatus == 'active' ||
+          session?.sessionStatus == 'expired');
+
+  DisposalItemCategory? get selectedCategory => categoryLocked
+      ? session?.declaredCategory
+      : _draftCategory ?? (renewingQr ? session?.declaredCategory : null);
 
   bool get canCreate =>
       !busy &&
       !loading &&
       store.userId != null &&
       selectedBinId != null &&
+      selectedCategory != null &&
       !operationOpen;
 
   bool get canCancel =>
@@ -93,6 +111,7 @@ class SmartBinDisposalController extends ChangeNotifier {
     _owner = store.userId;
     _auth = store.accountChanges.listen((owner) {
       if (owner == _owner) return;
+      _qrExpiry?.cancel();
       _owner = owner;
       _version++;
       _changes?.cancel();
@@ -105,6 +124,7 @@ class SmartBinDisposalController extends ChangeNotifier {
       _elapsed.reset();
       session = null;
       _currentSessionId = null;
+      _draftCategory = null;
       records = [];
       bins = [];
       selectedBinId = null;
@@ -164,6 +184,13 @@ class SmartBinDisposalController extends ChangeNotifier {
     selectedBinId = id;
     if (!_canResume(session, records)) _currentSessionId = null;
     binSelectionNotice = null;
+    _publish();
+  }
+
+  void selectCategory(DisposalItemCategory category) {
+    if (busy || categoryLocked || selectedCategory == category) return;
+    _draftCategory = category;
+    _actionError = null;
     _publish();
   }
 
@@ -227,6 +254,7 @@ class SmartBinDisposalController extends ChangeNotifier {
         _payload = null;
       }
       session = snapshot.session;
+      if (categoryLocked) _draftCategory = null;
       records = snapshot.records;
       if (session?.qrSessionId != _currentSessionId) {
         _currentSessionId = _canResume(session, records)
@@ -276,6 +304,7 @@ class SmartBinDisposalController extends ChangeNotifier {
 
   Future<void> create() async {
     if (!canCreate) return;
+    _qrExpiry?.cancel();
     final version = ++_version;
     final owner = store.userId;
     // A mutation supersedes a background read; its late response must not
@@ -289,11 +318,12 @@ class SmartBinDisposalController extends ChangeNotifier {
     _publish();
     try {
       final issued = await store
-          .create(selectedBinId!)
+          .create(selectedBinId!, selectedCategory!)
           .timeout(const Duration(seconds: 15));
       if (!_valid(version, owner)) return;
       session = issued.session;
       _currentSessionId = issued.session.qrSessionId;
+      _draftCategory = null;
       // Subtract the entire request duration conservatively. A slow network
       // must never lengthen a QR's server-issued lifetime.
       _serverTime = issued.serverTime.add(requestTime.elapsed);
@@ -303,6 +333,13 @@ class SmartBinDisposalController extends ChangeNotifier {
         ..start();
       _payload = issued.payload;
       _trusted = true;
+      // Remove the inline and full-screen code at the server deadline,
+      // even between periodic ticks or while a status read is outstanding.
+      _qrExpiry = Timer(issued.session.expiredAt.difference(now), () {
+        if (_payload == null) return;
+        _payload = null;
+        _publish();
+      });
     } catch (failure) {
       if (!_valid(version, owner)) return;
       _actionError = disposalErrorMessage(failure);
@@ -372,6 +409,7 @@ class SmartBinDisposalController extends ChangeNotifier {
   List<Object?> _viewData() => [
     _currentSessionId,
     selectedBinId,
+    selectedCategory,
     binSelectionNotice,
     error,
     readError,
@@ -383,6 +421,7 @@ class SmartBinDisposalController extends ChangeNotifier {
         s.qrSessionId,
         s.customerId,
         s.binCode,
+        s.declaredCategory,
         s.sessionStatus,
         s.expiredAt,
         s.createdAt,
@@ -426,6 +465,7 @@ class SmartBinDisposalController extends ChangeNotifier {
     _version++;
     _payload = null;
     _timer?.cancel();
+    _qrExpiry?.cancel();
     _auth?.cancel();
     _changes?.cancel();
     _elapsed.stop();

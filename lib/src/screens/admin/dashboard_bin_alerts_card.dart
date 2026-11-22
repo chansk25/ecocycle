@@ -128,7 +128,14 @@ class _DashboardBinAlertsCardState extends State<DashboardBinAlertsCard> {
     try {
       final store =
           widget.clearances ?? SupabaseClearanceStore(Supabase.instance.client);
-      final task = alert.task!;
+      final rows = await store.list(alert.code);
+      final task = rows
+          .where((t) => t.id == alert.task?.id && t.status == 'queued')
+          .firstOrNull;
+      if (!mounted) return;
+      if (task == null) {
+        throw StateError('This bin is no longer waiting for assignment.');
+      }
       final shift = await Navigator.of(context).push<String>(
         StaffAppearance.route(
           context,

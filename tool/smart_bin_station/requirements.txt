@@ -1,0 +1,4 @@
+pyserial>=3.5,<4
+opencv-python>=4.8,<5
+zxing-cpp>=3.1.1,<4
+onnxruntime==1.32.0

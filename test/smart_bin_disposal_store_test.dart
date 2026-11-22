@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
 import 'package:ecocycle/src/services/smart_bin_disposal_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,6 +15,12 @@ class Fixture {
   final now = DateTime.now().toUtc();
   final requests = <http.Request>[];
   String? missing;
+  String? issuedCategory = 'phone_charger';
+  Map<String, dynamic> stationResponse = {
+    'ok': true,
+    'stage': 'ready',
+    'photo_base64': null,
+  };
   String missingCode = 'PGRST202';
   Completer<void>? pendingHistory;
   Object? acceptedItemsResponse = ['phone_charger', 'computer_mouse'];
@@ -70,13 +77,16 @@ class Fixture {
           body = [disposalRow(now)];
         case 'create_smart_bin_qr_session':
           body = {
-            ...sessionRow(now)..remove('customer_id'),
+            ...sessionRow(now, category: issuedCategory)..remove('customer_id'),
             'server_time': now.toIso8601String(),
             'qr_payload': qrPayload,
           };
         case 'cancel_smart_bin_qr_session':
         case 'logout':
           body = null;
+        case 'smart_bin_station_state':
+        case 'smart_bin_station_request':
+          body = stationResponse;
         default:
           throw StateError('Unexpected $path');
       }
@@ -114,9 +124,11 @@ void main() {
         store.bins,
         store.acceptedItems,
         store.load,
-        () => store.create(binCode),
+        () => store.create(binCode, DisposalItemCategory.charger),
         () => store.cancel(sessionId),
         () => store.detail(disposalId),
+        () => store.stationState(sessionId, includePhoto: true),
+        () => store.requestStationAction(sessionId, 'capture', 'request-id'),
       ]) {
         await expectLater(call(), throwsA(isA<DisposalException>()));
       }
@@ -147,6 +159,75 @@ void main() {
       );
     },
   );
+  test(
+    'user session reads private photo state and sends idempotent actions via RPCs',
+    () async {
+      await fixture.signIn();
+      fixture.stationResponse = {
+        'ok': true,
+        'stage': 'photo_ready',
+        'photo_base64': base64Encode([255, 216, 255, 217]),
+      };
+      final state = await store.stationState(sessionId, includePhoto: true);
+      expect(state.stage, StationStage.itemUncertain);
+      expect(state.photo, orderedEquals([255, 216, 255, 217]));
+      expect(jsonDecode(fixture.requests.last.body), {
+        'p_qr_session_id': sessionId,
+        'p_include_photo': true,
+      });
+      fixture.stationResponse = {
+        'ok': true,
+        'stage': 'tray_requested',
+        'photo_base64': null,
+      };
+      await store.requestStationAction(
+        sessionId,
+        'open_tray',
+        'persistent-request',
+      );
+      final command = fixture.requests.last;
+      expect(command.url.path, endsWith('/rpc/smart_bin_station_request'));
+      expect(command.headers['authorization'], 'Bearer ${fixture.token}');
+      expect(jsonDecode(command.body), {
+        'p_qr_session_id': sessionId,
+        'p_kind': 'open_tray',
+        'p_request_id': 'persistent-request',
+      });
+      fixture.stationResponse = {'ok': false, 'code': 'session_closed'};
+      await expectLater(
+        store.stationState(sessionId, includePhoto: false),
+        throwsA(isA<DisposalException>()),
+      );
+    },
+  );
+
+  test('station receipt requires recorded points and a disposal reference', () {
+    final row = {
+      'stage': 'mouse_rewarded',
+      'points': 100,
+      'disposal_id': disposalId,
+    };
+    expect(DisposalStationState.fromMap(row).points, 100);
+    final pending = DisposalStationState.fromMap({
+      ...row,
+      'stage': 'mouse_pending',
+      'points': 0,
+      'pending_reason': 'tray_uncertain',
+    });
+    expect(pending.pendingReason, 'tray_uncertain');
+    for (final change in [
+      {'points': null},
+      {'points': -1},
+      {'disposal_id': ''},
+      {'stage': 'mouse_pending'},
+    ]) {
+      expect(
+        () => DisposalStationState.fromMap({...row, ...change}),
+        throwsFormatException,
+      );
+    }
+  });
+
   test(
     'history and detail resolve customer through Auth user, never supplied identity',
     () async {
@@ -179,18 +260,22 @@ void main() {
   );
 
   test(
-    'creation and cancellation use exact Phase 2A contracts and no device or reward calls',
+    'creation binds the chosen category and bin to the QR and cancellation uses its session ID',
     () async {
       await fixture.signIn();
-      final qr = await store.create(binCode);
+      final qr = await store.create(binCode, DisposalItemCategory.charger);
       expect(qr.payload, qrPayload);
       expect(qr.session.customerId, customerId);
+      expect(qr.session.declaredCategory, DisposalItemCategory.charger);
       await store.cancel(sessionId);
       final rpc = fixture.requests
           .where((r) => r.url.path.contains('/rpc/'))
           .toList();
       expect(rpc.length, 2);
-      expect(jsonDecode(rpc[0].body), {'p_bin_code': binCode});
+      expect(jsonDecode(rpc[0].body), {
+        'p_bin_code': binCode,
+        'p_declared_category': 'phone_charger',
+      });
       expect(jsonDecode(rpc[1].body), {'p_qr_session_id': sessionId});
       expect(
         rpc.every(
@@ -200,6 +285,17 @@ void main() {
       );
     },
   );
+
+  test('an unbound or mismatched QR response cannot be displayed', () async {
+    await fixture.signIn();
+    for (final category in [null, 'computer_mouse']) {
+      fixture.issuedCategory = category;
+      await expectLater(
+        store.create(binCode, DisposalItemCategory.charger),
+        throwsA(isA<DisposalException>()),
+      );
+    }
+  });
 
   test(
     'all merged bin and location attributes are read without a join',
@@ -223,7 +319,7 @@ void main() {
       await fixture.signIn();
       fixture.missing = 'create_smart_bin_qr_session';
       try {
-        await store.create(binCode);
+        await store.create(binCode, DisposalItemCategory.charger);
         fail('Must not invent a QR');
       } catch (error) {
         expect(disposalErrorMessage(error), contains('not available yet'));

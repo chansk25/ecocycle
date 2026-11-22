@@ -1,9 +1,26 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+enum DisposalItemCategory {
+  mouse('computer_mouse', 'Computer mouse'),
+  charger('phone_charger', 'Phone charger');
+
+  const DisposalItemCategory(this.code, this.label);
+  final String code, label;
+
+  static DisposalItemCategory? fromCode(Object? value) =>
+      values.where((category) => category.code == value).firstOrNull;
+}
+
 /// Dictionary names map directly to camelCase; approved deviations are in the data contract.
 class DisposalQrSession {
   DisposalQrSession.fromMap(Map<String, dynamic> row)
     : qrSessionId = row['qr_session_id'] as String,
       customerId = row['customer_id'] as String,
       binCode = row['bin_code'] as String,
+      declaredCategory = DisposalItemCategory.fromCode(
+        row['declared_category'],
+      ),
       sessionStatus = row['session_status'] as String,
       expiredAt = DateTime.parse(row['expired_at'] as String),
       createdAt = DateTime.parse(row['created_at'] as String),
@@ -16,6 +33,7 @@ class DisposalQrSession {
       isDemo = row['is_demo'] as bool? ?? false;
 
   final String qrSessionId, customerId, binCode, sessionStatus;
+  final DisposalItemCategory? declaredCategory;
   final DateTime expiredAt, createdAt;
   final DateTime? verifiedAt, evidenceDeadline, closedAt;
   final String? verifiedDeviceId, verificationRequestId, failureReason;
@@ -64,12 +82,16 @@ class SmartBinDisposal {
   final DateTime? verifiedAt;
   final bool isDemo;
 
+  bool get hardwareMouse =>
+      !isDemo && recordedByDeviceId != null && itemType == 'computer_mouse';
+
   String get itemLabel => itemType == 'unclassified'
       ? 'Awaiting item recognition'
       : itemType.replaceAll('_', ' ');
 
   String get statusLabel => switch (disposalStatus) {
-    'pending' => 'Pending verification',
+    'pending' =>
+      hardwareMouse ? 'Pending confirmation' : 'Pending verification',
     'accepted' => 'Accepted',
     'rejected' => 'Rejected',
     'reviewed' => 'Reviewed',
@@ -130,6 +152,113 @@ class DisposalSnapshot {
   final DisposalQrSession? session;
   final List<SmartBinDisposal> records;
   final bool hasMore;
+}
+
+/// Customer-visible state for the latest tray capture in a verified session.
+enum StationStage {
+  ready('ready'),
+  captureRequested('capture_requested'),
+  capturing('capturing'),
+  captureFailed('capture_failed'),
+  itemMatched('item_matched'),
+  itemMismatch('item_mismatch'),
+  itemUncertain('item_uncertain'),
+  categoryMissing('category_missing'),
+  trayRequested('tray_requested'),
+  trayOpening('tray_opening'),
+  trayOpened('tray_opened'),
+  mouseRewarded('mouse_rewarded'),
+  mousePending('mouse_pending'),
+  mouseRejected('mouse_rejected'),
+  trayFailed('tray_failed'),
+  expired('expired');
+
+  const StationStage(this.wireName);
+  final String wireName;
+
+  bool get isMouseReceipt =>
+      this == mouseRewarded || this == mousePending || this == mouseRejected;
+
+  bool get terminal =>
+      isMouseReceipt ||
+      this == trayOpened ||
+      this == trayFailed ||
+      this == expired ||
+      this == categoryMissing;
+}
+
+class DisposalStationState {
+  const DisposalStationState(
+    this.stage, {
+    this.photo,
+    this.captureId,
+    this.detectedItem,
+    this.disposalId,
+    this.points,
+    this.pendingReason,
+    this.creditedBasis,
+    this.reviewNote,
+    this.canRecheck = false,
+    this.recheckStatus,
+  });
+  final StationStage stage;
+  final Uint8List? photo;
+  final String? captureId;
+  final DisposalItemCategory? detectedItem;
+  final String? disposalId, pendingReason;
+  final String? creditedBasis, reviewNote, recheckStatus;
+  final bool canRecheck;
+  final int? points;
+
+  factory DisposalStationState.fromMap(Map<String, dynamic> row) {
+    // A photo returned by an older backend has no recognition decision.
+    final stage = row['stage'] == 'photo_ready'
+        ? StationStage.itemUncertain
+        : StationStage.values
+              .where((s) => s.wireName == row['stage'])
+              .firstOrNull;
+    if (stage == null) throw const FormatException('Unknown station state');
+    final disposalId = row['disposal_id'] as String?;
+    final points = row['points'] as int?;
+    if (stage.isMouseReceipt &&
+        (disposalId == null ||
+            disposalId.isEmpty ||
+            (stage == StationStage.mouseRewarded
+                ? points == null || points <= 0
+                : points != 0))) {
+      throw const FormatException('Invalid mouse disposal receipt');
+    }
+    return DisposalStationState(
+      stage,
+      photo: decodePhoto(row['photo_base64']),
+      captureId: row['capture_id'] as String?,
+      detectedItem: DisposalItemCategory.fromCode(row['detected_item']),
+      disposalId: disposalId,
+      points: points,
+      pendingReason: row['pending_reason'] as String?,
+      creditedBasis: row['credited_basis'] as String?,
+      reviewNote: row['review_note'] as String?,
+      canRecheck:
+          stage == StationStage.mousePending && row['can_recheck'] == true,
+      recheckStatus: row['recheck_status'] as String?,
+    );
+  }
+
+  static Uint8List? decodePhoto(Object? encoded) {
+    if (encoded == null) return null;
+    const maxBytes = 256 * 1024;
+    if (encoded is! String || encoded.length > ((maxBytes + 2) ~/ 3) * 4) {
+      throw const FormatException('Invalid station photo');
+    }
+    final bytes = base64Decode(encoded);
+    if (bytes.length < 4 ||
+        bytes.length > maxBytes ||
+        bytes[0] != 0xff ||
+        bytes[1] != 0xd8) {
+      throw const FormatException('Invalid station photo');
+    }
+    return bytes;
+  }
 }
 
 DateTime? _date(dynamic value) =>

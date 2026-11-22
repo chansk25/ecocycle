@@ -32,8 +32,35 @@ DashboardBinAlert alertFixture(
 class AlertShiftStore extends Fake implements ClearanceStore {
   String? assigned;
   int writes = 0;
+  int anytimeReads = 0, datedReads = 0;
+  @override
+  Future<List<BinClearance>> list(String? bin) async => [
+    BinClearance({
+      'task_id': 'task-A',
+      'revision': 4,
+      'status': 'queued',
+      'location_name': 'Campus',
+      'bin_code': bin,
+      'clearance_anytime': bin == 'SB-ABC-003',
+    }),
+  ];
+  @override
+  Future<List<ClearanceRow>> anytimeOptions(String id) async {
+    anytimeReads++;
+    return [
+      {
+        'schedule_id': 'shift-A',
+        'time_slot': '14:00–16:00',
+        'collector_name': 'Aina',
+        'work_date': '2026-11-23',
+        'area_name': 'Segamat',
+      },
+    ];
+  }
+
   @override
   Future<List<ClearanceRow>> options(String id, DateTime date) async {
+    datedReads++;
     expect(id, 'task-A');
     return [
       {
@@ -55,6 +82,42 @@ class AlertShiftStore extends Fake implements ClearanceStore {
 }
 
 void main() {
+  testWidgets(
+    'dashboard demo assignment uses the current anytime policy and picks a collector without a date',
+    (t) async {
+      final store = AlertShiftStore();
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DashboardBinAlertsCard(
+                revision: 0,
+                clearances: store,
+                load: () async => [
+                  alertFixture('SB-ABC-003', 'Campus', 'dispatch'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Assign collector'));
+      await t.pumpAndSettle();
+      expect(store.anytimeReads, 1);
+      expect(store.datedReads, 0);
+      expect(find.byIcon(Icons.calendar_today), findsNothing);
+      expect(find.text('SB-ABC-003 · Anytime demo clearance'), findsOneWidget);
+      await t.tap(find.text('Aina'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Confirm assignment'));
+      await t.tap(find.text('Confirm assignment'));
+      await t.pumpAndSettle();
+      expect(store.assigned, 'shift-A');
+      expect(store.writes, 1);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets(
     'foreground polling removes a recovered connection and cancelling shift selection preserves the queue',
     (t) async {

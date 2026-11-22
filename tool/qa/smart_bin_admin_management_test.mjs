@@ -21,6 +21,7 @@ import {uniqueRuleScenarios} from './reward_rule_publish_unique_scenarios.mjs';
 import {activationSupportScenarios} from './reward_rule_activation_support_scenarios.mjs';
 import {acceptedItemScenarios} from './smart_bin_customer_accepted_items_scenarios.mjs';
 import {clearanceReviewScenarios} from './bin_clearance_review_scenarios.mjs';
+import {stationScenarios} from './smart_bin_station_scenarios.mjs';
 // Disposable local PostgreSQL. No hosted project, credentials or SQL execution.
 const db=new PGlite({extensions:{pgcrypto}});
 const root=new URL('../../',import.meta.url);
@@ -633,5 +634,6 @@ try {
   await activationSupportScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector});
   await acceptedItemScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector});
   await clearanceReviewScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector});
+  await stationScenarios({db,q,scalar,rpc,actor,rejects,test,root,customer,collector,bin});
   console.log(`RESULT ${passed} passed; disposable local PostgreSQL only; concurrent connections not tested.`);
 }catch(error){console.error('FAIL',error.message);process.exitCode=1;}finally{await db.close();}

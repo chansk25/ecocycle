@@ -27,6 +27,7 @@ void main() {
     controller.start();
     await tester.pump();
     controller.selectBin(binCode);
+    controller.selectCategory(DisposalItemCategory.mouse);
   }
 
   testWidgets(
@@ -101,6 +102,8 @@ void main() {
         expect(controller.canCancel, false);
         expect(store.createCount, 0);
         controller.selectBin(binCode);
+        expect(controller.canCreate, false);
+        controller.selectCategory(DisposalItemCategory.mouse);
         expect(controller.canCreate, true);
       },
     );

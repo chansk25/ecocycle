@@ -22,7 +22,7 @@ import '../../test/support/smart_bin_admin_fixtures.dart';
 import '../../test/support/schedule_fixture.dart';
 import 'preview_support.dart';
 
-class _Store implements ClearanceStore {
+class _Store extends Fake implements ClearanceStore {
   final row = <String, dynamic>{
     'task_id': 'fixture',
     'revision': 0,
@@ -50,6 +50,12 @@ class _Store implements ClearanceStore {
     },
   ];
   @override
+  Future<List<ClearanceRow>> anytimeOptions(String id) =>
+      options(id, kualaLumpurToday());
+  @override
+  Future<ClearanceDoorState> doorState(String task) async =>
+      const ClearanceDoorState(false, 'not_required', null);
+  @override
   Future<void> assign(BinClearance t, String? shift) async {
     row.addAll({
       'schedule_id': shift,
@@ -73,8 +79,12 @@ class _Store implements ClearanceStore {
   }
 
   @override
-  Future<String> upload(String id, Uint8List bytes, String extension) async =>
-      '$id/qa.$extension';
+  Future<String> upload(
+    String id,
+    Uint8List bytes,
+    String extension, {
+    String? photoId,
+  }) async => '$id/qa.$extension';
   @override
   Future<String> proofUrl(String path) => throw UnimplementedError();
 }

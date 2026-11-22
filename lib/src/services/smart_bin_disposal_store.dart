@@ -10,9 +10,19 @@ abstract class SmartBinDisposalStore {
   Future<List<DisposalBin>> bins();
   Future<List<String>> acceptedItems();
   Future<DisposalSnapshot> load({int limit = 30});
-  Future<IssuedDisposalQr> create(String binId);
+  Future<IssuedDisposalQr> create(String binId, DisposalItemCategory category);
   Future<void> cancel(String sessionId);
   Future<SmartBinDisposal?> detail(String disposalId);
+  Future<DisposalStationState> requestMouseRecheck(String disposalId);
+  Future<DisposalStationState> stationState(
+    String sessionId, {
+    required bool includePhoto,
+  });
+  Future<DisposalStationState> requestStationAction(
+    String sessionId,
+    String kind,
+    String requestId,
+  );
   Stream<void> changes(String customerId);
 }
 
@@ -107,13 +117,16 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
   }
 
   @override
-  Future<IssuedDisposalQr> create(String binId) async {
+  Future<IssuedDisposalQr> create(
+    String binId,
+    DisposalItemCategory category,
+  ) async {
     final owner = _requireUser();
     final customer = await _customer(owner);
     final result = Map<String, dynamic>.from(
       await _client.rpc(
             'create_smart_bin_qr_session',
-            params: {'p_bin_code': binId},
+            params: {'p_bin_code': binId, 'p_declared_category': category.code},
           )
           as Map,
     );
@@ -124,6 +137,7 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
     });
     final payload = result['qr_payload'] as String;
     if (session.binCode != binId ||
+        session.declaredCategory != category ||
         session.sessionStatus != 'active' ||
         !RegExp(
           '^ecocycle:disposal:v1:${session.qrSessionId}:[0-9a-f]{64}\$',
@@ -161,6 +175,45 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
         .maybeSingle();
     _checkUser(owner);
     return row == null ? null : SmartBinDisposal.fromMap(row);
+  }
+
+  @override
+  Future<DisposalStationState> requestMouseRecheck(String disposalId) =>
+      _stationRpc('request_mouse_recheck', {'p_disposal_id': disposalId});
+
+  @override
+  Future<DisposalStationState> stationState(
+    String sessionId, {
+    required bool includePhoto,
+  }) => _stationRpc('smart_bin_station_state', {
+    'p_qr_session_id': sessionId,
+    'p_include_photo': includePhoto,
+  });
+
+  @override
+  Future<DisposalStationState> requestStationAction(
+    String sessionId,
+    String kind,
+    String requestId,
+  ) => _stationRpc('smart_bin_station_request', {
+    'p_qr_session_id': sessionId,
+    'p_kind': kind,
+    'p_request_id': requestId,
+  });
+
+  Future<DisposalStationState> _stationRpc(
+    String name,
+    Map<String, dynamic> params,
+  ) async {
+    final owner = _requireUser();
+    final row = await _client.rpc<Map<String, dynamic>>(name, params: params);
+    _checkUser(owner);
+    if (row['ok'] != true) {
+      throw const DisposalException(
+        'The station could not complete this request. Refresh its status.',
+      );
+    }
+    return DisposalStationState.fromMap(row);
   }
 
   @override

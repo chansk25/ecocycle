@@ -13,6 +13,7 @@ import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/disposal_record_card.dart' show disposalItemTitle;
+import '../../widgets/admin_mouse_review.dart';
 import 'admin_smart_bin_editor.dart';
 import 'admin_smart_bin_removal_dialog.dart';
 import '../customer/smart_bin_demo_page.dart';
@@ -128,7 +129,7 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
     }
   }
 
-  Future<void> _details(Object record) async {
+  Future<void> _details(Object record, {bool review = false}) async {
     final openedOwner = data.owner;
     final openedAt = DateTime.now();
     await showEcoDialog<void>(
@@ -143,7 +144,9 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
           // Never leave another account's cached details open after sign-out.
           return EcoDialog(
             title: Text(
-              record is SmartBinDisposal
+              review
+                  ? 'Mouse disposal review'
+                  : record is SmartBinDisposal
                   ? 'Disposal details'
                   : 'Record details',
             ),
@@ -151,26 +154,46 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
             content: SizedBox(
               width: 520,
               child: allowed
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Snapshot opened ${_time(openedAt)}',
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        _RecordDetails(
-                          record: record,
-                          connected: record is DisposalBin
-                              ? data.connected(record.binCode)
-                              : null,
-                        ),
-                      ],
-                    )
+                  ? review &&
+                            record is SmartBinAdminDisposal &&
+                            record.hasMouseReview
+                        ? AdminMouseReview(
+                            record: record,
+                            store: data.store,
+                            onDecision: () => data.refresh(silent: true),
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Snapshot opened ${_time(openedAt)}',
+                                style: TextStyle(
+                                  color: context.colors.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              _RecordDetails(
+                                record: record,
+                                connected: record is DisposalBin
+                                    ? data.connected(record.binCode)
+                                    : null,
+                              ),
+                              if (record is SmartBinAdminDisposal &&
+                                  record.hasMouseReview)
+                                OutlinedButton.icon(
+                                  onPressed: () {
+                                    Navigator.of(context).pop();
+                                    _details(record, review: true);
+                                  },
+                                  icon: const Icon(
+                                    Icons.photo_library_outlined,
+                                  ),
+                                  label: const Text('View disposal photos'),
+                                ),
+                            ],
+                          )
                   : const Text(
                       'Administrator access changed. Close this window and sign in again.',
                     ),
@@ -792,6 +815,14 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                     color: context.colors.green,
                     fontWeight: FontWeight.w700,
                   ),
+                ),
+              if (record is SmartBinAdminDisposal &&
+                  record.hasMouseReview &&
+                  record.disposalStatus == 'pending')
+                OutlinedButton.icon(
+                  onPressed: () => _details(record, review: true),
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('Review disposal'),
                 ),
               if (record is DisposalBin)
                 if (data.connected(record.binCode) case final connected?)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../widgets/staff_interactions.dart';
@@ -11,6 +12,8 @@ import '../../services/error_messages.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_widgets.dart';
 import '../customer/smart_bin_navigation_page.dart';
+import '../admin/collector_badges_page.dart';
+import '../collector/clearance_door_panel.dart';
 
 class BinClearanceLink extends StatelessWidget {
   const BinClearanceLink({
@@ -107,17 +110,66 @@ class BinClearancePage extends StatefulWidget {
   State<BinClearancePage> createState() => _BinClearancePageState();
 }
 
-class _BinClearancePageState extends State<BinClearancePage> {
+class _BinClearancePageState extends State<BinClearancePage>
+    with WidgetsBindingObserver {
   late final store =
       widget.store ?? SupabaseClearanceStore(Supabase.instance.client);
-  late Future<List<BinClearance>> result = store.list(widget.bin);
+  late Future<List<BinClearance>> result = _load();
   late bool history = widget.history;
   String? busy, error;
   final photos = <String, (Uint8List, String)>{};
   final uploaded = <String, String>{};
+  int _refreshVersion = 0, _loadVersion = 0;
+  bool _reading = false, _waitingForSensor = false, _foreground = true;
+  Timer? _poll;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _poll = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (_foreground &&
+          _waitingForSensor &&
+          !_reading &&
+          busy == null &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(refresh());
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground && mounted && busy == null && !_reading) {
+      unawaited(refresh());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<List<BinClearance>> _load() async {
+    final version = ++_loadVersion;
+    _reading = true;
+    try {
+      final rows = await store.list(widget.bin);
+      if (mounted && version == _loadVersion) {
+        _waitingForSensor = rows.any((t) => t.status == 'awaiting_reading');
+      }
+      return rows;
+    } finally {
+      if (mounted && version == _loadVersion) _reading = false;
+    }
+  }
+
   Future<void> refresh() async {
-    final next = store.list(widget.bin);
+    final next = _load();
     setState(() {
+      _refreshVersion++;
       result = next;
     });
     try {
@@ -273,8 +325,9 @@ class _BinClearancePageState extends State<BinClearancePage> {
       VoidCallback action, {
       bool enabled = true,
       bool secondary = false,
+      List<Widget>? into,
     }) {
-      controls.add(
+      (into ?? controls).add(
         secondary
             ? OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
@@ -312,7 +365,7 @@ class _BinClearancePageState extends State<BinClearancePage> {
         Icons.play_arrow,
         () => run(t, () => store.advance(t, 'start')),
         enabled:
-            row['clearance_anytime'] == true ||
+            t.canStartAnytime ||
             row['work_date'] == scheduleDate(kualaLumpurToday()),
       );
     }
@@ -337,12 +390,14 @@ class _BinClearancePageState extends State<BinClearancePage> {
         () => run(t, () => store.advance(t, 'arrive')),
       );
     }
+    final legacyReport = <Widget>[];
     if (!admin && t.status == 'arrived') {
       button(
         photo == null ? 'Add empty bin photo' : 'Change photo',
         Icons.photo_camera_outlined,
         () => pick(t),
         secondary: photo != null,
+        into: legacyReport,
       );
       button(
         'Submit emptying report',
@@ -358,6 +413,7 @@ class _BinClearancePageState extends State<BinClearancePage> {
           uploaded.remove(t.id);
         }),
         enabled: photo != null,
+        into: legacyReport,
       );
     }
     if (row['proof_path'] != null) {
@@ -428,10 +484,11 @@ class _BinClearancePageState extends State<BinClearancePage> {
               semanticsValue: '$fill%',
             ),
           ],
-          if (!admin &&
-              t.status == 'assigned' &&
-              row['work_date'] != scheduleDate(kualaLumpurToday()))
-            const Text('Start on your scheduled day.'),
+          if (!admin && t.status == 'assigned')
+            if (t.canStartAnytime)
+              const Text('Demo bin. You can start this clearance at any time.')
+            else if (row['work_date'] != scheduleDate(kualaLumpurToday()))
+              const Text('Start on your scheduled day.'),
           if (t.status == 'awaiting_reading')
             const Padding(
               padding: EdgeInsets.only(top: 10),
@@ -449,6 +506,22 @@ class _BinClearancePageState extends State<BinClearancePage> {
           if (photo != null) ...[
             const SizedBox(height: 8),
             Image.memory(photo.$1, height: 110, fit: BoxFit.contain),
+          ],
+          if (!admin && t.status == 'arrived') ...[
+            const SizedBox(height: 12),
+            ClearanceDoorPanel(
+              key: ValueKey((t.id, row['collector_id'])),
+              task: t,
+              store: store,
+              pickPhoto: widget.pickPhoto,
+              refreshVersion: _refreshVersion,
+              onClosed: refresh,
+              manualActions: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: legacyReport,
+              ),
+            ),
           ],
           if (busy == t.id) const LinearProgressIndicator(),
           if (controls.isNotEmpty) ...[
@@ -498,6 +571,20 @@ class _BinClearancePageState extends State<BinClearancePage> {
               ? 'Collector shifts shared with home pickups'
               : 'Clear the assigned bin and record your visit',
         ),
+        if (widget.admin)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              icon: const Icon(Icons.badge_outlined),
+              label: const Text('Collector RFID cards'),
+              onPressed: () => Navigator.of(context).push<void>(
+                StaffAppearance.route(
+                  context,
+                  builder: (_) => CollectorBadgesPage(store: store),
+                ),
+              ),
+            ),
+          ),
         if (widget.taskId == null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -575,14 +662,14 @@ class ClearanceAssignmentPage extends StatefulWidget {
 class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
   late DateTime day = kualaLumpurToday();
   String? selected;
-  late Future<List<ClearanceRow>> options = widget.store.options(
-    widget.task.id,
-    day,
-  );
+  late Future<List<ClearanceRow>> options = available();
+  Future<List<ClearanceRow>> available() => widget.task.canStartAnytime
+      ? widget.store.anytimeOptions(widget.task.id)
+      : widget.store.options(widget.task.id, day);
   void load(DateTime date) => setState(() {
     day = date;
     selected = null;
-    options = widget.store.options(widget.task.id, day);
+    options = available();
   });
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -592,24 +679,26 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
       children: [
         ScreenTitle(
           title: widget.task.location,
-          subtitle:
-              '${widget.task.code} · Available shifts in this service area',
+          subtitle: widget.task.canStartAnytime
+              ? '${widget.task.code} · Anytime demo clearance'
+              : '${widget.task.code} · Available shifts in this service area',
         ),
         const SizedBox(height: 16),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.calendar_today),
-          label: Text(formatDay(day)),
-          onPressed: () async {
-            final today = kualaLumpurToday();
-            final date = await showDatePicker(
-              context: context,
-              firstDate: today,
-              lastDate: today.add(const Duration(days: 30)),
-              initialDate: day.isBefore(today) ? today : day,
-            );
-            if (date != null && mounted) load(date);
-          },
-        ),
+        if (!widget.task.canStartAnytime)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.calendar_today),
+            label: Text(formatDay(day)),
+            onPressed: () async {
+              final today = kualaLumpurToday();
+              final date = await showDatePicker(
+                context: context,
+                firstDate: today,
+                lastDate: today.add(const Duration(days: 30)),
+                initialDate: day.isBefore(today) ? today : day,
+              );
+              if (date != null && mounted) load(date);
+            },
+          ),
         const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -618,7 +707,9 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Slots needed for existing home bookings are reserved, including bookings awaiting assignment.',
+                widget.task.canStartAnytime
+                    ? 'Choose a collector. Their available shift reserves the assignment, and they can start the demo at any time.'
+                    : 'Slots needed for existing home bookings are reserved, including bookings awaiting assignment.',
                 style: TextStyle(color: context.colors.muted, height: 1.45),
               ),
             ),
@@ -644,9 +735,11 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
             }
             final rows = snap.data!;
             if (rows.isEmpty) {
-              return const SurfaceCard(
+              return SurfaceCard(
                 child: Text(
-                  'No free shifts. Choose another date or publish more collector coverage for this area.',
+                  widget.task.canStartAnytime
+                      ? 'No free collector shifts. Publish an available shift for this service area.'
+                      : 'No free shifts. Choose another date or publish more collector coverage for this area.',
                 ),
               );
             }
@@ -673,14 +766,27 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
                             : Icons.radio_button_off,
                       ),
                       title: Text(
-                        '${row['time_slot']}  ·  ${row['collector_name']}',
+                        widget.task.canStartAnytime
+                            ? '${row['collector_name']}'
+                            : '${row['time_slot']}  ·  ${row['collector_name']}',
                         style: TextStyle(
                           color: context.colors.ink,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       subtitle: Text(
-                        [row['area_name'], row['vehicle_no']]
+                        [
+                              if (widget.task.canStartAnytime) ...[
+                                if (DateTime.tryParse(
+                                      row['work_date']?.toString() ?? '',
+                                    )
+                                    case final date?)
+                                  formatDay(date),
+                                row['time_slot'],
+                              ],
+                              row['area_name'],
+                              row['vehicle_no'],
+                            ]
                             .whereType<String>()
                             .where((part) => part.isNotEmpty)
                             .join(' · '),

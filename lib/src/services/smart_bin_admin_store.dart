@@ -87,6 +87,12 @@ abstract class SmartBinAdminStore {
   Future<void> archiveBin(DisposalBin expected);
   Future<void> deleteBin(DisposalBin expected);
   Future<void> restoreBin(DisposalBin expected);
+  Future<MouseReviewDetail> mouseReview(String disposalId);
+  Future<MouseReviewDetail> decideMouseReview(
+    String disposalId, {
+    required bool approve,
+    String? reason,
+  });
 
   /// Bins match code/location/address. Disposal browsing adds customer/item/ID
   /// search through the admin RPC; QR sessions use an exact customer UUID.
@@ -189,6 +195,41 @@ class SupabaseSmartBinAdminStore implements SmartBinAdminStore {
     _checkOwner(owner);
     if (role != 'admin') throw _denied;
     return owner;
+  }
+
+  @override
+  Future<MouseReviewDetail> mouseReview(String disposalId) =>
+      _reviewRpc('admin_mouse_review_detail', disposalId, const {});
+
+  @override
+  Future<MouseReviewDetail> decideMouseReview(
+    String disposalId, {
+    required bool approve,
+    String? reason,
+  }) => _reviewRpc('admin_decide_mouse_review', disposalId, {
+    'p_decision': approve ? 'approve' : 'reject',
+    'p_reason': approve ? null : reason?.trim(),
+  });
+
+  Future<MouseReviewDetail> _reviewRpc(
+    String rpc,
+    String disposalId,
+    Map<String, dynamic> params,
+  ) async {
+    final owner = await _admin();
+    final row = await _client
+        .rpc<Map<String, dynamic>>(
+          rpc,
+          params: {'p_disposal_id': disposalId, ...params},
+        )
+        .timeout(const Duration(seconds: 25));
+    _checkOwner(owner);
+    if (row['disposal_id'] != disposalId) {
+      throw const SmartBinAdminException(
+        'The review could not be confirmed. Reload the disposal.',
+      );
+    }
+    return MouseReviewDetail.fromMap(row);
   }
 
   Future<SmartBinConnectionSnapshot> _connections(
