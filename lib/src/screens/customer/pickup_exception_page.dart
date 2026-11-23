@@ -50,9 +50,12 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
     _refresh();
   }
 
-  void _refresh() => setState(() {
-    _case = store.customerDetails(widget.bookingId);
-  });
+  Future<void> _refresh() {
+    setState(() {
+      _case = store.customerDetails(widget.bookingId);
+    });
+    return waitForPageRead(_case!);
+  }
 
   Future<void> _respond(String action) async {
     String? note;
@@ -197,6 +200,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return AppPage(
+            onRefresh: _refresh,
             maxWidth: 540,
             children: [
               SurfaceCard(
@@ -215,6 +219,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
             return const Center(child: AppLoadingIndicator());
           }
           return AppPage(
+            onRefresh: _refresh,
             maxWidth: 540,
             children: const [
               SurfaceCard(child: Text('No visit exception was found.')),
@@ -227,6 +232,7 @@ class _PickupExceptionPageState extends State<PickupExceptionPage> {
   );
 
   Widget _content(PickupExceptionCase visit) => AppPage(
+    onRefresh: _refresh,
     maxWidth: 540,
     children: [
       ScreenTitle(

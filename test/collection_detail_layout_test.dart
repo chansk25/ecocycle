@@ -72,7 +72,8 @@ class DetailBookingStore implements BookingStore {
 
 class DetailAppraisalStore implements AppraisalStore {
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async => [];
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async =>
+      [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

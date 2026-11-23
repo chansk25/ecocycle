@@ -372,6 +372,15 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     }
     final position = _position;
     final routeGps = position != null && _routeGps(position);
+    Future<void> refreshRoute() async {
+      if (_routing || _loadingGps) return;
+      if (routeGps) {
+        await _requestRoute(position.point);
+      } else {
+        await _startGps();
+      }
+    }
+
     final precise = position != null && _preciseGps(position);
     final guidance = routeGps
         ? _route?.guidanceAt(
@@ -408,15 +417,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
         actions: [
           IconButton(
             tooltip: 'Refresh route',
-            onPressed: _routing || _loadingGps
-                ? null
-                : () {
-                    if (routeGps) {
-                      unawaited(_requestRoute(position.point));
-                    } else {
-                      unawaited(_startGps());
-                    }
-                  },
+            onPressed: _routing || _loadingGps ? null : refreshRoute,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -607,130 +608,138 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
             ),
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: size.maxHeight * .40),
-              child: SingleChildScrollView(
-                child: SafeArea(
-                  top: false,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    color: context.colors.panel,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.bin.locationName,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.bin.binCode,
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                        if (widget.bin.address.trim().isNotEmpty)
+              child: RefreshIndicator(
+                onRefresh: refreshRoute,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: ClampingScrollPhysics(),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      color: context.colors.panel,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            widget.bin.address.trim(),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            widget.bin.locationName,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.bin.binCode,
                             style: TextStyle(
                               color: context.colors.muted,
                               fontSize: 12,
                             ),
                           ),
-                        const SizedBox(height: 10),
-                        Text(
-                          _nearBin
-                              ? 'Check the bin sign and entrance to complete your journey.'
-                              : routeVisible && !_routing
-                              ? _navigating
-                                    ? '${precise ? '' : 'Approx. '}${_distance(guidance.remainingMeters)} remaining · about ${guidance.etaMinutes} min'
-                                    : '${precise ? '' : 'Approx. '}${_distance(_route!.distanceMeters)} · about ${_route!.etaMinutes} min'
-                              : 'Road distance and ETA appear when a route is available.',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Current location · Driving route · ETA excludes traffic',
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 11,
-                          ),
-                        ),
-                        if (position != null &&
-                            position.accuracyMeters.isFinite &&
-                            position.accuracyMeters >= 0)
+                          if (widget.bin.address.trim().isNotEmpty)
+                            Text(
+                              widget.bin.address.trim(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.colors.muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          const SizedBox(height: 10),
                           Text(
-                            'Location accuracy: ±${position.accuracyMeters.round()} m',
+                            _nearBin
+                                ? 'Check the bin sign and entrance to complete your journey.'
+                                : routeVisible && !_routing
+                                ? _navigating
+                                      ? '${precise ? '' : 'Approx. '}${_distance(guidance.remainingMeters)} remaining · about ${guidance.etaMinutes} min'
+                                      : '${precise ? '' : 'Approx. '}${_distance(_route!.distanceMeters)} · about ${_route!.etaMinutes} min'
+                                : 'Road distance and ETA appear when a route is available.',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Current location · Driving route · ETA excludes traffic',
                             style: TextStyle(
                               color: context.colors.muted,
                               fontSize: 11,
                             ),
                           ),
-                        if (position != null && !routeGps)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 6),
-                            child: Text(
-                              'Check device Location and browser permissions, then retry. '
-                              'A phone may provide a more precise location.',
-                              style: TextStyle(fontSize: 12),
+                          if (position != null &&
+                              position.accuracyMeters.isFinite &&
+                              position.accuracyMeters >= 0)
+                            Text(
+                              'Location accuracy: ±${position.accuracyMeters.round()} m',
+                              style: TextStyle(
+                                color: context.colors.muted,
+                                fontSize: 11,
+                              ),
                             ),
-                          ),
-                        if (_locationError != null ||
-                            (position != null && !_routeGps(position)))
-                          TextButton.icon(
-                            onPressed: _loadingGps ? null : _startGps,
-                            icon: const Icon(Icons.my_location, size: 18),
-                            label: const Text('Retry location'),
-                          ),
-                        if (_routeError != null && routeGps)
-                          TextButton.icon(
-                            onPressed: _routing
-                                ? null
-                                : () => _requestRoute(position.point),
-                            icon: const Icon(Icons.refresh, size: 18),
-                            label: const Text('Retry route'),
-                          ),
-                        const SizedBox(height: 10),
-                        if (!_navigating) ...[
+                          if (position != null && !routeGps)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6),
+                              child: Text(
+                                'Check device Location and browser permissions, then retry. '
+                                'A phone may provide a more precise location.',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          if (_locationError != null ||
+                              (position != null && !_routeGps(position)))
+                            TextButton.icon(
+                              onPressed: _loadingGps ? null : _startGps,
+                              icon: const Icon(Icons.my_location, size: 18),
+                              label: const Text('Retry location'),
+                            ),
+                          if (_routeError != null && routeGps)
+                            TextButton.icon(
+                              onPressed: _routing
+                                  ? null
+                                  : () => _requestRoute(position.point),
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: const Text('Retry route'),
+                            ),
+                          const SizedBox(height: 10),
+                          if (!_navigating) ...[
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                key: const ValueKey('bin-start-navigation'),
+                                onPressed:
+                                    precise &&
+                                        routeVisible &&
+                                        !_routing &&
+                                        !_nearBin
+                                    ? _startNavigation
+                                    : null,
+                                icon: const Icon(Icons.navigation_outlined),
+                                label: const Text('Start navigation'),
+                              ),
+                            ),
+                            if (routeVisible && !precise) ...[
+                              const SizedBox(height: 6),
+                              const Text(
+                                'Waiting for more accurate GPS to start navigation.',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                          ],
                           SizedBox(
                             width: double.infinity,
-                            child: FilledButton.icon(
-                              key: const ValueKey('bin-start-navigation'),
-                              onPressed:
-                                  precise &&
-                                      routeVisible &&
-                                      !_routing &&
-                                      !_nearBin
-                                  ? _startNavigation
-                                  : null,
-                              icon: const Icon(Icons.navigation_outlined),
-                              label: const Text('Start navigation'),
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: Text(
+                                _navigating
+                                    ? 'End navigation'
+                                    : 'Close preview',
+                              ),
                             ),
                           ),
-                          if (routeVisible && !precise) ...[
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Waiting for more accurate GPS to start navigation.',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
                         ],
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: Text(
-                              _navigating ? 'End navigation' : 'Close preview',
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

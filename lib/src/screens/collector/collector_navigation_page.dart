@@ -539,110 +539,128 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
               child: Material(
                 elevation: 6,
                 color: context.colors.panel,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(17, 13, 17, 13),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.job.customerName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 17,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        widget.job.pickupAddress,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: context.colors.muted),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
+                child: RefreshIndicator(
+                  onRefresh: () async {
+                    if (_routing || _taskClosed || _arriving) return;
+                    if (routeGpsReady) {
+                      await _requestRoute(position.point);
+                    } else {
+                      await _startGps();
+                    }
+                  },
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(17, 13, 17, 13),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            AppIcons.route,
-                            size: 18,
-                            color: routeMetricsReady
-                                ? context.colors.green
-                                : context.colors.muted,
+                          Text(
+                            widget.job.customerName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 17,
+                            ),
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              _taskClosed
-                                  ? 'Close navigation and check your tasks.'
-                                  : routeMetricsReady
-                                  ? '${preciseGpsReady ? '' : 'Approx. '}${_distanceText(guidance.remainingMeters)} remaining · about ${guidance.etaMinutes} min'
-                                  : _routing
-                                  ? 'Updating road route...'
-                                  : _routeError ?? 'Road guidance unavailable',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                          const SizedBox(height: 3),
+                          Text(
+                            widget.job.pickupAddress,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: context.colors.muted),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Icon(
+                                AppIcons.route,
+                                size: 18,
+                                color: routeMetricsReady
+                                    ? context.colors.green
+                                    : context.colors.muted,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _taskClosed
+                                      ? 'Close navigation and check your tasks.'
+                                      : routeMetricsReady
+                                      ? '${preciseGpsReady ? '' : 'Approx. '}${_distanceText(guidance.remainingMeters)} remaining · about ${guidance.etaMinutes} min'
+                                      : _routing
+                                      ? 'Updating road route...'
+                                      : _routeError ??
+                                            'Road guidance unavailable',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (position != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'GPS accuracy about +/-${position.accuracyMeters.round()} m · '
+                              'Route estimate excludes traffic',
+                              style: TextStyle(
+                                color: context.colors.muted,
+                                fontSize: 11,
                               ),
                             ),
-                          ),
+                          ],
+                          if (_taskClosed) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                child: const Text('Close navigation'),
+                              ),
+                            ),
+                          ] else if (widget.onMarkArrival != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              _arrivalHint,
+                              style: TextStyle(
+                                color: context.colors.muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _nearPickup && !_arriving
+                                    ? _markArrival
+                                    : null,
+                                icon: const Icon(AppIcons.checkCircle),
+                                label: Text(
+                                  _nearPickup
+                                      ? 'Mark arrival at pickup'
+                                      : 'Mark arrival available within 200 m',
+                                ),
+                              ),
+                            ),
+                            if (_demoArrivalEnabled) ...[
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: _arriving
+                                      ? null
+                                      : _confirmDemoArrival,
+                                  icon: const Icon(AppIcons.science),
+                                  label: const Text('Demo: mark arrival'),
+                                ),
+                              ),
+                            ],
+                          ],
                         ],
                       ),
-                      if (position != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'GPS accuracy about +/-${position.accuracyMeters.round()} m · '
-                          'Route estimate excludes traffic',
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                      if (_taskClosed) ...[
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('Close navigation'),
-                          ),
-                        ),
-                      ] else if (widget.onMarkArrival != null) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          _arrivalHint,
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: _nearPickup && !_arriving
-                                ? _markArrival
-                                : null,
-                            icon: const Icon(AppIcons.checkCircle),
-                            label: Text(
-                              _nearPickup
-                                  ? 'Mark arrival at pickup'
-                                  : 'Mark arrival available within 200 m',
-                            ),
-                          ),
-                        ),
-                        if (_demoArrivalEnabled) ...[
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: _arriving ? null : _confirmDemoArrival,
-                              icon: const Icon(AppIcons.science),
-                              label: const Text('Demo: mark arrival'),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),

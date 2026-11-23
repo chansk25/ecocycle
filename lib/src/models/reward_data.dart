@@ -1,3 +1,10 @@
+typedef PendingPurchase = ({
+  String orderId,
+  int points,
+  DateTime? eligibleAt,
+  bool held,
+});
+
 // Snake_case database attributes map directly to camelCase; see the dictionary.
 class RewardAccount {
   RewardAccount.fromMap(Map<String, dynamic> m)
@@ -5,11 +12,23 @@ class RewardAccount {
       customerId = m['customer_id'] as String,
       totalPoints = m['total_points'] as int,
       lifetimeEarnedPoints = m['lifetime_earned_points'] as int?,
+      pendingPurchases = [
+        for (final r in m['pending_purchases'] as List? ?? const [])
+          (
+            orderId: r['order_id'] as String,
+            points: r['points'] as int,
+            eligibleAt: DateTime.tryParse(
+              r['eligible_at'] as String? ?? '',
+            )?.toLocal(),
+            held: r['held'] == true,
+          ),
+      ],
       tierLevel = m['tier_level'] as String,
       updatedAt = DateTime.parse(m['updated_at'] as String),
       displayName = m['display_name'] as String? ?? 'Customer';
   final String rewardAccountId, customerId, tierLevel, displayName;
   final int totalPoints;
+  final List<PendingPurchase> pendingPurchases;
 
   /// Derived by the server from the full ledger; null before the RPC update.
   final int? lifetimeEarnedPoints;

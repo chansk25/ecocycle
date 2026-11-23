@@ -92,6 +92,25 @@ class BinClearanceLink extends StatelessWidget {
   );
 }
 
+enum DispatchView {
+  unassigned('Needs assignment'),
+  working('In progress'),
+  history('History');
+
+  const DispatchView(this.label);
+  final String label;
+  bool includes(BinClearance task) => switch (this) {
+    DispatchView.unassigned => task.status == 'queued',
+    DispatchView.working => task.pendingForCollector,
+    DispatchView.history => task.history,
+  };
+}
+
+bool canStartClearance(BinClearance task) =>
+    task.status == 'assigned' &&
+    (task.canStartAnytime ||
+        task.row['work_date'] == scheduleDate(kualaLumpurToday()));
+
 class BinClearancePage extends StatefulWidget {
   const BinClearancePage({
     super.key,
@@ -101,9 +120,11 @@ class BinClearancePage extends StatefulWidget {
     this.store,
     this.history = false,
     this.pickPhoto,
+    this.initialView = DispatchView.unassigned,
   });
   final bool admin, history;
   final String? bin, taskId;
+  final DispatchView initialView;
   final ClearanceStore? store;
   final Future<XFile?> Function(ImageSource)? pickPhoto;
   @override
@@ -116,6 +137,9 @@ class _BinClearancePageState extends State<BinClearancePage>
       widget.store ?? SupabaseClearanceStore(Supabase.instance.client);
   late Future<List<BinClearance>> result = _load();
   late bool history = widget.history;
+  late DispatchView dispatchView = widget.history
+      ? DispatchView.history
+      : widget.initialView;
   String? busy, error;
   final photos = <String, (Uint8List, String)>{};
   final uploaded = <String, String>{};
@@ -364,9 +388,7 @@ class _BinClearancePageState extends State<BinClearancePage>
         'Start clearance',
         Icons.play_arrow,
         () => run(t, () => store.advance(t, 'start')),
-        enabled:
-            t.canStartAnytime ||
-            row['work_date'] == scheduleDate(kualaLumpurToday()),
+        enabled: canStartClearance(t),
       );
     }
     if (!admin && ['assigned', 'en_route'].contains(t.status)) {
@@ -563,6 +585,11 @@ class _BinClearancePageState extends State<BinClearancePage>
       ],
     ),
     body: AppPage(
+      onRefresh: widget.admin
+          ? null
+          : () async {
+              if (busy == null && !_reading) await refresh();
+            },
       maxWidth: 840,
       children: [
         ScreenTitle(
@@ -591,12 +618,20 @@ class _BinClearancePageState extends State<BinClearancePage>
             child: Wrap(
               spacing: 8,
               children: [
-                for (final v in [false, true])
-                  ChoiceChip(
-                    label: Text(v ? 'History' : 'Open'),
-                    selected: v == history,
-                    onSelected: (_) => setState(() => history = v),
-                  ),
+                if (widget.admin)
+                  for (final view in DispatchView.values)
+                    ChoiceChip(
+                      label: Text(view.label),
+                      selected: view == dispatchView,
+                      onSelected: (_) => setState(() => dispatchView = view),
+                    )
+                else
+                  for (final v in [false, true])
+                    ChoiceChip(
+                      label: Text(v ? 'History' : 'Open'),
+                      selected: v == history,
+                      onSelected: (_) => setState(() => history = v),
+                    ),
               ],
             ),
           ),
@@ -623,6 +658,8 @@ class _BinClearancePageState extends State<BinClearancePage>
             final rows = snap.data!.where(
               (t) => widget.taskId != null
                   ? t.id == widget.taskId
+                  : widget.admin
+                  ? dispatchView.includes(t)
                   : t.history == history,
             );
             if (rows.isEmpty) {

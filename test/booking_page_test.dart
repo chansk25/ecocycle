@@ -105,7 +105,11 @@ class _MemoryAppraisalStore implements AppraisalStore {
     required String model,
   }) async => [];
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async => quotes;
+  Future<AppraisalRecord> savedAppraisal(String id) async =>
+      quotes.firstWhere((r) => r.appraisalId == id);
+  @override
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async =>
+      quotes.skip(offset).take(limit).toList();
   @override
   Future<AppraisalRecord> preview(AppraisalSubmission submission) async =>
       quote;
@@ -359,6 +363,85 @@ void main() {
         isNotNull,
       );
       expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'pulling availability preserves a draft and clears only a newly full slot',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      final store = _MemoryBookingStore();
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: BookingPage(
+              active: true,
+              requestedQuote: makeQuote(),
+              accountStore: _MemoryAccountStore(),
+              appraisalStore: _MemoryAppraisalStore(),
+              bookingStore: store,
+              onBooked: (_) {},
+              onOpenProfile: () {},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await tapVisible(t, find.byKey(const Key('booking-date')));
+      await tapAfterNotice(t, find.text('OK'));
+      await t.pumpAndSettle();
+      final chip = find.widgetWithText(ChoiceChip, '09:00 - 11:00');
+      await tapVisible(t, chip);
+      final address = find.byKey(const Key('booking-address'));
+      await t.scrollUntilVisible(
+        address,
+        -320,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.enterText(address, 'New address for this booking only');
+      t.testTextInput.hide();
+      Future<void> pullAvailability() async {
+        final list = find.byType(Scrollable).first;
+        t.state<ScrollableState>(list).position.jumpTo(0);
+        await t.pumpAndSettle();
+        await t.dragFrom(const Offset(130, 150), const Offset(0, 420));
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(chip, 300, scrollable: list);
+        await t.pumpAndSettle();
+      }
+
+      await pullAvailability();
+      expect(t.widget<ChoiceChip>(chip).selected, isTrue);
+      store.availabilityError = Exception('offline');
+      await pullAvailability();
+      expect(t.widget<ChoiceChip>(chip).selected, isTrue);
+      expect(t.widget<ChoiceChip>(chip).onSelected, isNull);
+      store.availabilityError = null;
+      await pullAvailability();
+      expect(t.widget<ChoiceChip>(chip).selected, isTrue);
+      expect(t.widget<ChoiceChip>(chip).onSelected, isNotNull);
+      store.slots[0] = const SlotAvailability(
+        slot: '09:00-11:00',
+        capacity: 1,
+        available: 0,
+        booked: 1,
+      );
+      await pullAvailability();
+      expect(t.widget<ChoiceChip>(chip).selected, isFalse);
+      expect(t.widget<ChoiceChip>(chip).onSelected, isNull);
+      await t.scrollUntilVisible(
+        address,
+        -300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        t.widget<TextFormField>(address).controller!.text,
+        'New address for this booking only',
+      );
+      expect(store.itemId, isNull);
     },
   );
 

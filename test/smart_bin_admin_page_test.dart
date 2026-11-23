@@ -1,3 +1,4 @@
+import 'collector_clearance_indicator_test.dart' show CollectorClearanceFixture;
 import 'dart:async';
 import 'dart:convert';
 import 'package:ecocycle/src/screens/admin/admin_smart_bins_page.dart';
@@ -17,6 +18,7 @@ import 'support/smart_bin_fixtures.dart';
 void main() {
   Future<MemorySmartBinAdminStore> open(
     WidgetTester tester, {
+    CollectorClearanceFixture? clearances,
     bool activity = false,
     bool narrow = false,
     bool dark = false,
@@ -44,7 +46,10 @@ void main() {
         home: Scaffold(
           body: activity
               ? AdminSmartBinDisposalsPage(store: store)
-              : AdminSmartBinsPage(store: store),
+              : AdminSmartBinsPage(
+                  store: store,
+                  clearanceStore: clearances ?? CollectorClearanceFixture(),
+                ),
         ),
       ),
     );
@@ -53,7 +58,7 @@ void main() {
   }
 
   testWidgets(
-    'desktop Add bin sits to the right of filters and clearances follows pagination',
+    'desktop Add bin sits to the right of filters and dispatch precedes the directory search',
     (tester) async {
       await open(tester);
       final add = find.byKey(const ValueKey('admin-add-bin'));
@@ -68,18 +73,45 @@ void main() {
         lessThan(2),
       );
       final clearance = find.byKey(const ValueKey('admin-bin-clearances'));
-      await tester.scrollUntilVisible(
-        clearance,
-        400,
-        scrollable: find.byType(Scrollable).first,
-      );
       expect(
-        tester.getRect(clearance).top,
-        greaterThan(tester.getRect(find.text('Next')).bottom),
+        tester.getRect(clearance).bottom,
+        lessThan(tester.getRect(find.byType(TextField).first).top),
       );
     },
   );
 
+  testWidgets(
+    'dispatch count opens the unassigned queue and working filter includes sensor waits',
+    (t) async {
+      final store = CollectorClearanceFixture()
+        ..states = [
+          'queued',
+          'queued',
+          'assigned',
+          'awaiting_reading',
+          'completed',
+        ];
+      await open(t, clearances: store);
+      expect(find.text('2 need assignment'), findsOneWidget);
+      expect(find.text('1 in progress · 1 awaiting sensor'), findsOneWidget);
+      await t.tap(find.text('View unassigned (2)'));
+      await t.pumpAndSettle();
+      expect(find.text('Bin 1'), findsOneWidget);
+      expect(find.text('Bin 3'), findsNothing);
+      await t.tap(find.widgetWithText(ChoiceChip, 'In progress'));
+      await t.pumpAndSettle();
+      expect(find.text('Bin 3'), findsOneWidget);
+      expect(find.text('Bin 4'), findsOneWidget);
+      expect(find.text('Bin 1'), findsNothing);
+      await t.tap(find.widgetWithText(ChoiceChip, 'History'));
+      await t.pumpAndSettle();
+      expect(find.text('Bin 5'), findsOneWidget);
+      store.states = ['completed'];
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('No bins awaiting assignment'), findsOneWidget);
+    },
+  );
   for (final approve in [false, true]) {
     testWidgets(
       'admin reviews a real mouse disposal and submits ${approve ? 'approval' : 'a rejection reason'}',

@@ -1,3 +1,4 @@
+import '../../widgets/history_preview.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import '../../models/collector_schedule.dart' show kualaLumpurToday;
 import '../../services/admin_store.dart';
 import '../../services/document_store.dart';
 import '../../services/operational_report_pdf.dart';
+import '../../services/operational_report_section.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
@@ -86,10 +88,18 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     _reload();
   }
 
+  void _loadPeriod() {
+    // A section can be off-screen or on another tab when its request fails.
+    // Attach an error listener immediately; FutureBuilder and export still
+    // receive the original result (including its error) when they await it.
+    _summary = _store.reportSummary(_period.start, _period.end)..ignore();
+    _smartBinSummary = _store.smartBinReportSummary(_period.start, _period.end)
+      ..ignore();
+  }
+
   void _reload() => setState(() {
-    _summary = _store.reportSummary(_period.start, _period.end);
-    _smartBinSummary = _store.smartBinReportSummary(_period.start, _period.end);
-    _audit = _store.loadAudit();
+    _loadPeriod();
+    _audit = _store.loadAudit()..ignore();
   });
 
   void _message(String text) => AppNotice.show(context, text);
@@ -97,8 +107,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   void _choosePreset(String key) => setState(() {
     _presetKey = key;
     _period = _preset(key);
-    _summary = _store.reportSummary(_period.start, _period.end);
-    _smartBinSummary = _store.smartBinReportSummary(_period.start, _period.end);
+    _loadPeriod();
   });
 
   Future<void> _pickRange() async {
@@ -116,11 +125,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     setState(() {
       _presetKey = 'custom';
       _period = picked;
-      _summary = _store.reportSummary(_period.start, _period.end);
-      _smartBinSummary = _store.smartBinReportSummary(
-        _period.start,
-        _period.end,
-      );
+      _loadPeriod();
     });
   }
 
@@ -192,17 +197,26 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     }
   }
 
-  Future<void> _downloadReport() async {
+  Future<void> _downloadReport([OperationalReportSection? section]) async {
     if (_busyExport != null) return;
     final selected = _period,
         summary = _summary!,
         smart = _smartBinSummary!,
         owner = _store.currentUserId;
-    setState(() => _busyExport = 'pdf');
+    setState(
+      () => _busyExport = section == null ? 'pdf' : 'pdf-${section.slug}',
+    );
     try {
-      final collection = await summary, bins = await smart;
+      final collection =
+          section == null || section.group == ReportGroup.collection
+          ? await summary
+          : null;
+      final bins = section?.group == ReportGroup.collection
+          ? null
+          : await smart;
       if (!mounted || _store.currentUserId != owner) return;
       final bytes = await buildOperationalReportPdf(
+        section: section,
         collection: collection,
         smartBins: bins,
         from: selected.start,
@@ -210,7 +224,10 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
         generatedAt: _today,
       );
       if (!mounted || _store.currentUserId != owner) return;
-      final name = _fileName('overview', selected).replaceAll('.csv', '.pdf');
+      final name = _fileName(
+        section?.slug ?? 'overview',
+        selected,
+      ).replaceAll('.csv', '.pdf');
       await _documents.saveAndOpen(name, bytes, 'application/pdf');
     } catch (error) {
       if (mounted) {
@@ -222,6 +239,25 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
       if (mounted) setState(() => _busyExport = null);
     }
   }
+
+  Widget _sectionDownload(OperationalReportSection section) => Tooltip(
+    message: 'Download ${section.title} (PDF)',
+    child: OutlinedButton.icon(
+      key: ValueKey('report-pdf-${section.slug}'),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 38),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+      ),
+      onPressed: _busyExport == null ? () => _downloadReport(section) : null,
+      icon: _busyExport == 'pdf-${section.slug}'
+          ? const SizedBox.square(
+              dimension: 15,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.file_download_outlined, size: 17),
+      label: const Text('PDF'),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => AppPage(
@@ -264,48 +300,82 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
       ),
       const SizedBox(height: 18),
       if (_view != 'audit') ...[
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (final entry in _presets.entries)
-              ChoiceChip(
-                label: Text(entry.value),
-                selected: _presetKey == entry.key,
-                onSelected: (_) => _choosePreset(entry.key),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                runSpacing: 10,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Report period',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '$_periodLabel · Malaysia time',
+                        style: TextStyle(
+                          color: context.colors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_view == 'reports')
+                    FilledButton.icon(
+                      key: const Key('download-visual-report'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: _busyExport == null
+                          ? () => _downloadReport()
+                          : null,
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: Text(
+                        _busyExport == 'pdf'
+                            ? 'Preparing report…'
+                            : 'Download full report (PDF)',
+                      ),
+                    ),
+                ],
               ),
-            ActionChip(
-              key: const Key('custom-period'),
-              avatar: const Icon(AppIcons.calendar, size: 16),
-              label: Text(_presetKey == 'custom' ? _periodLabel : 'Custom'),
-              onPressed: _pickRange,
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '$_periodLabel · Malaysia time',
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 14),
-      ],
-      if (_view == 'reports') ...[
-        Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton.icon(
-            key: const Key('download-visual-report'),
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-            onPressed: _busyExport == null ? _downloadReport : null,
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            label: Text(
-              _busyExport == 'pdf'
-                  ? 'Preparing report…'
-                  : 'Download report (PDF)',
-            ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final entry in _presets.entries)
+                    ChoiceChip(
+                      label: Text(entry.value),
+                      selected: _presetKey == entry.key,
+                      onSelected: (_) => _choosePreset(entry.key),
+                    ),
+                  ActionChip(
+                    key: const Key('custom-period'),
+                    avatar: const Icon(AppIcons.calendar, size: 16),
+                    label: Text(
+                      _presetKey == 'custom' ? _periodLabel : 'Custom',
+                    ),
+                    onPressed: _pickRange,
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 22),
+      ],
+      if (_view == 'reports') ...[
         FutureBuilder<ReportSummary>(
           future: _summary,
           builder: (context, snapshot) {
@@ -318,7 +388,10 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
               );
             }
             if (!snapshot.hasData) return const AdminLoading();
-            return AdminCollectionMarketReport(summary: snapshot.data!);
+            return AdminCollectionMarketReport(
+              summary: snapshot.data!,
+              download: _sectionDownload,
+            );
           },
         ),
         const SizedBox(height: 18),
@@ -344,7 +417,10 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
               );
             }
             if (!snapshot.hasData) return const AdminLoading();
-            return AdminSmartBinReport(summary: snapshot.data!);
+            return AdminSmartBinReport(
+              summary: snapshot.data!,
+              download: _sectionDownload,
+            );
           },
         ),
         const SizedBox(height: 18),
@@ -488,74 +564,69 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                       : 'No recent actions match your filters.',
                 );
               }
-              return Column(
-                children: [
-                  for (final entry in entries)
-                    ListTile(
-                      onTap: () => showEcoDialog<void>(
-                        context: context,
-                        builder: (_) => EcoDialog(
-                          title: const Text('Audit details'),
-                          content: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                entry.summary,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              InfoRow(label: 'Person', value: entry.actorLabel),
-                              InfoRow(
-                                label: 'Role',
-                                value: entry.actorRole ?? 'Not recorded',
-                              ),
-                              InfoRow(
-                                label: 'Recorded',
-                                value: formatDayTime(entry.createdAt),
-                              ),
-                              InfoRow(label: 'Action', value: entry.action),
-                              InfoRow(
-                                label: 'Record type',
-                                value: entry.targetType,
-                              ),
-                              if (entry.targetId != null)
-                                InfoRow(
-                                  label: 'Record reference',
-                                  value: entry.targetId!,
-                                  selectable: true,
-                                ),
-                            ],
+              return HistoryPreview(
+                key: ValueKey((_auditSearch, _auditFilter)),
+                items: entries,
+                itemBuilder: (entry) => ListTile(
+                  onTap: () => showEcoDialog<void>(
+                    context: context,
+                    builder: (_) => EcoDialog(
+                      title: const Text('Audit details'),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            entry.summary,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          actions: [
-                            FilledButton(
-                              onPressed: () => Navigator.of(
-                                context,
-                                rootNavigator: true,
-                              ).pop(),
-                              child: const Text('Got it'),
+                          const SizedBox(height: 16),
+                          InfoRow(label: 'Person', value: entry.actorLabel),
+                          InfoRow(
+                            label: 'Role',
+                            value: entry.actorRole ?? 'Not recorded',
+                          ),
+                          InfoRow(
+                            label: 'Recorded',
+                            value: formatDayTime(entry.createdAt),
+                          ),
+                          InfoRow(label: 'Action', value: entry.action),
+                          InfoRow(
+                            label: 'Record type',
+                            value: entry.targetType,
+                          ),
+                          if (entry.targetId != null)
+                            InfoRow(
+                              label: 'Record reference',
+                              value: entry.targetId!,
+                              selectable: true,
                             ),
-                          ],
+                        ],
+                      ),
+                      actions: [
+                        FilledButton(
+                          onPressed: () =>
+                              Navigator.of(context, rootNavigator: true).pop(),
+                          child: const Text('Got it'),
                         ),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      dense: true,
-                      leading: SoftIcon(
-                        icon: _auditIcon(entry),
-                        color: _auditColor(entry),
-                        size: 34,
-                      ),
-                      title: Text(
-                        entry.summary,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        '${entry.actorLabel} · ${formatDayTime(entry.createdAt)}',
-                      ),
+                      ],
                     ),
-                ],
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  dense: true,
+                  leading: SoftIcon(
+                    icon: _auditIcon(entry),
+                    color: _auditColor(entry),
+                    size: 34,
+                  ),
+                  title: Text(
+                    entry.summary,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    '${entry.actorLabel} · ${formatDayTime(entry.createdAt)}',
+                  ),
+                ),
               );
             },
           ),

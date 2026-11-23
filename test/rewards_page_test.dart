@@ -367,7 +367,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets(
-    'wallet previews three movements and View all opens independent full history',
+    'wallet expands and collapses in place and keeps filters in a separate view',
     (tester) async {
       store.transactions = List.generate(
         25,
@@ -382,8 +382,21 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View all'));
-      await tester.pumpAndSettle();
+      expect(find.byType(RewardTransactionCard), findsNWidgets(3));
+      Future<void> tapVisible(Finder action) async {
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+
+      await tapVisible(find.text('View all'));
+      expect(find.byType(RewardTransactionCard), findsNWidgets(20));
+      await tapVisible(find.text('Load more'));
+      expect(find.byType(RewardTransactionCard), findsNWidgets(25));
+      await tapVisible(find.text('Show less'));
+      expect(find.byType(RewardTransactionCard), findsNWidgets(3));
+      await tapVisible(find.byTooltip('Filter reward history'));
       expect(find.text('Points earned'), findsOneWidget);
       expect(find.text('Points used'), findsOneWidget);
       await tester.tap(find.text('Points used'));

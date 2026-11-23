@@ -9,13 +9,13 @@ import 'package:ecocycle/src/theme/app_theme.dart';
 import '../../test/admin_operations_test.dart' as core;
 import '../../test/admin_smart_bin_reports_test.dart' as bins;
 import 'preview_support.dart';
+import 'package:ecocycle/src/services/operational_report_section.dart';
 
 void main() {
   testWidgets(
     'render visual report and export printable sample outside the repository',
     (t) async {
-      const root =
-          'F:/StudioProjects1/EcoCycle_Local_Artifacts/report-chart-variety-2026-11-22';
+      final root = previewDirectory('reports-pdf-2026-11-23');
       await t.runAsync(loadPreviewFonts);
       await t.runAsync(() => Directory(root).create(recursive: true));
       final docs = core.FakeDocuments();
@@ -86,6 +86,29 @@ void main() {
           await t.pumpAndSettle();
           expect(t.takeException(), isNull);
           await capture(section.value);
+        }
+        if (entry.$1 == 'desktop') {
+          await core.selectReportView(t, 'reports');
+          for (final part in OperationalReportSection.values) {
+            final button = find.byKey(ValueKey('report-pdf-${part.slug}'));
+            await t.scrollUntilVisible(
+              button,
+              350,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await Scrollable.ensureVisible(t.element(button), alignment: .45);
+            await t.pumpAndSettle();
+            await t.tap(button);
+            await t.pumpAndSettle();
+            expect(
+              docs.fileName,
+              'reports/ecocycle_${part.slug}_20261024-20261122.pdf',
+            );
+            expect(docs.mimeType, 'application/pdf');
+            await t.runAsync(
+              () => File('$root/${part.slug}.pdf').writeAsBytes(docs.bytes!),
+            );
+          }
         }
         await core.selectReportView(t, 'audit');
         await capture('audit');

@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../models/smart_bin_report_data.dart';
 import '../../services/report_insights.dart';
+import '../../services/operational_report_section.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/report_visuals.dart';
 import '../../widgets/report_chart_variants.dart';
 
 class AdminSmartBinReport extends StatelessWidget {
-  const AdminSmartBinReport({super.key, required this.summary});
+  const AdminSmartBinReport({
+    super.key,
+    required this.summary,
+    required this.download,
+  });
+  final Widget Function(OperationalReportSection) download;
   final SmartBinReportSummary summary;
   @override
   Widget build(BuildContext context) {
@@ -38,14 +44,9 @@ class AdminSmartBinReport extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Smart Bins & disposals',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'What was recorded, which items were most common, and which bins need attention?',
-          style: TextStyle(color: context.colors.muted),
+        const ReportGroupHeading(
+          ReportGroup.bins,
+          'Disposal outcomes, bin readiness and QR usage.',
         ),
         const SizedBox(height: 16),
         ReportColumns(
@@ -67,9 +68,8 @@ class AdminSmartBinReport extends StatelessWidget {
         const SizedBox(height: 16),
         ReportColumns(
           left: ReportPanel(
-            title: 'Disposal outcomes',
-            subtitle:
-                'Current outcomes of disposals recorded in the selected period. Real and demo records are included.',
+            section: OperationalReportSection.outcomes,
+            download: download,
             insight: disposalInsight(summary),
             child: ReportDistribution(
               rows: outcomes,
@@ -78,9 +78,8 @@ class AdminSmartBinReport extends StatelessWidget {
             ),
           ),
           right: ReportPanel(
-            title: 'Disposals by item type',
-            subtitle:
-                'Most frequently recorded item types. Counts include accepted, rejected, pending and reviewed attempts.',
+            section: OperationalReportSection.items,
+            download: download,
             insight: items.isEmpty
                 ? 'No item types were recorded in this period.'
                 : '${reportItemLabel(items.first.itemType)} was the most frequently recorded item type, with ${reportCount(items.first.counts, 'total')} records.',
@@ -101,11 +100,10 @@ class AdminSmartBinReport extends StatelessWidget {
         const SizedBox(height: 16),
         ReportColumns(
           left: ReportPanel(
-            title: 'Bin inventory · current',
-            subtitle:
-                'Snapshot now, independent of the report period. Connection and fill status are separate checks.',
+            section: OperationalReportSection.inventory,
+            download: download,
             insight:
-                '${bc('full')} full and ${bc('almost_full')} nearly full bins are recorded. Review their collection status before assigning another clearance.',
+                '${bc('full')} full and ${bc('almost_full')} nearly full bins are recorded. ${bc('connected')} of ${bc('total') - bc('archived')} non-archived bins are connected.',
             child: ReportFactTiles(
               facts: [
                 ReportFact(
@@ -142,11 +140,8 @@ class AdminSmartBinReport extends StatelessWidget {
             ),
           ),
           right: ReportPanel(
-            title: 'Real records and demo activity',
-            subtitle:
-                'Demo records are useful for testing but do not establish real recycling impact.',
-            insight:
-                '${bc('connected')} ${bc('connected') == 1 ? 'bin is' : 'bins are'} currently connected out of ${bc('total') - bc('archived')} non-archived bins. A displayed fill level can be an older reading.',
+            section: OperationalReportSection.sources,
+            download: download,
             child: ReportSourceSplit(
               rows: [
                 ReportBar('Real disposals', dc('real'), context.colors.green),
@@ -156,58 +151,64 @@ class AdminSmartBinReport extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: const Text('QR activity details'),
-          subtitle: const Text(
-            'A QR authorization is not a confirmed deposit.',
-          ),
-          children: [
-            ReportBars(
-              rows: [
-                ReportBar(
-                  'Created',
-                  reportCount(q, 'total'),
-                  context.colors.blue,
-                ),
-                ReportBar('Used', reportCount(q, 'used'), context.colors.green),
-                ReportBar(
-                  'Waiting',
-                  reportCount(q, 'waiting'),
-                  context.colors.amber,
-                ),
-                ReportBar(
-                  'Expired',
-                  reportCount(q, 'expired'),
-                  context.colors.muted,
-                ),
-                ReportBar(
-                  'Failed',
-                  reportCount(q, 'failed'),
-                  context.colors.red,
-                ),
-              ],
+        ReportPanel(
+          section: OperationalReportSection.qr,
+          download: download,
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
             ),
-          ],
+            collapsedShape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+            backgroundColor: context.colors.field,
+            collapsedBackgroundColor: context.colors.field,
+            title: const Text('Session breakdown'),
+            subtitle: Text(
+              "${reportCount(q, 'total')} created · ${reportCount(q, 'real')} real / ${reportCount(q, 'demo')} demo",
+            ),
+            children: [
+              ReportBars(
+                rows: [
+                  ReportBar(
+                    'Used',
+                    reportCount(q, 'used'),
+                    context.colors.green,
+                  ),
+                  ReportBar(
+                    'Waiting',
+                    reportCount(q, 'waiting'),
+                    context.colors.amber,
+                  ),
+                  ReportBar(
+                    'Expired',
+                    reportCount(q, 'expired'),
+                    context.colors.muted,
+                  ),
+                  ReportBar(
+                    'Failed',
+                    reportCount(q, 'failed'),
+                    context.colors.red,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 28),
         Divider(color: context.colors.line),
         const SizedBox(height: 20),
-        const Text(
-          'Rewards & vouchers',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Shared wallet activity in the selected period, including eligible demo awards.',
-          style: TextStyle(color: context.colors.muted),
+        const ReportGroupHeading(
+          ReportGroup.rewards,
+          'Points activity, voucher usage and current wallet balances.',
         ),
         const SizedBox(height: 16),
         ReportColumns(
           left: ReportPanel(
-            title: 'How points moved',
-            subtitle:
-                'Credits and redemptions recorded in the selected period. These are amounts, not a redemption percentage.',
+            section: OperationalReportSection.points,
+            download: download,
             insight:
                 '${rc('smart_bin_earned')} points were earned from Smart Bin disposals. Other sources include Marketplace purchase points when credited.',
             child: ReportColumnChart(
@@ -232,18 +233,18 @@ class AdminSmartBinReport extends StatelessWidget {
             ),
           ),
           right: ReportPanel(
-            title: 'Vouchers and wallet balances',
-            subtitle:
-                'Vouchers issued use issue date; vouchers used use usage date. They can belong to different groups.',
-            insight:
-                'Current wallet balances are a snapshot. They are not limited to earnings within this report period.',
+            section: OperationalReportSection.wallets,
+            download: download,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _line('Vouchers issued · period', '${rc('vouchers_issued')}'),
-                _line('Vouchers used · period', '${rc('vouchers_used')}'),
-                _line('Customer wallets · current', '${rc('wallets')}'),
-                _line('Available points · current', '${rc('wallet_balance')}'),
+                _groupLabel(context, 'Selected period'),
+                _line('Vouchers issued', '${rc('vouchers_issued')}'),
+                _line('Vouchers used', '${rc('vouchers_used')}'),
+                Divider(color: context.colors.line),
+                _groupLabel(context, 'Current snapshot'),
+                _line('Customer wallets', '${rc('wallets')}'),
+                _line('Available points', '${rc('wallet_balance')}'),
               ],
             ),
           ),
@@ -251,6 +252,18 @@ class AdminSmartBinReport extends StatelessWidget {
       ],
     );
   }
+
+  Widget _groupLabel(BuildContext context, String label) => Padding(
+    padding: const EdgeInsets.only(top: 4, bottom: 4),
+    child: Text(
+      label,
+      style: TextStyle(
+        color: context.colors.green,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 
   Widget _line(String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 10),

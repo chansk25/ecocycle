@@ -54,7 +54,7 @@ class RewardHttpFixture {
               'created_at': '2026-01-01T00:00:00Z',
             },
           };
-        case 'get_reward_wallet':
+        case 'payment_reward_wallet':
           if (pending != null) await pending!.future;
           body = walletRow();
         case 'get_reward_history':
@@ -178,7 +178,7 @@ void main() {
       expect(account.customerId, 'customer-a');
       expect(account.customerId, isNot(RewardHttpFixture.user));
       final request = fixture.requests.last;
-      expect(request.url.path, '/rest/v1/rpc/get_reward_wallet');
+      expect(request.url.path, '/rest/v1/rpc/payment_reward_wallet');
       expect(jsonDecode(request.body), isEmpty);
     },
   );
@@ -283,7 +283,7 @@ void main() {
     'missing migration is surfaced, and admin actions use only scoped RPCs',
     () async {
       await fixture.signIn();
-      fixture.missing = 'get_reward_wallet';
+      fixture.missing = 'payment_reward_wallet';
       await expectLater(store.wallet(), throwsA(isA<PostgrestException>()));
       fixture.missing = null;
       expect((await store.accounts()).rows.single.totalPoints, 0);

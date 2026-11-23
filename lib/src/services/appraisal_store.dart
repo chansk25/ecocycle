@@ -19,7 +19,8 @@ abstract class AppraisalStore {
   });
   Future<AppraisalRecord> preview(AppraisalSubmission submission);
   Future<AppraisalRecord> submit(AppraisalSubmission submission);
-  Future<List<AppraisalRecord>> recent({int limit = 5});
+  Future<AppraisalRecord> savedAppraisal(String id);
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0});
 }
 
 class SupabaseAppraisalStore implements AppraisalStore {
@@ -162,7 +163,7 @@ class SupabaseAppraisalStore implements AppraisalStore {
     }
     final committed = _committedSubmissions[submission];
     if (committed != null && committed.$1 == userId) {
-      return _readSavedAppraisal(committed.$2);
+      return savedAppraisal(committed.$2);
     }
     String? path;
     var createConfirmed = false;
@@ -203,7 +204,7 @@ class SupabaseAppraisalStore implements AppraisalStore {
       final appraisalId = id as String;
       createConfirmed = true;
       _committedSubmissions[submission] = (userId, appraisalId);
-      return await _readSavedAppraisal(appraisalId);
+      return await savedAppraisal(appraisalId);
     } catch (_) {
       if (path != null && !createConfirmed) {
         // Keep the image if the RPC committed but the follow-up read failed.
@@ -222,7 +223,8 @@ class SupabaseAppraisalStore implements AppraisalStore {
     }
   }
 
-  Future<AppraisalRecord> _readSavedAppraisal(String id) async {
+  @override
+  Future<AppraisalRecord> savedAppraisal(String id) async {
     final row = await _client
         .from('price_appraisal')
         .select(_recordColumns)
@@ -232,12 +234,13 @@ class SupabaseAppraisalStore implements AppraisalStore {
   }
 
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async {
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async {
     final rows = await _client
         .from('price_appraisal')
         .select(_recordColumns)
         .order('appraised_at', ascending: false)
-        .limit(limit);
+        .order('appraisal_id')
+        .range(offset, offset + limit - 1);
     return rows.map(AppraisalRecord.fromMap).toList();
   }
 }

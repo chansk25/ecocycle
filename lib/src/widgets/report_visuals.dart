@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../services/operational_report_section.dart';
 import 'app_widgets.dart';
 
 class ReportBar {
@@ -85,15 +86,67 @@ class ReportBars extends StatelessWidget {
   }
 }
 
+class ReportGroupHeading extends StatelessWidget {
+  const ReportGroupHeading(this.group, this.description, {super.key});
+  final ReportGroup group;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = switch (group) {
+      ReportGroup.collection => (
+        Icons.local_shipping_outlined,
+        context.colors.green,
+      ),
+      ReportGroup.bins => (Icons.delete_outline_rounded, context.colors.blue),
+      ReportGroup.rewards => (
+        Icons.card_giftcard_outlined,
+        context.colors.green,
+      ),
+    };
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SoftIcon(icon: icon, color: color, size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  group.title,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                description,
+                style: TextStyle(color: context.colors.muted, height: 1.45),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class ReportPanel extends StatelessWidget {
   const ReportPanel({
     super.key,
-    required this.title,
-    required this.subtitle,
+    required this.section,
+    required this.download,
     required this.child,
     this.insight,
   });
-  final String title, subtitle;
+  final OperationalReportSection section;
+  final Widget Function(OperationalReportSection) download;
   final Widget child;
   final String? insight;
   @override
@@ -101,13 +154,29 @@ class ReportPanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  section.title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    height: 1.25,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            download(section),
+          ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 4),
         Text(
-          subtitle,
+          section.description,
           style: TextStyle(
             fontSize: 12,
             color: context.colors.muted,
@@ -119,9 +188,9 @@ class ReportPanel extends StatelessWidget {
         if (insight != null) ...[
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: context.colors.field,
+              color: context.colors.green.withValues(alpha: .065),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(

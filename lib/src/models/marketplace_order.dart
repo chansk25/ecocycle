@@ -6,6 +6,44 @@ String paymentMethodLabel(String method) => switch (method) {
   _ => method,
 };
 
+class DeliveryRecipient {
+  const DeliveryRecipient(this.name, this.phone, this.postcode);
+  final String name, phone, postcode;
+
+  String? get validationError {
+    if (name.trim().length < 2 || name.trim().length > 100) {
+      return 'Enter the recipient’s full name (2–100 characters).';
+    }
+    if (!RegExp(
+      r'^[+]?[0-9]{8,15}$',
+    ).hasMatch(phone.trim().replaceAll(RegExp(r'[ ()-]'), ''))) {
+      return 'Enter a valid recipient phone number with 8–15 digits.';
+    }
+    if (!RegExp(r'^[0-9]{5}$').hasMatch(postcode.trim())) {
+      return 'Enter a five-digit Malaysian postcode.';
+    }
+    return null;
+  }
+}
+
+const courierTrackingSites = {
+  'J&T Express': 'https://www.jtexpress.my/tracking',
+  'Pos Laju': 'https://tracking.pos.com.my/tracking',
+  'Ninja Van': 'https://www.ninjavan.co/en-my/tracking',
+  'DHL eCommerce': 'https://www.dhl.com/my-en/home/tracking.html',
+  'City-Link Express': 'https://www.citylinkexpress.com/track-your-shipment/',
+  'GDEX': 'https://esvr5.gdexpress.com/WebsiteEtracking/Home/Etracking?id=GDEX',
+  'SPX Express': 'https://spx.com.my/en',
+};
+Uri? trackingSiteFor(String? courier) {
+  for (final entry in courierTrackingSites.entries) {
+    if (entry.key.toLowerCase() == courier?.trim().toLowerCase()) {
+      return Uri.parse(entry.value);
+    }
+  }
+  return null;
+}
+
 class MarketplaceOrder {
   const MarketplaceOrder({
     required this.orderId,
@@ -18,10 +56,13 @@ class MarketplaceOrder {
     this.subtotalCents,
     this.discountCents = 0,
     this.redemptionId,
+    this.refundVoucherOutcome,
     this.checkoutId = '',
     this.shippedAt,
     this.completedAt,
     this.payment,
+    this.recipient,
+    this.deliveryBasis,
     this.courierName,
     this.trackingNo,
     this.returnRequest,
@@ -31,7 +72,7 @@ class MarketplaceOrder {
   final String customerId;
   final int? subtotalCents;
   final int discountCents;
-  final String? redemptionId;
+  final String? redemptionId, refundVoucherOutcome;
   final double totalAmount;
   final String status;
   final DateTime createdAt;
@@ -41,12 +82,19 @@ class MarketplaceOrder {
   final DateTime? completedAt;
   final List<MarketplaceOrderItem> items;
   final MarketplacePayment? payment;
+  final DeliveryRecipient? recipient;
+  final String? deliveryBasis;
   final String? courierName;
   final String? trackingNo;
   final ReturnRequest? returnRequest;
   String? get paymentStatus => payment?.paymentStatus;
   String? get transactionRef => payment?.transactionRef;
 
+  /// Historical marketplace refunds were always for the entire payment.
+  double? get refundedAmount => paymentStatus == 'refunded'
+      ? returnRequest?.refundAmount ?? payment?.amount
+      : null;
+  double get netPaid => (payment?.amount ?? 0) - (refundedAmount ?? 0);
   bool get isPaid => payment?.paymentStatus == 'paid';
 
   bool get readyToShip =>
@@ -90,6 +138,7 @@ class MarketplaceOrder {
       totalAmount: (row['total_amount'] as num).toDouble(),
       subtotalCents: row['subtotal_cents'] as int?,
       discountCents: row['discount_cents'] as int? ?? 0,
+      refundVoucherOutcome: row['refund_voucher_outcome'] as String?,
       redemptionId: row['redemption_id'] as String?,
       status: row['order_status'] as String,
       createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
@@ -110,6 +159,14 @@ class MarketplaceOrder {
           )
           .toList(),
       payment: payment == null ? null : MarketplacePayment.fromMap(payment),
+      recipient: row['recipient_name'] == null
+          ? null
+          : DeliveryRecipient(
+              row['recipient_name'] as String,
+              row['recipient_phone'] as String? ?? '',
+              row['delivery_postcode'] as String? ?? '',
+            ),
+      deliveryBasis: row['delivery_basis'] as String?,
       courierName: row['courier_name'] as String?,
       trackingNo: row['tracking_no'] as String?,
       returnRequest: returnRequest == null
@@ -166,6 +223,13 @@ class ReturnRequest {
     this.refundAmount,
     this.refundRef,
     this.refundedAt,
+    this.returnAddress,
+    this.shipBy,
+    this.returnCourier,
+    this.returnTracking,
+    this.returnSentAt,
+    this.shippingProofPath,
+    this.refundStartedAt,
     this.receivedAt,
     this.inspectedAt,
     this.inspectionPassed,
@@ -189,6 +253,17 @@ class ReturnRequest {
         : DateTime.parse(row['decided_at'] as String).toLocal(),
     refundAmount: (row['refund_amount'] as num?)?.toDouble(),
     refundRef: row['refund_ref'] as String?,
+    returnAddress: row['return_address'] as String?,
+    returnCourier: row['return_courier'] as String?,
+    returnTracking: row['return_tracking_no'] as String?,
+    shippingProofPath: row['shipping_proof_path'] as String?,
+    shipBy: DateTime.tryParse(row['ship_by'] as String? ?? '')?.toLocal(),
+    returnSentAt: DateTime.tryParse(
+      row['return_sent_at'] as String? ?? '',
+    )?.toLocal(),
+    refundStartedAt: DateTime.tryParse(
+      row['refund_started_at'] as String? ?? '',
+    )?.toLocal(),
     receivedAt: DateTime.tryParse(
       row['received_at'] as String? ?? '',
     )?.toLocal(),
@@ -217,6 +292,8 @@ class ReturnRequest {
   final double? refundAmount;
   final String? refundRef;
   final DateTime? refundedAt;
+  final String? returnAddress, returnCourier, returnTracking, shippingProofPath;
+  final DateTime? shipBy, returnSentAt, refundStartedAt;
   final DateTime? receivedAt;
   final DateTime? inspectedAt;
   final bool? inspectionPassed;
@@ -225,13 +302,46 @@ class ReturnRequest {
   final String? refundError;
   final String? stripeRefundId;
 
+  bool get readyForRefund =>
+      status == 'approved' &&
+      (isCancel ||
+          refundStartedAt != null ||
+          (receivedAt != null &&
+              inspectedAt != null &&
+              inspectionPassed == true));
+  bool get postingExpired =>
+      returnSentAt == null && shipBy != null && DateTime.now().isAfter(shipBy!);
+  bool get needsInstructions =>
+      !isCancel &&
+      status == 'approved' &&
+      receivedAt == null &&
+      (returnAddress == null || postingExpired);
+  String get physicalStage {
+    if (inspectionPassed == false) return 'Inspection needs follow-up';
+    if (inspectionPassed == true) return 'Approved · awaiting refund';
+    if (receivedAt != null) return 'Received · awaiting inspection';
+    if (returnSentAt != null) return 'Return in transit';
+    if (postingExpired) return 'Posting deadline passed';
+    return returnAddress == null
+        ? 'Awaiting return instructions'
+        : 'Awaiting return shipment';
+  }
+
   bool get isCancel => requestType == 'cancel';
   bool get isOpen => status == 'requested' || status == 'approved';
   String get typeLabel => isCancel ? 'Cancellation' : 'Return';
   String get reasonLabel => returnReasons[reasonCode] ?? reasonCode;
   String get statusLabel => switch (status) {
     'requested' => 'Waiting for review',
-    'approved' => 'Approved · refund in progress',
+    'approved' => switch (refundState) {
+      'failed' ||
+      'error' ||
+      'requires_action' ||
+      'canceled' => 'Refund needs attention',
+      'pending' || 'processing' => 'Refund processing',
+      'succeeded' => 'Refund confirmed',
+      _ => isCancel ? 'Approved · awaiting refund' : physicalStage,
+    },
     'rejected' => 'Declined',
     'refunded' => 'Refunded',
     _ => status,
@@ -369,11 +479,13 @@ class MarketplaceCheckoutState {
     required this.kind,
     this.checkoutId,
     this.url,
+    this.needsReview = false,
   });
 
   final MarketplaceCheckoutStateKind kind;
   final String? checkoutId;
   final Uri? url;
+  final bool needsReview;
 
   factory MarketplaceCheckoutState.fromMap(Map<String, dynamic> row) {
     final kind = MarketplaceCheckoutStateKind.values.byName(
@@ -382,6 +494,7 @@ class MarketplaceCheckoutState {
     final rawUrl = row['url'] as String?;
     return MarketplaceCheckoutState(
       kind: kind,
+      needsReview: row['needs_review'] == true,
       checkoutId: row['checkout_id'] as String?,
       url: rawUrl == null ? null : Uri.parse(rawUrl),
     );

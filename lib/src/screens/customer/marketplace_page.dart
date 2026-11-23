@@ -50,6 +50,15 @@ class _MarketplacePageState extends State<MarketplacePage>
 
   final _search = TextEditingController();
   final _address = TextEditingController();
+  final _recipientName = TextEditingController();
+  final _recipientPhone = TextEditingController();
+  final _postcode = TextEditingController();
+  DeliveryRecipient get _recipient => DeliveryRecipient(
+    _recipientName.text,
+    _recipientPhone.text,
+    _postcode.text,
+  );
+  String? _orderLoadError;
   final Map<String, int> _cart = {};
   final Set<String> _selectedCartIds = {};
   List<MarketplaceProduct> _products = [];
@@ -104,6 +113,9 @@ class _MarketplacePageState extends State<MarketplacePage>
     _search.removeListener(_searchChanged);
     _search.dispose();
     _address.dispose();
+    _recipientName.dispose();
+    _recipientPhone.dispose();
+    _postcode.dispose();
     super.dispose();
   }
 
@@ -115,6 +127,14 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   void _searchChanged() => setState(() {});
+
+  Future<void> _pullToRefresh() async {
+    if (_loading || _busy || _checkingPayment || _ordersLoading) return;
+    if (_showOrders) return _loadOrders();
+    if (_showReview && _checkoutLink != null) return _checkPaymentStatus();
+    if (_showReview) return _refreshReview();
+    return _refresh();
+  }
 
   Future<void> _refresh() async {
     if (mounted) {
@@ -161,6 +181,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       _showReview = false;
       _selectedId = null;
       _ordersLoading = true;
+      _orderLoadError = null;
     });
     try {
       await _syncCheckout(silent: true);
@@ -183,8 +204,10 @@ class _MarketplacePageState extends State<MarketplacePage>
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _ordersLoading = false);
-        _message(marketplaceErrorMessage(error));
+        setState(() {
+          _ordersLoading = false;
+          _orderLoadError = marketplaceErrorMessage(error);
+        });
       }
     }
   }
@@ -196,13 +219,34 @@ class _MarketplacePageState extends State<MarketplacePage>
       _showOrders = false;
       _selectedId = null;
     });
-    if (_address.text.isNotEmpty) return;
-    try {
-      final address = await store.loadDeliveryAddress();
-      if (mounted) _address.text = address;
-    } catch (_) {
-      // The customer may enter a different delivery address manually.
-    }
+    await Future.wait([
+      () async {
+        try {
+          final address = await store.loadDeliveryAddress();
+          if (!mounted) return;
+          if (_address.text.isEmpty) _address.text = address;
+          if (_postcode.text.isEmpty) {
+            _postcode.text =
+                RegExp(r'\b\d{5}\b').firstMatch(_address.text)?.group(0) ?? '';
+          }
+        } catch (_) {
+          /* Manual address entry remains available. */
+        }
+      }(),
+      () async {
+        try {
+          final contact = await store.loadRecipient();
+          if (!mounted) return;
+          if (_recipientName.text.isEmpty) _recipientName.text = contact.name;
+          if (_recipientPhone.text.isEmpty) {
+            _recipientPhone.text = contact.phone;
+          }
+          if (_postcode.text.isEmpty) _postcode.text = contact.postcode;
+        } catch (_) {
+          /* The recipient can be entered manually. */
+        }
+      }(),
+    ]);
   }
 
   void _message(String text) => AppNotice.show(context, text);
@@ -284,7 +328,9 @@ class _MarketplacePageState extends State<MarketplacePage>
       case MarketplaceCheckoutStateKind.processing:
         if (!silent) {
           _message(
-            'Stripe is still processing your payment. Check again shortly.',
+            state.needsReview
+                ? 'EcoCycle is verifying your checkout. Keep your reference.'
+                : 'Stripe is still processing your payment. Check again shortly.',
           );
         }
       case MarketplaceCheckoutStateKind.open:
@@ -418,6 +464,10 @@ class _MarketplacePageState extends State<MarketplacePage>
       );
       return;
     }
+    if (_recipient.validationError case final error?) {
+      setState(() => _checkoutError = error);
+      return;
+    }
     final voucher = _voucher;
     if (voucher != null &&
         (!voucher.usable ||
@@ -446,6 +496,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       final link = await store.startCheckout(
         cart,
         reviewedAddress,
+        recipient: _recipient,
         expectedTotalCents: reviewedTotalCents,
         rewardRedemptionId: _voucher?.redemptionId,
       );
@@ -458,7 +509,12 @@ class _MarketplacePageState extends State<MarketplacePage>
           url: link.url,
         );
         _checkoutProducts = reviewedProducts;
-        _checkoutAddress = reviewedAddress;
+        _checkoutAddress = [
+          _recipient.name,
+          _recipient.phone,
+          reviewedAddress,
+          _recipient.postcode,
+        ].join('\n');
       });
       if (!await launchUrl(link.url, mode: LaunchMode.externalApplication)) {
         throw StateError('Could not open Stripe Checkout. Use Resume payment.');
@@ -469,6 +525,14 @@ class _MarketplacePageState extends State<MarketplacePage>
     } catch (error) {
       if (mounted) {
         setState(() {
+          if (error is MarketplaceCheckoutException &&
+              error.checkoutId != null) {
+            _pendingCheckout = MarketplaceCheckoutState(
+              kind: MarketplaceCheckoutStateKind.processing,
+              checkoutId: error.checkoutId,
+              needsReview: true,
+            );
+          }
           _checkoutError = switch (error) {
             MarketplaceCheckoutException(:final message) => message,
             StateError(:final message) => message,
@@ -700,7 +764,87 @@ class _MarketplacePageState extends State<MarketplacePage>
     },
   );
 
+  Widget _paymentActions(
+    MarketplaceCheckoutState state, {
+    required bool catalog,
+  }) {
+    final canResume =
+        state.kind == MarketplaceCheckoutStateKind.open && state.url != null;
+    final checkLabel = !catalog && _checkoutLink == null
+        ? 'Check previous payment'
+        : 'Check payment status';
+    final checkKey = Key(
+      catalog ? 'market-recover-payment' : 'market-check-payment',
+    );
+    final canCheck = !_busy && !_checkingPayment;
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            catalog ? 'Previous checkout' : 'Payment status',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            state.needsReview
+                ? 'EcoCycle is verifying your checkout. Keep this reference and check back before paying again.'
+                : canResume
+                ? 'Your checkout is open. Resume it to finish paying.'
+                : 'Waiting for Stripe to confirm your payment.',
+          ),
+          if (state.needsReview && state.checkoutId != null)
+            SelectableText(state.checkoutId!),
+          if (catalog && _checkoutError != null)
+            Text(_checkoutError!, style: TextStyle(color: context.colors.red)),
+          const SizedBox(height: 12),
+          if (canResume) ...[
+            FilledButton.icon(
+              onPressed: canCheck
+                  ? () async {
+                      try {
+                        if (!await launchUrl(
+                          state.url!,
+                          mode: LaunchMode.externalApplication,
+                        )) {
+                          throw StateError('Could not open Stripe');
+                        }
+                      } catch (_) {
+                        if (mounted) {
+                          _message(
+                            'Could not open Stripe. Check payment status and try again.',
+                          );
+                        }
+                      }
+                    }
+                  : null,
+              icon: const Icon(AppIcons.openExternal),
+              label: const Text('Resume secure payment'),
+            ),
+            TextButton(
+              key: checkKey,
+              onPressed: canCheck ? _checkPaymentStatus : null,
+              child: Text(checkLabel),
+            ),
+          ] else
+            FilledButton.icon(
+              key: checkKey,
+              onPressed: canCheck ? _checkPaymentStatus : null,
+              icon: const Icon(AppIcons.refresh),
+              label: Text(checkLabel),
+            ),
+          if (state.kind == MarketplaceCheckoutStateKind.open)
+            TextButton(
+              onPressed: canCheck ? _cancelCheckout : null,
+              child: const Text('Cancel unpaid checkout'),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _catalogView() => AppPage(
+    onRefresh: _pullToRefresh,
     key: const ValueKey('market-catalog'),
     maxWidth: 600,
     children: [
@@ -708,54 +852,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       const SizedBox(height: 18),
       if (_pendingCheckout != null &&
           _pendingCheckout!.kind != MarketplaceCheckoutStateKind.none) ...[
-        SurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Previous checkout',
-                style: TextStyle(fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                _pendingCheckout!.kind == MarketplaceCheckoutStateKind.open
-                    ? 'Payment is not complete. Check its status before paying again.'
-                    : 'Stripe is processing this payment. Do not pay again yet.',
-                style: TextStyle(color: context.colors.muted),
-              ),
-              if (_checkoutError != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _checkoutError!,
-                  style: TextStyle(color: context.colors.red),
-                ),
-              ],
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                key: const Key('market-recover-payment'),
-                onPressed: _checkingPayment ? null : _checkPaymentStatus,
-                icon: const Icon(AppIcons.refresh),
-                label: const Text('Check payment status'),
-              ),
-              if (_pendingCheckout!.kind == MarketplaceCheckoutStateKind.open &&
-                  _pendingCheckout!.url != null)
-                TextButton.icon(
-                  onPressed: () => launchUrl(
-                    _pendingCheckout!.url!,
-                    mode: LaunchMode.externalApplication,
-                  ),
-                  icon: const Icon(AppIcons.openExternal),
-                  label: const Text('Resume secure payment'),
-                ),
-              if (_pendingCheckout!.kind == MarketplaceCheckoutStateKind.open)
-                TextButton.icon(
-                  onPressed: _busy || _checkingPayment ? null : _cancelCheckout,
-                  icon: const Icon(AppIcons.close),
-                  label: const Text('Cancel unpaid checkout'),
-                ),
-            ],
-          ),
-        ),
+        _paymentActions(_pendingCheckout!, catalog: true),
         const SizedBox(height: 14),
       ],
       TextField(
@@ -859,6 +956,7 @@ class _MarketplacePageState extends State<MarketplacePage>
   );
 
   Widget _detailView(MarketplaceProduct product) => AppPage(
+    onRefresh: _pullToRefresh,
     key: ValueKey('market-detail-${product.productId}'),
     maxWidth: 600,
     children: [
@@ -944,12 +1042,15 @@ class _MarketplacePageState extends State<MarketplacePage>
   Widget _cartView() {
     final entries = _cartEntries;
     return AppPage(
+      onRefresh: _pullToRefresh,
       key: const ValueKey('market-cart'),
       maxWidth: 600,
       children: [
         _MarketSubHeader(title: 'Cart', onBack: _back),
         const SizedBox(height: 16),
-        if (entries.isEmpty)
+        if (entries.isEmpty && _pendingCheckout != null)
+          _paymentActions(_pendingCheckout!, catalog: false)
+        else if (entries.isEmpty)
           _MarketEmpty(
             icon: AppIcons.shoppingBag,
             message: 'Your cart is empty.',
@@ -1055,6 +1156,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         : _checkoutProducts;
     final total = entries.fold<double>(0, (sum, item) => sum + item.price);
     return AppPage(
+      onRefresh: _pullToRefresh,
       key: const ValueKey('market-review'),
       maxWidth: 600,
       children: [
@@ -1131,8 +1233,43 @@ class _MarketplacePageState extends State<MarketplacePage>
             ],
           ),
           const SizedBox(height: 8),
-          if (_checkoutLink == null)
+          if (_checkoutLink == null) ...[
+            for (final field in [
+              (
+                'Recipient name',
+                _recipientName,
+                TextInputType.name,
+                'recipient-name',
+              ),
+              (
+                'Contact number',
+                _recipientPhone,
+                TextInputType.phone,
+                'recipient-phone',
+              ),
+              (
+                'Postcode',
+                _postcode,
+                TextInputType.number,
+                'recipient-postcode',
+              ),
+            ]) ...[
+              TextField(
+                key: Key(field.$4),
+                controller: field.$2,
+                keyboardType: field.$3,
+                enabled: !_busy,
+                maxLength: field.$4 == 'recipient-postcode' ? 5 : null,
+                decoration: InputDecoration(
+                  labelText: field.$1,
+                  counterText: '',
+                ),
+                onChanged: (_) => setState(() => _checkoutError = null),
+              ),
+              const SizedBox(height: 16),
+            ],
             TextField(
+              enabled: !_busy,
               key: const Key('market-delivery-address'),
               controller: _address,
               maxLines: 3,
@@ -1143,9 +1280,11 @@ class _MarketplacePageState extends State<MarketplacePage>
                 labelText: 'Full delivery address',
                 prefixIcon: Icon(AppIcons.mapPin),
               ),
-            )
+            ),
+          ] else if (_checkoutAddress.isNotEmpty)
+            Text(_checkoutAddress)
           else
-            Text(_checkoutAddress),
+            const Text('Delivery details saved with this checkout.'),
           const SizedBox(height: 12),
           const Text(
             'Payment',
@@ -1219,18 +1358,9 @@ class _MarketplacePageState extends State<MarketplacePage>
             ),
           ],
           const SizedBox(height: 18),
-          if (_checkoutLink == null && _pendingCheckout != null) ...[
-            Text(
-              'Finish or cancel your earlier checkout before starting another payment.',
-              style: TextStyle(color: context.colors.muted, fontSize: 12),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _checkingPayment ? null : _checkPaymentStatus,
-              icon: const Icon(AppIcons.refresh),
-              label: const Text('Check previous payment'),
-            ),
-          ] else if (_checkoutLink == null)
+          if (_pendingCheckout case final state?)
+            _paymentActions(state, catalog: false)
+          else
             FilledButton.icon(
               key: const Key('market-confirm-payment'),
               onPressed:
@@ -1245,50 +1375,14 @@ class _MarketplacePageState extends State<MarketplacePage>
                     )
                   : const Icon(AppIcons.lock),
               label: const Text('Continue to secure payment'),
-            )
-          else ...[
-            Text(
-              'Check Stripe payment status here. Do not start another checkout while confirmation is pending.',
-              style: TextStyle(color: context.colors.muted, fontSize: 12),
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              key: const Key('market-check-payment'),
-              onPressed: _checkingPayment ? null : _checkPaymentStatus,
-              icon: const Icon(AppIcons.refresh),
-              label: const Text('Check payment status'),
-            ),
-            if (_pendingCheckout?.kind !=
-                MarketplaceCheckoutStateKind.processing)
-              OutlinedButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () => launchUrl(
-                        _checkoutLink!.url,
-                        mode: LaunchMode.externalApplication,
-                      ),
-                icon: const Icon(AppIcons.openExternal),
-                label: const Text('Resume secure payment'),
-              ),
-            TextButton.icon(
-              onPressed: _loadOrders,
-              icon: const Icon(AppIcons.receipt),
-              label: const Text('Check my orders'),
-            ),
-            if (_pendingCheckout?.kind !=
-                MarketplaceCheckoutStateKind.processing)
-              TextButton.icon(
-                onPressed: _busy || _checkingPayment ? null : _cancelCheckout,
-                icon: const Icon(AppIcons.close),
-                label: const Text('Cancel unpaid checkout'),
-              ),
-          ],
         ],
       ],
     );
   }
 
   Widget _ordersView() => AppPage(
+    onRefresh: _pullToRefresh,
     maxWidth: 600,
     children: [
       _MarketSubHeader(
@@ -1301,31 +1395,22 @@ class _MarketplacePageState extends State<MarketplacePage>
         ),
       ),
       const SizedBox(height: 12),
-      if (_ordersLoading)
-        const Center(child: AppLoadingIndicator())
-      else if (_orders.isEmpty)
-        _MarketEmpty(
-          icon: AppIcons.receipt,
-          message: 'No paid orders yet.',
-          actionLabel: 'Browse devices',
-          actionIcon: AppIcons.store,
-          onRetry: _back,
-        ),
-      for (final order in _orders) ...[
-        MarketplaceOrderCard(
-          order: order,
-          onOpen: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => OrderDetailPage(
-                order: order,
-                store: store,
-                onChanged: _loadOrders,
-              ),
+      CustomerOrderList(
+        orders: _orders,
+        loading: _ordersLoading,
+        error: _orderLoadError,
+        onRetry: _loadOrders,
+        onBrowse: _back,
+        onOpen: (order) => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => OrderDetailPage(
+              order: order,
+              store: store,
+              onChanged: _loadOrders,
             ),
           ),
         ),
-        const SizedBox(height: 10),
-      ],
+      ),
     ],
   );
 }
@@ -1335,10 +1420,12 @@ class MarketplacePreview extends StatefulWidget {
     super.key,
     required this.onOpen,
     this.store,
+    this.listings,
     this.refreshKey = 0,
   });
   final ValueChanged<MarketplaceProduct> onOpen;
   final MarketplaceStore? store;
+  final Future<List<MarketplaceProduct>>? listings;
 
   /// Changing this reloads the listings (the home tab bumps it on each visit
   /// so sold devices drop out).
@@ -1364,7 +1451,7 @@ class _MarketplacePreviewState extends State<MarketplacePreview> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<MarketplaceProduct>>(
-    future: products,
+    future: widget.listings ?? products,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
         return Text(

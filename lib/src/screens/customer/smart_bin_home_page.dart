@@ -1,3 +1,4 @@
+import '../../widgets/history_preview.dart';
 import '../../widgets/motion.dart';
 import 'dart:async';
 
@@ -32,6 +33,7 @@ class SmartBinHomePage extends StatefulWidget {
     super.key,
     required this.onNavigate,
     required this.account,
+    this.refreshAccount,
     this.onOpenBin,
     this.onViewNearbyBins,
     this.active = true,
@@ -46,6 +48,7 @@ class SmartBinHomePage extends StatefulWidget {
   final ValueChanged<String>? onOpenBin;
   final VoidCallback? onViewNearbyBins;
   final Future<AccountDetails> account;
+  final RefreshCallback? refreshAccount;
   final bool active;
   final SmartBinDisposalStore? disposalStore;
   final RewardStore? rewardStore;
@@ -114,6 +117,7 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
   Future<void> _refresh() async {
     if (!_active) return;
     await Future.wait<void>([
+      if (widget.refreshAccount != null) widget.refreshAccount!(),
       if (_disposals != null) _disposals!.refresh(),
       if (_rewards != null) _rewards!.refresh(),
     ]);
@@ -202,247 +206,248 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                 : List<SmartBinDisposal>.of(_disposals?.records ?? [])
             ..sort((a, b) => b.disposedAt.compareTo(a.disposedAt));
       final loading = _disposals?.loading == true || _rewards?.loading == true;
-      return RefreshIndicator(
+      return AppPage(
         onRefresh: _refresh,
-        child: AppPage(
-          children: [
-            FutureBuilder<AccountDetails>(
-              future: widget.account,
-              builder: (context, snapshot) {
-                final details =
-                    owner != null && snapshot.data?.user.userId == owner
-                    ? snapshot.data
-                    : null;
-                return CustomerHomeHeader(
-                  subtitle: details == null
-                      ? 'Welcome back'
-                      : 'Hi, ${details.user.fullName}',
-                  actions: [
-                    NotificationBell(store: widget.notificationStore),
-                    const SizedBox(width: 4),
-                    Tooltip(
-                      message: 'Open profile',
-                      child: AccountAvatar(
-                        name: details?.user.fullName ?? '',
-                        imageUrl: details?.avatarUrl,
-                        size: 44,
-                        onTap: () => widget.onNavigate(4),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const ModuleHero(
-              title: 'Recycle at a\nSmart Bin',
-              subtitle: 'Choose a nearby bin and show your personal QR code.',
-              icon: AppIcons.qrScan,
-              color: AppColors.blue,
-              badge: 'Smart Bin',
-            ),
-            const SizedBox(height: 16),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final start = FilledButton.icon(
-                  onPressed: () => widget.onNavigate(2),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.colors.blue,
-                    foregroundColor:
-                        Theme.of(context).brightness == Brightness.dark
-                        ? context.colors.bg
-                        : Colors.white,
-                  ),
-                  icon: const Icon(AppIcons.qrScan),
-                  label: Text(
-                    owner != null &&
-                            _disposals != null &&
-                            (_disposals!.session?.usableAt(_disposals!.now) ==
-                                    true ||
-                                _disposals!.operationOpen)
-                        ? 'Continue disposal'
-                        : 'Start disposal',
-                  ),
-                );
-                final binsButton = OutlinedButton.icon(
-                  onPressed: () => widget.onNavigate(1),
-                  icon: const Icon(AppIcons.map),
-                  label: const Text('Find bins'),
-                );
-                if (constraints.maxWidth < 330 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 16) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [start, const SizedBox(height: 8), binsButton],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(flex: 3, child: start),
-                    const SizedBox(width: 10),
-                    Expanded(flex: 2, child: binsButton),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Available points',
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Refresh home',
-                        onPressed: loading ? null : _refresh,
-                        icon: loading
-                            ? const AppLoadingIndicator(size: 18)
-                            : const Icon(Icons.refresh, size: 20),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: wallet != null
-                            ? FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: ValueReveal(
-                                  key: ValueKey(wallet.totalPoints),
-                                  child: Text(
-                                    '${wallet.totalPoints} points',
-                                    key: const ValueKey('home-reward-points'),
-                                    style: TextStyle(
-                                      color: context.colors.green,
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : _rewards?.loading == true
-                            ? Text(
-                                'Loading points\u2026',
-                                style: TextStyle(color: context.colors.muted),
-                              )
-                            : const Text('Points unavailable'),
-                      ),
-                      const SizedBox(width: 12),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 128),
-                        child: FilledButton(
-                          key: const ValueKey('home-redeem-rewards'),
-                          onPressed: wallet == null ? null : _openRedemption,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            textStyle: const TextStyle(
-                              fontFamily: 'Roboto',
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          child: const Text(
-                            'Redeem rewards',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_rewards?.error != null && wallet != null) ...[
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Could not refresh points. Showing the last loaded balance.',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ],
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => widget.onNavigate(3),
-                      child: const Text('View wallet'),
+        children: [
+          FutureBuilder<AccountDetails>(
+            future: widget.account,
+            builder: (context, snapshot) {
+              final details =
+                  owner != null && snapshot.data?.user.userId == owner
+                  ? snapshot.data
+                  : null;
+              return CustomerHomeHeader(
+                subtitle: details == null
+                    ? 'Welcome back'
+                    : 'Hi, ${details.user.fullName}',
+                actions: [
+                  NotificationBell(store: widget.notificationStore),
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: 'Open profile',
+                    child: AccountAvatar(
+                      name: details?.user.fullName ?? '',
+                      imageUrl: details?.avatarUrl,
+                      size: 44,
+                      onTap: () => widget.onNavigate(4),
                     ),
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SectionTitle(
-              title: 'Nearby Smart Bins',
-              action: TextButton(
-                onPressed:
-                    widget.onViewNearbyBins ?? () => widget.onNavigate(1),
-                child: const Text('View bins'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            _NearbySmartBins(
-              roadDistances: _roads,
-              account: widget.account,
-              owner: owner,
-              bins: bins,
-              loading: _disposals?.loading == true,
-              binsUnavailable:
-                  _disposals == null || _disposals?.readError != null,
-              onProfile: () => widget.onNavigate(4),
-              onRetry: () => widget.onNavigate(0),
-              onOpenBin: widget.onOpenBin ?? (_) => widget.onNavigate(1),
-            ),
-            const SizedBox(height: 22),
-            SectionTitle(
-              title: 'Recent disposals',
-              action: TextButton(
+              );
+            },
+          ),
+          const ModuleHero(
+            title: 'Recycle at a\nSmart Bin',
+            subtitle: 'Choose a nearby bin and show your personal QR code.',
+            icon: AppIcons.qrScan,
+            color: AppColors.blue,
+            badge: 'Smart Bin',
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final start = FilledButton.icon(
                 onPressed: () => widget.onNavigate(2),
-                child: const Text('View all'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (_disposals == null ||
-                _disposals?.readError != null ||
-                owner == null)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 10),
-                child: Text('Disposal activity could not be refreshed.'),
-              ),
-            if (records.isEmpty)
-              SurfaceCard(
-                child: _disposals?.loading == true
-                    ? const Center(child: AppLoadingIndicator(size: 22))
-                    : Text(
-                        owner != null &&
-                                _disposals != null &&
-                                _disposals?.readError == null
-                            ? 'No disposal records yet.'
-                            : 'Disposal history is unavailable.',
-                      ),
-              )
-            else
-              for (final record in records.take(3)) ...[
-                DisposalHistoryCard(
-                  key: ValueKey('home-disposal-${record.disposalId}'),
-                  record: record,
-                  recordedAt: _date(record.disposedAt),
-                  onTap: () => _openRecord(record),
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.colors.blue,
+                  foregroundColor:
+                      Theme.of(context).brightness == Brightness.dark
+                      ? context.colors.bg
+                      : Colors.white,
                 ),
-                const SizedBox(height: 10),
+                icon: const Icon(AppIcons.qrScan),
+                label: Text(
+                  owner != null &&
+                          _disposals != null &&
+                          (_disposals!.session?.usableAt(_disposals!.now) ==
+                                  true ||
+                              _disposals!.operationOpen)
+                      ? 'Continue disposal'
+                      : 'Start disposal',
+                ),
+              );
+              final binsButton = OutlinedButton.icon(
+                onPressed: () => widget.onNavigate(1),
+                icon: const Icon(AppIcons.map),
+                label: const Text('Find bins'),
+              );
+              if (constraints.maxWidth < 330 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 16) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [start, const SizedBox(height: 8), binsButton],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(flex: 3, child: start),
+                  const SizedBox(width: 10),
+                  Expanded(flex: 2, child: binsButton),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Available points',
+                        style: TextStyle(
+                          color: context.colors.muted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Refresh home',
+                      onPressed: loading ? null : _refresh,
+                      icon: loading
+                          ? const AppLoadingIndicator(size: 18)
+                          : const Icon(Icons.refresh, size: 20),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: wallet != null
+                          ? FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: ValueReveal(
+                                key: ValueKey(wallet.totalPoints),
+                                child: Text(
+                                  '${wallet.totalPoints} points',
+                                  key: const ValueKey('home-reward-points'),
+                                  style: TextStyle(
+                                    color: context.colors.green,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : _rewards?.loading == true
+                          ? Text(
+                              'Loading points\u2026',
+                              style: TextStyle(color: context.colors.muted),
+                            )
+                          : const Text('Points unavailable'),
+                    ),
+                    const SizedBox(width: 12),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 128),
+                      child: FilledButton(
+                        key: const ValueKey('home-redeem-rewards'),
+                        onPressed: wallet == null ? null : _openRedemption,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Roboto',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: const Text(
+                          'Redeem rewards',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_rewards?.error != null && wallet != null) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Could not refresh points. Showing the last loaded balance.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => widget.onNavigate(3),
+                    child: const Text('View wallet'),
+                  ),
+                ),
               ],
-          ],
-        ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SectionTitle(
+            title: 'Nearby Smart Bins',
+            action: TextButton(
+              onPressed: widget.onViewNearbyBins ?? () => widget.onNavigate(1),
+              child: const Text('View bins'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _NearbySmartBins(
+            roadDistances: _roads,
+            account: widget.account,
+            owner: owner,
+            bins: bins,
+            loading: _disposals?.loading == true,
+            binsUnavailable:
+                _disposals == null || _disposals?.readError != null,
+            onProfile: () => widget.onNavigate(4),
+            onRetry: () => widget.onNavigate(0),
+            onOpenBin: widget.onOpenBin ?? (_) => widget.onNavigate(1),
+          ),
+          const SizedBox(height: 22),
+          const SectionTitle(title: 'Recent disposals'),
+          const SizedBox(height: 10),
+          if (_disposals == null ||
+              _disposals?.readError != null ||
+              owner == null)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Text('Disposal activity could not be refreshed.'),
+            ),
+          if (records.isEmpty)
+            SurfaceCard(
+              child: _disposals?.loading == true
+                  ? const Center(child: AppLoadingIndicator(size: 22))
+                  : Text(
+                      owner != null &&
+                              _disposals != null &&
+                              _disposals?.readError == null
+                          ? 'No disposal records yet.'
+                          : 'Disposal history is unavailable.',
+                    ),
+            )
+          else
+            HistoryPreview(
+              key: ValueKey(owner),
+              items: records,
+              spacing: 10,
+              itemBuilder: (record) => DisposalHistoryCard(
+                key: ValueKey('home-disposal-${record.disposalId}'),
+                record: record,
+                recordedAt: _date(record.disposedAt),
+                onTap: () => _openRecord(record),
+              ),
+              moreButton: _disposals?.hasMore == true
+                  ? OutlinedButton(
+                      onPressed: _disposals!.loading
+                          ? null
+                          : _disposals!.loadMore,
+                      child: const Text('Load older disposals'),
+                    )
+                  : null,
+            ),
+        ],
       );
     },
   );

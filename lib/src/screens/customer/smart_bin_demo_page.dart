@@ -1,3 +1,4 @@
+import '../../widgets/history_preview.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_icons.dart';
@@ -20,7 +21,8 @@ const smartBinDemoBuildEnabled =
     kDebugMode || bool.fromEnvironment('ECOCYCLE_DEMO');
 
 class SmartBinDemoPage extends StatefulWidget {
-  const SmartBinDemoPage({super.key, this.store});
+  const SmartBinDemoPage({super.key, this.store, this.adminView = false});
+  final bool adminView;
   final SmartBinDemoStore? store;
   @override
   State<SmartBinDemoPage> createState() => _SmartBinDemoPageState();
@@ -189,6 +191,11 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
       builder: (context, _) {
         final data = demo.data;
         return AppPage(
+          onRefresh: !widget.adminView && data?.isAdmin != true
+              ? () async {
+                  if (!demo.loading && !demo.busy) await demo.refresh();
+                }
+              : null,
           maxWidth: data?.isAdmin == true ? 1240 : 390,
           padding: data?.isAdmin == true
               ? const EdgeInsets.fromLTRB(26, 25, 26, 36)
@@ -871,9 +878,17 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
     ),
     const SizedBox(height: 10),
     OutlinedButton.icon(
-      onPressed: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const RewardsPage())),
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(
+              leading: const BackButton(),
+              title: const Text('Rewards'),
+            ),
+            body: const SafeArea(child: RewardsPage()),
+          ),
+        ),
+      ),
       icon: const Icon(Icons.stars_outlined),
       label: const Text('View rewards'),
     ),
@@ -904,6 +919,11 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
       style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
     ),
     const SizedBox(height: 12),
+    if (data.recordRows.length >= 25)
+      Text(
+        'Latest 25 demo disposals',
+        style: TextStyle(color: context.colors.muted),
+      ),
     if (data.records.isEmpty)
       SurfaceCard(
         child: Column(
@@ -923,10 +943,12 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
           ],
         ),
       ),
-    for (final row in data.recordRows) ...[
-      _demoRecord(row),
-      const SizedBox(height: 12),
-    ],
+    HistoryPreview(
+      key: ValueKey(data.customerId),
+      items: data.recordRows,
+      spacing: 12,
+      itemBuilder: _demoRecord,
+    ),
     if (data.transactions.isNotEmpty) ...[
       const SizedBox(height: 8),
       const Text(
@@ -934,8 +956,16 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 12),
-      for (final tx in data.transactions) ...[
-        SurfaceCard(
+      if (data.transactions.length >= 25)
+        Text(
+          'Latest 25 demo transactions',
+          style: TextStyle(color: context.colors.muted),
+        ),
+      HistoryPreview(
+        key: ValueKey(('points', data.customerId)),
+        items: data.transactions,
+        spacing: 10,
+        itemBuilder: (tx) => SurfaceCard(
           child: Row(
             children: [
               Icon(Icons.add_circle_outline, color: context.colors.green),
@@ -961,8 +991,7 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
             ],
           ),
         ),
-        const SizedBox(height: 10),
-      ],
+      ),
     ],
   ];
 

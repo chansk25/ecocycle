@@ -15,7 +15,8 @@ String marketplaceErrorMessage(Object error) =>
     : friendlyErrorMessage(error);
 
 class MarketplaceCheckoutException implements Exception {
-  const MarketplaceCheckoutException(this.message);
+  const MarketplaceCheckoutException(this.message, {this.checkoutId});
+  final String? checkoutId;
 
   final String message;
 
@@ -52,10 +53,12 @@ abstract class MarketplaceStore {
     required bool archived,
     String? imagePath,
   });
+  Future<DeliveryRecipient> loadRecipient();
   Future<String> loadDeliveryAddress();
   Future<MarketplaceCheckoutLink> startCheckout(
     Map<String, int> cart,
     String deliveryAddress, {
+    required DeliveryRecipient recipient,
     required int expectedTotalCents,
     String? rewardRedemptionId,
   });
@@ -67,11 +70,33 @@ abstract class MarketplaceStore {
     String? returnId,
   });
 
-  /// Marks a delivered order. Shipping goes through [shipOrder].
-  Future<void> advanceOrder(String orderId, String status);
-  Future<void> shipOrder(String orderId, String courier, String trackingNo);
+  Future<List<String>> saveShipment(
+    MarketplaceOrder order,
+    String courier,
+    String tracking, {
+    String? reason,
+    List<String> checked = const [],
+  });
+  Future<void> confirmDelivery(
+    MarketplaceOrder order,
+    DateTime deliveredAt,
+    String basis,
+  );
   Future<void> requestReturn(String orderId, String reasonCode, String details);
   Future<String> cancelPaidOrder(String orderId, String reason);
+  Future<void> issueReturnInstructions(
+    ReturnRequest request,
+    String address,
+    String note,
+  );
+  Future<void> submitReturnShipment(
+    ReturnRequest request,
+    String courier,
+    String tracking,
+    String? proof,
+  );
+  Future<String> uploadReturnProof(String returnId, Uint8List bytes);
+  Future<String> returnProofUrl(String path);
   Future<void> receiveReturn(String returnId);
   Future<void> inspectReturn(String returnId, bool passed, String note);
   Future<void> decideReturn(String returnId, bool approve, String? note);
@@ -84,10 +109,31 @@ abstract class MarketplaceStore {
   Future<void> recordManualRefund(String returnId, String reference);
 }
 
-class SupabaseMarketplaceStore implements MarketplaceStore {
+abstract interface class CheckoutReviewStore {
+  Future<List<Map<String, dynamic>>> reviewQueue();
+  Future<String> checkPayment(String checkoutId, {String? sessionId});
+}
+
+class SupabaseMarketplaceStore
+    implements MarketplaceStore, CheckoutReviewStore {
   const SupabaseMarketplaceStore(this.client);
 
   final SupabaseClient client;
+
+  @override
+  Future<List<Map<String, dynamic>>> reviewQueue() async {
+    final rows = await client.rpc('admin_checkout_review_queue');
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  @override
+  Future<String> checkPayment(String checkoutId, {String? sessionId}) async {
+    final result = await client.functions.invoke(
+      'marketplace-review',
+      body: {'checkout_id': checkoutId, 'session_id': ?sessionId},
+    );
+    return result.data['state'] as String;
+  }
 
   String get _userId =>
       client.auth.currentUser?.id ?? (throw StateError('Please log in again.'));
@@ -235,6 +281,20 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
   }
 
   @override
+  Future<DeliveryRecipient> loadRecipient() async {
+    final row = await client
+        .from('profiles')
+        .select('display_name,phone')
+        .eq('id', _userId)
+        .single();
+    return DeliveryRecipient(
+      row['display_name'] as String? ?? '',
+      row['phone'] as String? ?? '',
+      '',
+    );
+  }
+
+  @override
   Future<String> loadDeliveryAddress() async {
     final row = await client
         .from('customer')
@@ -248,6 +308,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
   Future<MarketplaceCheckoutLink> startCheckout(
     Map<String, int> cart,
     String deliveryAddress, {
+    required DeliveryRecipient recipient,
     required int expectedTotalCents,
     String? rewardRedemptionId,
   }) async {
@@ -262,6 +323,11 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
               {'product_id': entry.key, 'quantity': entry.value},
           ],
           'delivery_address': deliveryAddress.trim(),
+          'recipient': {
+            'name': recipient.name.trim(),
+            'phone': recipient.phone.trim(),
+            'postcode': recipient.postcode.trim(),
+          },
           'expected_total_cents': expectedTotalCents,
           'reward_redemption_id': ?rewardRedemptionId,
         },
@@ -278,6 +344,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
         details is Map && details['error'] is String
             ? details['error'] as String
             : 'Could not start secure payment. Please try again.',
+        checkoutId: details is Map ? details['checkout_id'] as String? : null,
       );
     }
     if (response.status < 200 || response.status >= 300) {
@@ -286,6 +353,7 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
         data is Map && data['error'] is String
             ? data['error'] as String
             : 'Could not start secure payment. Please try again.',
+        checkoutId: data is Map ? data['checkout_id'] as String? : null,
       );
     }
     final data = Map<String, dynamic>.from(response.data as Map);
@@ -386,10 +454,11 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
       var query = client
           .from('orders')
           .select(
-            '$_orderColumns,courier_name,tracking_no,'
+            '$_orderColumns,courier_name,tracking_no,refund_voucher_outcome,'
             'return_request(return_id,order_id,request_type,reason_code,details,'
             'status,admin_note,decided_at,refund_amount,refund_ref,refunded_at,'
             'requested_at,received_at,inspected_at,inspection_passed,inspection_note,'
+            'return_address,ship_by,return_courier,return_tracking_no,return_sent_at,shipping_proof_path,refund_started_at,'
             'refund_state,refund_error,stripe_refund_id)',
           );
       if (orderId != null) query = query.eq('order_id', orderId);
@@ -427,27 +496,42 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
   }
 
   @override
-  Future<void> advanceOrder(String orderId, String status) async {
-    _userId;
-    await client.rpc(
-      'admin_advance_marketplace_order',
-      params: {'p_order_id': orderId, 'p_next_status': status},
+  Future<List<String>> saveShipment(
+    MarketplaceOrder order,
+    String courier,
+    String tracking, {
+    String? reason,
+    List<String> checked = const [],
+  }) async {
+    final result = await client.rpc(
+      'admin_save_marketplace_shipment',
+      params: {
+        'p_order_id': order.orderId,
+        'p_courier': courier,
+        'p_tracking_no': tracking,
+        'p_expected_courier': order.courierName,
+        'p_expected_tracking': order.trackingNo,
+        'p_reason': reason,
+        'p_checked': checked,
+      },
     );
+    return (result as List).cast<String>();
   }
 
   @override
-  Future<void> shipOrder(
-    String orderId,
-    String courier,
-    String trackingNo,
+  Future<void> confirmDelivery(
+    MarketplaceOrder order,
+    DateTime deliveredAt,
+    String basis,
   ) async {
-    _userId;
     await client.rpc(
-      'admin_ship_marketplace_order',
+      'admin_confirm_marketplace_delivery',
       params: {
-        'p_order_id': orderId,
-        'p_courier': courier.trim(),
-        'p_tracking_no': trackingNo.trim(),
+        'p_order_id': order.orderId,
+        'p_delivered_at': deliveredAt.toUtc().toIso8601String(),
+        'p_basis': basis,
+        'p_expected_courier': order.courierName,
+        'p_expected_tracking': order.trackingNo,
       },
     );
   }
@@ -543,6 +627,77 @@ class SupabaseMarketplaceStore implements MarketplaceStore {
           )
           as String;
 
+  @override
+  Future<void> issueReturnInstructions(
+    ReturnRequest request,
+    String address,
+    String note,
+  ) async {
+    await client.rpc(
+      'admin_issue_return_instructions',
+      params: {
+        'p_return_id': request.returnId,
+        'p_address': address.trim(),
+        'p_note': note.trim(),
+        'p_expected_deadline': request.shipBy?.toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  @override
+  Future<void> submitReturnShipment(
+    ReturnRequest request,
+    String courier,
+    String tracking,
+    String? proof,
+  ) async {
+    await client.rpc(
+      'customer_submit_return_shipment',
+      params: {
+        'p_return_id': request.returnId,
+        'p_courier': courier.trim(),
+        'p_tracking': tracking.trim(),
+        'p_proof': proof,
+        'p_expected_courier': request.returnCourier,
+        'p_expected_tracking': request.returnTracking,
+      },
+    );
+  }
+
+  @override
+  Future<String> uploadReturnProof(String returnId, Uint8List bytes) async {
+    if (bytes.length < 4 || bytes.length > 5 * 1024 * 1024) {
+      throw const MarketplaceCheckoutException(
+        'Choose a JPEG or PNG under 5 MB.',
+      );
+    }
+    final jpeg = bytes[0] == 255 && bytes[1] == 216;
+    if (!jpeg &&
+        !(bytes[0] == 137 &&
+            bytes[1] == 80 &&
+            bytes[2] == 78 &&
+            bytes[3] == 71)) {
+      throw const MarketplaceCheckoutException(
+        'Choose a JPEG or PNG postage receipt.',
+      );
+    }
+    final path =
+        '$_userId/$returnId/${const Uuid().v4()}.${jpeg ? 'jpg' : 'png'}';
+    await client.storage
+        .from('ecocycle-return-proofs')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            contentType: jpeg ? 'image/jpeg' : 'image/png',
+          ),
+        );
+    return path;
+  }
+
+  @override
+  Future<String> returnProofUrl(String path) =>
+      client.storage.from('ecocycle-return-proofs').createSignedUrl(path, 300);
   @override
   Future<void> receiveReturn(String returnId) async {
     await client.rpc(

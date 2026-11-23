@@ -261,13 +261,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final button = tester.widget<TextButton>(
-      find.ancestor(
-        of: find.text('Use voucher'),
-        matching: find.byType(TextButton),
-      ),
+    expect(find.text('Use voucher'), findsNothing);
+    expect(
+      find.text('Add RM 1.00 to reach the minimum order.'),
+      findsOneWidget,
     );
-    expect(button.onPressed, isNull);
     rewards.switchAccount(null);
     await tester.pumpAndSettle();
     expect(find.text('RM5 Marketplace voucher'), findsNothing);

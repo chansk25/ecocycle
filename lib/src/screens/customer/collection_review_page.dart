@@ -57,12 +57,15 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     super.dispose();
   }
 
-  void _refresh() => setState(() {
-    _photoUrl = null;
-    _review = widget.staffView
-        ? store.loadStaffReview(widget.bookingId)
-        : store.loadReview(widget.bookingId);
-  });
+  Future<void> _refresh() {
+    setState(() {
+      _photoUrl = null;
+      _review = widget.staffView
+          ? store.loadStaffReview(widget.bookingId)
+          : store.loadReview(widget.bookingId);
+    });
+    return waitForPageRead(_review!);
+  }
 
   Future<void> _respond({required bool accept}) async {
     String? reason;
@@ -171,6 +174,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return AppPage(
+            onRefresh: widget.canApprovePrice ? null : _refresh,
             maxWidth: 540,
             children: [
               SurfaceCard(
@@ -193,6 +197,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             return const Center(child: AppLoadingIndicator());
           }
           return AppPage(
+            onRefresh: widget.canApprovePrice ? null : _refresh,
             maxWidth: 540,
             children: const [
               SurfaceCard(child: Text('No on-site report is available yet.')),
@@ -209,6 +214,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     final priceWaiting = review.awaitingPriceApproval;
     if (priceWaiting && !widget.staffView) {
       return AppPage(
+        onRefresh: widget.canApprovePrice ? null : _refresh,
         maxWidth: 540,
         children: [
           ScreenTitle(
@@ -225,6 +231,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
       );
     }
     return AppPage(
+      onRefresh: widget.canApprovePrice ? null : _refresh,
       maxWidth: 540,
       children: [
         ScreenTitle(

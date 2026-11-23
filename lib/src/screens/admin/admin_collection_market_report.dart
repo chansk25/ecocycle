@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 import '../../models/admin_data.dart';
 import '../../services/report_insights.dart';
+import '../../services/operational_report_section.dart';
 import '../../models/service_flow_data.dart' show formatRm;
 import '../../theme/app_theme.dart';
 import '../../widgets/report_visuals.dart';
 import '../../widgets/report_chart_variants.dart';
 
 class AdminCollectionMarketReport extends StatelessWidget {
-  const AdminCollectionMarketReport({super.key, required this.summary});
+  const AdminCollectionMarketReport({
+    super.key,
+    required this.summary,
+    required this.download,
+  });
+  final Widget Function(OperationalReportSection) download;
   final ReportSummary summary;
   @override
   Widget build(BuildContext context) {
@@ -17,14 +23,9 @@ class AdminCollectionMarketReport extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Collection & Marketplace',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'How much activity took place, and what needs follow-up?',
-          style: TextStyle(color: context.colors.muted),
+        const ReportGroupHeading(
+          ReportGroup.collection,
+          'Home pickups, buyback payouts and marketplace payments.',
         ),
         const SizedBox(height: 16),
         ReportColumns(
@@ -43,9 +44,8 @@ class AdminCollectionMarketReport extends StatelessWidget {
         const SizedBox(height: 16),
         ReportColumns(
           left: ReportPanel(
-            title: 'What happened to pickup bookings?',
-            subtitle:
-                'Current status of bookings created in the selected period.',
+            section: OperationalReportSection.bookings,
+            download: download,
             insight: bookingInsight(s),
             child: ReportDistribution(
               center: s.bookings == 0
@@ -67,9 +67,8 @@ class AdminCollectionMarketReport extends StatelessWidget {
             ),
           ),
           right: ReportPanel(
-            title: 'Payments and refunds',
-            subtitle:
-                'Money received by payment date; money refunded by refund date. These may relate to different orders.',
+            section: OperationalReportSection.payments,
+            download: download,
             insight: paymentInsight(s),
             child: ReportColumnChart(
               money: true,
@@ -93,9 +92,8 @@ class AdminCollectionMarketReport extends StatelessWidget {
         const SizedBox(height: 16),
         ReportColumns(
           left: ReportPanel(
-            title: 'Collection payments',
-            subtitle:
-                'Accepted buyback offers and payouts are different stages. Outstanding payouts are a current snapshot.',
+            section: OperationalReportSection.payouts,
+            download: download,
             insight: s.payoutsPendingCount > 0
                 ? '${s.payoutsPendingCount} ${s.payoutsPendingCount == 1 ? 'payout is' : 'payouts are'} currently waiting, totalling ${formatRm(s.payoutsPendingAmount)}.'
                 : 'No outstanding payouts are recorded.',
@@ -124,9 +122,8 @@ class AdminCollectionMarketReport extends StatelessWidget {
             ),
           ),
           right: ReportPanel(
-            title: 'Customers and service quality',
-            subtitle:
-                'Activity recorded in the selected period. Ratings are shown only when feedback exists.',
+            section: OperationalReportSection.service,
+            download: download,
             child: Column(
               children: [
                 ReportFactTiles(

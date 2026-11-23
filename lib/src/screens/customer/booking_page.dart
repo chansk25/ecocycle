@@ -137,7 +137,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   DateTime? _date;
   String? _slot;
   String? _accountError;
-  String? _savedAddress;
+  bool _pickupEdited = false;
   LatLng? _pickupPoint;
   String? _suggestedAddress;
   bool _loadingAccount = true;
@@ -192,11 +192,10 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       if (!mounted) return;
       final savedAddress =
           account.customer.defaultAddress ?? account.user.address ?? '';
-      if (_address.text.trim().isEmpty || _address.text == _savedAddress) {
+      if (!_pickupEdited) {
         _address.text = savedAddress;
         _pickupPoint = account.customer.pickupPoint;
       }
-      _savedAddress = savedAddress;
       if (_accountName.text.trim().isEmpty) {
         _accountName.text = account.user.fullName;
       }
@@ -225,19 +224,23 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   }
 
   /// Availability is advisory: the server checks capacity again on booking.
-  Future<void> _loadSlots(DateTime date) async {
+  Future<void> _loadSlots(DateTime date, {bool keepSelection = false}) async {
+    final previous = keepSelection ? _slot : null;
     final request = ++_slotRequest;
     final point = _pickupPoint;
     setState(() {
       _loadingSlots = true;
       _slots = const {};
-      _slot = null;
+      _slot = previous;
       _slotsError = null;
     });
     try {
       final rows = await store.slotAvailability(date, pickupPoint: point);
       if (!mounted || request != _slotRequest || _date != date) return;
-      setState(() => _slots = {for (final row in rows) row.slot: row});
+      setState(() {
+        _slots = {for (final row in rows) row.slot: row};
+        if (_slots[previous]?.full != false) _slot = null;
+      });
     } catch (error) {
       if (mounted && request == _slotRequest) {
         setState(
@@ -273,6 +276,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     );
     if (mounted && selection != null) {
       setState(() {
+        _pickupEdited = true;
         _pickupPoint = selection.point;
         _suggestedAddress = pinAddressSuggestion(
           _address,
@@ -340,6 +344,10 @@ class _AppointmentFormState extends State<_AppointmentForm> {
     }
     if (_quoteExpired) {
       _showMessage('This estimate has expired. Get a new estimate to book.');
+      return;
+    }
+    if (_slot != null && (_loadingSlots || _slotsError != null)) {
+      _showMessage('Check pickup availability before submitting this booking.');
       return;
     }
     if (_date == null || _slot == null) {
@@ -426,6 +434,15 @@ class _AppointmentFormState extends State<_AppointmentForm> {
 
   @override
   Widget build(BuildContext context) => AppPage(
+    onRefresh: () async {
+      final date = _date;
+      if (_saving || _loadingAccount || _loadingSlots) return;
+      if (date == null) {
+        await _loadAddress();
+      } else {
+        await _loadSlots(date, keepSelection: true);
+      }
+    },
     maxWidth: 480,
     children: [
       Row(
@@ -555,7 +572,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
             alignLabelWithHint: true,
           ),
           validator: _addressError,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(() => _pickupEdited = true),
         ),
       ),
       if (_suggestedAddress != null)
@@ -618,7 +635,9 @@ class _AppointmentFormState extends State<_AppointmentForm> {
       if (_slotsError != null) ...[
         Text(_slotsError!, style: TextStyle(color: context.colors.red)),
         TextButton.icon(
-          onPressed: _date == null ? null : () => _loadSlots(_date!),
+          onPressed: _date == null
+              ? null
+              : () => _loadSlots(_date!, keepSelection: true),
           icon: const Icon(Icons.refresh),
           label: const Text('Retry availability'),
         ),

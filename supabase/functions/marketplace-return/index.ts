@@ -6,10 +6,10 @@ Deno.serve((request) => {
   const cancelled = state === "cancel";
   const text = cancelled
     ? [
-      "EcoCycle - Payment cancelled",
+      "EcoCycle - You left checkout",
       "",
-      "No payment was taken.",
-      "Go back to the EcoCycle app and tap Cancel unpaid checkout to release the reserved item.",
+      "Return to EcoCycle to check your payment status.",
+      "If checkout is still open, you can resume it or cancel the unpaid reservation.",
     ]
     : [
       "EcoCycle - Payment submitted",

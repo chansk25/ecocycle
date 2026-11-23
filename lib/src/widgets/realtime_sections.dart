@@ -103,8 +103,16 @@ class _SmartBinRealtimeMapState extends State<SmartBinRealtimeMap> {
           ),
           center: bins.first.point,
           pins: pins,
-          onPinTap: (pin) =>
-              showSmartBinMapDetails(context, bins[pins.indexOf(pin)]),
+          onPinTap: (pin) {
+            final bin = bins[pins.indexOf(pin)];
+            showSmartBinMapDetails(
+              context,
+              bin,
+              reloadBin: () async => (await _load().first)
+                  .where((b) => b.id == bin.id)
+                  .firstOrNull,
+            );
+          },
           height: widget.height,
         );
       },
@@ -132,12 +140,14 @@ Future<void> showSmartBinMapDetails(
   double? distanceKm,
   String distanceMessage = 'Route unavailable',
   Future<double?>? distanceFuture,
+  Future<SmartBinRecord?> Function()? reloadBin,
 }) => Navigator.of(context).push<void>(
   StaffAppearance.route<void>(
     context,
     builder: (_) => SmartBinDetailsPage(
       bin: bin,
       navigationBuilder: navigationBuilder,
+      reloadBin: reloadBin,
       onDispose: onDispose,
       distanceKm: distanceKm,
       distanceMessage: distanceMessage,

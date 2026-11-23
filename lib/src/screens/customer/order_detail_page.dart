@@ -1,3 +1,6 @@
+import '../../widgets/parcel_progress.dart';
+import '../../widgets/return_parcel.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +36,11 @@ class _CustomerOrderByIdPageState extends State<CustomerOrderByIdPage> {
     orderId: widget.orderId,
   );
 
+  Future<void> _reload() {
+    setState(() => orders = store.loadOrders(orderId: widget.orderId));
+    return waitForPageRead(orders);
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<List<MarketplaceOrder>>(
     future: orders,
@@ -43,25 +51,20 @@ class _CustomerOrderByIdPageState extends State<CustomerOrderByIdPage> {
       if (order != null) return OrderDetailPage(order: order, store: store);
       return Scaffold(
         appBar: AppBar(title: const Text('Order details')),
-        body: Center(
-          child: snapshot.connectionState != ConnectionState.done
-              ? const AppLoadingIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      snapshot.hasError
-                          ? marketplaceErrorMessage(snapshot.error!)
-                          : 'This order is no longer available to you.',
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() {
-                        orders = store.loadOrders(orderId: widget.orderId);
-                      }),
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
+        body: AppPage(
+          onRefresh: _reload,
+          children: [
+            if (snapshot.connectionState != ConnectionState.done)
+              const Center(child: AppLoadingIndicator())
+            else ...[
+              Text(
+                snapshot.hasError
+                    ? marketplaceErrorMessage(snapshot.error!)
+                    : 'This order is no longer available to you.',
+              ),
+              TextButton(onPressed: _reload, child: const Text('Retry')),
+            ],
+          ],
         ),
       );
     },
@@ -101,6 +104,52 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   MarketplaceStore get _store =>
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
 
+  bool _refreshing = false;
+  bool _unavailable = false;
+  int _refreshVersion = 0;
+  late RewardStore? _rewards = _resolveRewards();
+
+  RewardStore? _resolveRewards() {
+    final store = widget.store;
+    return widget.rewards ??
+        (store is SupabaseMarketplaceStore
+            ? SupabaseRewardStore(store.client)
+            : null);
+  }
+
+  @override
+  void didUpdateWidget(OrderDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rewards != widget.rewards ||
+        oldWidget.store != widget.store) {
+      _rewards = _resolveRewards();
+    }
+  }
+
+  Future<void> _refreshOrder() async {
+    if (_refreshing || _sending) return;
+    setState(() => _refreshing = true);
+    try {
+      final rows = await _store.loadOrders(orderId: _order.orderId);
+      if (!mounted) return;
+      final updated = rows
+          .where((row) => row.orderId == _order.orderId)
+          .firstOrNull;
+      setState(() {
+        _unavailable = updated == null;
+        if (updated != null) {
+          _order = updated;
+          _refreshVersion++;
+          _requested = false;
+        }
+      });
+    } catch (e) {
+      if (mounted) _message(marketplaceErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
   void _message(String text) => AppNotice.show(context, text);
 
   Future<void> _request(String type) async {
@@ -108,7 +157,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       context: context,
       builder: (_) => _ReturnRequestDialog(type: type),
     );
-    if (result == null || !mounted) return;
+    if (result == null || !mounted || _refreshing) return;
     setState(() => _sending = true);
     try {
       await _store.requestReturn(_order.orderId, result.$1, result.$2);
@@ -142,22 +191,36 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_unavailable) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Order details')),
+        body: AppPage(
+          onRefresh: _refreshOrder,
+          children: const [Text('This order is no longer available to you.')],
+        ),
+      );
+    }
     final order = _order;
     final payment = order.payment;
+    final hasReceipt =
+        payment?.paymentStatus == 'paid' ||
+        payment?.paymentStatus == 'refunded';
+    final paymentLabel = switch (payment?.paymentStatus) {
+      'refunded' => 'Refunded',
+      'paid' => 'Paid',
+      'failed' => 'Payment failed',
+      _ => 'Pending',
+    };
     final request = order.returnRequest;
     final delivered = order.status == 'completed' ? order.completedAt : null;
     final available = _requested || _demoReturnWindowEnded
         ? null
         : order.requestTypeAvailable();
-    final marketplaceStore = widget.store;
-    final rewards =
-        widget.rewards ??
-        (marketplaceStore is SupabaseMarketplaceStore
-            ? SupabaseRewardStore(marketplaceStore.client)
-            : null);
+    final rewards = _rewards;
     return Scaffold(
       appBar: AppBar(),
       body: AppPage(
+        onRefresh: _refreshOrder,
         maxWidth: 540,
         children: [
           ScreenTitle(
@@ -166,11 +229,29 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             trailing: OrderStatusBadge(order.status),
           ),
           const SizedBox(height: 10),
+          ParcelProgress(order: order),
+          if (order.courierName != null) ...[
+            const SizedBox(height: 12),
+            _TrackingCard(order: order),
+          ],
+          if (request != null) ...[
+            const SizedBox(height: 12),
+            _RequestStatusCard(
+              request: request,
+              store: () => _store,
+              onChanged: () async {
+                await _refreshOrder();
+                widget.onChanged?.call();
+              },
+            ),
+          ],
+          const SizedBox(height: 16),
           if (rewards != null)
             MarketplacePurchasePointsCard(
               key: ValueKey('${order.orderId}:${request?.status}'),
               orderId: order.orderId,
               store: rewards,
+              refreshVersion: _refreshVersion,
               onDemoWindowEnded: () {
                 if (mounted && !_demoReturnWindowEnded) {
                   setState(() => _demoReturnWindowEnded = true);
@@ -257,11 +338,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                       ),
                     ),
                     Text(
-                      payment?.paymentStatus == 'refunded'
-                          ? 'Refunded'
-                          : payment == null
-                          ? 'Pending'
-                          : 'Paid',
+                      paymentLabel,
                       style: const TextStyle(fontWeight: FontWeight.w900),
                     ),
                   ],
@@ -273,59 +350,29 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     label: 'Reward voucher',
                     value: '-${formatRm(order.discountCents / 100)}',
                   ),
+                if (order.refundVoucherOutcome case final outcome?)
+                  InfoRow(
+                    label: 'Voucher after refund',
+                    value: outcome == 'restored'
+                        ? 'Returned to My vouchers at refund'
+                        : 'Expired before refund',
+                  ),
                 InfoRow(label: 'Total', value: formatRm(order.totalAmount)),
                 if (payment != null)
                   InfoRow(
                     label: 'Payment',
                     value: paymentMethodLabel(payment.paymentMethod),
                   ),
+                if (order.recipient case final recipient?) ...[
+                  InfoRow(label: 'Recipient', value: recipient.name),
+                  InfoRow(label: 'Contact number', value: recipient.phone),
+                  InfoRow(label: 'Postcode', value: recipient.postcode),
+                ],
                 InfoRow(label: 'Delivery', value: order.deliveryAddress),
               ],
             ),
           ),
-          if (order.courierName != null) ...[
-            const SizedBox(height: 12),
-            _TrackingCard(order: order),
-          ],
-          if (request != null) ...[
-            const SizedBox(height: 12),
-            _RequestStatusCard(request: request),
-          ],
-          const SizedBox(height: 16),
-          TimelineStep(
-            title: 'Payment confirmed',
-            subtitle: payment?.paidAt == null
-                ? 'Awaiting payment record.'
-                : 'Receipt saved · ${formatDayTime(payment!.paidAt!)}',
-            active: payment != null,
-          ),
-          TimelineStep(
-            title: 'Shipped',
-            subtitle: order.shippedAt == null
-                ? order.status == 'refunded'
-                      ? 'Cancelled before shipping.'
-                      : 'EcoCycle is preparing your device.'
-                : 'On its way · ${formatDayTime(order.shippedAt!)}'
-                      '${order.courierName == null ? '' : ' · ${order.courierName}'}',
-            active: order.shippedAt != null,
-          ),
-          TimelineStep(
-            title: 'Delivered',
-            subtitle: order.completedAt == null
-                ? 'Delivery is confirmed by EcoCycle.'
-                : 'Delivered · ${formatDayTime(order.completedAt!)}',
-            active: order.completedAt != null,
-          ),
-          if (order.status == 'refunded')
-            TimelineStep(
-              title: 'Refunded',
-              subtitle: request?.refundedAt == null
-                  ? 'Refunded to your original payment method.'
-                  : '${formatRm(request!.refundAmount ?? order.totalAmount)} · '
-                        '${formatDayTime(request.refundedAt!)}',
-              active: true,
-            ),
-          if (payment != null) ...[
+          if (hasReceipt) ...[
             const SizedBox(height: 6),
             FilledButton.icon(
               key: const Key('view-receipt'),
@@ -377,53 +424,98 @@ class _TrackingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SurfaceCard(
-    child: Row(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SoftIcon(icon: AppIcons.truck, color: AppColors.purple, size: 44),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                order.courierName!,
-                style: const TextStyle(fontWeight: FontWeight.w900),
+        Row(
+          children: [
+            const SoftIcon(
+              icon: AppIcons.truck,
+              color: AppColors.purple,
+              size: 44,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    order.courierName!,
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 3),
+                  SelectableText(
+                    order.trackingNo ?? '-',
+                    key: const Key('tracking-number'),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 3),
-              SelectableText(
-                order.trackingNo ?? '-',
-                key: const Key('tracking-number'),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ],
+            ),
+            IconButton(
+              tooltip: 'Copy tracking number',
+              onPressed: (order.trackingNo ?? '').isEmpty
+                  ? null
+                  : () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: order.trackingNo ?? ''),
+                      );
+                      if (context.mounted) {
+                        AppNotice.show(
+                          context,
+                          'Tracking number copied. Paste it on the courier website.',
+                        );
+                      }
+                    },
+              icon: const Icon(AppIcons.clipboard),
+            ),
+          ],
+        ),
+        if (trackingSiteFor(order.courierName) case final site?) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const Key('track-parcel'),
+            onPressed: () async {
+              try {
+                if (await launchUrl(
+                  site,
+                  mode: LaunchMode.externalApplication,
+                )) {
+                  return;
+                }
+              } catch (_) {}
+              if (context.mounted) {
+                AppNotice.show(
+                  context,
+                  'Could not open the courier website. Copy the tracking number and try again.',
+                );
+              }
+            },
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Track parcel'),
           ),
-        ),
-        IconButton(
-          tooltip: 'Copy tracking number',
-          onPressed: () async {
-            await Clipboard.setData(
-              ClipboardData(text: order.trackingNo ?? ''),
-            );
-            if (context.mounted) {
-              AppNotice.show(
-                context,
-                'Tracking number copied. Paste it on the courier website.',
-              );
-            }
-          },
-          icon: const Icon(AppIcons.clipboard),
-        ),
+        ] else
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Copy the tracking number to check with this courier.'),
+          ),
       ],
     ),
   );
 }
 
 class _RequestStatusCard extends StatelessWidget {
-  const _RequestStatusCard({required this.request});
+  const _RequestStatusCard({
+    required this.request,
+    required this.store,
+    required this.onChanged,
+  });
+  final MarketplaceStore Function() store;
+  final VoidCallback onChanged;
 
   final ReturnRequest request;
 
@@ -437,16 +529,31 @@ class _RequestStatusCard extends StatelessWidget {
     };
     final next = switch (request.status) {
       'requested' => 'EcoCycle will review it and reply in your notifications.',
-      'approved' =>
-        request.isCancel
-            ? 'Your order will not ship. The refund is being sent.'
-            : 'EcoCycle will arrange collection of the device and send the refund.',
+      'approved' => switch (request.refundState) {
+        'failed' || 'error' || 'requires_action' || 'canceled' =>
+          'EcoCycle is reviewing a refund issue. You can follow its progress here.',
+        'pending' || 'processing' =>
+          'Your refund is processing. Check here for confirmation.',
+        'succeeded' => 'Refund confirmed. Your order record is updating.',
+        _ =>
+          request.isCancel
+              ? 'Cancellation approved. Your refund is awaiting submission.'
+              : request.inspectionPassed == true
+              ? 'EcoCycle will submit the refund to your original payment method.'
+              : request.inspectionPassed == false
+              ? 'EcoCycle will follow up on the inspection findings.'
+              : request.receivedAt != null
+              ? 'EcoCycle will inspect the returned devices.'
+              : request.returnSentAt != null
+              ? 'EcoCycle will update this order when your parcel arrives.'
+              : 'Follow the posting instructions below.',
+      },
       'rejected' =>
         request.adminNote == null
             ? 'Contact EcoCycle if you have questions.'
             : 'Reason: ${request.adminNote}',
       _ =>
-        '${formatRm(request.refundAmount ?? 0)} refunded to your original '
+        '${request.refundAmount == null ? 'Payment' : formatRm(request.refundAmount!)} refunded to your original '
             'payment method. Banks can take 5-10 working days to show it.',
     };
     return SurfaceCard(
@@ -471,7 +578,19 @@ class _RequestStatusCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          StatusBadge(request.statusLabel, color: color),
+          StatusBadge(
+            request.statusLabel,
+            color:
+                request.status == 'approved' &&
+                    const {
+                      'failed',
+                      'error',
+                      'requires_action',
+                      'canceled',
+                    }.contains(request.refundState)
+                ? AppColors.amber
+                : color,
+          ),
           Divider(height: 20, color: context.colors.line),
           InfoRow(label: 'Reason', value: request.reasonLabel),
           InfoRow(label: 'Sent', value: formatDayTime(request.requestedAt)),
@@ -479,6 +598,11 @@ class _RequestStatusCard extends StatelessWidget {
             InfoRow(label: 'Refund reference', value: request.refundRef!),
           const SizedBox(height: 6),
           Text(next, style: const TextStyle(height: 1.35)),
+          ReturnParcelDetails(
+            request: request,
+            store: store,
+            onChanged: onChanged,
+          ),
         ],
       ),
     );
@@ -537,8 +661,7 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
                   ? 'If EcoCycle approves before shipping, the full amount is '
                         'refunded to your original payment method.'
                   : 'Returns are accepted within 7 days of delivery. Keep the '
-                        'device and accessories together; EcoCycle arranges '
-                        'collection after approval.',
+                        'device and accessories together. After approval, open this order for the return address and post-by date.',
               style: TextStyle(color: context.colors.muted, height: 1.35),
             ),
             const SizedBox(height: 12),
@@ -629,6 +752,15 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
     if (order.discountCents > 0)
       'Reward voucher: -${formatRm(order.discountCents / 100)}',
     'Amount paid: ${formatRm(payment.amount)}',
+    if (order.refundedAmount case final amount?) ...[
+      'Status: Refunded',
+      'Amount refunded: ${formatRm(amount)}',
+      'Net paid: ${formatRm(order.netPaid)}',
+      if (order.returnRequest?.refundedAt case final moment?)
+        'Refunded at: ${formatDayTime(moment)}',
+      if (order.returnRequest?.refundRef case final ref?)
+        'Refund reference: $ref',
+    ],
     'Method: ${paymentMethodLabel(payment.paymentMethod)}',
     if (payment.paidAt != null) 'Paid: ${formatDayTime(payment.paidAt!)}',
     'Reference: ${payment.transactionRef}',
@@ -665,11 +797,16 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
               width: 92,
               height: 92,
               decoration: BoxDecoration(
-                gradient: AppGradients.brand,
+                gradient: refunded ? null : AppGradients.brand,
+                color: refunded ? context.colors.blueSoft : null,
                 shape: BoxShape.circle,
-                boxShadow: AppShadows.glow(AppColors.green),
+                boxShadow: refunded ? null : AppShadows.glow(AppColors.green),
               ),
-              child: const Icon(AppIcons.check, color: Colors.white, size: 50),
+              child: Icon(
+                refunded ? Icons.undo_rounded : AppIcons.check,
+                color: refunded ? context.colors.blue : Colors.white,
+                size: 50,
+              ),
             ),
           ),
           const SizedBox(height: 18),
@@ -708,8 +845,21 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                 AmountRow(
                   label: 'Amount paid',
                   value: formatRm(payment.amount),
-                  emphasized: true,
+                  emphasized: !refunded,
                 ),
+                if (order.refundedAmount case final amount?) ...[
+                  AmountRow(
+                    label: 'Amount refunded',
+                    value: formatRm(amount),
+                    emphasized: true,
+                  ),
+                  AmountRow(label: 'Net paid', value: formatRm(order.netPaid)),
+                  if (order.returnRequest?.refundedAt case final moment?)
+                    InfoRow(label: 'Refunded at', value: formatDayTime(moment)),
+                  if (order.returnRequest?.refundRef case final ref?)
+                    InfoRow(label: 'Refund reference', value: ref),
+                ],
+                const SizedBox(height: 4),
                 if (payment.paidAt != null)
                   InfoRow(label: 'Paid', value: formatDayTime(payment.paidAt!)),
                 InfoRow(

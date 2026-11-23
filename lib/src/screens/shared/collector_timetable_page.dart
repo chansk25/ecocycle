@@ -185,6 +185,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
   );
   @override
   Widget build(BuildContext context) => AppPage(
+    onRefresh: widget.admin ? null : _reload,
     maxWidth: widget.admin ? 1240 : 1380,
     padding: widget.admin
         ? const EdgeInsets.fromLTRB(26, 25, 26, 36)

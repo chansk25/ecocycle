@@ -1,3 +1,6 @@
+import '../../widgets/return_parcel.dart';
+import 'shipment_dialogs.dart';
+import 'checkout_review_panel.dart';
 import '../../widgets/motion.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:typed_data';
@@ -785,12 +788,14 @@ class _AdminMarketplaceOrdersPageState
   late Future<List<MarketplaceOrder>> _orders;
   String? _busyId;
   late String _filter = widget.initialFilter;
+  String _query = '';
 
   static const _filters = <String, String>{
     'all': 'All orders',
     'ship': 'To ship',
     'transit': 'In transit',
     'requests': 'Returns & cancellations',
+    'parcels': 'Return parcels',
     'review': 'Awaiting review',
   };
 
@@ -815,6 +820,9 @@ class _AdminMarketplaceOrdersPageState
     'review' => order.needsReturnDecision,
     'transit' => order.status == 'shipped',
     'requests' => order.returnRequest != null,
+    'parcels' =>
+      order.returnRequest?.requestType == 'return' &&
+          order.returnRequest?.status == 'approved',
     _ => true,
   };
 
@@ -844,50 +852,54 @@ class _AdminMarketplaceOrdersPageState
   }
 
   Future<void> _ship(MarketplaceOrder order) async {
-    final result = await showEcoDialog<(String, String)>(
+    final saved = await showEcoDialog<bool>(
       context: context,
-      builder: (_) => _ShipDialog(order: order),
+      builder: (_) => ShipmentDialog(order: order, store: store),
+    );
+    if (!mounted) return;
+    _refresh();
+    if (saved == true) {
+      _message(
+        order.status == 'shipped'
+            ? 'Tracking correction saved.'
+            : 'Shipment saved.',
+      );
+    }
+  }
+
+  Future<void> _deliver(MarketplaceOrder order) async {
+    final result = await showEcoDialog<(DateTime, String)>(
+      context: context,
+      builder: (_) => DeliveryConfirmationDialog(order: order),
     );
     if (result == null || !mounted) return;
     await _run(
       order,
-      () => store.shipOrder(order.orderId, result.$1, result.$2),
-      '${orderRef(order.orderId)} shipped with ${result.$1}.',
+      () => store.confirmDelivery(order, result.$1, result.$2),
+      '${orderRef(order.orderId)} marked delivered.',
     );
   }
 
-  Future<void> _deliver(MarketplaceOrder order) async {
-    // Order status only moves forward, so confirm before changing it.
-    final confirmed = await showEcoDialog<bool>(
+  Future<void> _issueInstructions(MarketplaceOrder order) async {
+    final request = order.returnRequest!;
+    final result = await showEcoDialog<(String, String)>(
       context: context,
-      builder: (dialogContext) => EcoDialog(
-        cancelAction: TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Cancel'),
-        ),
-        title: const Text('Mark order as delivered?'),
-        content: Text(
-          '${orderRef(order.orderId)} cannot be moved back after this. '
-          'The customer has 7 days from now to request a return.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Mark delivered'),
-          ),
-        ],
-      ),
+      builder: (_) => _InstructionsDialog(request: request),
     );
-    if (confirmed != true || !mounted) return;
+    if (result == null || !mounted) return;
     await _run(
       order,
-      () => store.advanceOrder(order.orderId, 'completed'),
-      '${orderRef(order.orderId)} marked delivered.',
+      () => store.issueReturnInstructions(request, result.$1, result.$2),
+      'Return instructions sent to the customer.',
     );
   }
 
   Future<void> _decide(MarketplaceOrder order, bool approve) async {
     final request = order.returnRequest!;
+    if (approve && !request.isCancel) {
+      await _issueInstructions(order);
+      return;
+    }
     final note = await showEcoDialog<String>(
       context: context,
       builder: (_) => _DecisionDialog(request: request, approve: approve),
@@ -972,7 +984,7 @@ class _AdminMarketplaceOrdersPageState
         title: 'Check returned devices',
         prompt:
             'Record the condition and checks for every returned device. '
-            'Pass only when all devices are safe to relist.',
+            'Check the device identity, reported fault and condition before approving the refund.',
         confirmLabel: 'Save inspection',
         inspection: true,
       ),
@@ -1003,8 +1015,7 @@ class _AdminMarketplaceOrdersPageState
         title: const Text('Refund through Stripe?'),
         content: Text(
           '${formatRm(order.payment?.amount ?? order.totalAmount)} goes back '
-          'to the customer\'s original payment method. The device is '
-          'withdrawn from the marketplace for inspection.',
+          'to the customer\'s original payment method.',
         ),
         actions: [
           FilledButton(
@@ -1068,6 +1079,17 @@ class _AdminMarketplaceOrdersPageState
           ],
         ),
         const SizedBox(height: 16),
+        if (_filter != 'reconcile') ...[
+          TextField(
+            key: const Key('shipment-search'),
+            onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              labelText: 'Search order or tracking number',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         FutureBuilder<List<MarketplaceOrder>>(
           future: _orders,
           builder: (context, snapshot) {
@@ -1079,6 +1101,12 @@ class _AdminMarketplaceOrdersPageState
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (store is CheckoutReviewStore)
+                  ChoiceChip(
+                    label: const Text('Payments to verify'),
+                    selected: _filter == 'reconcile',
+                    onSelected: (_) => setState(() => _filter = 'reconcile'),
+                  ),
                 for (final entry in _filters.entries)
                   ChoiceChip(
                     key: ValueKey('order-filter-${entry.key}'),
@@ -1096,72 +1124,90 @@ class _AdminMarketplaceOrdersPageState
         ),
         const SizedBox(height: 16),
       ],
-      FutureBuilder<List<MarketplaceOrder>>(
-        future: _orders,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _AdminError(error: snapshot.error!, onRetry: _refresh);
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (widget.orderId != null &&
-              !snapshot.data!.any((o) => o.orderId == widget.orderId)) {
-            return const _AdminEmpty('This order is no longer available.');
-          }
-          if (widget.returnId != null &&
-              !snapshot.data!.any(
-                (o) =>
-                    o.orderId == widget.orderId &&
-                    o.returnRequest?.returnId == widget.returnId,
-              )) {
-            return const _AdminEmpty(
-              'This return or cancellation request is no longer available.',
-            );
-          }
-          if (snapshot.data!.isEmpty) {
-            return const _AdminEmpty('No paid orders yet.');
-          }
-          final orders = snapshot.data!
-              .where(
-                (o) => widget.orderId == null
-                    ? _visible(o)
-                    : o.orderId == widget.orderId,
-              )
-              .toList();
-          if (orders.isEmpty) {
-            return const _AdminEmpty('No orders in this view.');
-          }
-          return Column(
-            children: [
-              for (final order in orders) ...[
-                _AdminOrderCard(
-                  requestOnly: widget.returnId != null,
-                  order: order,
-                  busy: _busyId == order.orderId,
-                  onShip: () => _ship(order),
-                  onCancelPaid: () => _cancelPaid(order),
-                  onReceive: () => _receive(order),
-                  onInspect: () => _inspect(order),
-                  onDeliver: () => _deliver(order),
-                  onDecide: (approve) => _decide(order, approve),
-                  onRefundStripe: () => _refundStripe(order),
-                  onRefundManual: () => _refundManual(order),
-                ),
-                const SizedBox(height: 10),
+      if (_filter == 'reconcile' && store is CheckoutReviewStore)
+        CheckoutReviewPanel(
+          key: ObjectKey(_orders),
+          store: store as CheckoutReviewStore,
+        )
+      else
+        FutureBuilder<List<MarketplaceOrder>>(
+          future: _orders,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return _AdminError(error: snapshot.error!, onRetry: _refresh);
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (widget.orderId != null &&
+                !snapshot.data!.any((o) => o.orderId == widget.orderId)) {
+              return const _AdminEmpty('This order is no longer available.');
+            }
+            if (widget.returnId != null &&
+                !snapshot.data!.any(
+                  (o) =>
+                      o.orderId == widget.orderId &&
+                      o.returnRequest?.returnId == widget.returnId,
+                )) {
+              return const _AdminEmpty(
+                'This return or cancellation request is no longer available.',
+              );
+            }
+            if (snapshot.data!.isEmpty) {
+              return const _AdminEmpty('No paid orders yet.');
+            }
+            final orders = snapshot.data!
+                .where(
+                  (o) => widget.orderId == null
+                      ? _visible(o) &&
+                            [
+                              orderRef(o.orderId),
+                              o.orderId,
+                              o.trackingNo ?? '',
+                              o.returnRequest?.returnTracking ?? '',
+                            ].any((v) => v.toLowerCase().contains(_query))
+                      : o.orderId == widget.orderId,
+                )
+                .toList();
+            if (orders.isEmpty) {
+              return const _AdminEmpty('No orders in this view.');
+            }
+            return Column(
+              children: [
+                for (final order in orders) ...[
+                  _AdminOrderCard(
+                    store: store,
+                    showDetails: widget.orderId != null,
+                    requestOnly: widget.returnId != null,
+                    order: order,
+                    busy: _busyId == order.orderId,
+                    onShip: () => _ship(order),
+                    onCancelPaid: () => _cancelPaid(order),
+                    onReceive: () => _receive(order),
+                    onInspect: () => _inspect(order),
+                    onDeliver: () => _deliver(order),
+                    onDecide: (approve) => _decide(order, approve),
+                    onRefundStripe: () => _refundStripe(order),
+                    onRefundManual: () => _refundManual(order),
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ],
-            ],
-          );
-        },
-      ),
+            );
+          },
+        ),
     ],
   );
 }
 
 class _AdminOrderCard extends StatelessWidget {
   final bool requestOnly;
+  final bool showDetails;
+  final MarketplaceStore store;
   const _AdminOrderCard({
+    required this.store,
     required this.requestOnly,
+    required this.showDetails,
     required this.order,
     required this.busy,
     required this.onShip,
@@ -1211,27 +1257,29 @@ class _AdminOrderCard extends StatelessWidget {
                 ? 'Unknown payment'
                 : order.paymentStatus == 'paid'
                 ? 'Paid'
-                : 'Refunded'}',
+                : order.paymentStatus!}',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const Divider(height: 22),
-          for (final item in order.items)
+          if (order.recipient case final recipient?) ...[
             Text(
-              '${item.productName} × ${item.quantity} · ${formatRm(item.subtotal)}',
+              recipient.name,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-          const SizedBox(height: 8),
-          Text(
-            formatRm(order.totalAmount),
-            style: TextStyle(
-              color: context.colors.green,
-              fontWeight: FontWeight.w900,
+            SelectableText(recipient.phone),
+            Text('${order.deliveryAddress} · ${recipient.postcode}'),
+          ] else
+            Text('Deliver to: ${order.deliveryAddress}'),
+          if (order.readyToShip || order.status == 'shipped')
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                order.readyToShip
+                    ? 'Awaiting dispatch · ${DateTime.now().difference(order.createdAt).inDays.clamp(0, 9999)} days'
+                    : 'In transit since ${formatDayTime(order.shippedAt ?? order.createdAt)}',
+                style: TextStyle(color: context.colors.muted),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Deliver to: ${order.deliveryAddress}',
-            style: TextStyle(color: context.colors.muted, fontSize: 12),
-          ),
           if (order.courierName != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -1241,14 +1289,28 @@ class _AdminOrderCard extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
-          if (order.transactionRef != null)
-            Text(
-              'Stripe: ${order.transactionRef}',
-              style: TextStyle(color: context.colors.muted, fontSize: 11),
-            ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 10),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            initiallyExpanded: showDetails,
+            title: Text('Purchase details · ${formatRm(order.totalAmount)}'),
+            children: [
+              for (final item in order.items)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${item.productName} × ${item.quantity} · ${formatRm(item.subtotal)}',
+                  ),
+                ),
+              if (order.transactionRef != null)
+                SelectableText('Stripe: ${order.transactionRef}'),
+            ],
+          ),
           if (request != null) ...[
             const SizedBox(height: 12),
             _RequestPanel(
+              store: store,
               order: order,
               request: request,
               busy: busy,
@@ -1260,36 +1322,50 @@ class _AdminOrderCard extends StatelessWidget {
             ),
           ],
           if (!requestOnly &&
-              order.status == 'processing' &&
-              order.shippedAt == null &&
-              order.isPaid &&
-              (request == null || request.status == 'rejected')) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              key: ValueKey('cancel-paid-${order.orderId}'),
-              onPressed: busy ? null : onCancelPaid,
-              icon: const Icon(AppIcons.undo),
-              label: const Text('Cancel and refund'),
-            ),
-          ],
-          if (!requestOnly &&
               (order.status == 'processing' || order.status == 'shipped')) ...[
             const SizedBox(height: 14),
-            FilledButton.icon(
-              key: ValueKey('advance-${order.orderId}'),
-              onPressed: busy || cancelPending
-                  ? null
-                  : order.status == 'processing'
-                  ? onShip
-                  : onDeliver,
-              icon: Icon(
-                order.status == 'processing'
-                    ? AppIcons.truck
-                    : AppIcons.taskDone,
-              ),
-              label: Text(
-                order.status == 'processing' ? 'Ship order' : 'Mark delivered',
-              ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  style: _compact,
+                  key: ValueKey('advance-${order.orderId}'),
+                  onPressed: busy || !order.isPaid || (request?.isOpen ?? false)
+                      ? null
+                      : order.status == 'processing'
+                      ? onShip
+                      : onDeliver,
+                  icon: Icon(
+                    order.status == 'processing'
+                        ? AppIcons.truck
+                        : AppIcons.taskDone,
+                  ),
+                  label: Text(
+                    order.status == 'processing'
+                        ? 'Ship order'
+                        : 'Confirm delivery',
+                  ),
+                ),
+                if (order.status == 'shipped' &&
+                    order.isPaid &&
+                    !(request?.isOpen ?? false))
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                    ),
+                    onPressed: busy ? null : onShip,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Correct tracking'),
+                  ),
+                if (order.readyToShip)
+                  TextButton.icon(
+                    key: ValueKey('cancel-paid-${order.orderId}'),
+                    onPressed: busy ? null : onCancelPaid,
+                    icon: const Icon(AppIcons.undo),
+                    label: const Text('Cancel and refund'),
+                  ),
+              ],
             ),
             if (cancelPending)
               Padding(
@@ -1310,7 +1386,9 @@ class _AdminOrderCard extends StatelessWidget {
 final _compact = FilledButton.styleFrom(minimumSize: const Size(0, 46));
 
 class _RequestPanel extends StatelessWidget {
+  final MarketplaceStore store;
   const _RequestPanel({
+    required this.store,
     required this.order,
     required this.request,
     required this.busy,
@@ -1400,26 +1478,34 @@ class _RequestPanel extends StatelessWidget {
               style: TextStyle(color: context.colors.red),
             ),
           if (!request.isCancel &&
-              ['approved', 'refunded'].contains(request.status)) ...[
-            const SizedBox(height: 10),
-            Text(
-              request.receivedAt == null
-                  ? 'Return: awaiting physical receipt'
-                  : request.inspectedAt == null
-                  ? 'Return: inspection required'
-                  : request.inspectionPassed == true
-                  ? 'Return: inspection passed'
-                  : 'Return: inspection failed',
-            ),
-            if (request.inspectionNote != null) Text(request.inspectionNote!),
+              {'approved', 'refunded'}.contains(request.status)) ...[
+            ReturnParcelDetails(request: request, store: () => store),
+            if (request.status == 'refunded' && request.receivedAt == null)
+              const Text('Return: awaiting physical receipt'),
+            if (request.needsInstructions)
+              OutlinedButton(
+                onPressed: busy ? null : () => onDecide(true),
+                child: Text(
+                  request.postingExpired
+                      ? 'Renew posting deadline'
+                      : 'Send return instructions',
+                ),
+              ),
             if (request.receivedAt == null)
               OutlinedButton(
                 key: ValueKey('receive-${request.returnId}'),
-                onPressed: busy ? null : onReceive,
+                onPressed:
+                    busy ||
+                        (request.status != 'refunded' &&
+                            request.refundStartedAt == null &&
+                            request.returnSentAt == null)
+                    ? null
+                    : onReceive,
                 child: const Text('Record all devices received'),
               )
-            else if (request.status != 'refunded' ||
-                request.inspectionPassed != true)
+            else if (request.inspectionPassed != true ||
+                (request.status != 'refunded' &&
+                    request.refundStartedAt == null))
               OutlinedButton(
                 key: ValueKey('inspect-${request.returnId}'),
                 onPressed: busy ? null : onInspect,
@@ -1451,7 +1537,7 @@ class _RequestPanel extends StatelessWidget {
               ],
             ),
           ],
-          if (request.status == 'approved') ...[
+          if (request.readyForRefund) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -1481,101 +1567,6 @@ class _RequestPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ShipDialog extends StatefulWidget {
-  const _ShipDialog({required this.order});
-
-  final MarketplaceOrder order;
-
-  @override
-  State<_ShipDialog> createState() => _ShipDialogState();
-}
-
-class _ShipDialogState extends State<_ShipDialog> {
-  final _courier = TextEditingController(text: malaysianCouriers.first);
-  final _tracking = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _courier.dispose();
-    _tracking.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final courier = _courier.text.trim();
-    final tracking = _tracking.text.trim();
-    if (courier.length < 2 || courier.length > 60) {
-      setState(() => _error = 'Enter the courier name.');
-      return;
-    }
-    if (tracking.length < 4 || tracking.length > 60) {
-      setState(() => _error = 'Enter the tracking number (4-60 characters).');
-      return;
-    }
-    Navigator.pop(context, (courier, tracking));
-  }
-
-  @override
-  Widget build(BuildContext context) => EcoDialog(
-    form: true,
-    cancelAction: TextButton(
-      onPressed: () => Navigator.pop(context),
-      child: const Text('Cancel'),
-    ),
-    title: Text('Ship ${orderRef(widget.order.orderId)}'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final courier in malaysianCouriers)
-              ChoiceChip(
-                label: Text(courier),
-                selected: _courier.text == courier,
-                onSelected: (_) => setState(() => _courier.text = courier),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          key: const Key('courier-field'),
-          controller: _courier,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Courier'),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const Key('tracking-field'),
-          controller: _tracking,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: 'Tracking number',
-            errorText: _error,
-          ),
-          onSubmitted: (_) => _save(),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'The customer is notified with the courier and tracking number.',
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
-      ],
-    ),
-    actions: [
-      FilledButton(
-        key: const Key('confirm-ship'),
-        onPressed: _save,
-        child: const Text('Mark shipped'),
-      ),
-    ],
-  );
 }
 
 class _DecisionDialog extends StatefulWidget {
@@ -1832,6 +1823,91 @@ class _MarketplaceNoteDialogState extends State<_MarketplaceNoteDialog> {
             ? null
             : () => Navigator.pop(context, (_note.text.trim(), _passed)),
         child: Text(widget.confirmLabel),
+      ),
+    ],
+  );
+}
+
+class _InstructionsDialog extends StatefulWidget {
+  const _InstructionsDialog({required this.request});
+  final ReturnRequest request;
+  @override
+  State<_InstructionsDialog> createState() => _InstructionsDialogState();
+}
+
+class _InstructionsDialogState extends State<_InstructionsDialog> {
+  late final address = TextEditingController(
+    text: widget.request.returnAddress,
+  );
+  late final note = TextEditingController(text: widget.request.adminNote);
+  String? error;
+  @override
+  void dispose() {
+    address.dispose();
+    note.dispose();
+    super.dispose();
+  }
+
+  void save() {
+    if (address.text.trim().length < 10) {
+      setState(() => error = 'Enter a complete return address.');
+      return;
+    }
+    Navigator.pop(context, (address.text.trim(), note.text.trim()));
+  }
+
+  @override
+  Widget build(BuildContext context) => EcoDialog(
+    form: true,
+    scrollable: true,
+    title: Text(
+      widget.request.status == 'requested'
+          ? 'Approve return'
+          : 'Return instructions',
+    ),
+    cancelAction: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('The customer has seven days from now to post the devices.'),
+        const SizedBox(height: 16),
+        TextField(
+          key: const Key('return-destination'),
+          controller: address,
+          maxLength: 500,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: 'Return recipient and full address',
+            errorText: error,
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('decision-note'),
+          controller: note,
+          maxLength: 500,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'Packing instructions (optional)',
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      FilledButton(
+        key: const Key('confirm-decision'),
+        onPressed: save,
+        child: Text(
+          widget.request.status == 'requested'
+              ? 'Approve & send instructions'
+              : 'Send instructions',
+        ),
       ),
     ],
   );

@@ -147,145 +147,157 @@ class ReportColumnChart extends StatelessWidget {
     final ceiling = tickStep * 4;
     const axisWidth = 52.0;
     const plotHeight = 172.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: axisWidth),
-          child: Row(
-            children: [
-              for (final row in rows)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        row.display ?? '${row.value}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: row.color,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final labelWidth = (constraints.maxWidth - axisWidth) / rows.length;
+        if (rows.length >= 3 &&
+            labelWidth < MediaQuery.textScalerOf(context).scale(82)) {
+          return ReportBars(rows: rows);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: axisWidth,
-              height: plotHeight,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Padding(
+              padding: const EdgeInsets.only(left: axisWidth),
+              child: Row(
                 children: [
-                  for (var tick = 4; tick >= 0; tick--)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '${money ? 'RM ' : ''}${money && ceiling < 4 ? (ceiling * tick / 4).toStringAsFixed(2) : reportAxisNumber(ceiling * tick / 4)}',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: context.colors.muted,
+                  for (final row in rows)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            row.display ?? '${row.value}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: row.color,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                 ],
               ),
             ),
-            Expanded(
-              child: SizedBox(
-                height: plotHeight,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          for (var tick = 0; tick < 5; tick++)
-                            Container(height: 1, color: context.colors.line),
-                        ],
-                      ),
-                    ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: axisWidth,
+                  height: plotHeight,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var tick = 4; tick >= 0; tick--)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${money ? 'RM ' : ''}${money && ceiling < 4 ? (ceiling * tick / 4).toStringAsFixed(2) : reportAxisNumber(ceiling * tick / 4)}',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: context.colors.muted,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SizedBox(
+                    height: plotHeight,
+                    child: Stack(
                       children: [
-                        for (final row in rows)
-                          Expanded(
-                            child: Semantics(
-                              label:
-                                  '${row.label}: ${row.display ?? row.value}',
-                              child: Tooltip(
-                                message:
-                                    '${row.label}: ${row.display ?? row.value}',
-                                child: Align(
-                                  alignment: Alignment.bottomCenter,
-                                  child: FractionallySizedBox(
-                                    widthFactor: .52,
-                                    child: Container(
-                                      key: ValueKey(
-                                        'report-column-${row.label}',
-                                      ),
-                                      height:
-                                          plotHeight *
-                                          (row.value / ceiling).clamp(0, 1),
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 68,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: row.color,
-                                        borderRadius:
-                                            const BorderRadius.vertical(
-                                              top: Radius.circular(9),
-                                            ),
+                        Positioned.fill(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              for (var tick = 0; tick < 5; tick++)
+                                Container(
+                                  height: 1,
+                                  color: context.colors.line,
+                                ),
+                            ],
+                          ),
+                        ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (final row in rows)
+                              Expanded(
+                                child: Semantics(
+                                  label:
+                                      '${row.label}: ${row.display ?? row.value}',
+                                  child: Tooltip(
+                                    message:
+                                        '${row.label}: ${row.display ?? row.value}',
+                                    child: Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: FractionallySizedBox(
+                                        widthFactor: .52,
+                                        child: Container(
+                                          key: ValueKey(
+                                            'report-column-${row.label}',
+                                          ),
+                                          height:
+                                              plotHeight *
+                                              (row.value / ceiling).clamp(0, 1),
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 68,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: row.color,
+                                            borderRadius:
+                                                const BorderRadius.vertical(
+                                                  top: Radius.circular(9),
+                                                ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
+                          ],
+                        ),
                       ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.only(left: axisWidth),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final row in rows)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      row.label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
                     ),
                   ),
                 ),
-            ],
-          ),
-        ),
-      ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(left: axisWidth),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final row in rows)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          row.label,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

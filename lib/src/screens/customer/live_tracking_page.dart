@@ -60,6 +60,14 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     _location = store.watchLocation(widget.bookingId);
   });
 
+  Future<void> _pullToRefresh() => refreshPageStream(
+    store.watchDetails(widget.bookingId),
+    (stream) => setState(() {
+      _details = stream;
+      _location = store.watchLocation(widget.bookingId);
+    }),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -101,6 +109,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
   );
 
   Widget _statePage(String message) => AppPage(
+    onRefresh: _pullToRefresh,
     maxWidth: 520,
     children: [
       const SizedBox(height: 30),
@@ -161,6 +170,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
         ),
     ];
     return AppPage(
+      onRefresh: _pullToRefresh,
       maxWidth: 520,
       children: [
         ScreenTitle(

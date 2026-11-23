@@ -148,7 +148,7 @@ class SupabaseRewardStore implements RewardStore, MarketplacePurchaseDemoStore {
 
   @override
   Future<RewardAccount> wallet() async => RewardAccount.fromMap(
-    Map<String, dynamic>.from(await _rpc('get_reward_wallet') as Map),
+    Map<String, dynamic>.from(await _rpc('payment_reward_wallet') as Map),
   );
   @override
   Future<RewardPage<RewardTransaction>> history(

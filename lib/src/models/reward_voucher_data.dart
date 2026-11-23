@@ -92,6 +92,19 @@ class RewardVoucher {
   final DateTime issuedAt, expiresAt;
   final DateTime? usedAt;
   final RewardOffer offer;
+  String? checkoutRestriction(int subtotalCents) {
+    if (!expiresAt.isAfter(DateTime.now())) return 'Expired';
+    if (!usable) return 'Voucher is $displayStatus.';
+    final gap = offer.minimumSpendCents - subtotalCents;
+    if (gap > 0) {
+      return 'Add RM ${(gap / 100).toStringAsFixed(2)} to reach the minimum order.';
+    }
+    if (subtotalCents - offer.discountCents < 200) {
+      return 'At least RM 2.00 must remain after the discount.';
+    }
+    return null;
+  }
+
   bool get usable =>
       displayStatus == 'issued' && expiresAt.isAfter(DateTime.now());
 }

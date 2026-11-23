@@ -112,7 +112,11 @@ class ShotAppraisalStore implements AppraisalStore {
     required String model,
   }) async => [];
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async => quotes;
+  Future<AppraisalRecord> savedAppraisal(String id) async =>
+      quotes.firstWhere((r) => r.appraisalId == id);
+  @override
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async =>
+      quotes.skip(offset).take(limit).toList();
   @override
   Future<AppraisalRecord> preview(AppraisalSubmission submission) async =>
       quote;

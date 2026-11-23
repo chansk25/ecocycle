@@ -139,6 +139,53 @@ Future<void> pumpDetail(
 }
 
 void main() {
+  testWidgets(
+    'Return tracking stays usable on a phone with the keyboard open',
+    (tester) async {
+      final now = DateTime.now();
+      final approved = order(
+        status: 'completed',
+        completedAt: now,
+        request: ReturnRequest(
+          returnId: 'physical-return',
+          orderId: orderId,
+          requestType: 'return',
+          reasonCode: 'defective',
+          details: 'Device loses power.',
+          status: 'approved',
+          requestedAt: now,
+          returnAddress: 'EcoCycle Returns, Segamat',
+          shipBy: now.add(const Duration(days: 7)),
+        ),
+      );
+      await pumpDetail(tester, approved, store: ReturnStore(approved));
+      tester.view.physicalSize = const Size(360, 720);
+      await tester.pumpAndSettle();
+      final add = find.byKey(const Key('add-return-tracking'));
+      await tester.dragUntilVisible(
+        add.hitTestable(),
+        find.byType(Scrollable).first,
+        const Offset(0, -250),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      final number = find.byKey(const Key('return-number'));
+      await tester.ensureVisible(number);
+      await tester.pumpAndSettle();
+      await tester.enterText(number, '?');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 254);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      final save = find.byKey(const Key('submit-return-shipment'));
+      expect(save.hitTestable(), findsOneWidget);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('4–60 letters'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('return window follows delivery and payment state', () {
     final now = DateTime(2026, 10, 20);
     expect(order().requestTypeAvailable(now: now), 'cancel');
@@ -332,6 +379,16 @@ void main() {
       find.text('Reason: Change of mind is not covered after delivery.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('only settled payments expose a receipt', (tester) async {
+    for (final state in ['pending', 'failed']) {
+      final value = order(paymentStatus: state);
+      await tester.pumpWidget(const SizedBox());
+      await pumpDetail(tester, value, store: ReturnStore(value));
+      expect(find.byKey(const Key('view-receipt')), findsNothing);
+      expect(find.text('Payment confirmed'), findsNothing);
+    }
   });
 
   testWidgets('the receipt downloads as a PDF in the private folder', (

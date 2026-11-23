@@ -96,6 +96,19 @@ class _ActivityPageState extends State<ActivityPage> {
     });
   }
 
+  Future<void> _pullToRefresh() async {
+    if (_busyId != null) return;
+    if (_tab == 1 && widget.focusedBookingId == null) {
+      setState(() => _quotes = appraisalStore.recent(limit: 50));
+      await waitForPageRead(_quotes!);
+    } else {
+      await refreshPageStream(
+        bookingStore.watch(bookingId: widget.focusedBookingId),
+        (stream) => setState(() => _bookings = stream),
+      );
+    }
+  }
+
   Future<void> _cancel(BookingAppointment booking) async {
     final confirmed = await showEcoDialog<bool>(
       context: context,
@@ -364,6 +377,7 @@ class _ActivityPageState extends State<ActivityPage> {
     if (!widget.active && _bookings == null) return const SizedBox.shrink();
     if (widget.focusedBookingId != null) {
       return AppPage(
+        onRefresh: _pullToRefresh,
         maxWidth: 480,
         children: [
           StreamBuilder<List<BookingAppointment>>(
@@ -374,6 +388,7 @@ class _ActivityPageState extends State<ActivityPage> {
       );
     }
     return AppPage(
+      onRefresh: _pullToRefresh,
       maxWidth: 480,
       children: [
         ScreenTitle(

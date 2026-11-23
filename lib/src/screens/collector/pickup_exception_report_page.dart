@@ -366,6 +366,9 @@ class _PickupExceptionReportPageState extends State<PickupExceptionReportPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Unable to inspect')),
       body: AppPage(
+        onRefresh: () async {
+          if (!_loading && !_busy) await _reload();
+        },
         maxWidth: 560,
         children: [
           ScreenTitle(

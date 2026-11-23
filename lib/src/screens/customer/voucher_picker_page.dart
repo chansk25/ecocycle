@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/reward_voucher_data.dart';
+import '../../models/service_flow_data.dart' show formatDay;
 import '../../services/reward_voucher_store.dart';
 import '../../services/reward_store.dart';
 import '../../widgets/app_loading_indicator.dart';
@@ -48,7 +49,7 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
     super.dispose();
   }
 
-  Future<void> load() async {
+  Future<void> load({bool restart = false}) async {
     if (loading || changedAccount) return;
     setState(() {
       loading = true;
@@ -56,11 +57,11 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
     });
     try {
       final page = await widget.store.vouchers(
-        after: rows.isEmpty ? null : rows.last.redemptionId,
+        after: restart || rows.isEmpty ? null : rows.last.redemptionId,
       );
       if (!mounted || changedAccount) return;
       setState(() {
-        rows = [...rows, ...page.rows];
+        rows = [if (!restart) ...rows, ...page.rows];
         more = page.hasMore;
       });
     } catch (e) {
@@ -75,13 +76,21 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Choose a voucher')),
     body: AppPage(
+      onRefresh: () => load(restart: true),
       children: [
         if (error != null) Text(error!),
         if (rows.isEmpty && !loading && error == null)
           const Text(
             'No vouchers yet. Redeem one from your Reward Wallet first.',
           ),
-        for (final v in rows)
+        for (final v in [
+          ...rows.where(
+            (v) => v.checkoutRestriction(widget.subtotalCents) == null,
+          ),
+          ...rows.where(
+            (v) => v.checkoutRestriction(widget.subtotalCents) != null,
+          ),
+        ])
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: SurfaceCard(
@@ -96,15 +105,22 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
                     'Minimum order RM ${(v.offer.minimumSpendCents / 100).toStringAsFixed(2)}',
                   ),
                   Text(v.offer.terms),
-                  TextButton(
-                    onPressed:
-                        v.usable &&
-                            widget.subtotalCents >= v.offer.minimumSpendCents &&
-                            widget.subtotalCents - v.offer.discountCents >= 200
-                        ? () => Navigator.pop(context, v)
-                        : null,
-                    child: Text(v.usable ? 'Use voucher' : v.displayStatus),
-                  ),
+                  Text('Expires ${formatDay(v.expiresAt.toLocal())}'),
+                  const SizedBox(height: 8),
+                  if (v.checkoutRestriction(widget.subtotalCents)
+                      case final reason?)
+                    Text(
+                      reason,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(context, v),
+                      icon: const Icon(Icons.local_offer_outlined),
+                      label: const Text('Use voucher'),
+                    ),
                 ],
               ),
             ),

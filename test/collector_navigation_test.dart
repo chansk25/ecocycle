@@ -91,6 +91,7 @@ void main() {
     tester,
   ) async {
     final gps = _Gps();
+    final routes = _Routes(_route());
     addTearDown(gps.changes.close);
     await tester.binding.setSurfaceSize(const Size(390, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -100,12 +101,20 @@ void main() {
         home: CollectorNavigationPage(
           job: _job(),
           positionSource: gps,
-          routingService: _Routes(_route()),
+          routingService: routes,
           onMarkArrival: (_, {demo = false}) async => false,
         ),
       ),
     );
     await tester.pumpAndSettle();
+    final initialReads = routes.directionCalls;
+    await tester.dragFrom(const Offset(120, 220), const Offset(0, 100));
+    await tester.pumpAndSettle();
+    expect(routes.directionCalls, initialReads);
+    final panel = tester.getTopLeft(find.byType(RefreshIndicator));
+    await tester.dragFrom(panel + const Offset(24, 12), const Offset(0, 190));
+    await tester.pumpAndSettle();
+    expect(routes.directionCalls, initialReads + 1);
     expect(find.byType(PolylineLayer), findsOneWidget);
     expect(find.text('Turn left onto Jalan Maju'), findsOneWidget);
     expect(find.textContaining('2.4 km remaining'), findsOneWidget);

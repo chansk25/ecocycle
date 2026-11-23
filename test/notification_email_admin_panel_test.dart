@@ -181,6 +181,10 @@ void main() {
           .join('\n'),
     );
     expect(find.text('Delivery unknown'), findsOneWidget);
+    expect(find.text('Sent'), findsNothing);
+    await tester.ensureVisible(find.text('View all'));
+    await tester.tap(find.text('View all'));
+    await tester.pumpAndSettle();
     expect(find.text('Sent'), findsOneWidget);
     expect(find.textContaining('Attempts: 2'), findsNWidgets(5));
     expect(find.textContaining('Sent 2 Nov 2026'), findsOneWidget);

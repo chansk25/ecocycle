@@ -48,8 +48,8 @@ Future<Uint8List> buildReceiptPdf(
           'EcoCycle  /  Generated ${pdfMalaysiaTime(generatedAt ?? DateTime.now())}',
       build: (_) => [
         EcoPdf.hero(
-          'Amount paid',
-          formatRm(payment.amount),
+          refunded ? 'Amount refunded' : 'Amount paid',
+          formatRm(order.refundedAmount ?? payment.amount),
           refunded ? 'REFUNDED' : 'PAID',
           refunded: refunded,
         ),
@@ -123,12 +123,8 @@ Future<Uint8List> buildReceiptPdf(
                       pw.SizedBox(height: 16),
                       EcoPdf.section('Refund details'),
                       EcoPdf.fields([
-                        (
-                          'Amount refunded',
-                          formatRm(
-                            order.returnRequest?.refundAmount ?? payment.amount,
-                          ),
-                        ),
+                        ('Amount refunded', formatRm(order.refundedAmount!)),
+                        ('Net paid', formatRm(order.netPaid)),
                         if (order.returnRequest?.refundRef case final ref?)
                           ('Refund reference', ref),
                         if (order.returnRequest?.refundedAt case final time?)

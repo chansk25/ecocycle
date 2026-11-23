@@ -69,51 +69,28 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
       ],
     ),
     body: AppPage(
+      onRefresh: () async {
+        if (!_loading) await _load();
+      },
       maxWidth: 600,
       children: [
         const Text('Track purchases, deliveries and returns.'),
         const SizedBox(height: 16),
-        if (_error != null)
-          SurfaceCard(
-            child: Column(
-              children: [
-                Text(_error!),
-                TextButton.icon(
-                  onPressed: _load,
-                  icon: const Icon(AppIcons.refresh),
-                  label: const Text('Try again'),
-                ),
-              ],
-            ),
-          )
-        else if (!_loading && _orders.isEmpty)
-          const SurfaceCard(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Icon(AppIcons.package, size: 38),
-                  SizedBox(height: 12),
-                  Text('No paid orders yet.'),
-                ],
+        CustomerOrderList(
+          orders: _orders,
+          loading: _loading,
+          error: _error,
+          onRetry: _load,
+          onOpen: (order) => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => OrderDetailPage(
+                order: order,
+                store: _store,
+                onChanged: _load,
               ),
             ),
           ),
-        for (final order in _orders) ...[
-          MarketplaceOrderCard(
-            order: order,
-            onOpen: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => OrderDetailPage(
-                  order: order,
-                  store: _store,
-                  onChanged: _load,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
+        ),
       ],
     ),
   );

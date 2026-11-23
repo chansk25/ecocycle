@@ -1,3 +1,5 @@
+import {logisticsScenarios} from './marketplace_logistics_scenarios.mjs';
+import {paymentReviewScenarios} from './payment_review_scenarios.mjs';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFile } from 'node:fs/promises';
@@ -355,7 +357,7 @@ try {
     const product=await scalar("insert into public.marketplace_product(item_id,refurbishment_id,product_name,price,category,brand,model,capacity,grade,diagnostics,warranty_months) values($1,$2,'Voucher test',$3,'Smartphone','QA','Phone','128GB','A','All diagnostic checks passed',3) returning product_id",[item,refurb,price]);
     await actor(null,'service_role');
     const checkout=await scalar('select public.marketplace_reserve_checkout($1,$2,$3)',[ids.a,JSON.stringify([{product_id:product,quantity:1}]),'Fixture address, Kuala Lumpur']);
-    return {checkout,entitlement};
+    return {checkout,entitlement,product};
   }
   await test('voucher checkout rejects tampered totals, reserves once, cancellation releases it',async()=>{
     const {checkout,entitlement}=await voucherCheckout();
@@ -427,6 +429,8 @@ try {
   await tierBenefitScenarios({db,q,scalar,actor,rejects,test,root,ids,voucherCheckout});
   await tierThresholdScenarios({db,q,scalar,actor,rejects,test,root,ids});
   await purchaseRewardScenarios({db,q,scalar,actor,rejects,test,root,ids,aa,voucherCheckout});
+  await paymentReviewScenarios({db,q,scalar,actor,rejects,test,root,ids,voucherCheckout});
+  await logisticsScenarios({db,q,scalar,actor,rejects,test,root,ids,voucherCheckout});
   const walletDefinition=await scalar("select pg_get_functiondef('public.get_reward_wallet()'::regprocedure)");
   await db.exec(walletDefinition.replace('return result;', '-- teammate extension\n  return result;'));
   await assert.rejects(()=>db.exec(earnedMigration),/Unknown get_reward_wallet/);

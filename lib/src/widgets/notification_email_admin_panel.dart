@@ -1,3 +1,4 @@
+import 'history_preview.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -248,12 +249,13 @@ class _NotificationEmailAdminPanelState
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text('No email deliveries queued yet.'),
           ),
-        for (final delivery in _deliveries ?? const <_Delivery>[]) ...[
-          Divider(height: 22, color: context.colors.lineSoft),
-          Column(
+        HistoryPreview(
+          items: _deliveries ?? const <_Delivery>[],
+          itemBuilder: (delivery) => Column(
             key: ValueKey('email-delivery-${delivery.id}'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Divider(height: 22, color: context.colors.lineSoft),
               Wrap(
                 spacing: 10,
                 runSpacing: 6,
@@ -307,7 +309,7 @@ class _NotificationEmailAdminPanelState
                 ),
             ],
           ),
-        ],
+        ),
       ],
     ),
   );

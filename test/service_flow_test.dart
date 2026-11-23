@@ -165,7 +165,8 @@ class _QuoteStore implements AppraisalStore {
   final List<AppraisalRecord> quotes;
 
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async => quotes;
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async =>
+      quotes.skip(offset).take(limit).toList();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -459,12 +460,33 @@ void main() {
     expect(find.text('Choose your service'), findsOneWidget);
   });
 
+  testWidgets('reconnect screen keeps the session until logout is confirmed', (
+    tester,
+  ) async {
+    final auth = FakeAuthService()..profileError = StateError('Offline');
+    await tester.pumpWidget(EcoCycleApp(authService: auth));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Back to login'));
+    await _tap(tester, find.text('Cancel'));
+    expect(auth.signOutCount, 0);
+    expect(find.text('Reconnect to EcoCycle'), findsOneWidget);
+    await _tap(tester, find.text('Back to login'));
+    await _tap(tester, find.text('Confirm logout'));
+    expect(auth.signOutCount, 1);
+  });
+
   testWidgets('declining the privacy notice signs out', (tester) async {
     final auth = FakeAuthService()..privacyConsentPending = true;
     auth.profile = auth.makeProfile();
     await tester.pumpWidget(EcoCycleApp(authService: auth));
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Decline and sign out'));
+    expect(auth.signOutCount, 0);
+    await _tap(tester, find.text('Cancel'));
+    expect(auth.signOutCount, 0);
+    expect(find.text('Decline and sign out'), findsOneWidget);
+    await _tap(tester, find.text('Decline and sign out'));
+    await _tap(tester, find.text('Confirm logout'));
     expect(auth.signOutCount, 1);
     expect(auth.privacyAcceptCount, 0);
   });

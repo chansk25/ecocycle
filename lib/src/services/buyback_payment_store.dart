@@ -18,7 +18,18 @@ abstract class BuybackPaymentStore {
   Future<void> resolve(String bookingId, String note);
 }
 
-class SupabaseBuybackPaymentStore implements BuybackPaymentStore {
+abstract interface class CheckedTransferStore {
+  Future<List<String>> recordCheckedTransfer(
+    String bookingId,
+    String reference,
+    DateTime when,
+    String path,
+    List<String> checked,
+  );
+}
+
+class SupabaseBuybackPaymentStore
+    implements BuybackPaymentStore, CheckedTransferStore {
   const SupabaseBuybackPaymentStore(this.client);
   final SupabaseClient client;
   @override
@@ -80,6 +91,27 @@ class SupabaseBuybackPaymentStore implements BuybackPaymentStore {
         'p_proof_path': path,
       },
     );
+  }
+
+  @override
+  Future<List<String>> recordCheckedTransfer(
+    String bookingId,
+    String reference,
+    DateTime when,
+    String path,
+    List<String> checked,
+  ) async {
+    final rows = await client.rpc(
+      'admin_record_checked_transfer',
+      params: {
+        'p_booking_id': bookingId,
+        'p_reference': reference,
+        'p_transferred_at': when.toUtc().toIso8601String(),
+        'p_proof_path': path,
+        'p_checked': checked,
+      },
+    );
+    return (rows as List).cast<String>();
   }
 
   @override

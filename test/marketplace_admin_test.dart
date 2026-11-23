@@ -118,21 +118,29 @@ class FakeAdminMarketStore implements MarketplaceStore {
   ];
 
   @override
-  Future<void> advanceOrder(String orderId, String status) async {
+  Future<void> confirmDelivery(
+    MarketplaceOrder order,
+    DateTime deliveredAt,
+    String basis,
+  ) async {
+    const status = 'completed';
     calls.add('advance:$status');
     orderStatus = status;
   }
 
   @override
-  Future<void> shipOrder(
-    String orderId,
+  Future<List<String>> saveShipment(
+    MarketplaceOrder order,
     String courier,
-    String trackingNo,
-  ) async {
+    String trackingNo, {
+    String? reason,
+    List<String> checked = const [],
+  }) async {
     calls.add('ship:$courier:$trackingNo');
     orderStatus = 'shipped';
     this.courier = courier;
     tracking = trackingNo.toUpperCase();
+    return [];
   }
 
   ReturnRequest _withStatus(String status, {String? note}) => ReturnRequest(
@@ -148,6 +156,26 @@ class FakeAdminMarketStore implements MarketplaceStore {
     refundRef: status == 'refunded' ? 're_test_1' : null,
     refundedAt: status == 'refunded' ? DateTime(2026, 10, 21) : null,
   );
+
+  @override
+  Future<void> issueReturnInstructions(
+    ReturnRequest r,
+    String address,
+    String note,
+  ) async {
+    calls.add('instructions');
+    request = ReturnRequest(
+      returnId: r.returnId,
+      orderId: r.orderId,
+      requestType: r.requestType,
+      reasonCode: r.reasonCode,
+      details: r.details,
+      status: 'approved',
+      requestedAt: r.requestedAt,
+      returnAddress: address,
+      shipBy: DateTime.now().add(const Duration(days: 7)),
+    );
+  }
 
   @override
   Future<void> decideReturn(String returnId, bool approve, String? note) async {
@@ -443,10 +471,7 @@ void main() {
     expect(find.text('Ship ORD-12345678'), findsOneWidget);
     await tapAfterNotice(tester, find.byKey(const Key('confirm-ship')));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Enter the tracking number (4-60 characters).'),
-      findsOneWidget,
-    );
+    expect(find.text('Choose a courier or enter its name.'), findsOneWidget);
     expect(store.calls, isEmpty);
     await tapAfterNotice(tester, find.text('Pos Laju'));
     await enterAfterNotice(
@@ -458,13 +483,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.calls, ['ship:Pos Laju:en123456789my']);
     expect(find.text('Pos Laju · EN123456789MY'), findsOneWidget);
-    await tapAfterNotice(tester, find.text('Mark delivered'));
+    await tapAfterNotice(tester, find.text('Confirm delivery'));
     await tester.pumpAndSettle();
-    expect(find.text('Mark order as delivered?'), findsOneWidget);
-    await tapAfterNotice(
-      tester,
-      find.widgetWithText(FilledButton, 'Mark delivered').last,
-    );
+    expect(find.text('How was delivery confirmed?'), findsOneWidget);
+    await tapAfterNotice(tester, find.text('Courier proof of delivery'));
+    await tester.pumpAndSettle();
+    await tapAfterNotice(tester, find.byKey(const Key('confirm-delivery')));
     await tester.pumpAndSettle();
     expect(store.orderStatus, 'completed');
     expect(find.text('Ship order'), findsNothing);
@@ -511,37 +535,38 @@ void main() {
     expect(enabled.onPressed, isNotNull);
   });
 
-  testWidgets('Approved return is refunded through Stripe', (tester) async {
-    final store = FakeAdminMarketStore()
-      ..orderStatus = 'completed'
-      ..request = returnRequest('return');
-    await pumpOrders(tester, store);
-    await tapAfterNotice(
-      tester,
-      find.byKey(const ValueKey('order-filter-requests')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Return request · Faulty or not working'), findsOneWidget);
-    await tapAfterNotice(
-      tester,
-      find.byKey(const ValueKey('approve-return-1')),
-    );
-    await tester.pumpAndSettle();
-    await tapAfterNotice(tester, find.byKey(const Key('confirm-decision')));
-    await tester.pumpAndSettle();
-    expect(find.text('Approved · refund in progress'), findsOneWidget);
-    await tapAfterNotice(tester, find.byKey(const ValueKey('refund-return-1')));
-    await tester.pumpAndSettle();
-    expect(find.text('Refund through Stripe?'), findsOneWidget);
-    await tapAfterNotice(
-      tester,
-      find.byKey(const Key('confirm-stripe-refund')),
-    );
-    await tester.pumpAndSettle();
-    expect(store.calls, ['decide:true:', 'refund']);
-    expect(find.text('Refunded'), findsWidgets);
-    expect(find.textContaining('re_test_1'), findsOneWidget);
-  });
+  testWidgets(
+    'Physical return approval sends posting instructions before any refund',
+    (tester) async {
+      final store = FakeAdminMarketStore()
+        ..orderStatus = 'completed'
+        ..request = returnRequest('return');
+      await pumpOrders(tester, store);
+      await tapAfterNotice(
+        tester,
+        find.byKey(const ValueKey('order-filter-requests')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Return request · Faulty or not working'),
+        findsOneWidget,
+      );
+      await tapAfterNotice(
+        tester,
+        find.byKey(const ValueKey('approve-return-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('return-destination')),
+        'QA Service Desk, 12 Test Street, 85000 Segamat',
+      );
+      await tapAfterNotice(tester, find.byKey(const Key('confirm-decision')));
+      await tester.pumpAndSettle();
+      expect(find.text('Awaiting return shipment'), findsOneWidget);
+      expect(find.byKey(const ValueKey('refund-return-1')), findsNothing);
+      expect(store.calls, ['instructions']);
+    },
+  );
 
   testWidgets('a pending Stripe refund is not shown as refunded', (
     tester,
@@ -556,6 +581,9 @@ void main() {
       reasonCode: 'defective',
       details: 'The screen flickers when the brightness is low.',
       status: 'approved',
+      receivedAt: DateTime(2026, 10, 21),
+      inspectedAt: DateTime(2026, 10, 21),
+      inspectionPassed: true,
       requestedAt: DateTime(2026, 10, 20, 9),
     );
     await pumpOrders(tester, store);
@@ -571,7 +599,7 @@ void main() {
       find.textContaining('Stripe is still processing this refund.'),
       findsOneWidget,
     );
-    expect(find.text('Approved · refund in progress'), findsOneWidget);
+    expect(find.text('Approved · awaiting refund'), findsOneWidget);
   });
 
   testWidgets('Stripe Dashboard refund needs its reference', (tester) async {
@@ -585,6 +613,9 @@ void main() {
       reasonCode: 'defective',
       details: store.request!.details,
       status: 'approved',
+      receivedAt: DateTime(2026, 10, 21),
+      inspectedAt: DateTime(2026, 10, 21),
+      inspectionPassed: true,
       requestedAt: store.request!.requestedAt,
     );
     await pumpOrders(tester, store);

@@ -1,3 +1,4 @@
+import '../../widgets/history_preview.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -234,8 +235,9 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                       if (overview.recentActivity.isEmpty)
                         const AdminPanelMessage('No sign-in activity yet.')
                       else
-                        for (final event in overview.recentActivity)
-                          ListTile(
+                        HistoryPreview(
+                          items: overview.recentActivity,
+                          itemBuilder: (event) => ListTile(
                             dense: true,
                             leading: Icon(
                               event.event == 'logout'
@@ -261,6 +263,7 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                               ),
                             ),
                           ),
+                        ),
                     ],
                   ),
                 ),

@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { publishableKey, secretKey } from "../_shared/api_keys.ts";
 
 import { releaseFailedCheckout } from "../_shared/marketplace_session.ts";
+import { stripeContext } from "../_shared/checkout_review.ts";
 import { discountedLineAmounts } from "../_shared/reward_discount.ts";
 
 const cors = {
@@ -52,6 +53,11 @@ Deno.serve(async (request) => {
     const body = await request.json();
     const items = body.items;
     const address = body.delivery_address;
+    const recipient = body.recipient;
+    if (recipient !== undefined && (!recipient || typeof recipient.name !== "string" ||
+      typeof recipient.phone !== "string" || typeof recipient.postcode !== "string")) {
+      return json({error:"Review the delivery contact details."},400);
+    }
     const expectedTotalCents = body.expected_total_cents;
     const voucherId = body.reward_redemption_id;
     if (
@@ -66,10 +72,11 @@ Deno.serve(async (request) => {
       );
     }
     const { data: reserved, error: reserveError } = await db.rpc(
-      "marketplace_reserve_checkout",
+      recipient === undefined ? "marketplace_reserve_reviewable_checkout" : "marketplace_reserve_delivery_checkout",
       {
         p_customer_user_id: userData.user.id,
         p_items: items,
+        ...(recipient === undefined ? {} : {p_name: recipient.name,p_phone:recipient.phone,p_postcode:recipient.postcode}),
         p_delivery_address: address,
       },
     );
@@ -99,7 +106,8 @@ Deno.serve(async (request) => {
         p_redemption_id: voucherId, p_expected_total_cents: expectedTotalCents,
       });
       if (error) {
-        await db.rpc('marketplace_release_checkout', {p_checkout_id: checkoutId});
+        const { error: releaseError } = await db.rpc('marketplace_release_checkout', {p_checkout_id: checkoutId});
+        if (releaseError) throw releaseError;
         return json({error: 'This voucher could not be applied. Refresh your vouchers and review the order.'},409);
       }
       voucherDiscount = currentTotalCents - expectedTotalCents;
@@ -123,7 +131,7 @@ Deno.serve(async (request) => {
     // Stripe shows eligible methods enabled in the account for this MYR session.
     form.set("client_reference_id", checkoutId);
     form.set("metadata[checkout_id]", checkoutId);
-    form.set("expires_at", String(Math.floor(Date.now() / 1000) + 31 * 60));
+    form.set("expires_at", String(Math.floor(Date.now() / 1000) + 34 * 60));
     form.set(
       "success_url",
       `${url}/functions/v1/marketplace-return?state=success`,
@@ -153,7 +161,13 @@ Deno.serve(async (request) => {
       );
       form.set(`line_items[${index}][quantity]`, String(line.quantity));
     }
+    const originalAccount = await stripeContext(stripeKey);
+    // Even a lost database response can leave a committed, replayable submission.
     stripeRequestStarted = true;
+    const { error: prepareError } = await db.rpc("marketplace_begin_submission", {
+      p_checkout_id: checkoutId, p_form: form.toString(), p_stripe_context: originalAccount,
+    });
+    if (prepareError) throw prepareError;
     const stripeResponse = await fetch(
       "https://api.stripe.com/v1/checkout/sessions",
       {
@@ -190,7 +204,7 @@ Deno.serve(async (request) => {
     if (attachError) throw attachError;
     return json({ checkout_id: checkoutId, url: session.url });
   } catch (error) {
-    await releaseFailedCheckout(
+    const released = await releaseFailedCheckout(
       db,
       stripeKey,
       checkoutId,
@@ -199,7 +213,8 @@ Deno.serve(async (request) => {
     );
     console.error("Marketplace checkout failed", error);
     return json({
-      error: stripeRequestStarted
+      checkout_id: !released ? checkoutId : undefined,
+      error: checkoutId && !released
         ? "Payment setup needs reconciliation. Do not pay again; check payment status or contact support."
         : "Could not start payment. Please retry.",
     }, 500);

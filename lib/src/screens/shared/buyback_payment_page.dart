@@ -1,3 +1,4 @@
+import '../../widgets/history_preview.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -21,7 +22,9 @@ class BuybackPaymentPage extends StatefulWidget {
     this.readOnly = false,
     this.store,
     this.documents,
+    this.pickProof,
   });
+  final Future<Uint8List?> Function()? pickProof;
   final String bookingId;
   final bool admin, readOnly;
   final BuybackPaymentStore? store;
@@ -37,9 +40,13 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
     bookingId: widget.bookingId,
   );
   bool busy = false;
-  void refresh() => setState(() {
-    rows = store.load(bookingId: widget.bookingId);
-  });
+  Future<void> refresh() {
+    setState(() {
+      rows = store.load(bookingId: widget.bookingId);
+    });
+    return waitForPageRead(rows);
+  }
+
   Future<void> run(Future<void> Function() action, String message) async {
     if (busy) return;
     setState(() => busy = true);
@@ -83,7 +90,11 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
   Future<void> record(BuybackPayment p) async {
     final saved = await showEcoDialog<bool>(
       context: context,
-      builder: (_) => RecordBuybackTransferDialog(payment: p, store: store),
+      builder: (_) => RecordBuybackTransferDialog(
+        payment: p,
+        store: store,
+        pickProof: widget.pickProof,
+      ),
     );
     if (saved == true && mounted) {
       refresh();
@@ -112,19 +123,26 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(friendlyErrorMessage(snapshot.error!)),
-            ),
+        if (snapshot.hasError || snapshot.data!.isEmpty) {
+          return AppPage(
+            onRefresh: widget.admin ? null : refresh,
+            maxWidth: 650,
+            children: [
+              Text(
+                snapshot.hasError
+                    ? friendlyErrorMessage(snapshot.error!)
+                    : 'This payment is unavailable.',
+              ),
+            ],
           );
-        }
-        if (snapshot.data!.isEmpty) {
-          return const Center(child: Text('This payment is unavailable.'));
         }
         final p = snapshot.data!.first;
         return AppPage(
+          onRefresh: widget.admin
+              ? null
+              : () async {
+                  if (!busy) await refresh();
+                },
           maxWidth: 650,
           children: [
             Text(
@@ -148,7 +166,13 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                   ),
                   const SizedBox(height: 12),
                   StatusBadge(
-                    p.statusLabel,
+                    p.cash
+                        ? p.statusLabel
+                        : p.paid
+                        ? 'Transfer recorded by EcoCycle'
+                        : p.status == 'pending'
+                        ? 'Awaiting EcoCycle transfer'
+                        : p.statusLabel,
                     color: p.paid ? context.colors.green : context.colors.amber,
                   ),
                   const SizedBox(height: 12),
@@ -165,6 +189,13 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                       child: Text(
                         'Collection progress and payment progress are tracked separately. A completed pickup does not mean a transfer has been sent.',
                       ),
+                    ),
+                  if (!p.cash && p.paid)
+                    InfoRow(
+                      label: 'Customer acknowledgement',
+                      value: p.received
+                          ? 'Customer confirmed receipt'
+                          : 'Awaiting customer confirmation',
                     ),
                   if (p.paid)
                     const Padding(
@@ -335,11 +366,14 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 12),
-              for (final event in p.events)
-                InfoRow(
+              HistoryPreview(
+                key: ValueKey(p.bookingId),
+                items: p.events.reversed.toList(),
+                itemBuilder: (event) => InfoRow(
                   label: '${event['action']}'.replaceAll('_', ' '),
                   value: '${event['note'] ?? ''}\n${event['at'] ?? ''}'.trim(),
                 ),
+              ),
             ],
           ],
         );
@@ -369,6 +403,9 @@ class _RecordBuybackTransferDialogState
   DateTime when = DateTime.now();
   Uint8List? proof;
   String? path, error;
+  final duplicateWarning = GlobalKey();
+  List<String> matches = [];
+  bool reviewedMatches = false;
   bool busy = false, confirmed = false;
   @override
   void dispose() {
@@ -445,12 +482,39 @@ class _RecordBuybackTransferDialogState
     });
     try {
       path ??= await widget.store.uploadProof(widget.payment.bookingId, proof!);
-      await widget.store.recordTransfer(
-        widget.payment.bookingId,
-        reference.text.trim(),
-        when,
-        path!,
-      );
+      final store = widget.store;
+      if (store is CheckedTransferStore) {
+        final duplicates = await (store as CheckedTransferStore)
+            .recordCheckedTransfer(
+              widget.payment.bookingId,
+              reference.text.trim(),
+              when,
+              path!,
+              reviewedMatches ? matches : [],
+            );
+        if (duplicates.isNotEmpty) {
+          if (mounted) {
+            setState(() {
+              matches = duplicates;
+              reviewedMatches = false;
+            });
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final warning = duplicateWarning.currentContext;
+              if (warning != null) {
+                Scrollable.ensureVisible(warning, alignment: 0.1);
+              }
+            });
+          }
+          return;
+        }
+      } else {
+        await store.recordTransfer(
+          widget.payment.bookingId,
+          reference.text.trim(),
+          when,
+          path!,
+        );
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => error = friendlyErrorMessage(e));
@@ -500,6 +564,14 @@ class _RecordBuybackTransferDialogState
               const SizedBox(height: 20),
               TextField(
                 controller: reference,
+                onChanged: (_) {
+                  if (matches.isNotEmpty) {
+                    setState(() {
+                      matches = [];
+                      reviewedMatches = false;
+                    });
+                  }
+                },
                 enabled: !busy,
                 maxLength: 60,
                 decoration: const InputDecoration(
@@ -539,6 +611,36 @@ class _RecordBuybackTransferDialogState
                   'I checked that this bank transfer succeeded.',
                 ),
               ),
+              if (matches.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SurfaceCard(
+                  key: duplicateWarning,
+                  color: context.colors.amberSoft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Matching transfer found',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'The same channel, amount and reference were recorded for ${matches.map(bookingRef).join(', ')}.',
+                      ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: reviewedMatches,
+                        onChanged: busy
+                            ? null
+                            : (v) =>
+                                  setState(() => reviewedMatches = v ?? false),
+                        title: const Text(
+                          'I checked the bank record and these are separate transfers.',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (error != null)
                 Text(error!, style: TextStyle(color: context.colors.red)),
             ],
@@ -547,7 +649,9 @@ class _RecordBuybackTransferDialogState
       ),
       actions: [
         FilledButton(
-          onPressed: busy ? null : save,
+          onPressed: busy || (matches.isNotEmpty && !reviewedMatches)
+              ? null
+              : save,
           child: Text(busy ? 'Saving…' : 'Record payment & issue receipt'),
         ),
       ],

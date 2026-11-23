@@ -65,7 +65,7 @@ Deno.serve(async (request) => {
   if (customerError) return json({ error: "Could not load customer." }, 500);
   if (!customer) return json({ error: "Customer account required." }, 403);
   let query = db.from("marketplace_checkout")
-    .select("checkout_id,checkout_status,stripe_session_id")
+    .select("checkout_id,checkout_status,stripe_session_id,created_at")
     .eq("customer_id", customer.customer_id);
   query = checkoutId == null
     ? query.in("checkout_status", ["creating", "open"])
@@ -86,7 +86,8 @@ Deno.serve(async (request) => {
     return json({ checkout_id: id, state: "expired" });
   }
   const sessionId = checkout.stripe_session_id as string | null;
-  if (!sessionId) return json({ checkout_id: id, state: "processing" });
+  if (!sessionId) return json({ checkout_id: id, state: "processing",
+    needs_review: Date.now() - Date.parse(checkout.created_at) >= 120000 });
 
   try {
     const session = await getStripeSession(stripeKey, sessionId);

@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../services/bin_clearance_store.dart';
 import '../shared/bin_clearance_page.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/staff_interactions.dart';
@@ -19,12 +21,19 @@ import 'admin_smart_bin_removal_dialog.dart';
 import '../customer/smart_bin_demo_page.dart';
 
 class AdminSmartBinsPage extends StatelessWidget {
-  const AdminSmartBinsPage({super.key, this.store, this.initialSearch = ''});
+  const AdminSmartBinsPage({
+    super.key,
+    this.store,
+    this.clearanceStore,
+    this.initialSearch = '',
+  });
+  final ClearanceStore? clearanceStore;
   final String initialSearch;
   final SmartBinAdminStore? store;
   @override
   Widget build(BuildContext context) => _AdminSmartBinWorkspace(
     store: store,
+    clearanceStore: clearanceStore,
     section: SmartBinAdminSection.bins,
     initialSearch: initialSearch,
   );
@@ -49,11 +58,13 @@ class AdminSmartBinDisposalsPage extends StatelessWidget {
 class _AdminSmartBinWorkspace extends StatefulWidget {
   const _AdminSmartBinWorkspace({
     required this.section,
+    this.clearanceStore,
     this.store,
     this.initialSearch = '',
   });
   final String initialSearch;
   final SmartBinAdminSection section;
+  final ClearanceStore? clearanceStore;
   final SmartBinAdminStore? store;
   @override
   State<_AdminSmartBinWorkspace> createState() =>
@@ -63,6 +74,60 @@ class _AdminSmartBinWorkspace extends StatefulWidget {
 class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
   late final SmartBinAdminController data;
   String? _owner;
+  List<BinClearance>? _openTasks;
+  Map<String, BinClearance> _byBin = {};
+  bool _dispatchFailed = false, _dispatchLoading = false;
+  int _dispatchRead = 0;
+  Timer? _dispatchPoll;
+  ClearanceStore get _clearanceStore =>
+      widget.clearanceStore ?? SupabaseClearanceStore(Supabase.instance.client);
+  Future<void> _readDispatch() async {
+    final owner = data.owner;
+    if (widget.section != SmartBinAdminSection.bins ||
+        owner == null ||
+        data.accessDenied) {
+      return;
+    }
+    final read = ++_dispatchRead;
+    _dispatchLoading = true;
+    try {
+      final tasks = await _clearanceStore.list(null);
+      if (!mounted ||
+          read != _dispatchRead ||
+          data.owner != owner ||
+          data.accessDenied) {
+        return;
+      }
+      setState(() {
+        _openTasks = tasks.where((t) => !t.history).toList();
+        _byBin = {for (final t in _openTasks!) t.code: t};
+        _dispatchFailed = false;
+      });
+    } catch (_) {
+      if (mounted && read == _dispatchRead && data.owner == owner) {
+        setState(() => _dispatchFailed = true);
+      }
+    } finally {
+      if (read == _dispatchRead) _dispatchLoading = false;
+    }
+  }
+
+  Future<void> _openDispatch(DispatchView view, {String? taskId}) async {
+    await Navigator.push(
+      context,
+      StaffAppearance.route<void>(
+        context,
+        builder: (_) => BinClearancePage(
+          admin: true,
+          initialView: view,
+          taskId: taskId,
+          store: widget.clearanceStore,
+        ),
+      ),
+    );
+    if (mounted) await _readDispatch();
+  }
+
   final search = TextEditingController();
   @override
   void initState() {
@@ -72,6 +137,14 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
       widget.section,
     );
     _owner = data.owner;
+    if (widget.section == SmartBinAdminSection.bins) {
+      unawaited(_readDispatch());
+      _dispatchPoll = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (ModalRoute.of(context)?.isCurrent == true && !_dispatchLoading) {
+          unawaited(_readDispatch());
+        }
+      });
+    }
     data.addListener(_accountChanged);
     if (widget.initialSearch.isNotEmpty) {
       search.text = widget.initialSearch;
@@ -82,11 +155,18 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
   void _accountChanged() {
     if (_owner == data.owner) return;
     _owner = data.owner;
+    _dispatchRead++;
+    _dispatchLoading = false;
+    _openTasks = null;
+    _byBin = {};
+    _dispatchFailed = false;
+    unawaited(_readDispatch());
     search.clear();
   }
 
   @override
   void dispose() {
+    _dispatchPoll?.cancel();
     data.removeListener(_accountChanged);
     data.dispose();
     search.dispose();
@@ -366,13 +446,28 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
               const SizedBox(width: 8),
               IconButton(
                 tooltip: 'Refresh Smart Bin data',
-                onPressed: data.showLoading ? null : () => data.refresh(),
+                onPressed: data.showLoading
+                    ? null
+                    : () {
+                        data.refresh();
+                        _readDispatch();
+                      },
                 icon: data.showLoading
                     ? const AppLoadingIndicator(size: 22)
                     : const Icon(Icons.refresh),
               ),
             ],
           ),
+          if (directory && data.owner != null && !data.accessDenied) ...[
+            const SizedBox(height: 16),
+            _DispatchSummary(
+              key: const ValueKey('admin-bin-clearances'),
+              tasks: _openTasks,
+              failed: _dispatchFailed,
+              retry: _readDispatch,
+              open: _openDispatch,
+            ),
+          ],
           if (!directory) ...[
             const SizedBox(height: 20),
             Wrap(
@@ -396,7 +491,8 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                         : () => Navigator.of(context).push(
                             StaffAppearance.route<void>(
                               context,
-                              builder: (_) => const SmartBinDemoPage(),
+                              builder: (_) =>
+                                  const SmartBinDemoPage(adminView: true),
                             ),
                           ),
                     icon: const Icon(Icons.science_outlined, size: 18),
@@ -586,6 +682,14 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                     : 'No disposal records yet.',
               ),
             ),
+          if (directory && data.rows.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Bin directory',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+              ),
+            ),
           for (final record in data.rows)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -633,21 +737,6 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                   ],
                 ),
               ],
-            ),
-          ],
-          if (directory) ...[
-            const SizedBox(height: 24),
-            Divider(color: context.colors.line),
-            const SizedBox(height: 16),
-            const Text(
-              'Smart Bin Collection',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
-            BinClearanceLink(
-              key: const ValueKey('admin-bin-clearances'),
-              admin: true,
-              bin: widget.initialSearch.isEmpty ? null : widget.initialSearch,
             ),
           ],
         ],
@@ -806,6 +895,24 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                   style: TextStyle(color: tone, fontWeight: FontWeight.w700),
                 ),
               ),
+              if (record is DisposalBin && !data.accessDenied)
+                if (_byBin[record.binCode] case final task?)
+                  ActionChip(
+                    avatar: Icon(
+                      Icons.event_available_outlined,
+                      size: 16,
+                      color: task.status == 'queued'
+                          ? context.colors.amber
+                          : context.colors.blue,
+                    ),
+                    label: Text(task.label),
+                    onPressed: () => _openDispatch(
+                      task.status == 'queued'
+                          ? DispatchView.unassigned
+                          : DispatchView.working,
+                      taskId: task.id,
+                    ),
+                  ),
               Text(
                 footer,
                 style: TextStyle(color: context.colors.muted, fontSize: 12),
@@ -1064,3 +1171,100 @@ String _time(DateTime value) {
 
 String _optionalTime(DateTime? value) =>
     value == null ? 'Not recorded' : _time(value);
+
+class _DispatchSummary extends StatelessWidget {
+  const _DispatchSummary({
+    super.key,
+    required this.tasks,
+    required this.failed,
+    required this.retry,
+    required this.open,
+  });
+  final List<BinClearance>? tasks;
+  final bool failed;
+  final VoidCallback retry;
+  final ValueChanged<DispatchView> open;
+  @override
+  Widget build(BuildContext context) {
+    final rows = tasks ?? const <BinClearance>[];
+    final queued = rows.where(DispatchView.unassigned.includes).length;
+    final sensor = rows.where((t) => t.status == 'awaiting_reading').length;
+    final progress = rows.where(DispatchView.working.includes).length - sensor;
+    final action = FilledButton.icon(
+      style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
+      onPressed: () =>
+          open(queued > 0 ? DispatchView.unassigned : DispatchView.working),
+      icon: const Icon(Icons.arrow_forward),
+      label: Text(queued > 0 ? 'View unassigned ($queued)' : 'View clearances'),
+    );
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Bin dispatch',
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        if (tasks != null) ...[
+          Row(
+            children: [
+              if (queued > 0) ...[
+                Icon(Icons.circle, size: 11, color: context.colors.amber),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  queued == 0
+                      ? 'No bins awaiting assignment'
+                      : '$queued ${queued == 1 ? 'needs' : 'need'} assignment',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: context.colors.ink,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (queued + progress + sensor > 0)
+            Text(
+              '$progress in progress · $sensor awaiting sensor',
+              style: TextStyle(color: context.colors.muted),
+            ),
+        ] else if (!failed)
+          const LinearProgressIndicator(),
+        if (failed)
+          TextButton.icon(
+            onPressed: retry,
+            icon: const Icon(Icons.refresh),
+            label: Text(
+              tasks == null
+                  ? 'Retry dispatch summary'
+                  : 'Update last known counts',
+            ),
+          ),
+      ],
+    );
+    return SurfaceCard(
+      color: queued > 0
+          ? Color.lerp(context.colors.panel, context.colors.greenSoft, .65)
+          : null,
+      child: LayoutBuilder(
+        builder: (context, size) => size.maxWidth >= 540
+            ? Row(
+                children: [
+                  Expanded(child: info),
+                  const SizedBox(width: 16),
+                  action,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [info, const SizedBox(height: 12), action],
+              ),
+      ),
+    );
+  }
+}

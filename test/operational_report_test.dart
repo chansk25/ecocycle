@@ -110,6 +110,32 @@ void main() {
       expect(String.fromCharCodes(docs.bytes!.take(4)), '%PDF');
     },
   );
+  testWidgets(
+    'a collection PDF uses the active period even if the Smart Bin report fails',
+    (t) async {
+      final docs = core.FakeDocuments();
+      await core.pumpPage(
+        t,
+        AdminReportsPage(
+          store: bins.ReportAdminStore()..reportError = true,
+          documents: docs,
+          today: DateTime(2026, 11, 22),
+        ),
+      );
+      await t.tap(find.text('Last 7 days'));
+      await t.pumpAndSettle();
+      final action = find.byKey(const ValueKey('report-pdf-payments_refunds'));
+      await t.ensureVisible(action);
+      await t.tap(action);
+      await t.pumpAndSettle();
+      expect(
+        docs.fileName,
+        'reports/ecocycle_payments_refunds_20261116-20261122.pdf',
+      );
+      expect(docs.mimeType, 'application/pdf');
+    },
+  );
+
   testWidgets('audit search and details are separate from the report charts', (
     t,
   ) async {

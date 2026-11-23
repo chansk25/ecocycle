@@ -56,8 +56,11 @@ class FakeAppraisalStore implements AppraisalStore {
   }) async => model == 'iPhone 12' ? [device] : [];
 
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async =>
-      history.take(limit).toList();
+  Future<AppraisalRecord> savedAppraisal(String id) async =>
+      history.firstWhere((r) => r.appraisalId == id);
+  @override
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async =>
+      history.skip(offset).take(limit).toList();
 
   @override
   Future<AppraisalRecord> preview(AppraisalSubmission submission) async {
@@ -361,6 +364,53 @@ void main() {
     expect(find.text('Details recorded'), findsOneWidget);
     expect(find.text('RM 0'), findsNothing);
   });
+
+  testWidgets(
+    'recent estimates expand, page past twenty, then collapse to the newest three',
+    (tester) async {
+      final store = FakeAppraisalStore()
+        ..history = List.generate(
+          23,
+          (i) => AppraisalRecord(
+            appraisalId: 'estimate-$i',
+            deviceName: 'Device $i',
+            status: 'estimated',
+            estimatedPrice: 100,
+            finalPrice: null,
+            referencePrice: 100,
+            grade: 'A',
+            factor: 1,
+            ruleVersion: 1,
+            appraisedAt: DateTime(2026, 11, 23).subtract(Duration(days: i)),
+            adminNote: null,
+          ),
+        );
+      await showAppraisal(tester, store);
+      await tester.scrollUntilVisible(
+        find.text('View all').hitTestable(),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Device 2'), findsOneWidget);
+      expect(find.text('Device 3'), findsNothing);
+      Future<void> tapAction(String label) async {
+        final button = find.text(label);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      await tapAction('View all');
+      expect(find.text('Device 19'), findsOneWidget);
+      await tapAction('Load older estimates');
+      expect(find.text('Device 22'), findsOneWidget);
+      expect(find.text('Load older estimates'), findsNothing);
+      await tapAction('Show less');
+      expect(find.text('Device 2'), findsOneWidget);
+      expect(find.text('Device 3'), findsNothing);
+    },
+  );
 
   testWidgets('Saved quote opens from history and refreshes after repricing', (
     tester,

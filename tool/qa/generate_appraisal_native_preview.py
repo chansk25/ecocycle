@@ -71,7 +71,9 @@ class OfflinePreviewStore implements AppraisalStore {
       category == device.category && brand == device.brand && model == device.model
       ? [device] : [];
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async => [];
+  Future<AppraisalRecord> savedAppraisal(String id) async => throw StateError('No saved estimates in this preview');
+  @override
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async => [];
   @override
   Future<AppraisalRecord> preview(AppraisalSubmission submission) async {
     debugPrint('ECO_NATIVE_PREVIEW_QUOTE:${jsonEncode({

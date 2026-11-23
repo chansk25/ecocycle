@@ -94,7 +94,11 @@ class _PreviewStore implements AppraisalStore {
       .toList();
 
   @override
-  Future<List<AppraisalRecord>> recent({int limit = 5}) async => [];
+  Future<AppraisalRecord> savedAppraisal(String id) async =>
+      throw StateError('No saved estimates in this preview');
+  @override
+  Future<List<AppraisalRecord>> recent({int limit = 5, int offset = 0}) async =>
+      [];
 
   @override
   Future<AppraisalRecord> preview(AppraisalSubmission submission) =>

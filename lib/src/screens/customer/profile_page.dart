@@ -73,9 +73,12 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  void _refresh() => setState(() {
-    _details = store.load();
-  });
+  Future<void> _refresh() {
+    setState(() {
+      _details = store.load();
+    });
+    return waitForPageRead(_details!);
+  }
 
   Future<void> _openRewards() async {
     if (widget.onViewRewards != null) {
@@ -274,6 +277,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     if (!widget.active && _details == null) return const SizedBox.shrink();
     return AppPage(
+      onRefresh: _refresh,
       children: [
         ScreenTitle(
           title: 'My account',

@@ -95,6 +95,7 @@ class RewardController extends ChangeNotifier {
       final showNewActivity =
           preservePages && (newActivityAvailable || historyChanged);
       final changed =
+          !listEquals(account?.pendingPurchases, wallet.pendingPurchases) ||
           account?.totalPoints != wallet.totalPoints ||
           account?.lifetimeEarnedPoints != wallet.lifetimeEarnedPoints ||
           account?.displayName != wallet.displayName ||

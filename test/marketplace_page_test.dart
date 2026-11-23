@@ -74,6 +74,10 @@ class FakeMarketplaceStore implements MarketplaceStore {
       listings;
 
   @override
+  Future<DeliveryRecipient> loadRecipient() async =>
+      const DeliveryRecipient('Aina Tan', '0123456789', '85000');
+
+  @override
   Future<String> loadDeliveryAddress() async => '33 Jalan Setia Jaya';
 
   @override
@@ -97,6 +101,7 @@ class FakeMarketplaceStore implements MarketplaceStore {
   Future<MarketplaceCheckoutLink> startCheckout(
     Map<String, int> cart,
     String deliveryAddress, {
+    required DeliveryRecipient recipient,
     required int expectedTotalCents,
     String? rewardRedemptionId,
   }) async {
@@ -438,6 +443,11 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('market-checkout')));
     expect(find.text('Review order'), findsOneWidget);
     expect(find.text('33 Jalan Setia Jaya'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('RM 0.00'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('RM 0.00'), findsOneWidget);
     await dismissNotice(tester);
     await tester.scrollUntilVisible(

@@ -6,6 +6,7 @@ import '../models/smart_bin_admin_disposal.dart';
 import '../services/smart_bin_admin_store.dart';
 import '../theme/app_theme.dart';
 import 'app_loading_indicator.dart';
+import 'app_widgets.dart';
 
 class AdminMouseReview extends StatefulWidget {
   const AdminMouseReview({
@@ -128,10 +129,13 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
           '${record.hardwareMouse ? 'Computer mouse' : 'Phone charger'} · ${record.binCode}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
-        if (record.customerName case final name?) Text(name),
+        if (record.customerName case final name?) ...[
+          const SizedBox(height: 4),
+          Text(name, style: TextStyle(color: context.colors.muted)),
+        ],
         if (_error case final error?) ...[
           const SizedBox(height: 12),
-          Text(error),
+          Text(error, style: TextStyle(color: context.colors.red)),
           OutlinedButton.icon(
             onPressed: _working ? null : _load,
             icon: const Icon(Icons.refresh),
@@ -147,15 +151,30 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
           const SizedBox(height: 12),
           Semantics(
             liveRegion: true,
-            child: Text(switch (detail.status) {
-              'accepted' => 'Accepted · ${detail.points} points awarded',
-              'rejected' => 'Rejected · 0 points',
-              _ => 'Pending confirmation',
-            }, style: const TextStyle(fontWeight: FontWeight.bold)),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: StatusBadge(
+                switch (detail.status) {
+                  'accepted' => 'Accepted · ${detail.points} points awarded',
+                  'rejected' => 'Rejected · 0 points',
+                  _ => 'Pending confirmation',
+                },
+                color: switch (detail.status) {
+                  'accepted' => context.colors.green,
+                  'rejected' => context.colors.red,
+                  _ => context.colors.amber,
+                },
+              ),
+            ),
           ),
-          if (detail.status == 'pending' && reason != null) Text(reason),
-          if (detail.reviewNote?.isNotEmpty == true)
+          if (detail.status == 'pending' && reason != null) ...[
+            const SizedBox(height: 8),
+            Text(reason),
+          ],
+          if (detail.reviewNote?.isNotEmpty == true) ...[
+            const SizedBox(height: 8),
             Text('Reason: ${detail.reviewNote}'),
+          ],
           const SizedBox(height: 16),
           Builder(
             builder: (context) {
@@ -171,7 +190,8 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
                     : 'After the tray returned',
                 image: detail.after,
               );
-              return MediaQuery.sizeOf(context).width >= 550
+              return MediaQuery.sizeOf(context).width >= 610 &&
+                      MediaQuery.textScalerOf(context).scale(16) <= 22
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

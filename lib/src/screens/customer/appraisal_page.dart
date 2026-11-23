@@ -1,3 +1,4 @@
+import '../../widgets/history_preview.dart';
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
@@ -54,7 +55,10 @@ class _AppraisalPageState extends State<AppraisalPage> {
   List<String> _models = [];
   List<AppraisalCatalogItem> _variants = [];
   AppraisalCatalogItem? _device;
+  static const _historyPageSize = 20;
   List<AppraisalRecord> _history = [];
+  bool _hasOlderEstimates = false;
+  String? _historyError;
   AppraisalRecord? _result;
   AppraisalSubmission? _pendingSubmission;
   Uint8List? _photo;
@@ -92,6 +96,9 @@ class _AppraisalPageState extends State<AppraisalPage> {
     if (oldWidget.store != widget.store) {
       _store = null;
       _loaded = false;
+      _refreshingHistory = _hasOlderEstimates = false;
+      _history = [];
+      _historyError = null;
     }
     if (widget.active && (!_loaded || !oldWidget.active)) _load();
   }
@@ -104,37 +111,52 @@ class _AppraisalPageState extends State<AppraisalPage> {
     super.dispose();
   }
 
+  Future<void> _pullToRefresh() async {
+    if (_submitting) return;
+    if (_step == 2) return _refreshQuote();
+    if (_step != 0) return;
+    await Future.wait([
+      _loadBrands(),
+      if (_brand != null) _loadModels(),
+      _refreshHistory(),
+    ]);
+  }
+
   Future<void> _load() async {
     if (_loaded) return;
     _loaded = true;
     await _loadBrands();
-    try {
-      final records = await store.recent();
-      if (mounted) setState(() => _history = records);
-    } catch (_) {
-      // Catalog selection remains available even if history cannot load.
-    }
+    await _refreshHistory(quiet: true);
   }
 
-  Future<void> _refreshHistory() async {
-    if (_refreshingHistory) return;
+  Future<void> _refreshHistory({bool more = false, bool quiet = false}) async {
+    if (!mounted || _refreshingHistory) return;
+    final source = store;
     setState(() => _refreshingHistory = true);
     try {
-      final records = await store.recent();
-      if (!mounted) return;
+      final offset = more ? _history.length : 0;
+      final records = await source.recent(
+        limit: _historyPageSize + 1,
+        offset: offset,
+      );
+      if (!mounted || source != _store) return;
       setState(() {
-        _history = records;
-        if (_result != null) {
-          for (final record in records) {
-            if (record.appraisalId == _result!.appraisalId) {
-              _result = record;
-              break;
-            }
-          }
-        }
+        _historyError = null;
+        final seen = more
+            ? _history.map((r) => r.appraisalId).toSet()
+            : <String>{};
+        _history = [
+          if (more) ..._history,
+          ...records
+              .take(_historyPageSize)
+              .where((r) => seen.add(r.appraisalId)),
+        ];
+        _hasOlderEstimates = records.length > _historyPageSize;
       });
     } catch (error) {
-      if (mounted) {
+      if (mounted && source == _store && _history.isEmpty) {
+        setState(() => _historyError = appraisalErrorMessage(error));
+      } else if (mounted && !quiet && source == _store) {
         AppNotice.show(
           context,
           appraisalErrorMessage(error),
@@ -142,7 +164,38 @@ class _AppraisalPageState extends State<AppraisalPage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _refreshingHistory = false);
+      if (mounted && source == _store) {
+        setState(() => _refreshingHistory = false);
+      }
+    }
+  }
+
+  Future<void> _refreshQuote() async {
+    final id = _result?.appraisalId;
+    if (id == null || _refreshingHistory) return;
+    final source = store;
+    setState(() => _refreshingHistory = true);
+    try {
+      final updated = await source.savedAppraisal(id);
+      if (!mounted || source != _store || _result?.appraisalId != id) return;
+      setState(() {
+        _result = updated;
+        _history = [
+          for (final r in _history) r.appraisalId == id ? updated : r,
+        ];
+      });
+    } catch (error) {
+      if (mounted && source == _store) {
+        AppNotice.show(
+          context,
+          appraisalErrorMessage(error),
+          kind: NoticeKind.error,
+        );
+      }
+    } finally {
+      if (mounted && source == _store) {
+        setState(() => _refreshingHistory = false);
+      }
     }
   }
 
@@ -674,7 +727,10 @@ class _AppraisalPageState extends State<AppraisalPage> {
       setState(() {
         _result = saved;
         _pendingSubmission = null;
-        _history = [saved, ..._history].take(5).toList();
+        _history = [
+          saved,
+          ..._history.where((r) => r.appraisalId != saved.appraisalId),
+        ];
       });
       widget.onContinue!(saved);
     } catch (error) {
@@ -740,6 +796,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
 
   @override
   Widget build(BuildContext context) => AppPage(
+    onRefresh: _step == 1 ? null : _pullToRefresh,
     key: ValueKey(_step),
     maxWidth: 480,
     children: [
@@ -943,58 +1000,74 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     const SizedBox(height: 10),
     if (_history.isEmpty)
-      Text('No estimates yet.', style: TextStyle(color: context.colors.muted))
+      Text(
+        _historyError ??
+            (_refreshingHistory ? 'Loading estimates…' : 'No estimates yet.'),
+        style: TextStyle(
+          color: _historyError == null
+              ? context.colors.muted
+              : context.colors.red,
+        ),
+      )
     else
-      ..._history.map(
-        (record) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Pressable(
-            onTap: () => setState(() {
-              _result = record;
-              _pendingSubmission = null;
-              _step = 2;
-            }),
-            border: Border.all(color: context.colors.lineSoft),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Icon(AppIcons.mobileSolid, color: context.colors.green),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          record.deviceName,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
+      HistoryPreview(
+        key: ObjectKey(_store),
+        items: _history,
+        spacing: 8,
+        moreButton: _hasOlderEstimates
+            ? OutlinedButton(
+                onPressed: _refreshingHistory
+                    ? null
+                    : () => _refreshHistory(more: true),
+                child: const Text('Load older estimates'),
+              )
+            : null,
+        itemBuilder: (record) => Pressable(
+          onTap: () => setState(() {
+            _result = record;
+            _pendingSubmission = null;
+            _step = 2;
+          }),
+          border: Border.all(color: context.colors.lineSoft),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(AppIcons.mobileSolid, color: context.colors.green),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        record.deviceName,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${record.appraisedAt.day}/${record.appraisedAt.month}/${record.appraisedAt.year}',
+                        style: TextStyle(
+                          color: context.colors.muted,
+                          fontSize: 12,
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${record.appraisedAt.day}/${record.appraisedAt.month}/${record.appraisedAt.year}',
-                          style: TextStyle(
-                            color: context.colors.muted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    record.finalPrice != null
-                        ? 'RM ${record.finalPrice!.toStringAsFixed(0)}'
-                        : record.estimatedPrice == null
-                        ? 'Reappraise'
-                        : 'RM ${record.estimatedPrice!.toStringAsFixed(0)}',
-                    style: TextStyle(
-                      color: context.colors.green,
-                      fontWeight: FontWeight.w900,
-                    ),
+                ),
+                Text(
+                  record.finalPrice != null
+                      ? 'RM ${record.finalPrice!.toStringAsFixed(0)}'
+                      : record.estimatedPrice == null
+                      ? 'Reappraise'
+                      : 'RM ${record.estimatedPrice!.toStringAsFixed(0)}',
+                  style: TextStyle(
+                    color: context.colors.green,
+                    fontWeight: FontWeight.w900,
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(AppIcons.chevronRight, size: 18),
-                ],
-              ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(AppIcons.chevronRight, size: 18),
+              ],
             ),
           ),
         ),
@@ -1365,7 +1438,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
         if (_pendingSubmission == null)
           IconButton(
             tooltip: 'Refresh quote',
-            onPressed: _quoteNavigationBusy ? null : _refreshHistory,
+            onPressed: _quoteNavigationBusy ? null : _refreshQuote,
             icon: _refreshingHistory
                 ? const SizedBox(
                     width: 20,

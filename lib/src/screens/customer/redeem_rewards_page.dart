@@ -168,6 +168,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
         account!.totalPoints >= selection.customerPointsCost &&
         selection.inStock;
     return AppPage(
+      onRefresh: load,
       children: [
         ScreenTitle(
           title: widget.ownedOnly ? 'My vouchers' : 'Redeem rewards',

@@ -12,6 +12,7 @@ class SmartBinDetailsPage extends StatefulWidget {
     super.key,
     required this.bin,
     this.navigationBuilder,
+    this.reloadBin,
     this.onDispose,
     this.distanceKm,
     this.distanceMessage = 'Route unavailable',
@@ -19,6 +20,7 @@ class SmartBinDetailsPage extends StatefulWidget {
   });
 
   final SmartBinRecord bin;
+  final Future<SmartBinRecord?> Function()? reloadBin;
   final Widget Function(SmartBinRecord)? navigationBuilder;
   final VoidCallback? onDispose;
   final double? distanceKm;
@@ -30,6 +32,33 @@ class SmartBinDetailsPage extends StatefulWidget {
 }
 
 class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
+  late SmartBinRecord _bin = widget.bin;
+  bool _removed = false;
+  Future<void> _refresh() async {
+    try {
+      final bin = await widget.reloadBin!();
+      if (!mounted) return;
+      setState(() {
+        _error = null;
+        _removed = bin == null;
+        if (bin != null) {
+          if (_bin.latitude != bin.latitude ||
+              _bin.longitude != bin.longitude) {
+            _distanceKm = null;
+            _distanceMessage = 'Route unavailable';
+          }
+          _bin = bin;
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not refresh this Smart Bin. Please try again.',
+        );
+      }
+    }
+  }
+
   late double? _distanceKm;
   late String _distanceMessage;
   @override
@@ -37,9 +66,14 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
     super.initState();
     _distanceKm = widget.distanceKm;
     _distanceMessage = widget.distanceMessage;
+    final initialBin = _bin;
     widget.distanceFuture?.then(
       (km) {
-        if (!mounted) return;
+        if (!mounted ||
+            _bin.latitude != initialBin.latitude ||
+            _bin.longitude != initialBin.longitude) {
+          return;
+        }
         setState(() {
           _distanceKm = km;
           _distanceMessage = 'Route unavailable';
@@ -61,7 +95,7 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
 
   Future<void> _openDirections() async {
     if (_opening) return;
-    if (!validMapCoordinates(widget.bin.latitude, widget.bin.longitude)) return;
+    if (!validMapCoordinates(_bin.latitude, _bin.longitude)) return;
     setState(() {
       _opening = true;
       _error = null;
@@ -70,8 +104,8 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) =>
-              widget.navigationBuilder?.call(widget.bin) ??
-              SmartBinNavigationPage(bin: widget.bin),
+              widget.navigationBuilder?.call(_bin) ??
+              SmartBinNavigationPage(bin: _bin),
         ),
       );
     } catch (_) {
@@ -85,142 +119,147 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final validCoordinates = validMapCoordinates(
-      widget.bin.latitude,
-      widget.bin.longitude,
-    );
+    final validCoordinates = validMapCoordinates(_bin.latitude, _bin.longitude);
     return Scaffold(
       appBar: AppBar(title: const Text('Smart Bin details')),
       body: AppPage(
+        onRefresh: widget.reloadBin == null ? null : _refresh,
         maxWidth: 560,
         children: [
-          SurfaceCard(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _BinIdentity(
-                  bin: widget.bin,
-                  distanceKm: _distanceKm,
-                  distanceMessage: _distanceMessage,
-                ),
-                const SizedBox(height: 18),
-                if (smartBinStatusLabel(widget.bin.status) != 'Unavailable')
-                  _BinFillCard(bin: widget.bin)
-                else
+          if (_removed) ...[
+            const Text('This Smart Bin is no longer available.'),
+            if (_error != null) Text(_error!),
+          ] else
+            SurfaceCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _BinIdentity(
+                    bin: _bin,
+                    distanceKm: _distanceKm,
+                    distanceMessage: _distanceMessage,
+                  ),
+                  const SizedBox(height: 18),
+                  if (smartBinStatusLabel(_bin.status) != 'Unavailable')
+                    _BinFillCard(bin: _bin)
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: context.colors.bg,
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color: context.colors.muted,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Disposals are paused at this bin. Choose another bin for your disposal.',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: context.colors.bg,
+                      border: Border.all(color: context.colors.lineSoft),
                       borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    key: const ValueKey('smart-bin-address-card'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: context.colors.muted,
-                          size: 22,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.location_on_outlined,
+                              color: context.colors.green,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Address',
+                                    style: TextStyle(
+                                      color: context.colors.muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _bin.address.trim().isEmpty
+                                        ? 'Address not provided.'
+                                        : _bin.address.trim(),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Text(
-                            'Disposals are paused at this bin. Choose another bin for your disposal.',
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Tooltip(
+                            message: 'Navigate from your current location',
+                            child: FilledButton.icon(
+                              key: const ValueKey('bin-directions'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: _opening || !validCoordinates
+                                  ? null
+                                  : _openDirections,
+                              icon: const Icon(
+                                Icons.directions_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                _opening ? 'Navigation open' : 'Get directions',
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: context.colors.lineSoft),
-                    borderRadius: BorderRadius.circular(AppRadii.md),
-                  ),
-                  key: const ValueKey('smart-bin-address-card'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.location_on_outlined,
-                            color: context.colors.green,
-                            size: 22,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Address',
-                                  style: TextStyle(
-                                    color: context.colors.muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  widget.bin.address.trim().isEmpty
-                                      ? 'Address not provided.'
-                                      : widget.bin.address.trim(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                  if (!validCoordinates) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Directions are unavailable because this bin’s coordinates are invalid.',
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
                       ),
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Tooltip(
-                          message: 'Navigate from your current location',
-                          child: FilledButton.icon(
-                            key: const ValueKey('bin-directions'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            onPressed: _opening || !validCoordinates
-                                ? null
-                                : _openDirections,
-                            icon: const Icon(
-                              Icons.directions_outlined,
-                              size: 18,
-                            ),
-                            label: Text(
-                              _opening ? 'Navigation open' : 'Get directions',
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!validCoordinates) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'Directions are unavailable because this bin’s coordinates are invalid.',
-                    style: TextStyle(color: context.colors.muted, fontSize: 12),
-                  ),
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!, style: TextStyle(color: context.colors.red)),
+                  ],
                 ],
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_error!, style: TextStyle(color: context.colors.red)),
-                ],
-              ],
+              ),
             ),
-          ),
         ],
       ),
       bottomNavigationBar: widget.onDispose == null

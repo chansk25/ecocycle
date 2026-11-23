@@ -95,6 +95,11 @@ class _CustomerShellState extends State<CustomerShell> {
             .load(),
   );
 
+  Future<void> _refreshAccount() {
+    setState(() => _account = _loadAccount());
+    return waitForPageRead(_account);
+  }
+
   void _accountUpdated(AccountDetails details) {
     if (mounted) {
       setState(() {
@@ -169,6 +174,7 @@ class _CustomerShellState extends State<CustomerShell> {
     if (isHomeCollection) {
       return [
         CollectionHomePage(
+          refreshAccount: _refreshAccount,
           onNavigate: _setIndex,
           onOpenProduct: _openMarketProduct,
           account: _account,
@@ -221,6 +227,7 @@ class _CustomerShellState extends State<CustomerShell> {
 
     return [
       SmartBinHomePage(
+        refreshAccount: _refreshAccount,
         notificationStore: widget.notificationStore,
         roadDistances: _roads,
         onNavigate: _setIndex,
@@ -410,7 +417,7 @@ class _HomeProfileButton extends StatelessWidget {
   );
 }
 
-class CollectionHomePage extends StatelessWidget {
+class CollectionHomePage extends StatefulWidget {
   const CollectionHomePage({
     super.key,
     required this.onNavigate,
@@ -419,6 +426,7 @@ class CollectionHomePage extends StatelessWidget {
     this.marketplaceStore,
     this.notificationStore,
     this.refreshKey = 0,
+    this.refreshAccount,
   });
 
   final ValueChanged<int> onNavigate;
@@ -427,17 +435,50 @@ class CollectionHomePage extends StatelessWidget {
   final MarketplaceStore? marketplaceStore;
   final NotificationStore? notificationStore;
   final int refreshKey;
+  final RefreshCallback? refreshAccount;
+
+  @override
+  State<CollectionHomePage> createState() => _CollectionHomePageState();
+}
+
+class _CollectionHomePageState extends State<CollectionHomePage> {
+  late Future<List<MarketplaceProduct>> listings = _loadListings()..ignore();
+  Future<List<MarketplaceProduct>> _loadListings() async =>
+      (widget.marketplaceStore ??
+              SupabaseMarketplaceStore(Supabase.instance.client))
+          .loadProducts();
+
+  @override
+  void didUpdateWidget(CollectionHomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshKey != oldWidget.refreshKey ||
+        widget.marketplaceStore != oldWidget.marketplaceStore) {
+      listings = _loadListings()..ignore();
+    }
+  }
+
+  Future<void> _refresh() async {
+    setState(() => listings = _loadListings());
+    await Future.wait([
+      waitForPageRead(listings),
+      if (widget.refreshAccount != null) widget.refreshAccount!(),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
     return AppPage(
+      onRefresh: _refresh,
       children: [
         CustomerHomeHeader(
           subtitle: 'Home collection',
           actions: [
-            NotificationBell(store: notificationStore),
+            NotificationBell(store: widget.notificationStore),
             const SizedBox(width: 4),
-            _HomeProfileButton(account: account, onTap: () => onNavigate(4)),
+            _HomeProfileButton(
+              account: widget.account,
+              onTap: () => widget.onNavigate(4),
+            ),
           ],
         ),
         const ModuleHero(
@@ -449,7 +490,7 @@ class CollectionHomePage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         FilledButton.icon(
-          onPressed: () => onNavigate(2),
+          onPressed: () => widget.onNavigate(2),
           icon: const Icon(AppIcons.quote),
           label: const Text('Estimate & book pickup'),
         ),
@@ -461,15 +502,14 @@ class CollectionHomePage extends StatelessWidget {
         SectionTitle(
           title: 'Certified Refurbished Picks',
           action: TextButton(
-            onPressed: () => onNavigate(1),
+            onPressed: () => widget.onNavigate(1),
             child: const Text('View all'),
           ),
         ),
         const SizedBox(height: 10),
         MarketplacePreview(
-          store: marketplaceStore,
-          refreshKey: refreshKey,
-          onOpen: onOpenProduct ?? (_) => onNavigate(1),
+          listings: listings,
+          onOpen: widget.onOpenProduct ?? (_) => widget.onNavigate(1),
         ),
       ],
     );
@@ -570,6 +610,7 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
   @override
   Widget build(BuildContext context) {
     return AppPage(
+      onRefresh: _refresh.refresh,
       children: [
         Container(
           padding: const EdgeInsets.fromLTRB(20, 20, 12, 20),

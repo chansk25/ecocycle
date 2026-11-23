@@ -1,303 +1,489 @@
-import 'dart:typed_data';
 import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+
 import '../models/admin_data.dart';
-import '../models/smart_bin_report_data.dart';
 import '../models/service_flow_data.dart' show formatDay, formatRm;
+import '../models/smart_bin_report_data.dart';
+import 'operational_report_section.dart';
 import 'pdf_design.dart';
 import 'report_insights.dart';
 
-/// Uses the same dated summaries as the on-screen report; no extra data reads.
+typedef _Section = OperationalReportSection;
+typedef _Figure = (String, String);
+
+class _Row {
+  const _Row(this.label, this.value, [this.magnitude]);
+  final String label, value;
+  // Only comparable quantities in the same section receive a bar.
+  final num? magnitude;
+}
+
+class _Breakdown {
+  const _Breakdown(this.highlights, this.rows, {this.note});
+  final List<_Figure> highlights;
+  final List<_Row> rows;
+  final String? note;
+}
+
+_Breakdown _breakdown(
+  _Section section,
+  ReportSummary? collection,
+  SmartBinReportSummary? bins,
+) {
+  String rating(double? value) =>
+      value == null ? 'No feedback' : '${value.toStringAsFixed(1)} / 5';
+  List<_Row> counts(Map<String, int> source, Map<String, String> labels) => [
+    for (final entry in labels.entries)
+      _Row(
+        entry.value,
+        '${reportCount(source, entry.key)}',
+        reportCount(source, entry.key),
+      ),
+  ];
+  switch (section) {
+    case _Section.bookings:
+      final s = collection!;
+      final statuses = s.bookingsByStatus.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      return _Breakdown(
+        [
+          ('Bookings created', '${s.bookings}'),
+          ('Visits completed in period', '${s.collectionsCompleted}'),
+        ],
+        [
+          for (final e in statuses)
+            _Row(reportStatusLabel(e.key), '${e.value}', e.value),
+        ],
+        note: bookingInsight(s),
+      );
+    case _Section.payments:
+      final s = collection!;
+      return _Breakdown(
+        [
+          ('Payments received', formatRm(s.revenue)),
+          ('Refunds issued', '${s.refundsCount}'),
+        ],
+        [
+          _Row('Customer payments', formatRm(s.revenue), s.revenue),
+          _Row('Customer refunds', formatRm(s.refundsAmount), s.refundsAmount),
+        ],
+        note: paymentInsight(s),
+      );
+    case _Section.payouts:
+      final s = collection!;
+      return _Breakdown(
+        [
+          ('Payouts paid in period', '${s.payoutsPaidCount}'),
+          ('Payouts waiting now', '${s.payoutsPendingCount}'),
+        ],
+        [
+          _Row('Offers accepted in period', formatRm(s.buybackValue)),
+          _Row('Paid in period', formatRm(s.payoutsPaidAmount)),
+          _Row('Outstanding now', formatRm(s.payoutsPendingAmount)),
+        ],
+      );
+    case _Section.service:
+      final s = collection!;
+      return _Breakdown(
+        [
+          ('New customers', '${s.newCustomers}'),
+          ('Orders placed', '${s.orders}'),
+        ],
+        [
+          _Row('Visit exceptions', '${s.visitExceptions}'),
+          _Row('Collection process rating', rating(s.avgProcessRating)),
+          _Row('Collector rating', rating(s.avgCollectorRating)),
+        ],
+      );
+    case _Section.outcomes:
+      final d = bins!.disposals;
+      final accepted = reportCount(d, 'accepted'),
+          decided = accepted + reportCount(d, 'rejected');
+      return _Breakdown(
+        [
+          ('Disposal records', '${reportCount(d, 'total')}'),
+          (
+            'Acceptance among decided records',
+            decided == 0
+                ? 'Not available'
+                : '${(100 * accepted / decided).toStringAsFixed(0)}%',
+          ),
+        ],
+        counts(d, const {
+          'accepted': 'Accepted',
+          'rejected': 'Rejected',
+          'pending': 'Pending',
+          'reviewed': 'Reviewed',
+        }),
+        note: disposalInsight(bins),
+      );
+    case _Section.items:
+      final items = bins!.items.toList()
+        ..sort(
+          (a, b) => reportCount(
+            b.counts,
+            'total',
+          ).compareTo(reportCount(a.counts, 'total')),
+        );
+      final other = items
+          .skip(8)
+          .fold(0, (n, item) => n + reportCount(item.counts, 'total'));
+      return _Breakdown(
+        [('Item types recorded', '${items.length}')],
+        [
+          for (final item in items.take(8))
+            _Row(
+              reportItemLabel(item.itemType),
+              '${reportCount(item.counts, 'total')}',
+              reportCount(item.counts, 'total'),
+            ),
+          if (other > 0) _Row('Other item types', '$other', other),
+        ],
+        note: items.isEmpty
+            ? 'No item types were recorded in this period.'
+            : null,
+      );
+    case _Section.inventory:
+      final b = bins!.bins;
+      return _Breakdown(
+        [
+          ('Bins registered', '${reportCount(b, 'total')}'),
+          (
+            'Connected / non-archived',
+            '${reportCount(b, 'connected')} / ${reportCount(b, 'total') - reportCount(b, 'archived')}',
+          ),
+        ],
+        counts(b, const {
+          'normal': 'Normal',
+          'almost_full': 'Nearly full',
+          'full': 'Full',
+          'unavailable': 'Unavailable',
+          'archived': 'Archived',
+        }),
+        note:
+            'A disconnected bin can still display its last recorded fill level.',
+      );
+    case _Section.sources:
+      final d = bins!.disposals;
+      return _Breakdown([
+        ('Disposal records', '${reportCount(d, 'total')}'),
+      ], counts(d, const {'real': 'Real disposals', 'demo': 'Demo disposals'}));
+    case _Section.qr:
+      final q = bins!.qrActivity;
+      return _Breakdown(
+        [
+          ('Sessions created', '${reportCount(q, 'total')}'),
+          (
+            'Real / demo sessions',
+            '${reportCount(q, 'real')} / ${reportCount(q, 'demo')}',
+          ),
+        ],
+        counts(q, const {
+          'used': 'Used',
+          'waiting': 'Waiting',
+          'expired': 'Expired',
+          'failed': 'Failed',
+        }),
+      );
+    case _Section.points:
+      final r = bins!.rewards;
+      return _Breakdown(
+        [
+          ('Points earned', '${reportCount(r, 'earned')}'),
+          ('Earned from Smart Bins', '${reportCount(r, 'smart_bin_earned')}'),
+        ],
+        counts(r, const {
+          'earned': 'Points earned',
+          'redeemed': 'Points redeemed',
+          'reversed': 'Points reversed',
+          'refunded': 'Points returned',
+        }),
+      );
+    case _Section.wallets:
+      final r = bins!.rewards;
+      return _Breakdown(
+        [
+          ('Vouchers issued in period', '${reportCount(r, 'vouchers_issued')}'),
+          ('Vouchers used in period', '${reportCount(r, 'vouchers_used')}'),
+        ],
+        [
+          _Row('Customer wallets · current', '${reportCount(r, 'wallets')}'),
+          _Row(
+            'Available points · current',
+            '${reportCount(r, 'wallet_balance')}',
+          ),
+        ],
+        note: 'A voucher used this period may have been issued earlier.',
+      );
+  }
+}
+
+const _pine = PdfColor.fromInt(0xff173c32);
+const _blue = PdfColor.fromInt(0xff295c87);
+const _plum = PdfColor.fromInt(0xff704b73);
+
+/// Both exports format the same captured summaries. A single section needs only
+/// its own data source, even when the other subsystem is unavailable.
 Future<Uint8List> buildOperationalReportPdf({
-  required ReportSummary collection,
-  required SmartBinReportSummary smartBins,
+  OperationalReportSection? section,
+  required ReportSummary? collection,
+  required SmartBinReportSummary? smartBins,
   required DateTime from,
   required DateTime to,
   required DateTime generatedAt,
 }) async {
-  final s = collection,
-      d = smartBins.disposals,
-      b = smartBins.bins,
-      r = smartBins.rewards;
-  final items = smartBins.items.toList()
-    ..sort(
-      (a, b) => reportCount(
-        b.counts,
-        'total',
-      ).compareTo(reportCount(a.counts, 'total')),
-    );
-  final blue = PdfColor.fromInt(0xFF2367A2),
-      amber = PdfColor.fromInt(0xFFAA7900);
+  final sheets = section != null
+      ? [
+          [section],
+        ]
+      : const [
+          [_Section.bookings, _Section.payments],
+          [_Section.payouts, _Section.service],
+          [_Section.outcomes, _Section.items],
+          [_Section.inventory, _Section.sources, _Section.qr],
+          [_Section.points, _Section.wallets],
+        ];
+  final entries = {
+    for (final sheet in sheets)
+      for (final report in sheet)
+        report: _breakdown(report, collection, smartBins),
+  };
   final theme = await EcoPdf.theme(
-    items.map((i) => reportItemLabel(i.itemType)),
+    entries.values.expand((e) => e.rows.map((r) => r.label)),
   );
   final pdf = pw.Document(
-    title: 'EcoCycle operational report',
+    title: section?.title ?? 'EcoCycle operational report',
     author: 'EcoCycle',
   );
-  final period = '${formatDay(from)} - ${formatDay(to)} (Malaysia time)';
-  String n(Map<String, int> m, String key) => '${reportCount(m, key)}';
-  pw.Widget heading(String text) => pw.Padding(
-    padding: const pw.EdgeInsets.only(top: 13, bottom: 8),
-    child: pw.Text(
-      text,
-      style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
-    ),
-  );
-  pw.Widget note(String text) => pw.Padding(
-    padding: const pw.EdgeInsets.only(top: 6, bottom: 8),
-    child: pw.Text(
-      text,
-      style: const pw.TextStyle(
-        fontSize: 9,
-        color: EcoPdf.muted,
-        lineSpacing: 3,
-      ),
-    ),
-  );
-  pw.Widget insight(String text) => pw.Container(
-    width: double.infinity,
-    margin: const pw.EdgeInsets.only(top: 8, bottom: 8),
-    padding: const pw.EdgeInsets.all(11),
-    color: EcoPdf.mint,
-    child: pw.Text(
-      text,
-      style: const pw.TextStyle(fontSize: 10, lineSpacing: 3),
-    ),
-  );
-  pw.Widget figures(List<(String, String)> values) => pw.Row(
-    children: [
-      for (final pair in values)
-        pw.Expanded(
-          child: pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            margin: const pw.EdgeInsets.only(right: 6),
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: EcoPdf.line),
-              borderRadius: pw.BorderRadius.circular(7),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  pair.$1,
-                  style: const pw.TextStyle(fontSize: 8, color: EcoPdf.muted),
-                ),
-                pw.SizedBox(height: 5),
-                pw.Text(
-                  pair.$2,
-                  style: pw.TextStyle(
-                    fontSize: 17,
-                    fontWeight: pw.FontWeight.bold,
-                    color: EcoPdf.green,
-                  ),
-                ),
-              ],
-            ),
+  final period = '${formatDay(from)} – ${formatDay(to)}';
+  for (final sheet in sheets) {
+    final group = sheet.first.group;
+    final accent = switch (group) {
+      ReportGroup.collection => EcoPdf.green,
+      ReportGroup.bins => _blue,
+      ReportGroup.rewards => _plum,
+    };
+    final sheetTitle =
+        section?.title ??
+        switch (sheet.first) {
+          _Section.bookings => 'Pickups and marketplace payments',
+          _Section.payouts => 'Buybacks and customer service',
+          _Section.outcomes => 'Disposal activity',
+          _Section.inventory => 'Bin inventory and QR usage',
+          _ => group.title,
+        };
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        theme: theme,
+        margin: const pw.EdgeInsets.fromLTRB(40, 32, 40, 30),
+        header: (_) => pw.Container(
+          margin: const pw.EdgeInsets.only(bottom: 18),
+          padding: const pw.EdgeInsets.only(bottom: 10),
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(bottom: pw.BorderSide(color: EcoPdf.line)),
           ),
-        ),
-    ],
-  );
-  List<pw.Widget> bars(List<(String, num, PdfColor, String)> values) {
-    final maximum = values.fold<double>(
-      0,
-      (v, r) => math.max(v, r.$2.toDouble()),
-    );
-    if (maximum <= 0) return [note('No activity recorded in this period.')];
-    return [
-      for (final row in values)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 9),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Row(
-                children: [
-                  pw.Expanded(
-                    child: pw.Text(
-                      row.$1,
-                      style: const pw.TextStyle(fontSize: 9),
-                    ),
-                  ),
-                  pw.SizedBox(width: 10),
-                  pw.Text(
-                    row.$4,
-                    style: pw.TextStyle(
-                      fontSize: 9,
-                      fontWeight: pw.FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-              pw.SizedBox(height: 4),
-              pw.LayoutBuilder(
-                builder: (context, c) => pw.Stack(
-                  children: [
-                    pw.Container(
-                      width: c!.maxWidth,
-                      height: 7,
-                      color: EcoPdf.line,
-                    ),
-                    pw.Container(
-                      width: c.maxWidth * (row.$2 / maximum).clamp(0, 1),
-                      height: 7,
-                      color: row.$3,
-                    ),
-                  ],
-                ),
+              pw.Text('EcoCycle', style: _type(18, _pine, bold: true)),
+              pw.Text(
+                'Operations  /  ${group.title}',
+                style: _type(9, accent, bold: true),
               ),
             ],
           ),
         ),
-    ];
-  }
-
-  void page(String title, List<pw.Widget> content) {
-    pdf.addPage(
-      EcoPdf.pages(
-        theme: theme,
-        title: title,
-        reference: period,
-        footerText:
-            'Generated ${formatDay(generatedAt)} / Aggregate report / Demo activity is identified',
-        build: (_) => content,
+        footer: (c) => pw.Container(
+          padding: const pw.EdgeInsets.only(top: 8),
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(top: pw.BorderSide(color: EcoPdf.line)),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Generated ${formatDay(generatedAt)}  ·  Malaysia time',
+                style: _type(8, EcoPdf.muted),
+              ),
+              pw.Text(
+                '${c.pageNumber} / ${c.pagesCount}',
+                style: _type(9, _pine, bold: true),
+              ),
+            ],
+          ),
+        ),
+        build: (_) => [
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.fromLTRB(16, 12, 16, 14),
+            decoration: pw.BoxDecoration(
+              color: EcoPdf.mint,
+              border: pw.Border(left: pw.BorderSide(color: accent, width: 3)),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      section == null
+                          ? 'Operational report'
+                          : 'Individual report',
+                      style: _type(9, EcoPdf.muted, bold: true),
+                    ),
+                    pw.Text(period, style: _type(9, _pine, bold: true)),
+                  ],
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(sheetTitle, style: _type(23, _pine, bold: true)),
+              ],
+            ),
+          ),
+          for (final report in sheet)
+            ..._sectionWidgets(
+              report,
+              entries[report]!,
+              accent,
+              single: section != null,
+              compact: sheet.length > 2,
+            ),
+        ],
       ),
     );
   }
-
-  final statuses = s.bookingsByStatus.entries.toList()
-    ..sort((a, b) => b.value.compareTo(a.value));
-  page('Collection & Marketplace', [
-    note(
-      'Selected period: $period. Status and inventory snapshots are identified separately.',
-    ),
-    figures([
-      ('Collections completed', '${s.collectionsCompleted}'),
-      ('Payments received', formatRm(s.revenue)),
-      ('Orders placed', '${s.orders}'),
-    ]),
-    heading('What happened to pickup bookings?'),
-    note('Current status of bookings created in the selected period.'),
-    ...bars([
-      for (final e in statuses)
-        (
-          reportStatusLabel(e.key),
-          e.value,
-          e.key == 'completed' ? EcoPdf.green : blue,
-          '${e.value}',
-        ),
-    ]),
-    insight(bookingInsight(s)),
-    heading('Payments and refunds'),
-    ...bars([
-      ('Customer payments', s.revenue, blue, formatRm(s.revenue)),
-      (
-        'Customer refunds',
-        s.refundsAmount,
-        EcoPdf.red,
-        formatRm(s.refundsAmount),
-      ),
-    ]),
-    insight(paymentInsight(s)),
-    note(
-      'Payments use payment date; refunds use refund date and may concern older orders. This is not profit.',
-    ),
-    heading('Collection payments and service'),
-    figures([
-      ('Payouts paid in period', formatRm(s.payoutsPaidAmount)),
-      ('Payouts waiting now', formatRm(s.payoutsPendingAmount)),
-      ('Visit exceptions', '${s.visitExceptions}'),
-    ]),
-    note(
-      'Accepted buyback offers: ${formatRm(s.buybackValue)}. ${s.payoutsPendingCount} payouts currently waiting. '
-      'New customers: ${s.newCustomers}. Process rating: ${s.avgProcessRating?.toStringAsFixed(1) ?? 'No feedback'}. Collector rating: ${s.avgCollectorRating?.toStringAsFixed(1) ?? 'No feedback'}.',
-    ),
-  ]);
-  final remainder = items
-      .skip(8)
-      .fold<int>(0, (v, i) => v + reportCount(i.counts, 'total'));
-  page('Smart Bin disposal results', [
-    figures([
-      ('Disposal records', n(d, 'total')),
-      ('Real records', n(d, 'real')),
-      ('Demo records', n(d, 'demo')),
-    ]),
-    note(
-      'Demo records support testing. They do not establish real recycling impact. No recycled weight or carbon saving is inferred.',
-    ),
-    heading('Disposal outcomes'),
-    ...bars([
-      ('Accepted', reportCount(d, 'accepted'), EcoPdf.green, n(d, 'accepted')),
-      ('Rejected', reportCount(d, 'rejected'), EcoPdf.red, n(d, 'rejected')),
-      ('Pending', reportCount(d, 'pending'), amber, n(d, 'pending')),
-      ('Reviewed', reportCount(d, 'reviewed'), blue, n(d, 'reviewed')),
-    ]),
-    insight(disposalInsight(smartBins)),
-    heading('Most frequently recorded item types'),
-    note(
-      'All recorded outcomes, including demo attempts. Top eight types, with the remainder grouped as Other.',
-    ),
-    ...bars([
-      for (final item in items.take(8))
-        (
-          reportItemLabel(item.itemType),
-          reportCount(item.counts, 'total'),
-          blue,
-          '${reportCount(item.counts, 'total')}',
-        ),
-      if (remainder > 0)
-        ('Other item types', remainder, EcoPdf.muted, '$remainder'),
-    ]),
-  ]);
-  page('Rewards and current bin status', [
-    heading('How points moved during the period'),
-    ...bars([
-      ('Points earned', reportCount(r, 'earned'), EcoPdf.green, n(r, 'earned')),
-      ('Points redeemed', reportCount(r, 'redeemed'), blue, n(r, 'redeemed')),
-      (
-        'Points reversed',
-        reportCount(r, 'reversed'),
-        EcoPdf.red,
-        n(r, 'reversed'),
-      ),
-      ('Points returned', reportCount(r, 'refunded'), amber, n(r, 'refunded')),
-    ]),
-    note(
-      'Includes eligible demo awards. ${n(r, 'smart_bin_earned')} points were earned from Smart Bin disposals. Points represent activity in the period, not a redemption percentage.',
-    ),
-    figures([
-      ('Vouchers issued', n(r, 'vouchers_issued')),
-      ('Vouchers used', n(r, 'vouchers_used')),
-      ('Wallet points now', n(r, 'wallet_balance')),
-    ]),
-    note(
-      'Issued vouchers use issue date; used vouchers use usage date and may be from an earlier period. Current balances cover the full wallet history.',
-    ),
-    heading('Bin inventory - current snapshot'),
-    ...bars([
-      ('Normal', reportCount(b, 'normal'), EcoPdf.green, n(b, 'normal')),
-      (
-        'Nearly full',
-        reportCount(b, 'almost_full'),
-        amber,
-        n(b, 'almost_full'),
-      ),
-      ('Full', reportCount(b, 'full'), EcoPdf.red, n(b, 'full')),
-      (
-        'Unavailable',
-        reportCount(b, 'unavailable'),
-        EcoPdf.muted,
-        n(b, 'unavailable'),
-      ),
-      ('Archived', reportCount(b, 'archived'), EcoPdf.line, n(b, 'archived')),
-    ]),
-    insight(
-      '${n(b, 'full')} full and ${n(b, 'almost_full')} nearly full bins are recorded. Review their clearance status before assigning another collection.',
-    ),
-    note(
-      '${n(b, 'connected')} connected bins out of ${reportCount(b, 'total') - reportCount(b, 'archived')} non-archived bins. Inventory and wallet snapshots are current, independent of the selected report period.',
-    ),
-  ]);
   return pdf.save();
+}
+
+pw.TextStyle _type(double size, PdfColor color, {bool bold = false}) =>
+    pw.TextStyle(
+      fontSize: size,
+      color: color,
+      fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+    );
+
+List<pw.Widget> _sectionWidgets(
+  _Section section,
+  _Breakdown data,
+  PdfColor accent, {
+  required bool single,
+  required bool compact,
+}) {
+  final maximum = data.rows.fold<double>(
+    0,
+    (m, r) => math.max(m, r.magnitude?.toDouble() ?? 0),
+  );
+  // Keep the title, measurement context and first data row together on page breaks.
+  return [
+    pw.NewPage(freeSpace: 155),
+    pw.SizedBox(
+      height: single
+          ? 26
+          : compact
+          ? 10
+          : 16,
+    ),
+    if (!single) pw.Text(section.title, style: _type(17, _pine, bold: true)),
+    pw.SizedBox(height: 4),
+    pw.Text(section.description, style: _type(single ? 12 : 10, EcoPdf.muted)),
+    pw.SizedBox(height: 9),
+    pw.Row(
+      children: [
+        for (final f in data.highlights)
+          pw.Expanded(
+            child: pw.Container(
+              margin: const pw.EdgeInsets.only(right: 5),
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
+              decoration: pw.BoxDecoration(
+                color: const PdfColor.fromInt(0xfff5f7f6),
+                borderRadius: pw.BorderRadius.circular(4),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(f.$1, style: _type(9, EcoPdf.muted)),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    f.$2,
+                    style: _type(single ? 26 : 18, accent, bold: true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+    pw.SizedBox(height: 5),
+    for (final row in data.rows)
+      pw.Container(
+        padding: pw.EdgeInsets.symmetric(
+          horizontal: 7,
+          vertical: single
+              ? 10
+              : compact
+              ? 2.5
+              : 5,
+        ),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(
+            bottom: pw.BorderSide(color: EcoPdf.line, width: .5),
+          ),
+        ),
+        child: pw.Row(
+          children: [
+            pw.Expanded(
+              flex: 4,
+              child: pw.Text(row.label, style: _type(single ? 12 : 10, _pine)),
+            ),
+            if (row.magnitude != null)
+              pw.Expanded(
+                flex: 2,
+                child: pw.LayoutBuilder(
+                  builder: (_, c) => pw.Stack(
+                    children: [
+                      pw.Container(
+                        width: c!.maxWidth,
+                        height: 4,
+                        color: EcoPdf.line,
+                      ),
+                      if (maximum > 0 && row.magnitude! > 0)
+                        pw.Container(
+                          width: c.maxWidth * row.magnitude! / maximum,
+                          height: 4,
+                          color: accent,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            pw.SizedBox(width: 12),
+            pw.SizedBox(
+              width: 100,
+              child: pw.Text(
+                row.value,
+                textAlign: pw.TextAlign.right,
+                style: _type(single ? 12 : 10, _pine, bold: true),
+              ),
+            ),
+          ],
+        ),
+      ),
+    if (data.note != null)
+      pw.Container(
+        width: double.infinity,
+        margin: const pw.EdgeInsets.only(top: 7),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: pw.BoxDecoration(
+          border: pw.Border(left: pw.BorderSide(width: 1.5, color: accent)),
+        ),
+        child: pw.Text(data.note!, style: _type(single ? 11 : 9, EcoPdf.muted)),
+      ),
+  ];
 }

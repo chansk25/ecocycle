@@ -339,6 +339,14 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('On-site inspection')),
     body: AppPage(
+      onRefresh: () async {
+        if (!_busy &&
+            !_loadingPreview &&
+            _answers.length == 8 &&
+            _issuesAnswered) {
+          await _fetchPreview(++_previewGeneration);
+        }
+      },
       maxWidth: 560,
       children: [
         Text(

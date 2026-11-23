@@ -1,5 +1,17 @@
 # Project 1 section 4.2.2 data contract
 
+## Payment review and wallet pending purchases — proposed 24 November 2026
+
+Section 4.2.2 payment, orders, reward account, transaction and payout attributes retain their existing mappings.
+New server-only recovery journal `private.checkout_submission` has `checkout_id` (UUID PK/FK),
+`request_form` (text, exact URL-encoded Stripe creation parameters), `stripe_context` (text, Stripe account ID
+and mode), and `submitted_at` (timestamptz). The last three are null until submission. The journal is deleted
+when checkout becomes open, paid or expired. Older checkouts have no journal.
+The wallet adds a computed `pending_purchases` projection (order ID, points, eligibility time, return hold).
+The admin review queue and transfer-reference matches are computed. Confirmed duplicate references are
+audited using the existing audit log. Net paid, refund display fields and the order voucher outcome at refund are derived.
+
+
 ## Marketplace purchase wait demo — applied 22 November 2026
 
 Rechecked the original section 4.2.2 orders, order_item, payment, reward_account
@@ -2335,3 +2347,33 @@ verifies the SHA-256 manifest and caches bytes for the worker lifetime. Flutter
 bundles the same fonts for offline document generation. Generated receipts,
 bank information, customer details and certificates must never be uploaded to
 this public assets bucket. Existing document/proof buckets remain private.
+
+### Marketplace fulfilment and recipient snapshots (24 November 2026)
+
+The Project I Order and Payment identifiers and original attributes are retained. Apply `marketplace_logistics_20261124.sql` after `payment_review_20261124.sql`. No historical contact information or delivery evidence is inferred.
+
+| Entity | Additional attribute | Type | Meaning |
+|---|---|---|---|
+| marketplace_checkout, orders | recipient_name | text, nullable for legacy records | Recipient confirmed at checkout, 2–100 characters. Copied into the paid order on insertion. |
+| marketplace_checkout, orders | recipient_phone | text, nullable for legacy records | Delivery contact number, 8–15 digits with optional leading plus. |
+| marketplace_checkout, orders | delivery_postcode | text, nullable for legacy records | Five-digit Malaysian postcode, preserving any leading zero. |
+| orders | delivery_basis | text, nullable | Delivery evidence source, `courier` or `customer`. |
+| orders | delivery_recorded_at | timestamptz, nullable | Server timestamp when the administrator recorded delivery. |
+| orders | delivery_recorded_by | uuid, nullable | Administrator's authenticated user ID at confirmation. |
+
+Existing `orders.completed_at` stores the actual delivery time for newly confirmed deliveries. Return and reward windows use that time. The existing audit log records previous and corrected tracking details, the reason, duplicate-reference acknowledgements and confirmation evidence. Corrections reuse the order shipment notification preference.
+
+### Marketplace return parcel (24 November 2026)
+
+The existing Return_Request ID, order and customer relationship, decision, physical receipt, inspection and refund fields from the return contract are retained. The following nullable attributes on `public.return_request` describe the return journey; outbound shipping remains on `orders`.
+
+| Additional attribute | Type | Meaning |
+|---|---|---|
+| return_address | text | Admin-provided recipient and mailing address for this approved physical return. |
+| ship_by | timestamptz | Posting deadline, seven days from issue or renewal of instructions. Independent of the original delivery-to-request window. |
+| return_courier | text | Courier recorded by the customer for the return parcel. |
+| return_tracking_no | text | Normalized return waybill. Editable by its owner until receipt; changes are audited. |
+| return_sent_at | timestamptz | Server time of the first customer shipment submission. |
+| shipping_proof_path | text | Optional private JPEG/PNG postage receipt in `ecocycle-return-proofs`, up to 5 MB. |
+
+`admin_note` may include packing instructions. The existing `received_at`, `inspected_at`, `inspection_passed`, `refund_started_at` and `refunded_at` record later stages. Return shipment does not mark the item physically received. Outbound progress and return history use recorded timestamps. Legacy rows have no inferred return address or posting date.

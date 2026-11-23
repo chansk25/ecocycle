@@ -1,3 +1,4 @@
+import '../../widgets/logout_confirmation.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 
@@ -93,18 +94,21 @@ class _SessionGateState extends State<SessionGate> {
     },
   );
 
-  Future<void> _signOut(BuildContext context) async {
-    try {
-      await AuthScope.of(context).signOut();
-      if (context.mounted) returnToLogin(context);
-    } catch (error) {
-      if (context.mounted) {
-        AppNotice.show(
-          context,
-          authErrorMessage(error),
-          kind: NoticeKind.error,
-        );
+  Future<void> _signOut(BuildContext context) => confirmEcoLogout(
+    context,
+    onConfirmed: () async {
+      try {
+        await AuthScope.of(context).signOut();
+        if (context.mounted) returnToLogin(context);
+      } catch (error) {
+        if (context.mounted) {
+          AppNotice.show(
+            context,
+            authErrorMessage(error),
+            kind: NoticeKind.error,
+          );
+        }
       }
-    }
-  }
+    },
+  );
 }

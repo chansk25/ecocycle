@@ -1,3 +1,6 @@
+import '../customer/smart_bin_navigation_page.dart';
+import '../../models/collector_schedule.dart'
+    show scheduleDate, kualaLumpurToday;
 import '../shared/bin_clearance_page.dart';
 import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
@@ -77,7 +80,212 @@ class _HomeCollectionCollectorPageState
     extends State<HomeCollectionCollectorPage>
     with WidgetsBindingObserver {
   Timer? _clearanceTimer;
-  bool _hasPendingClearances = false;
+  List<BinClearance> _pendingClearances = const [];
+  bool _clearanceAction = false;
+
+  static int _binRank(BinClearance task) => switch (task.status) {
+    'en_route' || 'arrived' => 0,
+    'awaiting_reading' => 2,
+    _ => 1,
+  };
+  static String _binTime(BinClearance task) =>
+      "${task.row['work_date'] ?? '9999'} ${task.row['time_slot'] ?? ''}";
+
+  static int _jobRank(CollectionJob job) =>
+      job.taskStatus == 'assigned' ||
+          (job.taskStatus == null && job.bookingStatus == 'assigned')
+      ? 1
+      : 0;
+
+  bool _beforeBin(CollectionJob job, BinClearance task) {
+    final rank = _jobRank(job).compareTo(_binRank(task));
+    if (rank != 0) return rank < 0;
+    return '${scheduleDate(job.pickupDate)} ${job.pickupTime}'.compareTo(
+          _binTime(task),
+        ) <=
+        0;
+  }
+
+  Future<void> _showClearances({BinClearance? task, String? action}) async {
+    if (_clearanceAction) return;
+    setState(() => _clearanceAction = true);
+    try {
+      if (action != null) {
+        final store =
+            widget.clearanceStore ??
+            SupabaseClearanceStore(Supabase.instance.client);
+        await store.advance(task!, action);
+      }
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        StaffAppearance.route<void>(
+          context,
+          builder: (_) => BinClearancePage(
+            admin: false,
+            store: widget.clearanceStore,
+            taskId: task?.id,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) _message(collectionErrorMessage(e));
+    } finally {
+      if (mounted) {
+        await _refreshClearances();
+        if (mounted) setState(() => _clearanceAction = false);
+      }
+    }
+  }
+
+  Widget _clearanceCard() {
+    final task = _pendingClearances.firstOrNull;
+    if (task == null) {
+      return BinClearanceLink(
+        admin: false,
+        store: widget.clearanceStore,
+        onReturn: _refreshClearances,
+      );
+    }
+    final count = _pendingClearances.length;
+    final date = DateTime.tryParse(task.row['work_date']?.toString() ?? '');
+    final today = task.row['work_date'] == scheduleDate(kualaLumpurToday());
+    final shift = [
+      if (date != null) today ? 'Today' : formatDay(date),
+      if (task.row['time_slot'] != null) task.row['time_slot'],
+    ].join(' · ');
+    final fill = task.row['fill_level'] as num?;
+    final (label, action) = switch (task.status) {
+      'assigned' when canStartClearance(task) => ('Start clearance', 'start'),
+      'en_route' => ('Mark arrival', 'arrive'),
+      'arrived' => ('Continue clearance', null),
+      _ => ('View task', null),
+    };
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  color: context.colors.greenSoft,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Icon(
+                    Icons.delete_outline_rounded,
+                    size: 24,
+                    color: context.colors.green,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: EdgeInsets.zero,
+                  ),
+                  onPressed: _clearanceAction ? null : () => _showClearances(),
+                  child: const Text(
+                    'Smart Bin clearances',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                key: const Key('pending-clearance-dot'),
+                decoration: BoxDecoration(
+                  color: context.colors.red,
+                  shape: BoxShape.circle,
+                ),
+                child: const SizedBox.square(dimension: 9),
+              ),
+            ],
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text(
+                '$count unfinished',
+                style: TextStyle(
+                  color: context.colors.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              StatusBadge(
+                task.label,
+                color: task.status == 'awaiting_reading'
+                    ? AppColors.amber
+                    : AppColors.blue,
+              ),
+            ],
+          ),
+          const Divider(height: 22),
+          Text(
+            task.location,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          Text(task.code, style: TextStyle(color: context.colors.muted)),
+          if (shift.isNotEmpty || fill != null) ...[
+            const SizedBox(height: 8),
+            for (final (icon, text) in [
+              if (shift.isNotEmpty) (Icons.calendar_today_outlined, shift),
+              if (fill != null) (Icons.speed_outlined, '${fill.round()}% full'),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 16, color: context.colors.muted),
+                    const SizedBox(width: 7),
+                    Expanded(child: Text(text)),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _clearanceAction
+                ? null
+                : () => _showClearances(task: task, action: action),
+            icon: Icon(
+              action == 'start'
+                  ? Icons.play_arrow_rounded
+                  : Icons.arrow_forward,
+            ),
+            label: Text(label),
+          ),
+          if (task.status == 'en_route' &&
+              task.row['latitude'] is num &&
+              task.row['longitude'] is num)
+            OutlinedButton.icon(
+              onPressed: _clearanceAction
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      StaffAppearance.route<void>(
+                        context,
+                        builder: (_) => SmartBinNavigationPage(bin: task.bin),
+                      ),
+                    ),
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Open map'),
+            ),
+          TextButton(
+            onPressed: _clearanceAction ? null : () => _showClearances(),
+            child: Text('View all $count'),
+          ),
+        ],
+      ),
+    );
+  }
+
   int _clearanceRequest = 0;
   bool _loadingClearances = false;
 
@@ -93,10 +301,14 @@ class _HomeCollectionCollectorPageState
           SupabaseClearanceStore(Supabase.instance.client);
       final mine = await store.list(null);
       if (!mounted || request != _clearanceRequest) return;
-      final pending = mine.any((task) => task.pendingForCollector);
-      if (_hasPendingClearances != pending) {
-        setState(() => _hasPendingClearances = pending);
-      }
+      final pending = mine.where((t) => t.pendingForCollector).toList()
+        ..sort((a, b) {
+          final rank = _binRank(a).compareTo(_binRank(b));
+          if (rank != 0) return rank;
+          final time = _binTime(a).compareTo(_binTime(b));
+          return time != 0 ? time : a.id.compareTo(b.id);
+        });
+      setState(() => _pendingClearances = pending);
     } catch (_) {
       // A failed read cannot establish that the collector finished their work.
     } finally {
@@ -191,7 +403,7 @@ class _HomeCollectionCollectorPageState
   void didUpdateWidget(HomeCollectionCollectorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.clearanceStore != widget.clearanceStore) {
-      _hasPendingClearances = false;
+      _pendingClearances = const [];
       _clearanceRequest++;
     }
     if (oldWidget.view != widget.view ||
@@ -211,6 +423,22 @@ class _HomeCollectionCollectorPageState
       _jobs = store.watchJobs();
       _profile = store.loadMyCollectorProfile();
     });
+  }
+
+  Future<void> _pullToRefresh() async {
+    if (_busyId != null) return;
+    if (widget.view == 4) {
+      setState(() => _profile = store.loadMyCollectorProfile());
+      await waitForPageRead(_profile!);
+      return;
+    }
+    await Future.wait([
+      refreshPageStream(
+        store.watchJobs(),
+        (stream) => setState(() => _jobs = stream),
+      ),
+      _refreshClearances(),
+    ]);
   }
 
   void _message(String text) => AppNotice.show(context, text);
@@ -877,18 +1105,19 @@ class _HomeCollectionCollectorPageState
 
   @override
   Widget build(BuildContext context) => AppPage(
+    onRefresh: _pullToRefresh,
     maxWidth: 640,
     children: [
       ScreenTitle(
         title: switch (widget.view) {
-          0 => 'Assigned pickups',
+          0 => 'My tasks',
           1 => 'Route',
           2 => 'Pickup verification',
           3 => 'Pickup history',
           _ => 'Collector profile',
         },
         subtitle: switch (widget.view) {
-          0 => 'Soonest first, with collection progress',
+          0 => 'Home pickups and Smart Bin clearances',
           1 => 'Pickup stops and appointment details',
           2 => 'On-site device and handover check',
           3 => 'Completed collections and proof',
@@ -947,15 +1176,7 @@ class _HomeCollectionCollectorPageState
                 ),
               ),
       ),
-      if (widget.view == 0 || widget.view == 1) ...[
-        BinClearanceLink(
-          admin: false,
-          store: widget.clearanceStore,
-          hasPending: _hasPendingClearances,
-          onReturn: _refreshClearances,
-        ),
-        const SizedBox(height: 12),
-      ],
+      if (widget.view == 1) ...[_clearanceCard(), const SizedBox(height: 12)],
       switch (widget.view) {
         1 => _routeView(),
         2 => _verifyView(),
@@ -975,13 +1196,24 @@ class _HomeCollectionCollectorPageState
     stream: _jobs,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return _CollectorStatePanel(
-          collectionErrorMessage(snapshot.error!),
-          onRetry: _refresh,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.view == 0) _clearanceCard(),
+            _CollectorStatePanel(
+              collectionErrorMessage(snapshot.error!),
+              onRetry: _refresh,
+            ),
+          ],
         );
       }
       if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
+        return Column(
+          children: [
+            if (widget.view == 0) _clearanceCard(),
+            const Center(child: CircularProgressIndicator()),
+          ],
+        );
       }
       if (_notificationBookingId != null &&
           snapshot.connectionState == ConnectionState.waiting) {
@@ -997,7 +1229,17 @@ class _HomeCollectionCollectorPageState
           )
           .toList();
       // The feed is newest date first; open work reads best soonest first.
-      if (widget.view == 0) jobs.sort(CollectionJob.bySchedule);
+      if (widget.view == 0) {
+        jobs.sort((a, b) {
+          final rank = _jobRank(a).compareTo(_jobRank(b));
+          return rank != 0 ? rank : CollectionJob.bySchedule(a, b);
+        });
+      }
+      final showBins = widget.view == 0 && _notificationBookingId == null;
+      final bin = _pendingClearances.firstOrNull;
+      final binIndex = bin == null
+          ? jobs.length
+          : jobs.takeWhile((job) => _beforeBin(job, bin)).length;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1008,11 +1250,16 @@ class _HomeCollectionCollectorPageState
               label: const Text('All assigned tasks'),
             ),
           ] else if (widget.view == 0) ...[
-            _ShiftBanner(activeCount: jobs.length),
+            if (binIndex == 0) ...[
+              _clearanceCard(),
+              const SizedBox(height: 12),
+            ],
+            if (jobs.isNotEmpty || bin == null)
+              _ShiftBanner(activeCount: jobs.length),
             const SizedBox(height: 20),
-            const Text(
-              'Assigned tasks',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+            Text(
+              bin != null && jobs.isEmpty ? 'Home pickups' : 'Assigned tasks',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 12),
           ] else ...[
@@ -1028,7 +1275,7 @@ class _HomeCollectionCollectorPageState
                   : 'No completed pickups yet.',
               onRetry: _refresh,
             ),
-          for (final job in jobs) ...[
+          for (final (i, job) in jobs.indexed) ...[
             _CollectorJobCard(
               key: ValueKey(job.bookingId),
               job: job,
@@ -1078,6 +1325,10 @@ class _HomeCollectionCollectorPageState
                   : null,
             ),
             const SizedBox(height: 12),
+            if (showBins && i + 1 == binIndex) ...[
+              _clearanceCard(),
+              const SizedBox(height: 12),
+            ],
           ],
         ],
       );

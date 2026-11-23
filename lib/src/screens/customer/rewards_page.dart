@@ -1,7 +1,11 @@
+import '../../widgets/history_preview.dart';
 import '../../widgets/motion.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../models/service_flow_data.dart' show formatDayTime;
+import '../../models/service_flow_data.dart'
+    show formatDayTime, formatDay, orderRef;
+import 'order_detail_page.dart';
+import '../../services/marketplace_store.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/reward_data.dart';
 import '../../services/reward_controller.dart';
@@ -21,9 +25,11 @@ class RewardsPage extends StatefulWidget {
     this.store,
     this.active = true,
     this.historyOnly = false,
+    this.marketplaceStore,
     this.voucherStore,
   });
   final RewardStore? store;
+  final MarketplaceStore? marketplaceStore;
   final RewardVoucherStore? voucherStore;
   final bool active;
   final bool historyOnly;
@@ -120,6 +126,7 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) => AppPage(
+      onRefresh: () => controller.refresh(),
       children: [
         ScreenTitle(
           title: widget.historyOnly ? 'Reward History' : 'Reward Wallet',
@@ -150,27 +157,68 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
               store: controller.store,
               onRedeem: _viewVouchers,
             ),
+            if (account.pendingPurchases.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              SurfaceCard(
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.schedule),
+                  title: Text(
+                    '${account.pendingPurchases.fold<int>(0, (sum, p) => sum + p.points)} pending points',
+                  ),
+                  subtitle: Text(
+                    account.pendingPurchases.every((p) => p.held)
+                        ? 'On hold during return review'
+                        : switch (account.pendingPurchases
+                              .where((p) => !p.held && p.eligibleAt != null)
+                              .firstOrNull) {
+                            final p? =>
+                              'Next release after ${formatDay(p.eligibleAt!)}',
+                            null => 'View purchase details',
+                          },
+                  ),
+                  children: [
+                    for (final p in account.pendingPurchases)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${orderRef(p.orderId)} · ${p.points} points',
+                        ),
+                        subtitle: Text(
+                          p.held
+                              ? 'On hold during return review'
+                              : p.eligibleAt == null
+                              ? 'Waiting for delivery'
+                              : 'Eligible after ${formatDayTime(p.eligibleAt!)}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => CustomerOrderByIdPage(
+                              orderId: p.orderId,
+                              store: widget.marketplaceStore,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             SurfaceCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Reward History',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _viewHistory,
-                        child: const Text('View all'),
-                      ),
-                    ],
+                  SectionTitle(
+                    title: 'Reward History',
+                    action: IconButton(
+                      tooltip: 'Filter reward history',
+                      icon: const Icon(Icons.filter_list),
+                      onPressed: _viewHistory,
+                    ),
                   ),
                   if (controller.transactions.isEmpty && !controller.loading)
                     const Padding(
@@ -179,27 +227,43 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
                         'No reward transactions yet. Points will appear here after eligible activities are verified.',
                       ),
                     ),
-                  for (final transaction in controller.transactions.take(
-                    3,
-                  )) ...[
-                    const Divider(height: 1),
-                    RewardTransactionCard(
-                      transaction: transaction,
-                      store: controller.store,
-                      compact: true,
+                  if (controller.newActivityAvailable)
+                    TextButton(
+                      onPressed: controller.loading
+                          ? null
+                          : () => controller.refresh(),
+                      child: const Text(
+                        'New activity available · Refresh history',
+                      ),
                     ),
-                  ],
+                  HistoryPreview(
+                    key: ValueKey(account.rewardAccountId),
+                    items: controller.transactions,
+                    itemBuilder: (transaction) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Divider(height: 1),
+                        RewardTransactionCard(
+                          transaction: transaction,
+                          store: controller.store,
+                          compact: true,
+                        ),
+                      ],
+                    ),
+                    moreButton: controller.hasMore
+                        ? OutlinedButton(
+                            onPressed: controller.loading
+                                ? null
+                                : controller.more,
+                            child: const Text('Load more'),
+                          )
+                        : null,
+                  ),
                 ],
               ),
             ),
           ] else ...[
-            const SizedBox(height: 18),
-            const Text(
-              'Reward History',
-              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
-            const SizedBox(height: 10),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 8,
               runSpacing: 6,

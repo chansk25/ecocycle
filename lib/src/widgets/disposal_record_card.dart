@@ -83,24 +83,17 @@ class DisposalHistoryCard extends StatelessWidget {
             Icon(Icons.chevron_right, color: context.colors.muted, size: 22),
           ],
         ),
-        const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (record.isDemo) const DisposalDemoLabel(),
-              StatusBadge(
-                record.statusLabel,
-                color: disposalStatusColor(record),
-              ),
-            ],
-          ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (record.isDemo) const DisposalDemoLabel(),
+            StatusBadge(record.statusLabel, color: disposalStatusColor(record)),
+          ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Row(
           children: [
             Icon(

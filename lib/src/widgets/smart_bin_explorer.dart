@@ -573,6 +573,11 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     showSmartBinMapDetails(
       context,
       bin,
+      reloadBin: () async {
+        await _reload();
+        if (_error != null) throw StateError(_error!);
+        return _bins.where((b) => b.id == bin.id).firstOrNull;
+      },
       distanceKm: _roads.values[bin.id],
       distanceFuture: !_hasPickupPoint
           ? null

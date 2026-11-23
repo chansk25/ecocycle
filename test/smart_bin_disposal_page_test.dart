@@ -64,6 +64,49 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final dark in [false, true]) {
+    testWidgets(
+      'phone disposal history expands in place in ${dark ? "dark" : "light"} mode',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 800);
+        addTearDown(tester.view.reset);
+        store.records = List.generate(
+          6,
+          (i) => SmartBinDisposal.fromMap({
+            ...disposalRow(store.time.subtract(Duration(minutes: i))),
+            'disposal_id': 'record-$i',
+          }),
+        );
+        await open(
+          tester,
+          theme: dark ? AppTheme.dark : AppTheme.light,
+          textScale: 1.3,
+        );
+        await tester.scrollUntilVisible(
+          find.text('View all').hitTestable(),
+          240,
+          scrollable: find.byType(Scrollable).first,
+        );
+        final cards = find.byType(DisposalHistoryCard);
+        expect(cards, findsNWidgets(3));
+        expect(find.byKey(const ValueKey('record-2')), findsOneWidget);
+        expect(find.byKey(const ValueKey('record-3')), findsNothing);
+        for (final label in ['View all', 'Show less']) {
+          final button = find.text(label);
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(cards, findsNWidgets(label == 'View all' ? 6 : 3));
+        }
+        expect(store.stationActions, isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   Future<void> chooseItem(
     WidgetTester tester,
     DisposalItemCategory category,

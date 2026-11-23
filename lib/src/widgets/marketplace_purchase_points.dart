@@ -14,9 +14,11 @@ class MarketplacePurchasePointsCard extends StatefulWidget {
     required this.orderId,
     required this.store,
     this.onDemoWindowEnded,
+    this.refreshVersion = 0,
   });
   final String orderId;
   final RewardStore store;
+  final int refreshVersion;
   final VoidCallback? onDemoWindowEnded;
   @override
   State<MarketplacePurchasePointsCard> createState() =>
@@ -172,6 +174,9 @@ class _MarketplacePurchasePointsCardState
           confirmationChanges.value++;
         }
       });
+    } else if (!busy && oldWidget.refreshVersion != widget.refreshVersion) {
+      epoch++;
+      request = load();
     }
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'staff_interactions.dart';
 import 'eco_brand_mark.dart';
@@ -14,6 +15,7 @@ class AppPage extends StatelessWidget {
     required this.children,
     this.maxWidth = 390,
     this.scrollController,
+    this.onRefresh,
     this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 30),
   });
 
@@ -21,6 +23,7 @@ class AppPage extends StatelessWidget {
   final double maxWidth;
   final ScrollController? scrollController;
   final EdgeInsets padding;
+  final RefreshCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -37,26 +40,77 @@ class AppPage extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: StaggeredEntrance(
-            builder: (context, entrance) => ListView(
-              controller: scrollController,
-              padding: padding,
-              children: [
-                for (var i = 0; i < children.length; i++)
-                  EntranceItem(
-                    key: children[i].key == null
-                        ? null
-                        : ValueKey<Key>(children[i].key!),
-                    entrance: entrance,
-                    index: i,
-                    child: children[i],
-                  ),
-              ],
-            ),
+            builder: (context, entrance) {
+              final list = ListView(
+                physics: onRefresh == null
+                    ? null
+                    : const AlwaysScrollableScrollPhysics(
+                        parent: ClampingScrollPhysics(),
+                      ),
+                controller: scrollController,
+                padding: padding,
+                children: [
+                  for (var i = 0; i < children.length; i++)
+                    EntranceItem(
+                      key: children[i].key == null
+                          ? null
+                          : ValueKey<Key>(children[i].key!),
+                      entrance: entrance,
+                      index: i,
+                      child: children[i],
+                    ),
+                ],
+              );
+              return onRefresh == null
+                  ? list
+                  : RefreshIndicator(onRefresh: onRefresh!, child: list);
+            },
           ),
         ),
       ),
     );
   }
+}
+
+/// The FutureBuilder owns the loading and error UI for this same read.
+Future<void> waitForPageRead(Future<Object?> read) async {
+  try {
+    await read;
+  } catch (_) {
+    // The original future still delivers its error to the page.
+  }
+}
+
+/// Reconnect a live view once. Keep forwarding updates after the pull completes.
+Future<void> refreshPageStream<T>(
+  Stream<T> source,
+  ValueChanged<Stream<T>> bind,
+) {
+  final first = Completer<void>();
+  void ready() {
+    if (!first.isCompleted) first.complete();
+  }
+
+  bind(
+    source.transform(
+      StreamTransformer<T, T>.fromHandlers(
+        handleData: (value, sink) {
+          ready();
+          sink.add(value);
+        },
+        handleError: (error, stack, sink) {
+          ready();
+          sink.addError(error, stack);
+        },
+        handleDone: (sink) {
+          ready();
+          sink.close();
+        },
+      ),
+    ),
+  );
+  // Switching tabs can remove the listener before its first snapshot.
+  return first.future.timeout(const Duration(seconds: 15), onTimeout: () {});
 }
 
 class EcoBottomNav extends StatelessWidget {
