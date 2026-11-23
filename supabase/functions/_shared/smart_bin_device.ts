@@ -101,6 +101,13 @@ export async function handleSmartBinDevice(request: Request, rpc: DeviceRpc): Pr
           body.distance_cm < 2 || body.distance_cm > 400) return json({ ok: false, code: 'invalid_body' }, 400);
       params.p_distance_cm = body.distance_cm;
     }
+  } else if (body.action === 'boot_home') {
+    name = 'smart_bin_door_boot_home';
+    allowed = ['action', 'boot_id'];
+    if (typeof body.boot_id !== 'string' || !/^[A-P]{16}$/.test(body.boot_id)) {
+      return json({ok:false,code:'invalid_body'},400);
+    }
+    params.p_boot_id = body.boot_id;
   } else if (body.action === 'clearance_scan') {
     name = 'smart_bin_clearance_scan';
     allowed = ['action', 'uid', 'request_id'];
@@ -176,8 +183,8 @@ export async function handleSmartBinDevice(request: Request, rpc: DeviceRpc): Pr
       return json({ ok: false, code: 'invalid_body' }, 400);
     }
     Object.assign(params, { p_qr_session_id: body.qr_session_id, p_request_id: body.request_id });
-  } else if (body.action === 'verify') {
-    name = 'verify_smart_bin_qr_session';
+  } else if (body.action === 'verify' || body.action === 'verify_intake') {
+    name = body.action === 'verify_intake' ? 'verify_smart_bin_intake_qr' : 'verify_smart_bin_qr_session';
     allowed = ['action', 'qr_payload', 'request_id'];
     const qr = typeof body.qr_payload === 'string' ? qrPattern.exec(body.qr_payload) : null;
     if (!qr || typeof body.request_id !== 'string' || !uuidPattern.test(body.request_id)) {

@@ -14,6 +14,7 @@ const never = async () => { throw new Error('Unexpected RPC'); };
 test('clearance badge, claim and result use a fixed device-bound contract',async()=>{
   const actionID=randomUUID();
   for(const [body,name,expected] of [
+    [{action:'boot_home',boot_id:'ABCDEFGHIJKLMNOP'},'smart_bin_door_boot_home',{p_boot_id:'ABCDEFGHIJKLMNOP'}],
     [{action:'clearance_scan',uid:'0123FACE',request_id:actionID},'smart_bin_clearance_scan',{p_uid:'0123FACE',p_request_id:actionID}],
     [{action:'clearance_claim'},'smart_bin_clearance_claim',{}],
     [{action:'clearance_claim',request_id:actionID},'smart_bin_clearance_claim',{p_request_id:actionID}],
@@ -27,6 +28,8 @@ test('clearance badge, claim and result use a fixed device-bound contract',async
     assert.equal(response.status,200);
   }
   for (const body of [
+    {action:'boot_home',boot_id:'not-a-boot-id'},
+    {action:'boot_home',boot_id:'ABCDEFGHIJKLMNOP',bin_code:'other'},
     {action:'clearance_scan',uid:'01 23 FA CE',request_id:actionID},
     {action:'clearance_scan',uid:'0123FACE',request_id:actionID,bin_code:'other'},
     {action:'clearance_claim',task_id:session},
@@ -108,6 +111,8 @@ test('station operations dispatch only a session-bound claim or result with an o
   const recognition={model_version:'bin_item_v2',label:'phone_charger',confidence:0.99};
   const capture={action:'station_result',qr_session_id:session,command_id:command,success:true,photo_base64:image};
   for(const [body,name,args] of [
+    [{action:'verify_intake',qr_payload:payload,request_id:command},'verify_smart_bin_intake_qr',
+      {...prefix,p_token:token,p_request_id:command}],
     [{action:'station_claim',qr_session_id:session},'smart_bin_station_claim',prefix],
     [{...capture,recognition},'smart_bin_station_result',
       {...prefix,p_command_id:command,p_success:true,p_photo_base64:image,p_recognition:recognition}],

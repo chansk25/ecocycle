@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {mouseRewardScenarios} from './smart_bin_mouse_reward_scenarios.mjs';
+import {intakeDoorScenarios} from './smart_bin_intake_door_scenarios.mjs';
 
 export async function stationScenarios({db,q,scalar,rpc,actor,rejects,test,root,customer,collector,bin}) {
   await actor();
@@ -260,4 +261,5 @@ export async function stationScenarios({db,q,scalar,rpc,actor,rejects,test,root,
     assert.equal((await s.state()).ok,false);
   });
   await mouseRewardScenarios({db,q,scalar,rpc,actor,rejects,test,root,customer,collector,session,deviceCall,jpeg,mouse});
+  await intakeDoorScenarios({db,q,scalar,rpc,actor,test,root,customer,bin,stationDevice,customerCall,deviceCall,jpeg,mouse});
 }

@@ -66,6 +66,9 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   Completer<SmartBinDisposal?>? detailLoading;
   DisposalQrSession? session;
   List<SmartBinDisposal> records = [];
+  List<TrayRecovery> recoveries = [];
+  final endedAttempts = <String>[];
+  final submittedReviews = <String>[];
   int createCount = 0, cancelCount = 0, loads = 0, lastLimit = 0;
   final issuedCategories = <DisposalItemCategory>[];
   bool hasMore = false;
@@ -79,9 +82,60 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   Object? acceptedItemError;
   Completer<List<String>>? acceptedItemLoading;
   DisposalStationState station = const DisposalStationState(StationStage.ready);
-  final stationActions = <({String session, String kind, String request})>[];
+  final stationActions =
+      <({String session, String kind, String request, String? captureId})>[];
   final stationReads = <({String session, bool photo})>[];
   final mouseRechecks = <String>[];
+  @override
+  Future<DisposalStationState> endTrayAttempt(String id) async {
+    endedAttempts.add(id);
+    recoveries.removeWhere((r) => r.sessionId == id);
+    if (session?.qrSessionId == id) {
+      session = DisposalQrSession.fromMap({
+        ...sessionRow(time, status: 'used'),
+        'closed_at': time.toIso8601String(),
+        'failure_reason': 'tray_not_received_ended',
+      });
+    }
+    return station = const DisposalStationState(StationStage.trayAttemptEnded);
+  }
+
+  @override
+  Future<DisposalStationState> submitTrayReview(String id) async {
+    submittedReviews.add(id);
+    final category =
+        recoveries.where((r) => r.sessionId == id).firstOrNull?.category ??
+        session?.declaredCategory;
+    recoveries.removeWhere((r) => r.sessionId == id);
+    if (session?.qrSessionId == id) {
+      session = DisposalQrSession.fromMap({
+        ...sessionRow(time, status: 'used', category: category?.code),
+        'qr_session_id': id,
+        'closed_at': time.toIso8601String(),
+        'failure_reason': 'tray_result_review',
+      });
+    }
+    if (!records.any((record) => record.qrSessionId == id)) {
+      records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(time),
+          'qr_session_id': id,
+          'item_type': category!.code,
+          'qr_code_session': {'failure_reason': 'tray_result_review'},
+        }),
+        ...records,
+      ];
+    }
+    return station = DisposalStationState(
+      category == DisposalItemCategory.charger
+          ? StationStage.reviewPending
+          : StationStage.mousePending,
+      disposalId: disposalId,
+      points: 0,
+      pendingReason: 'tray_result_missing',
+    );
+  }
+
   @override
   Future<DisposalStationState> requestMouseRecheck(String id) async {
     mouseRechecks.add(id);
@@ -108,10 +162,14 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
         : DisposalStationState(
             station.stage,
             captureId: station.captureId,
+            intakeEnabled: station.intakeEnabled,
+            canRetrieve: station.canRetrieve,
+            retrievalOnly: station.retrievalOnly,
             detectedItem: station.detectedItem,
             disposalId: station.disposalId,
             points: station.points,
             pendingReason: station.pendingReason,
+            trayBlockReason: station.trayBlockReason,
             creditedBasis: station.creditedBasis,
             reviewNote: station.reviewNote,
             canRecheck: station.canRecheck,
@@ -123,15 +181,23 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   Future<DisposalStationState> requestStationAction(
     String sessionId,
     String kind,
-    String requestId,
-  ) async {
-    stationActions.add((session: sessionId, kind: kind, request: requestId));
+    String requestId, {
+    String? captureId,
+  }) async {
+    stationActions.add((
+      session: sessionId,
+      kind: kind,
+      request: requestId,
+      captureId: captureId,
+    ));
     if (pendingStationAction != null) return pendingStationAction!.future;
-    return station = DisposalStationState(
-      kind == 'capture'
-          ? StationStage.captureRequested
-          : StationStage.trayRequested,
-    );
+    return station = DisposalStationState(switch (kind) {
+      'capture' => StationStage.captureRequested,
+      'open_intake' => StationStage.intakeOpening,
+      'end_intake' => StationStage.intakeEnding,
+      'open_tray' => StationStage.trayRequested,
+      _ => throw ArgumentError.value(kind),
+    }, intakeEnabled: station.intakeEnabled);
   }
 
   @override
@@ -160,6 +226,7 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
       session: session,
       records: records,
       hasMore: hasMore,
+      recoveries: List.of(recoveries),
     );
   }
 

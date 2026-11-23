@@ -6,11 +6,12 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
 
 import cv2
 import numpy as np
 
-from hardware import HardwareError, capture_inner
+from hardware import Board, HardwareError, capture_inner
 
 
 def reference_path(config):
@@ -166,15 +167,24 @@ class TrayCheck:
             return cls(saved["reference"], tuple(saved["roi"]), str(saved["site"]))
 
 
-def calibrate(config, roi=None, source_jpeg=None, site="installed"):
+def calibrate(config, roi=None, source_jpeg=None, site="installed", board=None):
     inner = config["inner"]
+    def take_frame():
+        try:
+            if board:
+                board.set_tray_light(True)
+            return decode(capture_inner(inner))
+        finally:
+            if board:
+                board.set_tray_light(False)
+
     if source_jpeg is not None:
         # Import an explicitly confirmed single desk photo without opening another camera.
         if site != "desk":
             raise ValueError("Single-photo import is only available for a provisional desk setup")
         reference = decode(base64.b64encode(Path(source_jpeg).read_bytes()))
     else:
-        reference = decode(capture_inner(inner))
+        reference = take_frame()
     if roi is None:
         message = "Select entire empty tray including rim - ENTER to save, ESC to cancel"
         try:
@@ -189,7 +199,7 @@ def calibrate(config, roi=None, source_jpeg=None, site="installed"):
     # Reopen the camera, as the live station does, to check that a second empty
     # exposure matches. Never install a reference taken from an unstable camera.
     if source_jpeg is None:
-        repeat = checker.compare(decode(capture_inner(inner)))
+        repeat = checker.compare(take_frame())
         if not checker.looks_clear(repeat):
             raise ValueError("Empty views differ. Fix camera and lighting, keep hands clear, then retry")
     path = reference_path(config)
@@ -217,7 +227,21 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.confirmed_empty and input("Tray empty, in home position, hands clear? Type EMPTY: ").strip() != "EMPTY":
         raise SystemExit("Calibration canceled")
+    config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    board = thread = None
+    stop = threading.Event()
     try:
-        calibrate(json.loads(args.config.read_text(encoding="utf-8-sig")), args.roi, args.source_jpeg, args.site)
+        if args.source_jpeg is None:
+            board = Board(config.get("port", "COM7"), stop)
+            thread = threading.Thread(target=board.run, daemon=True)
+            thread.start()
+            with board.lock:
+                if not board.lock.wait_for(lambda: board.sample()[0], timeout=10):
+                    raise HardwareError("No ESP32 response for tray lighting; check the USB connection")
+        calibrate(config, args.roi, args.source_jpeg, args.site, board)
     except (ValueError, OSError, HardwareError, cv2.error) as exc:
         raise SystemExit(str(exc))
+    finally:
+        stop.set()
+        if thread:
+            thread.join(1.5)

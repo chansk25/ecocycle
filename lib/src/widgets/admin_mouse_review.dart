@@ -82,7 +82,7 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
       );
       if (!mounted || widget.store.userId != owner) return;
       if (saved.status != (approve ? 'accepted' : 'rejected') ||
-          (approve && saved.points != 100)) {
+          (approve && widget.record.hardwareMouse && saved.points != 100)) {
         throw const SmartBinAdminException(
           'The decision has not been confirmed. Reload this disposal.',
         );
@@ -112,6 +112,8 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
     final reason = switch (detail?.pendingReason) {
       'object_present' => 'An object remained on the tray.',
       'tray_uncertain' => 'The bin could not confirm an empty tray.',
+      'tray_result_missing' =>
+        'The customer requested review. The bin received the tray command and the movement result is missing. The item photo was taken before the command.',
       'reward_unavailable' =>
         'The reward was unavailable when the disposal was recorded.',
       'account_unavailable' =>
@@ -123,7 +125,7 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Computer mouse · ${record.binCode}',
+          '${record.hardwareMouse ? 'Computer mouse' : 'Phone charger'} · ${record.binCode}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (record.customerName case final name?) Text(name),
@@ -158,11 +160,15 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
           Builder(
             builder: (context) {
               final before = _ReviewPhoto(
-                label: 'Before the tray opened',
+                label: detail.pendingReason == 'tray_result_missing'
+                    ? 'Item before the tray command'
+                    : 'Before the tray opened',
                 image: detail.before,
               );
               final after = _ReviewPhoto(
-                label: 'After the tray returned',
+                label: detail.pendingReason == 'tray_result_missing'
+                    ? 'After the tray command'
+                    : 'After the tray returned',
                 image: detail.after,
               );
               return MediaQuery.sizeOf(context).width >= 550
@@ -190,7 +196,11 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
               FilledButton.icon(
                 onPressed: _working ? null : () => _decide(true),
                 icon: const Icon(Icons.check),
-                label: const Text('Approve and award 100 points'),
+                label: Text(
+                  record.hardwareMouse
+                      ? 'Approve and award 100 points'
+                      : 'Approve disposal',
+                ),
               ),
               const SizedBox(height: 8),
               OutlinedButton(

@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 import uuid
 
-from hardware import Board, HardwareError
+from hardware import Board, HardwareError, wire_id
 from station import Clearance, Journal, Refused, Station, Unavailable, parse_settings, utc_iso
 
 
@@ -28,8 +28,12 @@ class ClearanceTests(unittest.TestCase):
         class FakeSerial:
             def write(_, wire):
                 parent.writes.append(wire)
-                _, boot, cid, action, *tap = wire.decode("ascii").split()
-                parent.board.receive(f"D26 ACK {boot} {cid} {action}")
+                parts = wire.decode("ascii").split()
+                if parts[0] in ("HOME", "SKIP"):
+                    parent.board.receive(f"D26 ACK {parts[1]} {parts[0]}")
+                else:
+                    _, boot, cid, action, *tap = parts
+                    parent.board.receive(f"D26 ACK {boot} {cid} {action}")
         self.board.connection = FakeSerial()
         self.board.receive("D26 V2 " + self.boot)
 
@@ -51,6 +55,72 @@ class ClearanceTests(unittest.TestCase):
 
     def present(self):
         self.board.receive(f"D26 UID {self.boot} {self.tap} {self.uid}")
+
+    def boot_decision(self, **overrides):
+        return dict(dict(ok=True, boot_id=self.boot, allow_home=True, reason="idle",
+                         expires_at=utc_iso(time.time() + 6)), **overrides)
+
+    def boot_step(self, answer, effect=None):
+        self.board.receive("D26 HOME " + self.boot)
+        normal_post = self.post
+        def respond(action, **fields):
+            if action != "boot_home":
+                return normal_post(action, **fields)
+            self.calls.append((action, fields))
+            if effect:
+                effect()
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with patch.object(self.clearance.api, "post", side_effect=respond):
+            self.clearance.next_poll = float("inf")
+            self.clearance.step()
+
+    def test_startup_home_once_per_boot_including_station_reconnect(self):
+        self.boot_step(self.boot_decision())
+        self.boot_step(self.boot_decision())
+        self.assertEqual(self.writes, [f"HOME {self.boot}\n".encode()])
+        self.board.clear_door()
+        self.clearance = Clearance(Journal(self.path), self, self.board, lambda: False)
+        self.board.receive("D26 V2 " + self.boot)
+        self.boot_step(self.boot_decision())
+        self.assertEqual(self.writes[-1], f"SKIP {self.boot}\n".encode())
+        self.assertEqual(self.calls, [("boot_home", {"boot_id": self.boot})])
+        self.assertIsNone(self.store.door_report())
+
+    def test_startup_denials_expiry_offline_and_malformed_grants(self):
+        for char, changes in zip("ABCDEFGHI", [
+                {"allow_home":False,"reason":"collector_active"}, {"allow_home":False,"reason":"door_unconfirmed"},
+                {"boot_id":"P"*16}, {"expires_at":utc_iso(time.time()-5)}, {"allow_home":1},
+                {"reason":"unknown"}, {"ok":False}, Unavailable("down"), Refused("denied")]):
+            with self.subTest(case=char):
+                self.boot = char*16
+                self.board.receive("D26 V2 " + self.boot)
+                self.boot_step(changes if isinstance(changes, Exception) else self.boot_decision(**changes))
+                self.boot_step(self.boot_decision())  # the cloud becoming idle cannot reverse a skipped boot
+                self.assertEqual(self.writes[-1], f"SKIP {self.boot}\n".encode())
+        self.assertFalse(any(w.startswith(b"HOME ") for w in self.writes))
+
+    def test_rfid_or_reboot_while_awaiting_cloud_invalidates_boot_home(self):
+        self.boot_step(self.boot_decision(),effect=lambda:self.board.receive("D26 V2 "+"E"*16))
+        self.boot = "E"*16
+        self.boot_step(self.boot_decision(),effect=self.present)
+        self.assertFalse(any(w.startswith(b"HOME ") for w in self.writes))
+
+    def test_withholds_home_on_slow_response_and_mismatched_firmware_offer(self):
+        self.board.receive("D26 HOME " + "J"*16)
+        self.assertIsNone(self.board.take_boot_home_offer())
+        self.board.receive("D26 HOME " + self.boot)
+        offer = self.board.take_boot_home_offer()
+        now = time.monotonic()
+        def slow_response(*args, **kwargs):
+            nonlocal now
+            now += 3.1
+            return self.boot_decision()
+        with patch("station.time.monotonic", side_effect=lambda: now), \
+                patch.object(self.clearance.api, "post", side_effect=slow_response):
+            self.clearance.check_boot_home(offer)
+        self.assertEqual(self.writes, [f"SKIP {self.boot}\n".encode()])
 
     def job(self, kind="open_door", task=None):
         return dict(id=str(uuid.uuid4()), kind=kind, task_id=task or self.task, expires_at=utc_iso(time.time()+15))
@@ -174,13 +244,16 @@ class ClearanceTests(unittest.TestCase):
             "model_version": "bin_item_v2", "label": "computer_mouse", "confidence": 0.99,
         })
         self.store.reported(self.store.outstanding())
+        self.board.receive(f"D33 V1 {self.boot} CLOSED {wire_id(capture_id)}")
         job = dict(self.job("open_tray"), capture_id=capture_id, expires_at=utc_iso(time.time()+8))
         station.dispatch(sid, job, time.time()+30)
         self.assertFalse(self.store.outstanding()["success"])
         job = dict(self.job("open_tray"), capture_id=capture_id)
-        with patch.object(self.board, "send") as send, patch("station.time.sleep") as dwell:
+        with patch.object(self.board, "tip_sealed_tray", return_value=1) as tip, \
+                patch.object(self.board, "send", return_value=1) as send, patch("station.time.sleep") as dwell:
             station.dispatch(sid, job, time.time()+30)
-            self.assertEqual([args.args for args in send.call_args_list], [("t",), ("b",)])
+            tip.assert_called_once_with(capture_id)
+            send.assert_called_once_with("b")
             dwell.assert_called_once_with(5)
 
     def test_lost_claim_response_recovery_only_for_matching_local_receipt(self):

@@ -47,6 +47,7 @@ class DisposalQrSession {
       return usableAt(now) ? 'Waiting for bin scan' : 'QR expired';
     }
     if (sessionStatus == 'used') {
+      if (failureReason == 'tray_not_received_ended') return 'Attempt ended';
       if (failureReason == 'device_aborted') return 'Session closed by bin';
       if (closedAt != null) return 'QR used · session closed';
       if (evidenceDeadline != null && !now.isBefore(evidenceDeadline!)) {
@@ -70,6 +71,9 @@ class SmartBinDisposal {
       itemType = row['item_type'] as String,
       disposalStatus = row['disposal_status'] as String,
       disposedAt = DateTime.parse(row['disposed_at'] as String),
+      submittedForReview =
+          (row['qr_code_session'] as Map?)?['failure_reason'] ==
+          'tray_result_review',
       recordedByDeviceId = row['recorded_by_device_id'] as String?,
       deviceEventId = row['device_event_id'] as String?,
       verifiedAt = _date(row['verified_at']),
@@ -80,16 +84,21 @@ class SmartBinDisposal {
   final DateTime disposedAt;
   final String? recordedByDeviceId, deviceEventId;
   final DateTime? verifiedAt;
-  final bool isDemo;
+  final bool isDemo, submittedForReview;
 
   bool get hardwareMouse =>
       !isDemo && recordedByDeviceId != null && itemType == 'computer_mouse';
+  bool get hasStationItem =>
+      !isDemo &&
+      recordedByDeviceId != null &&
+      DisposalItemCategory.fromCode(itemType) != null;
 
   String get itemLabel => itemType == 'unclassified'
       ? 'Awaiting item recognition'
       : itemType.replaceAll('_', ' ');
 
   String get statusLabel => switch (disposalStatus) {
+    'pending' when submittedForReview => 'Pending review',
     'pending' =>
       hardwareMouse ? 'Pending confirmation' : 'Pending verification',
     'accepted' => 'Accepted',
@@ -147,16 +156,41 @@ class DisposalSnapshot {
     required this.session,
     required this.records,
     required this.hasMore,
+    this.recoveries = const [],
   });
   final String customerId;
   final DisposalQrSession? session;
   final List<SmartBinDisposal> records;
   final bool hasMore;
+  final List<TrayRecovery> recoveries;
+}
+
+class TrayRecovery {
+  TrayRecovery.fromMap(Map<String, dynamic> row)
+    : sessionId = row['qr_session_id'] as String,
+      binCode = row['bin_code'] as String,
+      category = DisposalItemCategory.fromCode(row['declared_category']),
+      createdAt = DateTime.parse(row['created_at'] as String),
+      stage = switch (row['stage']) {
+        'tray_not_received' => StationStage.trayNotReceived,
+        'tray_result_missing' => StationStage.trayResultMissing,
+        _ => throw const FormatException('Unknown tray recovery'),
+      };
+  final String sessionId, binCode;
+  final DisposalItemCategory? category;
+  final DateTime createdAt;
+  final StationStage stage;
 }
 
 /// Customer-visible state for the latest tray capture in a verified session.
 enum StationStage {
   ready('ready'),
+  intakeOpening('intake_opening'),
+  intakeOpen('intake_open'),
+  intakeOpenFailed('intake_open_failed'),
+  intakeEnding('intake_ending'),
+  intakeEndFailed('intake_end_failed'),
+  intakeEnded('intake_ended'),
   captureRequested('capture_requested'),
   capturing('capturing'),
   captureFailed('capture_failed'),
@@ -170,6 +204,12 @@ enum StationStage {
   mouseRewarded('mouse_rewarded'),
   mousePending('mouse_pending'),
   mouseRejected('mouse_rejected'),
+  reviewPending('review_pending'),
+  reviewApproved('review_approved'),
+  reviewRejected('review_rejected'),
+  trayNotReceived('tray_not_received'),
+  trayResultMissing('tray_result_missing'),
+  trayAttemptEnded('tray_attempt_ended'),
   trayFailed('tray_failed'),
   expired('expired');
 
@@ -179,8 +219,19 @@ enum StationStage {
   bool get isMouseReceipt =>
       this == mouseRewarded || this == mousePending || this == mouseRejected;
 
-  bool get terminal =>
+  bool get isReceipt =>
       isMouseReceipt ||
+      this == reviewPending ||
+      this == reviewApproved ||
+      this == reviewRejected;
+  bool get isPending => this == mousePending || this == reviewPending;
+  bool get needsRecovery =>
+      this == trayNotReceived || this == trayResultMissing;
+
+  bool get terminal =>
+      isReceipt ||
+      this == intakeEnded ||
+      this == trayAttemptEnded ||
       this == trayOpened ||
       this == trayFailed ||
       this == expired ||
@@ -196,8 +247,12 @@ class DisposalStationState {
     this.disposalId,
     this.points,
     this.pendingReason,
+    this.trayBlockReason,
     this.creditedBasis,
     this.reviewNote,
+    this.intakeEnabled = false,
+    this.canRetrieve = false,
+    this.retrievalOnly = false,
     this.canRecheck = false,
     this.recheckStatus,
   });
@@ -206,8 +261,9 @@ class DisposalStationState {
   final String? captureId;
   final DisposalItemCategory? detectedItem;
   final String? disposalId, pendingReason;
+  final String? trayBlockReason;
   final String? creditedBasis, reviewNote, recheckStatus;
-  final bool canRecheck;
+  final bool canRecheck, intakeEnabled, canRetrieve, retrievalOnly;
   final int? points;
 
   factory DisposalStationState.fromMap(Map<String, dynamic> row) {
@@ -220,13 +276,15 @@ class DisposalStationState {
     if (stage == null) throw const FormatException('Unknown station state');
     final disposalId = row['disposal_id'] as String?;
     final points = row['points'] as int?;
-    if (stage.isMouseReceipt &&
+    if (stage.isReceipt &&
         (disposalId == null ||
             disposalId.isEmpty ||
-            (stage == StationStage.mouseRewarded
-                ? points == null || points <= 0
-                : points != 0))) {
-      throw const FormatException('Invalid mouse disposal receipt');
+            (switch (stage) {
+              StationStage.mouseRewarded => points == null || points <= 0,
+              StationStage.reviewApproved => points == null || points < 0,
+              _ => points != 0,
+            }))) {
+      throw const FormatException('Invalid disposal receipt');
     }
     return DisposalStationState(
       stage,
@@ -236,8 +294,12 @@ class DisposalStationState {
       disposalId: disposalId,
       points: points,
       pendingReason: row['pending_reason'] as String?,
+      trayBlockReason: row['tray_block_reason'] as String?,
       creditedBasis: row['credited_basis'] as String?,
       reviewNote: row['review_note'] as String?,
+      intakeEnabled: row['intake_enabled'] == true,
+      canRetrieve: row['can_retrieve'] == true,
+      retrievalOnly: row['retrieval_only'] == true,
       canRecheck:
           stage == StationStage.mousePending && row['can_recheck'] == true,
       recheckStatus: row['recheck_status'] as String?,

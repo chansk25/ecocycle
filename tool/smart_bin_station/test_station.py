@@ -27,7 +27,7 @@ class FakeAPI:
 
     def post(self, action, **fields):
         self.log.append((action, fields))
-        if action == "verify":
+        if action == "verify_intake":
             if self.verify_response_lost:
                 raise Unavailable()
             return {"ok": True, "code": "verified", "actuate": True,
@@ -49,7 +49,30 @@ class FakeAPI:
 class FakeBoard:
     def __init__(self):
         self.commands = []
+        self.lights = []
+        self.intake_commands = []
+        self.seal = None
         self.fail = None
+
+    def intake_ready(self):
+        return True
+
+    def move_intake(self, cid, action):
+        self.intake_commands.append((cid, action))
+        self.seal = cid if action == "CLOSE" else None
+        if self.fail == action:
+            raise HardwareError("Missing D33 acknowledgment")
+
+    def intake_closed_for(self, cid):
+        return self.seal == cid
+
+    def tip_sealed_tray(self, cid):
+        if not self.intake_closed_for(cid):
+            raise HardwareError("No matching seal")
+        return self.send("t")
+
+    def set_tray_light(self, enabled):
+        self.lights.append(enabled)
 
     def send(self, cmd):
         self.commands.append(cmd)
@@ -104,10 +127,17 @@ class StationTests(unittest.TestCase):
     def test_flow(self):
         self.station.step()
         self.assertEqual(self.board.commands, [])
+        self.assertEqual(self.board.lights, [])
+        capture = self.cams.capture
+        def lit_capture():
+            self.assertIs(self.board.lights[-1], True)
+            return capture()
+        self.cams.capture = lit_capture
         self.assertEqual(self.cams.shots, 0)
         self.queue("capture")
         self.station.step()
         self.assertEqual(self.cams.shots, 1)
+        self.assertEqual(self.board.lights, [True])
         self.assertEqual(self.board.commands, [])
         self.station.step()
         self.assertIn("photo_base64", self.api.log[-1][1])
@@ -116,6 +146,7 @@ class StationTests(unittest.TestCase):
         self.queue("open_tray")
         self.station.step()
         self.assertEqual(self.board.commands, ["t", "b"])
+        self.assertIs(self.board.lights[-1], False)
         self.api.fail_next_result = True
         with self.assertRaises(Unavailable):
             self.station.step()
@@ -140,6 +171,96 @@ class StationTests(unittest.TestCase):
         self.station.step()
         self.assertFalse(self.api.log[-1][1]["success"])
 
+    def test_intake_opens_once_then_closes_before_light_and_camera(self):
+        self.station.step()
+        opening = self.queue("open_intake")
+        self.station.step()
+        self.api.fail_next_result = True
+        with self.assertRaises(Unavailable):
+            self.station.step()
+        self.station.step()
+        self.station.dispatch(self.sid, opening, time.time()+100)
+        self.assertEqual(self.board.intake_commands, [(opening["id"], "OPEN")])
+        self.assertEqual(self.cams.shots, 0)
+        capture = self.queue("capture")
+        def inspect_light(on):
+            self.assertTrue(self.board.intake_closed_for(capture["id"]))
+            self.board.lights.append(on)
+        self.board.set_tray_light = inspect_light
+        self.station.step()
+        self.assertEqual(self.board.intake_commands[-1], (capture["id"], "CLOSE"))
+        self.assertEqual(self.cams.shots, 1)
+        self.assertEqual(self.board.commands, [])
+
+    def test_end_after_removal_closes_once_and_ends_without_tray_or_points(self):
+        self.station.step()
+        self.queue("open_intake")
+        self.station.step()
+        self.station.step()
+        end = self.queue("end_intake")
+        self.station.step()
+        self.assertEqual(self.board.intake_commands[-1], (end["id"], "CLOSE"))
+        self.station.step()
+        self.assertEqual(self.journal.session(self.sid)["state"], "done")
+        self.assertEqual(self.api.log[-1][0], "station_result")
+        self.assertEqual(self.board.commands, [])
+
+    def test_adjustment_invalidates_old_photo_even_after_reconnect_or_lost_ack(self):
+        self.station.step()
+        self.capture_and_report()
+        proof = self.last_capture
+        self.board.fail = "OPEN"
+        self.queue("open_intake")
+        self.station.step()
+        self.station.step()
+        self.assertFalse(self.journal.matched_capture(self.sid, proof))
+        self.board.seal = proof  # A stale pre-reconnect heartbeat still cannot authorize this.
+        self.queue("open_tray")["capture_id"] = proof
+        self.station.step()
+        self.assertFalse(self.journal.outstanding()["success"])
+        self.assertEqual(self.board.commands, [])
+
+    def test_old_board_or_failed_green_close_never_photographs_or_tips(self):
+        self.board.intake_ready = lambda: False
+        with self.assertRaises(HardwareError):
+            self.station.step()
+        self.assertEqual(self.api.log, [])
+        self.board.intake_ready = lambda: True
+        self.station.step()
+        self.board.fail = "CLOSE"
+        self.queue("capture")
+        self.station.step()
+        self.assertFalse(self.journal.outstanding()["success"])
+        self.assertEqual(self.cams.shots, 0)
+        self.assertEqual(self.board.lights, [])
+        self.assertEqual(self.board.commands, [])
+
+    def test_intake_and_tip_protocol_rejects_wrong_boot_proof_and_legacy_firmware(self):
+        board = Board("FAKE", threading.Event())
+        board.connection = Mock()
+        boot = "A" * 16
+        proof = "0" * 8 + "-0000-0000-0000-" + "0" * 12
+        encoded = "A" * 32
+        board.receive(f"D26 V2 {boot}")
+        board.receive(f"D33 V1 {'B' * 16} UNKNOWN")
+        with self.assertRaises(HardwareError):
+            board.move_intake(proof, "OPEN")
+        board.connection.write.assert_not_called()
+        board.receive(f"D33 V1 {boot} UNKNOWN")
+        with self.assertRaises(HardwareError):
+            board.tip_sealed_tray(proof)
+        board.connection.write.side_effect = lambda _: board.receive(f"D33 ACK {boot} {encoded} CLOSE")
+        board.move_intake(proof, "CLOSE")
+        board.connection.write.assert_called_once_with(f"INTAKE {boot} {encoded} CLOSE\n".encode())
+        board.connection.write.side_effect = lambda _: board.receive(f"D25 ACK {boot} {encoded} TIP")
+        board.tip_sealed_tray(proof)
+        board.connection.write.assert_called_with(f"TIP {boot} {encoded}\n".encode())
+        board.receive(f"D33 V1 {boot} OPEN {'B' * 32}")
+        with self.assertRaises(HardwareError):
+            board.tip_sealed_tray(proof)
+        board.receive("D26 V2 " + "C" * 16)
+        self.assertFalse(board.intake_ready())
+
     def test_lost_tip_ack_attempts_home(self):
         self.station.step()
         self.capture_and_report()
@@ -147,6 +268,7 @@ class StationTests(unittest.TestCase):
         self.board.fail = "t"
         self.station.step()
         self.assertEqual(self.board.commands, ["t", "b"])
+        self.assertIs(self.board.lights[-1], False)
         self.station.step()
         self.assertEqual(self.api.log[-1][1]["outcome"], "uncertain")
         self.assertIs(self.api.log[-1][1]["cycle_confirmed"], False)
@@ -250,6 +372,7 @@ class StationTests(unittest.TestCase):
         self.api.rephoto_jobs.append(job)
         self.station.step()
         self.assertEqual(self.cams.shots, 3)
+        self.assertEqual(self.board.lights[-2:], [True, False])
         self.api.fail_next_result = True
         with self.assertRaises(Unavailable):
             self.station.step()
@@ -274,7 +397,7 @@ class StationTests(unittest.TestCase):
         self.journal.state(self.sid, "review_photo", time.time()+30)
         self.cams.qr = self.cams.qr.replace(self.sid, str(uuid.uuid4()))
         self.station.step()
-        self.assertEqual(self.api.log[-1][0], "verify")
+        self.assertEqual(self.api.log[-1][0], "verify_intake")
         self.assertEqual(self.journal.session(self.sid)["state"], "done")
         self.assertEqual(self.cams.shots, 2)
 
@@ -422,6 +545,43 @@ class StationTests(unittest.TestCase):
         for cm, expected in [(65, 0), (50, 0), (30, 50), (10, 100), (3, 100)]:
             self.assertEqual(fill_percent(cm, empty=50, full=10), expected)
 
+    def test_light_protocol_does_not_write_to_old_firmware_or_accept_servo_echo(self):
+        board = Board("FAKE", threading.Event())
+        board.connection = Mock()
+        board.set_tray_light(True)
+        board.connection.write.assert_not_called()
+        board.receive("D27 LIGHT V1")
+        board.connection.write.side_effect = lambda wire: board.receive("Blue tray D25 servo command: 0")
+        with patch("hardware.ACK_TIMEOUT", 0.01), self.assertRaises(HardwareError):
+            board.set_tray_light(True)
+        board.connection.write.assert_called_once_with(b"LIGHT ON\n")
+        board.connection.write.side_effect = lambda wire: board.receive("D27 ACK OFF")
+        board.set_tray_light(False)
+
+    def test_customer_cancel_and_evidence_deadline_extinguish_tray(self):
+        self.station.step()
+        self.capture_and_report()
+        self.station.light_renew_at = 0
+        self.station.step()
+        self.assertEqual(self.board.lights, [True, True])
+        with patch.object(self.api, "post", side_effect=Refused("session_closed")), self.assertRaises(Refused):
+            self.station.step()
+        self.assertIs(self.board.lights[-1], False)
+        self.journal.activate(self.sid, time.time() + 20, "computer_mouse")
+        self.capture_and_report()
+        self.journal.state(self.sid, "active", time.time() - 1)
+        self.station.step()
+        self.assertEqual(self.board.lights[-2:], [True, False])
+
+    def test_rejected_capture_extinguishes_tray(self):
+        self.station.step()
+        self.recognizer.predict_jpeg.return_value["label"] = "phone_charger"
+        self.capture_and_report()
+        self.assertEqual(self.board.lights, [True, False])
+        self.cams.capture = Mock(side_effect=HardwareError("camera unavailable"))
+        self.capture_and_report()
+        self.assertEqual(self.board.lights[-2:], [True, False])
+
     def test_configuration(self):
         with patch.dict(os.environ, {"ECOCYCLE_SUPABASE_URL": "https://example.supabase.co",
                                      "ECOCYCLE_DEVICE_TOKEN": self.sid + "." + "e" * 64}):
@@ -455,7 +615,8 @@ class StationTests(unittest.TestCase):
                 self.assertIsNone(board.observed_ack)
                 board.receive(f"Blue tray D25 servo command: {angle}")
         board.connection = Port()
-        board.send("t")
+        with self.assertRaises(HardwareError):
+            board.send("t")
         board.send("b")
 
     def test_local_http_contract(self):

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {trayRecoveryScenarios} from './smart_bin_tray_recovery_scenarios.mjs';
 
 export async function mouseReviewScenarios({db,q,scalar,rpc,actor,rejects,test,root,customer,collector,open,rate,deviceCall,jpeg,after}) {
   await actor();
@@ -99,4 +100,5 @@ export async function mouseReviewScenarios({db,q,scalar,rpc,actor,rejects,test,r
     assert.equal((await submitPhoto(s,cmd.id,after)).code,'recheck_unavailable');
     await actor(admin);assert.equal((await detail(id)).recheck_photo_base64,null);
   });
+  await trayRecoveryScenarios({db,q,scalar,rpc,actor,rejects,test,root,customer,collector,open,rate,jpeg,after});
 }

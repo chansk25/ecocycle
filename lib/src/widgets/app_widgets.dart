@@ -13,11 +13,13 @@ class AppPage extends StatelessWidget {
     super.key,
     required this.children,
     this.maxWidth = 390,
+    this.scrollController,
     this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 30),
   });
 
   final List<Widget> children;
   final double maxWidth;
+  final ScrollController? scrollController;
   final EdgeInsets padding;
 
   @override
@@ -36,6 +38,7 @@ class AppPage extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: StaggeredEntrance(
             builder: (context, entrance) => ListView(
+              controller: scrollController,
               padding: padding,
               children: [
                 for (var i = 0; i < children.length; i++)

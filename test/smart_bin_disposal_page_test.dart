@@ -8,6 +8,7 @@ import 'package:ecocycle/src/services/handover_qr.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/qr_code_view.dart';
 import 'package:ecocycle/src/widgets/app_widgets.dart';
+import 'package:ecocycle/src/widgets/disposal_record_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -31,6 +32,7 @@ void main() {
     double textScale = 1,
     String? requestedBinId,
     ValueNotifier<bool>? active,
+    VoidCallback? onViewRewards,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -43,11 +45,18 @@ void main() {
         ),
         home: Scaffold(
           body: active == null
-              ? DisposePage(store: store, requestedBinId: requestedBinId)
+              ? DisposePage(
+                  store: store,
+                  requestedBinId: requestedBinId,
+                  onViewRewards: onViewRewards,
+                )
               : ValueListenableBuilder<bool>(
                   valueListenable: active,
-                  builder: (_, shown, _) =>
-                      DisposePage(store: store, active: shown),
+                  builder: (_, shown, _) => DisposePage(
+                    store: store,
+                    active: shown,
+                    onViewRewards: onViewRewards,
+                  ),
                 ),
         ),
       ),
@@ -67,14 +76,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> selectAndCreate(
-    WidgetTester tester, {
-    DisposalItemCategory category = DisposalItemCategory.mouse,
-  }) async {
+  Future<void> selectBin(WidgetTester tester) async {
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
     await tester.pumpAndSettle();
+  }
+
+  Future<void> selectAndCreate(
+    WidgetTester tester, {
+    DisposalItemCategory category = DisposalItemCategory.mouse,
+  }) async {
+    await selectBin(tester);
     await chooseItem(tester, category);
     await tester.scrollUntilVisible(
       find.text('Generate QR').hitTestable(),
@@ -91,6 +104,38 @@ void main() {
     await tester.tap(find.text('Enlarge QR code'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Close enlarged QR code'), findsOneWidget);
+  }
+
+  void expectFreshDraft(WidgetTester tester) {
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(const ValueKey('disposal-step-0')))
+          .properties
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<DropdownButtonFormField<String>>(
+            find.byType(DropdownButtonFormField<String>),
+          )
+          .initialValue,
+      isNull,
+    );
+    expect(find.text('Dispose another item'), findsNothing);
+    expect(find.text('+100 points'), findsNothing);
+    expect(find.textContaining('Session bin:'), findsNothing);
+    for (final chip in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip))) {
+      expect(chip.selected, isFalse);
+    }
+  }
+
+  Future<void> openHistoryDetails(WidgetTester tester) async {
+    final entry = find.byType(DisposalHistoryCard).first;
+    await tester.scrollUntilVisible(entry.hitTestable(), 200);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('Disposal details'), findsOneWidget);
   }
 
   testWidgets(
@@ -201,6 +246,175 @@ void main() {
   }
 
   testWidgets(
+    'green door opens once, rescans after adjustment and ties tray to current photo',
+    (tester) async {
+      tester.view.physicalSize = const Size(720, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, status: 'used'),
+      );
+      store.station = const DisposalStationState(
+        StationStage.intakeOpening,
+        intakeEnabled: true,
+      );
+      await open(tester);
+      expect(find.text('Close door & scan'), findsNothing);
+      expect(store.stationActions, isEmpty);
+
+      final photo = img.encodeJpg(img.Image(width: 36, height: 24));
+      final context = tester.element(find.byType(DisposePage));
+      await tester.runAsync(() => precacheImage(MemoryImage(photo), context));
+      Future<void> report(
+        StationStage stage, {
+        String? captureId,
+        bool matched = false,
+      }) async {
+        store.station = DisposalStationState(
+          stage,
+          intakeEnabled: true,
+          captureId: captureId,
+          photo: captureId == null ? null : photo,
+          detectedItem: matched ? DisposalItemCategory.mouse : null,
+        );
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+      }
+
+      const adjust = 'Open door to adjust or remove item';
+      await report(StationStage.intakeOpen);
+      await tester.tap(find.text('Close door & scan'));
+      await tester.pumpAndSettle();
+      expect(find.text(adjust), findsNothing);
+      await report(StationStage.itemUncertain, captureId: 'one');
+      expect(find.text('Retake photo'), findsOneWidget);
+      await tester.tap(find.text('Retake photo'));
+      await tester.pumpAndSettle();
+      await report(StationStage.itemMatched, captureId: 'two', matched: true);
+      expect(find.text('Open tray'), findsOneWidget);
+      await tester.tap(find.text(adjust));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Item photographed on the bin tray'),
+        findsNothing,
+      );
+      expect(find.text('Open tray'), findsNothing);
+      await report(StationStage.intakeOpen);
+      expect(find.text('Open tray'), findsNothing);
+      await tester.tap(find.text('Close door & scan'));
+      await tester.pumpAndSettle();
+      await report(StationStage.itemMatched, captureId: 'three', matched: true);
+      await tester.tap(find.text('Open tray'));
+      await tester.pumpAndSettle();
+      expect(store.stationActions.map((a) => a.kind), [
+        'capture',
+        'capture',
+        'open_intake',
+        'capture',
+        'open_tray',
+      ]);
+      expect(store.stationActions.last.captureId, 'three');
+      expect(find.text(adjust), findsNothing);
+      expect(find.text('End this attempt'), findsNothing);
+      await report(StationStage.trayOpening);
+      expect(find.text(adjust), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'take-back waits for user confirmation and a successful close before resetting the form',
+    (tester) async {
+      tester.view.physicalSize = const Size(720, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, status: 'used'),
+      );
+      store.station = const DisposalStationState(
+        StationStage.intakeOpenFailed,
+        intakeEnabled: true,
+      );
+      await open(tester);
+      await tester.tap(find.text('Retry opening door'));
+      await tester.pumpAndSettle();
+      store.station = const DisposalStationState(
+        StationStage.intakeOpen,
+        intakeEnabled: true,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('End this attempt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Go back'));
+      await tester.pumpAndSettle();
+      expect(store.stationActions.map((a) => a.kind), ['open_intake']);
+      await tester.tap(find.text('End this attempt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close door & end'));
+      await tester.pumpAndSettle();
+      expect(store.stationActions.map((a) => a.kind), [
+        'open_intake',
+        'end_intake',
+      ]);
+      expect(find.text('Close door & scan'), findsNothing);
+      store.station = const DisposalStationState(
+        StationStage.intakeEndFailed,
+        intakeEnabled: true,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('End this attempt'), findsOneWidget);
+      expect(find.text('Open tray'), findsNothing);
+      store.station = const DisposalStationState(
+        StationStage.intakeEnded,
+        intakeEnabled: true,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expectFreshDraft(tester);
+      expect(store.records, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('unreceived tray command can reopen for retrieval only', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    store.session = DisposalQrSession.fromMap(
+      sessionRow(store.time, status: 'used'),
+    );
+    store.station = const DisposalStationState(
+      StationStage.trayNotReceived,
+      intakeEnabled: true,
+      canRetrieve: true,
+    );
+    await open(tester);
+    expect(find.text('End this attempt'), findsNothing);
+    await tester.tap(find.text('Open door to retrieve item'));
+    await tester.pumpAndSettle();
+    store.station = const DisposalStationState(
+      StationStage.intakeOpen,
+      intakeEnabled: true,
+      retrievalOnly: true,
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Close door & scan'), findsNothing);
+    expect(find.text('Retake photo'), findsNothing);
+    expect(find.text('Open tray'), findsNothing);
+    expect(find.text('End this attempt'), findsOneWidget);
+    expect(store.stationActions.map((a) => a.kind), ['open_intake']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
     'verified physical session captures, previews, then opens the tray once',
     (tester) async {
       tester.view.physicalSize = const Size(720, 1800);
@@ -304,10 +518,7 @@ void main() {
       store.events.add(null);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(
-        find.text('The station completed the tray command.'),
-        findsOneWidget,
-      );
+      expect(find.text('Dispose another item'), findsOneWidget);
       expect(find.text('Open tray'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
@@ -369,6 +580,174 @@ void main() {
     },
   );
 
+  void finishMouse() {
+    store.session = DisposalQrSession.fromMap({
+      ...sessionRow(store.time, status: 'used'),
+      'closed_at': store.time.toIso8601String(),
+    });
+    store.records = [
+      SmartBinDisposal.fromMap({
+        ...disposalRow(store.time),
+        'item_type': 'computer_mouse',
+        'disposal_status': 'accepted',
+      }),
+    ];
+    store.station = const DisposalStationState(
+      StationStage.mouseRewarded,
+      points: 100,
+      disposalId: disposalId,
+      creditedBasis: 'demo_cycle',
+    );
+  }
+
+  testWidgets(
+    'a cold start opens Choose bin and the old 100 points are still in history',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(440, 1650);
+      addTearDown(tester.view.reset);
+      finishMouse();
+      await open(tester);
+      expectFreshDraft(tester);
+      await selectBin(tester);
+      expect(find.text('+100 points'), findsNothing);
+      expect(find.textContaining('Session bin:'), findsNothing);
+      await openHistoryDetails(tester);
+      expect(find.text('+100 points'), findsOneWidget);
+      expect(find.textContaining('tray completed its cycle'), findsOneWidget);
+      expect(find.textContaining('confirmed the tray was empty'), findsNothing);
+      expect(store.stationActions, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final leave in ['another item', 'switch tabs', 'background']) {
+    testWidgets('live reward is shown once and resets after $leave', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(440, 1650);
+      addTearDown(tester.view.reset);
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, status: 'used'),
+      );
+      store.station = const DisposalStationState(StationStage.trayOpening);
+      await open(
+        tester,
+        active: active,
+        onViewRewards: () => active.value = false,
+      );
+      finishMouse();
+      store.events.add(null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('+100 points'), findsOneWidget);
+      expect(find.text('Dispose another item'), findsOneWidget);
+      expect(find.text('View rewards'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.text('Generate QR'), findsNothing);
+      expect(find.byType(DisposalHistoryCard), findsOneWidget);
+      switch (leave) {
+        case 'another item':
+          await tester.tap(find.text('Dispose another item'));
+        case 'switch tabs':
+          await tester.tap(find.text('View rewards'));
+          await tester.pumpAndSettle();
+          expect(active.value, isFalse);
+          active.value = true;
+        case 'background':
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          await tester.pump();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+      }
+      await tester.pumpAndSettle();
+      expectFreshDraft(tester);
+      await selectBin(tester);
+      store.events.add(null);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Session bin:'), findsNothing);
+      expect(find.text('+100 points'), findsNothing);
+      expect(store.createCount, 0);
+      expect(store.cancelCount, 0);
+      expect(store.records.single.disposalId, disposalId);
+      expect(store.stationActions, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets(
+    'an unfinished charger resumes; its completed tray cycle has no points',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(440, 1650);
+      addTearDown(tester.view.reset);
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      final used = sessionRow(
+        store.time,
+        status: 'used',
+        category: 'phone_charger',
+      );
+      store.session = DisposalQrSession.fromMap(used);
+      store.station = const DisposalStationState(StationStage.trayOpening);
+      await open(tester, active: active);
+      active.value = false;
+      await tester.pumpAndSettle();
+      active.value = true;
+      await tester.pumpAndSettle();
+      expect(find.textContaining('operating the tray'), findsOneWidget);
+      expect(find.text('Item for this QR: Phone charger'), findsOneWidget);
+      store.station = const DisposalStationState(StationStage.trayOpened);
+      store.session = DisposalQrSession.fromMap({
+        ...used,
+        'closed_at': store.time.toIso8601String(),
+      });
+      store.events.add(null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Dispose another item'), findsOneWidget);
+      expect(find.text('+100 points'), findsNothing);
+      expect(store.records, isEmpty);
+      expect(store.stationActions, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      expectFreshDraft(tester);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a mouse completed while on another tab returns in history only',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(440, 1650);
+      addTearDown(tester.view.reset);
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, status: 'used'),
+      );
+      store.station = const DisposalStationState(StationStage.trayOpening);
+      await open(tester, active: active);
+      active.value = false;
+      await tester.pumpAndSettle();
+      finishMouse();
+      store.events.add(null);
+      await tester.pumpAndSettle();
+      active.value = true;
+      await tester.pumpAndSettle();
+      expectFreshDraft(tester);
+      expect(find.byType(DisposalHistoryCard), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'one supplemental photo stays on the original pending receipt; declined result shows the reason',
     (tester) async {
@@ -393,6 +772,7 @@ void main() {
         canRecheck: true,
       );
       await open(tester);
+      await openHistoryDetails(tester);
       final button = find.text('Take one more tray photo');
       await tester.ensureVisible(button);
       await tester.tap(button);
@@ -410,7 +790,7 @@ void main() {
         points: 0,
         reviewNote: 'Object visible after return.',
       );
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
       expect(find.text('Review declined'), findsOneWidget);
       expect(find.text('Object visible after return.'), findsOneWidget);
@@ -480,6 +860,136 @@ void main() {
         store.stationActions.last.request,
       );
       expect(find.textContaining('has not confirmed'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  TrayRecovery recovery(String id, String stage) => TrayRecovery.fromMap({
+    'qr_session_id': id,
+    'bin_code': binCode,
+    'declared_category': 'computer_mouse',
+    'created_at': store.time.toIso8601String(),
+    'stage': stage,
+  });
+
+  for (final failure in [null, 'tray_not_received_ended']) {
+    testWidgets(
+      'a cold start after an elapsed visit with no recovery opens Choose bin ($failure)',
+      (tester) async {
+        store.session = DisposalQrSession.fromMap({
+          ...sessionRow(
+            store.time.subtract(const Duration(hours: 1)),
+            status: 'used',
+          ),
+          if (failure != null) ...{
+            'failure_reason': failure,
+            'closed_at': store.time.toIso8601String(),
+          },
+        });
+        await open(tester);
+        expectFreshDraft(tester);
+        expect(find.text('End this attempt'), findsNothing);
+        expect(store.stationActions, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('expired unreceived command explains full bin and can be ended', (
+    tester,
+  ) async {
+    store.session = DisposalQrSession.fromMap(
+      sessionRow(store.time.subtract(const Duration(hours: 1)), status: 'used'),
+    );
+    store.recoveries = [recovery(sessionId, 'tray_not_received')];
+    store.station = const DisposalStationState(
+      StationStage.trayNotReceived,
+      trayBlockReason: 'bin_full',
+    );
+    await open(tester);
+    expect(find.textContaining('reported it was full'), findsOneWidget);
+    expect(find.text('Submit for admin review'), findsNothing);
+    expect(find.text('Generate QR'), findsNothing);
+    final button = find.text('End this attempt');
+    await tester.scrollUntilVisible(button.hitTestable(), 120);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(store.endedAttempts, [sessionId]);
+    expect(store.stationActions, isEmpty);
+    expect(find.textContaining('Attempt ended.'), findsOneWidget);
+    final generate = find.widgetWithText(FilledButton, 'Generate QR');
+    await tester.scrollUntilVisible(generate, 150);
+    expect(tester.widget<FilledButton>(generate).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'claimed command has a review action after expiry and never opens the tray again',
+    (tester) async {
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(
+          store.time.subtract(const Duration(hours: 1)),
+          status: 'used',
+        ),
+      );
+      store.recoveries = [recovery(sessionId, 'tray_result_missing')];
+      store.station = const DisposalStationState(
+        StationStage.trayResultMissing,
+      );
+      await open(tester);
+      final button = find.text('Submit for admin review');
+      await tester.scrollUntilVisible(button.hitTestable(), 120);
+      await tester.pumpAndSettle();
+      expect(find.text('End this attempt'), findsNothing);
+      expect(find.text('Open tray'), findsNothing);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(store.submittedReviews, [sessionId]);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('disposal-step-0')),
+        -180,
+      );
+      expectFreshDraft(tester);
+      expect(store.records.single.qrSessionId, sessionId);
+      expect(find.textContaining('+100'), findsNothing);
+      expect(button, findsNothing);
+      expect(store.stationActions, isEmpty);
+      final history = find.byType(DisposalHistoryCard);
+      await tester.scrollUntilVisible(history.hitTestable(), 160);
+      expect(
+        find.descendant(of: history, matching: find.text('Pending review')),
+        findsOneWidget,
+      );
+      await openHistoryDetails(tester);
+      expect(find.textContaining('sent to an administrator'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'reopening Dispose can recover an older QR separately from the latest',
+    (tester) async {
+      store.session = DisposalQrSession.fromMap(sessionRow(store.time));
+      store.recoveries = [recovery('older-session', 'tray_result_missing')];
+      store.station = const DisposalStationState(
+        StationStage.trayResultMissing,
+      );
+      await open(tester);
+      final tile = find.text('Tray result missing');
+      await tester.scrollUntilVisible(tile, 180);
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      final button = find.text('Submit for admin review');
+      await tester.scrollUntilVisible(button.hitTestable(), 120);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(store.submittedReviews, ['older-session']);
+      expect(store.session?.qrSessionId, sessionId);
+      expect(store.stationActions, isEmpty);
+      expect(tile, findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );

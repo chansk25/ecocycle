@@ -122,8 +122,8 @@ class DisposalHistoryCard extends StatelessWidget {
   );
 }
 
-class MouseDisposalReceipt extends StatelessWidget {
-  const MouseDisposalReceipt({
+class StationDisposalReceipt extends StatelessWidget {
+  const StationDisposalReceipt({
     super.key,
     required this.result,
     this.onViewRewards,
@@ -139,11 +139,16 @@ class MouseDisposalReceipt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rewarded = result.stage == StationStage.mouseRewarded;
-    final rejected = result.stage == StationStage.mouseRejected;
+    final approvedCharger = result.stage == StationStage.reviewApproved;
+    final rejected =
+        result.stage == StationStage.mouseRejected ||
+        result.stage == StationStage.reviewRejected;
     final message = rejected
         ? (result.reviewNote?.trim().isNotEmpty == true
               ? result.reviewNote!
               : 'The administrator declined this disposal. No points were added.')
+        : approvedCharger
+        ? 'An administrator approved your charger disposal. No points are awarded for this item.'
         : rewarded
         ? switch (result.creditedBasis) {
             'admin_review' =>
@@ -155,6 +160,8 @@ class MouseDisposalReceipt extends StatelessWidget {
             _ => 'Disposal complete. Your points are in Rewards.',
           }
         : switch (result.pendingReason) {
+            'tray_result_missing' =>
+              'Your item photo has been sent to an administrator to review the missing tray result.',
             'object_present' =>
               'The bin still saw an object on the tray. No points have been added.',
             'reward_unavailable' || 'account_unavailable' =>
@@ -170,10 +177,12 @@ class MouseDisposalReceipt extends StatelessWidget {
           StatusBadge(
             rewarded
                 ? '+${result.points} points'
+                : approvedCharger
+                ? 'Disposal approved'
                 : rejected
                 ? 'Review declined'
                 : 'Pending confirmation',
-            color: rewarded
+            color: rewarded || approvedCharger
                 ? AppColors.green
                 : rejected
                 ? AppColors.red
@@ -186,7 +195,8 @@ class MouseDisposalReceipt extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
           Text(message),
-          if (result.stage == StationStage.mousePending) ...[
+          if (result.stage == StationStage.mousePending &&
+              result.pendingReason != 'tray_result_missing') ...[
             const SizedBox(height: 8),
             const Text(
               'An administrator can review the photos for this disposal.',
@@ -352,7 +362,7 @@ class DisposalRecordDetails extends StatelessWidget {
           ],
           const SizedBox(height: 22),
           if (receipt case final result?)
-            MouseDisposalReceipt(
+            StationDisposalReceipt(
               result: result,
               store: store,
               onRefresh: onRefresh,

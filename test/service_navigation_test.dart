@@ -3,6 +3,8 @@ import 'support/road_distance_fixtures.dart';
 import 'package:ecocycle/src/app.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/models/account_data.dart';
+import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
+import 'package:ecocycle/src/widgets/disposal_presentation.dart';
 import 'package:ecocycle/src/screens/customer/profile_page.dart';
 import 'package:ecocycle/src/widgets/smart_bin_explorer.dart';
 import 'package:latlong2/latlong.dart';
@@ -236,6 +238,92 @@ void main() {
       await t.pump();
     },
   );
+  testWidgets(
+    'returning from Rewards starts a fresh Dispose visit after earning points',
+    (tester) async {
+      final now = DateTime.now().toUtc();
+      final store = disposal.MemoryDisposalStore(now)
+        ..userId = 'user'
+        ..session = DisposalQrSession.fromMap(
+          disposal.sessionRow(now, status: 'used'),
+        );
+      final rewards = reward.MemoryRewardStore()..userId = 'user';
+      addTearDown(store.close);
+      addTearDown(rewards.close);
+      await _openService(
+        tester,
+        subsystem: Subsystem.smartBin,
+        disposalStore: store,
+        rewardStore: rewards,
+      );
+      final disposeTab = find.byKey(const Key('primary-dispose-nav'));
+      await tester.tap(disposeTab);
+      await _settle(tester);
+      expect(
+        tester.widget<DisposalProgress>(find.byType(DisposalProgress)).current,
+        2,
+      );
+
+      store.session = DisposalQrSession.fromMap({
+        ...disposal.sessionRow(now, status: 'used'),
+        'closed_at': now.toIso8601String(),
+      });
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposal.disposalRow(now),
+          'item_type': 'computer_mouse',
+          'disposal_status': 'accepted',
+        }),
+      ];
+      store.station = const DisposalStationState(
+        StationStage.mouseRewarded,
+        disposalId: disposal.disposalId,
+        points: 100,
+        creditedBasis: 'demo_cycle',
+      );
+      store.events.add(null);
+      await _settle(tester);
+      final viewRewards = find.descendant(
+        of: find.byType(DisposePage),
+        matching: find.text('View rewards'),
+      );
+      if (viewRewards.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          viewRewards,
+          180,
+          scrollable: find
+              .descendant(
+                of: find.byType(DisposePage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+      }
+      await Scrollable.ensureVisible(
+        tester.element(viewRewards),
+        alignment: .5,
+      );
+      await _settle(tester);
+      await tester.tap(viewRewards);
+      await _settle(tester);
+      expect(find.byType(RewardsPage), findsOneWidget);
+
+      await tester.tap(disposeTab);
+      await _settle(tester);
+      expect(
+        tester.widget<DisposalProgress>(find.byType(DisposalProgress)).current,
+        0,
+      );
+      expect(find.text('Choose bin').hitTestable(), findsOneWidget);
+      expect(find.text('+100 points'), findsNothing);
+      expect(store.records.single.disposalId, disposal.disposalId);
+      expect(store.createCount, 0);
+      expect(store.cancelCount, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    },
+  );
+
   testWidgets('Home View bins opens the Bins tab with a fresh Nearby request', (
     tester,
   ) async {

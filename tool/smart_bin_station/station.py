@@ -189,7 +189,10 @@ class Journal:
             # A tray command must name the most recent capture this worker saw in this session.
             row = db.execute("""SELECT c.id,c.phase,c.success,c.recognition,c.photo,s.declared_category
                 FROM command c JOIN session s ON c.session=s.id
-                WHERE c.session=? AND c.kind='capture' ORDER BY c.rowid DESC LIMIT 1""", (sid,)).fetchone()
+                WHERE c.session=? AND c.kind='capture' AND NOT EXISTS (
+                    SELECT 1 FROM command newer WHERE newer.session=c.session AND newer.rowid>c.rowid
+                        AND newer.kind IN ('open_intake','end_intake'))
+                ORDER BY c.rowid DESC LIMIT 1""", (sid,)).fetchone()
         if not row or row["id"] != capture_id or row["phase"] != "done" or not row["success"] or not row["recognition"]:
             return None
         result = json.loads(row["recognition"])
@@ -228,6 +231,7 @@ class Journal:
         with self.connect() as db:
             # Remote sessions/commands cannot be valid after their evidence deadline.
             before = time.time() - 86400
+            db.execute("DELETE FROM kv WHERE key GLOB 'd26home:*' AND value<?", (int(before),))
             db.execute("DELETE FROM clearance_command WHERE reported=1 AND created < ?", (before,))
             db.execute("DELETE FROM clearance_claim WHERE created < ?", (before,))
             db.execute("""DELETE FROM command WHERE phase='done' AND session IN
@@ -239,6 +243,13 @@ class Journal:
         with self.connect() as db:
             return db.execute("INSERT OR IGNORE INTO clearance_command (id,task,kind,created) VALUES (?,?,?,?)",
                               (cid, task, kind, time.time())).rowcount == 1
+
+    def start_boot_home(self, boot):
+        # Persist before contacting the server. A restart after a refusal, outage or lost
+        # acknowledgement must not reconsider a boot when the collector's task later ends.
+        with self.connect() as db:
+            return db.execute("INSERT OR IGNORE INTO kv(key,value) VALUES (?,?)",
+                              ("d26home:" + boot, int(time.time()))).rowcount == 1
 
     def finish_door(self, cid, success):
         with self.connect() as db:
@@ -296,6 +307,23 @@ class Station:
         self.stopping = stopping or stop.is_set
         self.recognizer = recognizer
         self.tray_check, self.settle = tray_check, settle
+        self.lit_session = None
+        self.light_renew_at = 0
+
+    def light_on(self, sid):
+        self.lit_session = sid
+        self.board.set_tray_light(True)
+        self.light_renew_at = time.monotonic() + 12
+
+    def light_off(self):
+        if self.lit_session is None:
+            return
+        self.lit_session = None
+        try:
+            self.board.set_tray_light(False)
+        except HardwareError as exc:
+            # The firmware also expires its light lease after a USB loss or host crash.
+            LOG.warning("Tray light off not acknowledged: %s", exc)
 
     def verify(self, payload):
         match = QR.fullmatch(payload or "")
@@ -305,8 +333,10 @@ class Station:
         s = self.store.start(sid)
         if s["state"] != "verifying":
             return
+        if not self.board.intake_ready():
+            raise HardwareError("Green D33 not ready; waiting before consuming the customer QR")
         try:
-            response = self.api.post("verify", qr_payload=payload, request_id=s["request"])
+            response = self.api.post("verify_intake", qr_payload=payload, request_id=s["request"])
         except Unavailable:
             # The server may already have consumed the QR (the app then hides it).
             # Recover by IDs without persisting a bearer token or needing a second scan.
@@ -326,7 +356,7 @@ class Station:
             self.store.state(sid, "done")
             return
         self.store.activate(sid, end, response.get("declared_category"))
-        LOG.info("Customer QR verified. Waiting for their capture request.")
+        LOG.info("Customer QR verified. Waiting for the intake opening command.")
 
     def restore_home(self):
         generation = self.board.send("b")
@@ -335,17 +365,28 @@ class Station:
 
     def dispatch(self, sid, job, session_deadline):
         cid, kind = job.get("id"), job.get("kind")
-        if not isinstance(cid, str) or not re.fullmatch(UUID, cid) or kind not in ("capture", "open_tray"):
+        if not isinstance(cid, str) or not re.fullmatch(UUID, cid) or kind not in (
+                "open_intake", "capture", "end_intake", "open_tray"):
             raise Unavailable("malformed station command")
         expires = min(deadline(job.get("expires_at")), session_deadline)
         if not self.store.begin(cid, sid, kind):
             return
         photo, recognition, success, drop_outcome, cycle_confirmed = None, None, False, None, None
+        keep_light = False
         try:
             if expires <= time.time() or self.stopping():
                 raise HardwareError("Command expired before execution")
-            if kind == "capture":
+            if kind in ("open_intake", "end_intake"):
+                self.light_off()
+                self.board.move_intake(cid, "OPEN" if kind == "open_intake" else "CLOSE")
+            elif kind == "capture":
+                self.board.move_intake(cid, "CLOSE")
+                if expires <= time.time() or self.stopping() or not self.board.intake_closed_for(cid):
+                    raise HardwareError("Intake not ready for capture")
+                self.light_on(sid)
                 photo = self.cameras.capture()
+                if not self.board.intake_closed_for(cid):
+                    raise HardwareError("Intake state changed during capture")
                 if self.recognizer is not None:
                     try:
                         recognition = self.recognizer.predict_jpeg(base64.b64decode(photo, validate=True))
@@ -356,10 +397,18 @@ class Station:
                         LOG.warning("Tray photo could not be classified (%s)", type(exc).__name__)
                 if expires <= time.time():
                     raise HardwareError("Capture expired")
+                session = self.store.session(sid)
+                keep_light = bool(recognition and session and
+                                  recognition["label"] in ("computer_mouse", "phone_charger") and
+                                  recognition["label"] == session["declared_category"])
             else:
                 proof = self.store.capture_proof(sid, job.get("capture_id"))
                 if proof is None:
                     raise HardwareError("Tray command has no matching local capture")
+                if not self.board.intake_closed_for(proof["id"]):
+                    raise HardwareError("Capture no longer has a matching closed intake")
+                # Also restores illumination if the board restarted while the user was deciding.
+                self.light_on(sid)
                 if expires - time.time() <= self.dwell + 2 * ACK_TIMEOUT + 0.5:
                     raise HardwareError("Insufficient time for tray tip, five-second hold and home")
                 # Commit recovery intent BEFORE sending the physical command. A lost response
@@ -371,7 +420,7 @@ class Station:
                 try:
                     if expires <= time.time() or self.stopping():
                         raise HardwareError("Tray command expired")
-                    tip_generation = self.board.send("t")
+                    tip_generation = self.board.tip_sealed_tray(proof["id"])
                     time.sleep(self.dwell)
                 finally:
                     home_generation = self.restore_home()
@@ -395,6 +444,8 @@ class Station:
         except HardwareError as exc:
             LOG.warning("%s failed: %s", kind, exc)
         finally:
+            if not keep_light:
+                self.light_off()
             self.store.result(cid, success, photo if success else None, recognition if success else None,
                               drop_outcome, cycle_confirmed)
 
@@ -425,12 +476,14 @@ class Station:
         photo = None
         try:
             if time.time() < expires and not self.stopping():
+                self.light_on(sid)
                 photo = self.cameras.capture()
                 if time.time() >= expires or self.stopping():
                     photo = None
         except HardwareError:
             LOG.warning("Review photo could not be captured")
         finally:
+            self.light_off()
             self.store.result(cid, photo is not None, photo)
 
     def step(self):
@@ -473,6 +526,7 @@ class Station:
                     LOG.warning("Remote rejected the after photo; reporting mouse disposal for review")
                     return
                 if action == "station_result" and fields.get("photo_base64") and str(exc) in ("invalid_photo", "invalid_result", "invalid_recognition", "invalid_body"):
+                    self.light_off()
                     self.store.result(job["id"], False)
                     LOG.warning("Remote rejected the photo. Reporting capture failure.")
                     return
@@ -484,16 +538,21 @@ class Station:
                                      "unclaimed_command", "unverified_session"):
                     raise
                 LOG.warning("Result no longer accepted (%s); physical command will not be repeated.", exc)
+                self.light_off()
             until = deadline(receipt.get("rephoto_until"))
             if action == "mouse_drop_result" and receipt.get("stage") == "mouse_pending" and until > time.time():
                 self.store.state(job["session"], "review_photo", until)
             elif job["kind"] in ("open_tray", "review_photo"):
+                self.store.state(job["session"], "done")
+            elif job["kind"] == "end_intake" and acknowledged and job["success"]:
                 self.store.state(job["session"], "done")
             self.store.reported(job)
             if acknowledged:
                 LOG.info("Reported %s: %s", job["kind"], "success" if job["success"] else "failed")
             return
         session = self.store.active()
+        if self.lit_session and (not session or session["id"] != self.lit_session or session["state"] != "active"):
+            self.light_off()
         if not session:
             self.verify(self.cameras.current_qr())
             return
@@ -520,10 +579,13 @@ class Station:
         except Refused as exc:
             if str(exc) in ("session_closed", "unverified_session"):
                 self.store.state(sid, "done")
+            self.light_off()
             raise
         job = response.get("command")
         if isinstance(job, dict):
             self.dispatch(sid, job, session["deadline"])
+        elif self.lit_session == sid and time.monotonic() >= self.light_renew_at:
+            self.light_on(sid)
 
 
 class Clearance:
@@ -532,6 +594,37 @@ class Clearance:
         self.store, self.api, self.board, self.stopping = store, api, board, stopping
         self.pending_scan = self.authorized = None
         self.next_poll = 0
+
+    def check_boot_home(self, session):
+        boot = session[0]
+        allow_until = None
+        reason = "already checked"
+        if self.store.start_boot_home(boot):
+            requested = time.monotonic()
+            try:
+                decision = self.api.post("boot_home", boot_id=boot)
+                now = time.monotonic()
+                remaining = deadline(decision.get("expires_at")) - time.time()
+                reason = "no valid idle authorization"
+                if (decision.get("ok") is True and decision.get("boot_id") == boot and decision.get("allow_home") is True
+                        and decision.get("reason") == "idle" and remaining > 0 and now - requested < 3):
+                    allow_until = min(requested + 3, now + remaining)
+                elif decision.get("allow_home") is False:
+                    reason = decision.get("reason") or "not authorized"
+            except (Unavailable, Refused) as exc:
+                reason = str(exc)
+        if self.stopping():
+            allow_until = None
+            reason = "station stopping"
+        try:
+            self.board.decide_boot_home(session, allow_until)
+        except HardwareError as exc:
+            LOG.warning("Black D26 startup decision unconfirmed: %s", exc)
+            return
+        if allow_until is not None:
+            LOG.info("Black D26 startup close target acknowledged")
+        else:
+            LOG.info("Black D26 startup close skipped: %s", reason)
 
     @staticmethod
     def validate_job(job):
@@ -584,6 +677,9 @@ class Clearance:
         if not session or self.stopping():
             self.pending_scan = self.authorized = None
             return
+        home_offer = self.board.take_boot_home_offer()
+        if home_offer:
+            self.check_boot_home(home_offer)
         new_card = self.board.take_card()
         if new_card:
             self.pending_scan = new_card, str(uuid.uuid4())
@@ -775,6 +871,7 @@ def run(cfg, mode, store):
         return t
     threads = [worker(board.run),
                worker(telemetry_loop, store, api, board, stop, cfg["empty_cm"], cfg["full_cm"], cfg["interval"])]
+    station = None
     try:
         if mode == "telemetry":
             while not stopping():
@@ -820,6 +917,8 @@ def run(cfg, mode, store):
                     break
                 stop.wait(0.5)
     finally:
+        if station:
+            station.light_off()
         stop.set()
         for thread in threads:
             thread.join(1)

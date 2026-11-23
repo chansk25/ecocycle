@@ -145,7 +145,9 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
           return EcoDialog(
             title: Text(
               review
-                  ? 'Mouse disposal review'
+                  ? record is SmartBinDisposal && record.hardwareMouse
+                        ? 'Mouse disposal review'
+                        : 'Disposal review'
                   : record is SmartBinDisposal
                   ? 'Disposal details'
                   : 'Record details',

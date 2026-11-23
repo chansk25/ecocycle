@@ -1,0 +1,10 @@
+{
+  "additionalFiles": "",
+  "builtInLibrariesFolders": "C:\\Users\\chansk\\AppData\\Local\\Arduino15\\libraries",
+  "compiler.optimization_flags": "-Os",
+  "customBuildProperties": "",
+  "fqbn": "esp32:esp32:nodemcu-32s",
+  "hardwareFolders": "C:\\Users\\chansk\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\3.3.8,C:\\Users\\chansk\\AppData\\Local\\Arduino15\\packages\\esp32\\hardware\\esp32\\3.3.8",
+  "otherLibrariesFolders": "d:\\Arduino\\libraries",
+  "sketchLocation": "F:\\StudioProjects1\\ecocycle\\tool\\smart_bin_station\\firmware\\EcoCycle_Ultrasonic_RFID_Door"
+}

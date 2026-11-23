@@ -26,6 +26,7 @@ class EcoCycleApp extends StatefulWidget {
 
 class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
+  final _pageVisits = RouteObserver<PageRoute<dynamic>>();
   late final _appearance = widget.appearance ?? AppearanceController();
   StreamSubscription<Uri>? _activationLinks;
   bool _activationOpen = false;
@@ -100,6 +101,7 @@ class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
           service: _auth,
           child: MaterialApp(
             navigatorKey: _navigator,
+            navigatorObservers: [_pageVisits],
             title: 'EcoCycle',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,

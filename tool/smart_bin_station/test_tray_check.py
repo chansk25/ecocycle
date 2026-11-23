@@ -2,7 +2,7 @@ import tempfile
 import unittest
 import base64
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import cv2
 import numpy as np
@@ -62,11 +62,13 @@ class EmptyTrayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "reference.npz"
             cfg = {"inner": 2}
+            board = Mock()
             with patch("tray_check.reference_path", return_value=path), patch("tray_check.capture_inner",
                     side_effect=[self.empty_photo, self.empty_photo]) as capture:
-                calibrate(cfg, self.roi)
+                calibrate(cfg, self.roi, board=board)
                 self.assertEqual(capture.call_count, 2)
                 self.assertEqual(capture.call_args.args, (2,))
+                self.assertEqual(board.set_tray_light.call_args_list, [call(True), call(False)] * 2)
             self.assertEqual(TrayCheck.load(path, 2).classify(self.before_photo, self.empty_photo), "empty")
             with self.assertRaises(ValueError):
                 TrayCheck.load(path, 0)

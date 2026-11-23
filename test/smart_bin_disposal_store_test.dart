@@ -16,6 +16,7 @@ class Fixture {
   final requests = <http.Request>[];
   String? missing;
   String? issuedCategory = 'phone_charger';
+  Map<String, dynamic>? record;
   Map<String, dynamic> stationResponse = {
     'ok': true,
     'stage': 'ready',
@@ -72,9 +73,11 @@ class Fixture {
           body = acceptedItemsResponse;
         case 'qr_code_session':
           body = [sessionRow(now)];
+        case 'my_smart_bin_tray_recoveries':
+          body = [];
         case 'disposal_record':
           if (pendingHistory != null) await pendingHistory!.future;
-          body = [disposalRow(now)];
+          body = [record ?? disposalRow(now)];
         case 'create_smart_bin_qr_session':
           body = {
             ...sessionRow(now, category: issuedCategory)..remove('customer_id'),
@@ -86,6 +89,8 @@ class Fixture {
           body = null;
         case 'smart_bin_station_state':
         case 'smart_bin_station_request':
+        case 'end_unreceived_tray_attempt':
+        case 'submit_tray_result_review':
           body = stationResponse;
         default:
           throw StateError('Unexpected $path');
@@ -128,6 +133,8 @@ void main() {
         () => store.cancel(sessionId),
         () => store.detail(disposalId),
         () => store.stationState(sessionId, includePhoto: true),
+        () => store.endTrayAttempt(sessionId),
+        () => store.submitTrayReview(sessionId),
         () => store.requestStationAction(sessionId, 'capture', 'request-id'),
       ]) {
         await expectLater(call(), throwsA(isA<DisposalException>()));
@@ -229,6 +236,86 @@ void main() {
   });
 
   test(
+    'intake RPC uses the reviewed capture for a tray command and reads retrieval flags',
+    () async {
+      await fixture.signIn();
+      fixture.stationResponse = {
+        'ok': true,
+        'stage': 'intake_open',
+        'intake_enabled': true,
+        'retrieval_only': true,
+      };
+      final result = await store.requestStationAction(
+        sessionId,
+        'open_intake',
+        'open-key',
+      );
+      expect(result.stage, StationStage.intakeOpen);
+      expect(result.intakeEnabled, isTrue);
+      expect(result.retrievalOnly, isTrue);
+      expect(result.canRetrieve, isFalse);
+      expect(jsonDecode(fixture.requests.last.body), {
+        'p_qr_session_id': sessionId,
+        'p_kind': 'open_intake',
+        'p_request_id': 'open-key',
+      });
+      fixture.stationResponse = {
+        'ok': true,
+        'stage': 'tray_requested',
+        'intake_enabled': true,
+      };
+      await store.requestStationAction(
+        sessionId,
+        'open_tray',
+        'tray-key',
+        captureId: 'matched-photo',
+      );
+      expect(jsonDecode(fixture.requests.last.body), {
+        'p_qr_session_id': sessionId,
+        'p_kind': 'open_tray',
+        'p_request_id': 'tray-key',
+        'p_capture_id': 'matched-photo',
+      });
+    },
+  );
+
+  test(
+    'recovery RPCs target only the QR and parse the server outcome',
+    () async {
+      await fixture.signIn();
+      fixture.stationResponse = {'ok': true, 'stage': 'tray_attempt_ended'};
+      expect(
+        (await store.endTrayAttempt(sessionId)).stage,
+        StationStage.trayAttemptEnded,
+      );
+      expect(
+        fixture.requests.last.url.path,
+        endsWith('/rpc/end_unreceived_tray_attempt'),
+      );
+      expect(jsonDecode(fixture.requests.last.body), {
+        'p_qr_session_id': sessionId,
+      });
+      fixture.stationResponse = {
+        'ok': true,
+        'stage': 'review_pending',
+        'disposal_id': disposalId,
+        'points': 0,
+        'pending_reason': 'tray_result_missing',
+      };
+      final state = await store.submitTrayReview(sessionId);
+      expect(state.stage, StationStage.reviewPending);
+      expect(state.points, 0);
+      expect(
+        fixture.requests.last.url.path,
+        endsWith('/rpc/submit_tray_result_review'),
+      );
+      expect(jsonDecode(fixture.requests.last.body), {
+        'p_qr_session_id': sessionId,
+      });
+    },
+  );
+
+  test(
     'history and detail resolve customer through Auth user, never supplied identity',
     () async {
       await fixture.signIn();
@@ -256,6 +343,32 @@ void main() {
       }
       expect(records.last.url.queryParameters['disposal_id'], 'eq.$disposalId');
       expect(records.first.url.queryParameters['limit'], '31');
+    },
+  );
+
+  test(
+    'submitted review remains identifiable in history and detail after another QR',
+    () async {
+      await fixture.signIn();
+      fixture.record = {
+        ...disposalRow(fixture.now),
+        'qr_session_id': 'previous-session',
+        'item_type': 'computer_mouse',
+        'qr_code_session': {'failure_reason': 'tray_result_review'},
+      };
+      final snapshot = await store.load();
+      final detail = await store.detail(disposalId);
+      expect(snapshot.records.single.statusLabel, 'Pending review');
+      expect(detail!.statusLabel, 'Pending review');
+      expect(snapshot.session!.qrSessionId, isNot(detail.qrSessionId));
+      for (final request in fixture.requests.where(
+        (r) => r.url.path.endsWith('/disposal_record'),
+      )) {
+        expect(
+          request.url.queryParameters['select'],
+          contains('failure_reason'),
+        );
+      }
     },
   );
 

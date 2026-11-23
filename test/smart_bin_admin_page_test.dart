@@ -155,6 +155,43 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'missing charger result opens the saved photo for a points-free review',
+    (tester) async {
+      final store = await open(tester, activity: true);
+      final photo = base64Encode(
+        img.encodeJpg(img.Image(width: 32, height: 24)),
+      );
+      store.review.addAll({
+        'pending_reason': 'tray_result_missing',
+        'before_photo_base64': photo,
+      });
+      store.rowsOverride = [
+        SmartBinAdminDisposal.fromMap({
+          ...disposalRow(store.now),
+          'item_type': 'phone_charger',
+          'mouse_review': true,
+          'awarded_points': 0,
+          'reversed_points': 0,
+        }),
+      ];
+      await tester.tap(find.byTooltip('Refresh Smart Bin data'));
+      await tester.pumpAndSettle();
+      final button = find.text('Review disposal');
+      await tester.scrollUntilVisible(
+        button.hitTestable(),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('movement result is missing'), findsOneWidget);
+      expect(find.text('Item before the tray command'), findsOneWidget);
+      expect(find.text('No photo was received.'), findsOneWidget);
+      expect(find.text('Approve disposal'), findsOneWidget);
+      expect(find.text('Approve and award 100 points'), findsNothing);
+    },
+  );
   for (final narrow in [false, true]) {
     testWidgets(
       'monitoring and bin details fit ${narrow ? 'mobile dark' : 'desktop'}',

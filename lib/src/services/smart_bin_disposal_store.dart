@@ -14,6 +14,8 @@ abstract class SmartBinDisposalStore {
   Future<void> cancel(String sessionId);
   Future<SmartBinDisposal?> detail(String disposalId);
   Future<DisposalStationState> requestMouseRecheck(String disposalId);
+  Future<DisposalStationState> endTrayAttempt(String sessionId);
+  Future<DisposalStationState> submitTrayReview(String sessionId);
   Future<DisposalStationState> stationState(
     String sessionId, {
     required bool includePhoto,
@@ -21,14 +23,17 @@ abstract class SmartBinDisposalStore {
   Future<DisposalStationState> requestStationAction(
     String sessionId,
     String kind,
-    String requestId,
-  );
+    String requestId, {
+    String? captureId,
+  });
   Stream<void> changes(String customerId);
 }
 
 class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
   SupabaseSmartBinDisposalStore(this._client);
   final SupabaseClient _client;
+  static const _disposalFields =
+      '*,qr_code_session!sb_disposal_session_origin_fk(failure_reason)';
 
   @override
   String? get userId => _client.auth.currentUser?.id;
@@ -100,11 +105,15 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
     _checkUser(owner);
     final records = await _client
         .from('disposal_record')
-        .select()
+        .select(_disposalFields)
         .eq('customer_id', customer)
         .order('disposed_at', ascending: false)
         .order('disposal_id')
         .limit(limit + 1);
+    _checkUser(owner);
+    final recoveries = await _client.rpc<List<dynamic>>(
+      'my_smart_bin_tray_recoveries',
+    );
     _checkUser(owner);
     return DisposalSnapshot(
       customerId: customer,
@@ -113,6 +122,9 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
           : DisposalQrSession.fromMap(sessions.single),
       records: records.take(limit).map(SmartBinDisposal.fromMap).toList(),
       hasMore: records.length > limit,
+      recoveries: recoveries
+          .map((row) => TrayRecovery.fromMap(row as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -169,7 +181,7 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
     final customer = await _customer(owner);
     final row = await _client
         .from('disposal_record')
-        .select()
+        .select(_disposalFields)
         .eq('customer_id', customer)
         .eq('disposal_id', disposalId)
         .maybeSingle();
@@ -180,6 +192,16 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
   @override
   Future<DisposalStationState> requestMouseRecheck(String disposalId) =>
       _stationRpc('request_mouse_recheck', {'p_disposal_id': disposalId});
+
+  @override
+  Future<DisposalStationState> endTrayAttempt(String sessionId) => _stationRpc(
+    'end_unreceived_tray_attempt',
+    {'p_qr_session_id': sessionId},
+  );
+
+  @override
+  Future<DisposalStationState> submitTrayReview(String sessionId) =>
+      _stationRpc('submit_tray_result_review', {'p_qr_session_id': sessionId});
 
   @override
   Future<DisposalStationState> stationState(
@@ -194,11 +216,13 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
   Future<DisposalStationState> requestStationAction(
     String sessionId,
     String kind,
-    String requestId,
-  ) => _stationRpc('smart_bin_station_request', {
+    String requestId, {
+    String? captureId,
+  }) => _stationRpc('smart_bin_station_request', {
     'p_qr_session_id': sessionId,
     'p_kind': kind,
     'p_request_id': requestId,
+    'p_capture_id': ?captureId,
   });
 
   Future<DisposalStationState> _stationRpc(

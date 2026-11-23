@@ -10,15 +10,18 @@ class DisposalPageHeader extends StatelessWidget {
     required this.loading,
     this.onRefresh,
     this.reloadTooltip = 'Reload disposal data',
+    this.title = 'Disposal QR',
+    this.subtitle = 'Choose a bin, then show your code to its scanner.',
   });
   final bool loading;
   final VoidCallback? onRefresh;
   final String reloadTooltip;
+  final String title, subtitle;
 
   @override
   Widget build(BuildContext context) => ScreenTitle(
-    title: 'Disposal QR',
-    subtitle: 'Choose a bin, then show your code to its scanner.',
+    title: title,
+    subtitle: subtitle,
     trailing: IconButton(
       tooltip: reloadTooltip,
       onPressed: loading ? null : onRefresh,

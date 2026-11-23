@@ -275,6 +275,47 @@ ecoCycle after the dependency/name/hash preflight. Read-only postchecks verified
 both installed bodies and all 12 configuration/grant checks. See
 `docs/smart_bin_admin_reports_20261119.md` for the installation record.
 
+## Smart Bin customer intake door · 23 November 2026
+
+The private operational table `smart_bin_private.intake_bin` lists the
+`bin_code` of each physical bin equipped with the user-facing intake door.
+The initial installation is SB-ABC-003. An intake-aware QR verification
+creates its first `open_intake` command in the same transaction. Existing
+sessions retain their protocol. The existing private station-command kind
+also accepts `end_intake`, which closes the door after the user removes the
+item. A new door-open request invalidates all preceding capture approvals.
+For an intake session, tray release names its latest matched capture UUID.
+The QR closure reason `intake_ended` records an acknowledged user-requested
+end without a disposal or reward. Motor acknowledgements refer to the
+commanded target. There is no door position switch.
+
+## Collection door on USB power-up · 23 November 2026
+
+The private `door_boot_check` table records the authenticated `device_id`, its
+ESP32 `boot_id`, the device's `bin_code`, and a nullable `guard_until`. The pair
+of device and boot IDs permits one decision per power-up. A non-null deadline
+protects the short movement interval from a concurrently starting collection.
+Returning to the closed position on power-up creates no clearance command or
+collector task acknowledgement.
+
+## Recovery of a timed-out physical tray command · 23 November 2026
+
+The private station command's nullable `claim_block_reason` records the last
+observed refusal to claim an open-tray command. An expired command with no
+`claimed_at` can be ended by its customer. The QR's existing `failure_reason`
+then becomes `tray_not_received_ended`. Ending the attempt releases the bin and
+creates no disposal or wallet entry.
+
+If the station claimed the command and its result is missing after expiry, the
+customer can submit the matched photo for review. The existing QR and unique
+disposal are linked to the original capture, device and tray command.
+`tray_result_review` on the QR and `tray_result_missing` on the recognition
+record distinguish these submissions. The before image is preserved. Late
+station evidence can supply the optional after image and cycle acknowledgement.
+The admin decides the case using the existing review, audit and wallet records.
+A physical mouse approval awards 100 points once per QR. A physical charger
+approval records the decision with zero points.
+
 ## Administrative review of physical mouse disposals · 22 November 2026
 
 `smart_bin_mouse_review_20261122.sql` keeps section 4.2.2's existing disposal,

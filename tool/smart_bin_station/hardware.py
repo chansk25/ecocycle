@@ -18,7 +18,9 @@ LOG = logging.getLogger("station")
 DISTANCE = re.compile(r"Distance: (\d+(?:\.\d+)?) cm")
 ACKS = {"t": "Blue tray D25 servo command: 0", "b": "Blue tray D25 servo command: 200"}
 DOOR_BOOT = re.compile(r"D26 V2 ([A-P]{16})")
+DOOR_HOME = re.compile(r"D26 HOME ([A-P]{16})")
 DOOR_UID = re.compile(r"D26 UID ([A-P]{16}) ([A-P]{16}) ([0-9A-F]{8}(?:[0-9A-F]{6}){0,2})")
+INTAKE_STATE = re.compile(r"D33 V1 ([A-P]{16}) (UNKNOWN|MOVING|OPEN|CLOSED)(?: ([A-P]{32}))?")
 ACK_TIMEOUT = 2.5
 
 
@@ -32,6 +34,12 @@ class CardTap(NamedTuple):
 
 class HardwareError(Exception):
     pass
+
+
+def wire_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value):
+        raise HardwareError("Invalid command id")
+    return value.replace("-", "").translate(str.maketrans("0123456789abcdef", "ABCDEFGHIJKLMNOP"))
 
 
 class Board:
@@ -48,6 +56,12 @@ class Board:
         self.boot_seen = float("-inf")
         self.card = None
         self.latest_tap = None
+        self.home_offer_seen = float("-inf")
+        self.home_offer_taken = False
+        self.tray_light_available = False
+        self.warned_legacy_light = False
+        self.intake_seen = float("-inf")
+        self.intake_state = self.intake_id = None
 
     def run(self):
         import serial
@@ -99,6 +113,16 @@ class Board:
                     self.generation += 1
                     self.clear_door()
                 self.boot, self.boot_seen = boot[1], time.monotonic()
+            intake = INTAKE_STATE.fullmatch(line)
+            if intake and intake[1] == self.boot and ((intake[2] == "UNKNOWN") == (intake[3] is None)):
+                self.intake_seen = time.monotonic()
+                self.intake_state, self.intake_id = intake[2], intake[3]
+            home = DOOR_HOME.fullmatch(line)
+            if home and home[1] == self.boot:
+                self.home_offer_seen = time.monotonic()
+            if line == "D27 LIGHT V1" and not self.tray_light_available:
+                self.tray_light_available = True
+                LOG.info("Tray light firmware ready on GPIO27")
             card = DOOR_UID.fullmatch(line)
             if card and self.door_ready() and card[1] == self.boot and card[2] != self.latest_tap:
                 self.latest_tap = card[2]
@@ -110,6 +134,12 @@ class Board:
     def clear_door(self):
         self.boot = self.latest_tap = self.card = None
         self.boot_seen = float("-inf")
+        self.home_offer_seen = float("-inf")
+        self.home_offer_taken = False
+        self.tray_light_available = False
+        self.warned_legacy_light = False
+        self.intake_seen = float("-inf")
+        self.intake_state = self.intake_id = None
 
     def door_ready(self):
         with self.lock:
@@ -118,6 +148,24 @@ class Board:
     def door_session(self):
         with self.lock:
             return (self.boot, self.generation) if self.door_ready() else None
+
+    def take_boot_home_offer(self):
+        with self.lock:
+            if (self.home_offer_taken or self.latest_tap or not self.door_ready()
+                    or time.monotonic() - self.home_offer_seen >= 3):
+                return None
+            self.home_offer_taken = True
+            return self.boot, self.generation
+
+    def decide_boot_home(self, session, allow_until=None):
+        with self.lock:
+            if session != self.door_session() or self.latest_tap or not self.home_offer_taken:
+                raise HardwareError("Boot changed or an RFID card was presented")
+            now = time.monotonic()
+            if allow_until is not None and (now >= allow_until or now - self.home_offer_seen >= 3):
+                raise HardwareError("Startup homing authorization expired")
+            action = "HOME" if allow_until is not None else "SKIP"
+            self._exchange(f"{action} {self.boot}\n", f"D26 ACK {self.boot} {action}")
 
     def take_card(self):
         with self.lock:
@@ -141,10 +189,49 @@ class Board:
 
     def send(self, command):
         with self.lock:
+            if command != "b":
+                raise HardwareError("Tray tipping requires a sealed capture")
             if not self.connection or time.monotonic() - self.last_contact > 5:
                 raise HardwareError("No recent ESP32 sensor frames")
             self._exchange(command, ACKS[command])
             return self.generation
+
+    def intake_ready(self):
+        with self.lock:
+            return self.door_ready() and time.monotonic() - self.intake_seen < 4
+
+    def move_intake(self, command_id, action):
+        with self.lock:
+            if not self.intake_ready() or action not in ("OPEN", "CLOSE"):
+                raise HardwareError("Green D33 intake firmware unavailable")
+            cid = wire_id(command_id)
+            self._exchange(f"INTAKE {self.boot} {cid} {action}\n", f"D33 ACK {self.boot} {cid} {action}")
+            self.intake_state, self.intake_id = ("OPEN" if action == "OPEN" else "CLOSED"), cid
+
+    def intake_closed_for(self, capture_id):
+        with self.lock:
+            return self.intake_ready() and self.intake_state == "CLOSED" and self.intake_id == wire_id(capture_id)
+
+    def tip_sealed_tray(self, capture_id):
+        with self.lock:
+            if not self.intake_closed_for(capture_id):
+                raise HardwareError("The green door has no closed target for this capture")
+            cid = wire_id(capture_id)
+            self._exchange(f"TIP {self.boot} {cid}\n", f"D25 ACK {self.boot} {cid} TIP")
+            return self.generation
+
+    def set_tray_light(self, enabled):
+        with self.lock:
+            if not self.connection:
+                raise HardwareError("Tray light serial connection unavailable")
+            if not self.tray_light_available:
+                # Existing stations can still take photos under their installed lighting.
+                if enabled and not self.warned_legacy_light:
+                    LOG.warning("Tray light firmware not advertised; using existing illumination")
+                    self.warned_legacy_light = True
+                return
+            state = "ON" if enabled else "OFF"
+            self._exchange(f"LIGHT {state}\n", f"D27 ACK {state}")
 
     def send_door(self, command_id, action, session, card=None):
         with self.lock:
@@ -153,13 +240,11 @@ class Board:
             if action == "OPEN" and (card is None or not self.tap_current(card)):
                 raise HardwareError("Card presentation is no longer current")
             # Use only uppercase A..P for both IDs. Legacy single-byte controls can never occur.
-            wire_id = command_id.replace("-", "").translate(str.maketrans("0123456789abcdef", "ABCDEFGHIJKLMNOP"))
-            if re.fullmatch("[A-P]{32}", wire_id) is None:
-                raise HardwareError("Invalid door command ID")
-            message = f"DOOR {self.boot} {wire_id} {action}"
+            cid = wire_id(command_id)
+            message = f"DOOR {self.boot} {cid} {action}"
             if action == "OPEN":
                 message += " " + card.tap
-            self._exchange(message + "\n", f"D26 ACK {self.boot} {wire_id} {action}")
+            self._exchange(message + "\n", f"D26 ACK {self.boot} {cid} {action}")
 
     def _exchange(self, wire, ack):
         generation = self.generation
@@ -171,9 +256,9 @@ class Board:
                 timeout=ACK_TIMEOUT,
             )
             if not self.connection or self.generation != generation or not self.observed_ack:
-                raise HardwareError("Missing matching servo acknowledgement")
+                raise HardwareError("Missing matching ESP32 acknowledgement")
         except OSError as error:
-            raise HardwareError("Servo serial write failed") from error
+            raise HardwareError("ESP32 serial write failed") from error
         finally:
             self.expected_ack = None
 

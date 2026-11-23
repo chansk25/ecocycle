@@ -198,6 +198,44 @@ void main() {
   });
 
   testWidgets(
+    'ended attempt waits for fresh telemetry and recovery is scoped to its bin',
+    (tester) async {
+      await ready(tester);
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(clock.subtract(const Duration(hours: 1)), status: 'used'),
+        'closed_at': clock.toIso8601String(),
+        'failure_reason': 'tray_not_received_ended',
+      });
+      await controller.refresh();
+      for (final stamp in [
+        clock.subtract(const Duration(minutes: 6)),
+        clock.add(const Duration(seconds: 6)),
+      ]) {
+        controller.bins = [DisposalBin.fromMap(binRow(stamp))];
+        expect(controller.waitingForBinAfterEnd, isTrue);
+        expect(controller.canCreate, isFalse);
+      }
+      controller.bins = [
+        DisposalBin.fromMap(binRow(clock)),
+        DisposalBin.fromMap({...binRow(clock), 'bin_code': 'another-bin'}),
+      ];
+      expect(controller.canCreate, isTrue);
+      controller.recoveries = [
+        TrayRecovery.fromMap({
+          'qr_session_id': sessionId,
+          'bin_code': binCode,
+          'declared_category': 'computer_mouse',
+          'created_at': clock.toIso8601String(),
+          'stage': 'tray_result_missing',
+        }),
+      ];
+      expect(controller.canCreate, isFalse);
+      controller.selectBin('another-bin');
+      expect(controller.canCreate, isTrue);
+    },
+  );
+
+  testWidgets(
     'navigation preserves an active QR and reports a conflicting bin',
     (tester) async {
       await ready(tester);

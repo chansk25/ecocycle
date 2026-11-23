@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {clearanceDoorScenarios} from './bin_clearance_door_scenarios.mjs';
 import {clearanceAnytimeScenarios} from './bin_clearance_anytime_scenarios.mjs';
+import {doorBootHomeScenarios} from './bin_door_boot_home_scenarios.mjs';
 const port=Number(process.env.ECOCYCLE_TEST_PGPORT);
 if(!Number.isInteger(port)||port<1024)throw Error('Set ECOCYCLE_TEST_PGPORT for a local disposable PostgreSQL cluster.');
 const {Client}=createRequire(import.meta.url)(process.env.ECOCYCLE_TEST_PG_MODULE||'pg');
@@ -162,4 +163,7 @@ try{
   await migrate('smart_bin_clearance_door_20261121');
   await clearanceDoorScenarios({db,left,right,employee,client,actor,rpc,count,task,ids,a,b,spare,device,bin});
   await clearanceAnytimeScenarios({db,migrate,actor,rpc,count,task,ids,a,area,booking,bin});
+  await actor(db,null);
+  await migrate('smart_bin_door_boot_home_20261123');
+  await doorBootHomeScenarios({db,left,right,client,actor,rpc,count,bin,task,collector:a});
 }finally{for(const c of connections.reverse())await c.end();}
