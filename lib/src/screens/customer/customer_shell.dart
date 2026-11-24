@@ -1,3 +1,6 @@
+import 'dart:async';
+import '../../services/customer_nav_updates.dart';
+import '../../models/notification_data.dart';
 import '../../widgets/app_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -59,11 +62,15 @@ class CustomerShell extends StatefulWidget {
 }
 
 class _CustomerShellState extends State<CustomerShell> {
+  late CustomerNavUpdates _navUpdates;
+  StreamSubscription<String?>? _navAccountChanges;
   final _ownedRoadDistances = SmartBinRoadDistances();
   SmartBinRoadDistances get _roads =>
       widget.roadDistances ?? _ownedRoadDistances;
   @override
   void dispose() {
+    _navAccountChanges?.cancel();
+    _navUpdates.dispose();
     _ownedRoadDistances.clear();
     super.dispose();
   }
@@ -88,6 +95,48 @@ class _CustomerShellState extends State<CustomerShell> {
   void initState() {
     super.initState();
     _account = _loadAccount();
+    _navUpdates = CustomerNavUpdates(widget.subsystem);
+    _bindNavUpdates();
+  }
+
+  void _bindNavUpdates() {
+    _navAccountChanges?.cancel();
+    final updates = _navUpdates;
+    NotificationStore? source = widget.notificationStore;
+    if (source == null) {
+      try {
+        source = SupabaseNotificationStore(Supabase.instance.client);
+      } catch (_) {
+        // Local widget previews can run without a configured Supabase client.
+      }
+    }
+    if (source case NotificationAccountSource account) {
+      _navUpdates.bind(account.notificationUserId);
+      _navAccountChanges = account.notificationAccountChanges.listen(
+        _navUpdates.bind,
+      );
+    } else {
+      _account.then((details) {
+        if (mounted && identical(updates, _navUpdates)) {
+          updates.bind(details.user.userId);
+        }
+      }).ignore();
+    }
+  }
+
+  @override
+  void didUpdateWidget(CustomerShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.subsystem != oldWidget.subsystem) {
+      _navUpdates.dispose();
+      _navUpdates = CustomerNavUpdates(widget.subsystem);
+      index = 0;
+      _marketDetailVisible = false;
+    }
+    if (widget.subsystem != oldWidget.subsystem ||
+        widget.notificationStore != oldWidget.notificationStore) {
+      _bindNavUpdates();
+    }
   }
 
   Future<AccountDetails> _loadAccount() => Future.sync(
@@ -180,6 +229,8 @@ class _CustomerShellState extends State<CustomerShell> {
           onOpenProduct: _openMarketProduct,
           account: _account,
           marketplaceStore: widget.marketplaceStore,
+          onListings: _navUpdates.products,
+          onNotifications: _navUpdates.notifications,
           notificationStore: widget.notificationStore,
           refreshKey: _homeVisits,
         ),
@@ -235,6 +286,7 @@ class _CustomerShellState extends State<CustomerShell> {
       SmartBinHomePage(
         refreshAccount: _refreshAccount,
         notificationStore: widget.notificationStore,
+        onNotifications: _navUpdates.notifications,
         roadDistances: _roads,
         onNavigate: _setIndex,
         onOpenBin: _showBinOnMap,
@@ -245,6 +297,7 @@ class _CustomerShellState extends State<CustomerShell> {
         rewardStore: widget.rewardStore,
       ),
       SmartBinsPage(
+        onBins: _navUpdates.bins,
         roadDistances: _roads,
         onDispose: _disposeAtBin,
         requestedBinId: _mapBinId,
@@ -273,6 +326,7 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _setIndex(int value) {
+    _navUpdates.visit(value);
     setState(() {
       index = value;
       if (value == 0) {
@@ -283,6 +337,7 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _disposeAtBin(String binId) {
+    _navUpdates.visit(2);
     setState(() {
       _disposalBinId = binId;
       _disposalRequestVersion++;
@@ -291,6 +346,7 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _showBinOnMap(String binId) {
+    _navUpdates.visit(1);
     setState(() {
       _mapNearby = false;
       _mapBinId = binId;
@@ -300,6 +356,7 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _showNearbyBins() {
+    _navUpdates.visit(1);
     setState(() {
       _mapBinId = null;
       _mapNearby = true;
@@ -309,6 +366,7 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _startBooking(AppraisalRecord? quote) {
+    _navUpdates.visit(2);
     setState(() {
       _quoteForBooking = quote;
       _quoteRequestVersion++;
@@ -317,6 +375,7 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _openMarketProduct(MarketplaceProduct product) {
+    _navUpdates.visit(1);
     setState(() {
       _marketProductId = product.productId;
       _marketRequestVersion++;
@@ -389,17 +448,21 @@ class _CustomerShellState extends State<CustomerShell> {
         ),
         bottomNavigationBar: hideNavigation
             ? null
-            : EcoPrimaryBottomNav(
-                selectedIndex: index,
-                onSelected: _setIndex,
-                items: destinations,
-                activeColor: color,
-                centerHint: isHomeCollection
-                    ? 'Book home pickup'
-                    : 'Open disposal QR',
-                centerKey: isHomeCollection
-                    ? const Key('primary-book-nav')
-                    : const Key('primary-dispose-nav'),
+            : ValueListenableBuilder<Set<int>>(
+                valueListenable: _navUpdates,
+                builder: (context, updated, _) => EcoPrimaryBottomNav(
+                  updatedTabs: updated,
+                  selectedIndex: index,
+                  onSelected: _setIndex,
+                  items: destinations,
+                  activeColor: color,
+                  centerHint: isHomeCollection
+                      ? 'Book home pickup'
+                      : 'Open disposal QR',
+                  centerKey: isHomeCollection
+                      ? const Key('primary-book-nav')
+                      : const Key('primary-dispose-nav'),
+                ),
               ),
       ),
     );
@@ -436,6 +499,8 @@ class CollectionHomePage extends StatefulWidget {
     required this.onNavigate,
     required this.account,
     this.onOpenProduct,
+    this.onListings,
+    this.onNotifications,
     this.marketplaceStore,
     this.notificationStore,
     this.refreshKey = 0,
@@ -445,6 +510,8 @@ class CollectionHomePage extends StatefulWidget {
   final ValueChanged<int> onNavigate;
   final Future<AccountDetails> account;
   final ValueChanged<MarketplaceProduct>? onOpenProduct;
+  final ValueChanged<List<MarketplaceProduct>>? onListings;
+  final ValueChanged<List<AppNotification>>? onNotifications;
   final MarketplaceStore? marketplaceStore;
   final NotificationStore? notificationStore;
   final int refreshKey;
@@ -454,12 +521,67 @@ class CollectionHomePage extends StatefulWidget {
   State<CollectionHomePage> createState() => _CollectionHomePageState();
 }
 
-class _CollectionHomePageState extends State<CollectionHomePage> {
+class _CollectionHomePageState extends State<CollectionHomePage>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+  int _request = 0;
+  bool _backgroundRead = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.onListings != null) {
+      _timer = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => _checkListings(),
+      );
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkListings();
+  }
+
+  Future<void> _checkListings() async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (_backgroundRead ||
+        widget.onListings == null ||
+        (state != null && state != AppLifecycleState.resumed)) {
+      return;
+    }
+    _backgroundRead = true;
+    final request = _request + 1;
+    try {
+      final rows = await _loadListings();
+      if (mounted && request == _request) {
+        setState(() => listings = Future.value(rows));
+      }
+    } catch (_) {
+      // Keep the previous preview and navigation state during a network failure.
+    } finally {
+      _backgroundRead = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   late Future<List<MarketplaceProduct>> listings = _loadListings()..ignore();
-  Future<List<MarketplaceProduct>> _loadListings() async =>
-      (widget.marketplaceStore ??
-              SupabaseMarketplaceStore(Supabase.instance.client))
-          .loadProducts();
+  Future<List<MarketplaceProduct>> _loadListings() async {
+    final request = ++_request;
+    final rows =
+        await (widget.marketplaceStore ??
+                SupabaseMarketplaceStore(Supabase.instance.client))
+            .loadProducts();
+    if (mounted && request == _request) widget.onListings?.call(rows);
+    return rows;
+  }
 
   @override
   void didUpdateWidget(CollectionHomePage oldWidget) {
@@ -486,7 +608,10 @@ class _CollectionHomePageState extends State<CollectionHomePage> {
         CustomerHomeHeader(
           subtitle: 'Home collection',
           actions: [
-            NotificationBell(store: widget.notificationStore),
+            NotificationBell(
+              store: widget.notificationStore,
+              onNotifications: widget.onNotifications,
+            ),
             const SizedBox(width: 4),
             _HomeProfileButton(
               account: widget.account,
@@ -533,6 +658,7 @@ class SmartBinsPage extends StatefulWidget {
   const SmartBinsPage({
     super.key,
     this.onDispose,
+    this.onBins,
     this.account,
     this.identityStore,
     this.requestedBinId,
@@ -541,6 +667,7 @@ class SmartBinsPage extends StatefulWidget {
     this.roadDistances,
   });
   final ValueChanged<String>? onDispose;
+  final ValueChanged<List<SmartBinRecord>>? onBins;
   final Future<AccountDetails>? account;
   final SmartBinDisposalStore? identityStore;
   final String? requestedBinId;
@@ -602,6 +729,7 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
             ? LatLng(customer!.pickupLat!, customer.pickupLng!)
             : null;
         return SmartBinExplorer(
+          onBins: widget.onBins,
           roadDistances: widget.roadDistances,
           refreshController: _refresh,
           onDispose: widget.onDispose,

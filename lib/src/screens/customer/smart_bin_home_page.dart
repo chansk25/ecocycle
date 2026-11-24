@@ -27,6 +27,7 @@ import '../../widgets/realtime_sections.dart' show SmartBinLocationCard;
 import 'dispose_page.dart' show DisposalDetailPage;
 import 'redeem_rewards_page.dart';
 import '../shared/notification_center.dart';
+import '../../models/notification_data.dart';
 
 class SmartBinHomePage extends StatefulWidget {
   const SmartBinHomePage({
@@ -42,6 +43,7 @@ class SmartBinHomePage extends StatefulWidget {
     this.voucherStore,
     this.roadDistances,
     this.notificationStore,
+    this.onNotifications,
   });
 
   final ValueChanged<int> onNavigate;
@@ -55,6 +57,7 @@ class SmartBinHomePage extends StatefulWidget {
   final RewardVoucherStore? voucherStore;
   final SmartBinRoadDistances? roadDistances;
   final NotificationStore? notificationStore;
+  final ValueChanged<List<AppNotification>>? onNotifications;
 
   @override
   State<SmartBinHomePage> createState() => _SmartBinHomePageState();
@@ -221,7 +224,10 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                     ? 'Welcome back'
                     : 'Hi, ${details.user.fullName}',
                 actions: [
-                  NotificationBell(store: widget.notificationStore),
+                  NotificationBell(
+                    store: widget.notificationStore,
+                    onNotifications: widget.onNotifications,
+                  ),
                   const SizedBox(width: 4),
                   Tooltip(
                     message: 'Open profile',

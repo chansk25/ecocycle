@@ -159,12 +159,14 @@ class EcoBottomNav extends StatelessWidget {
   }
 }
 
-class _NavButton extends StatelessWidget {
+class _NavButton extends StatefulWidget {
   const _NavButton({
     required this.item,
     required this.active,
     required this.activeColor,
     required this.onTap,
+    this.compactFeedback = false,
+    this.hasUpdate = false,
   });
 
   final EcoNavItem item;
@@ -172,8 +174,22 @@ class _NavButton extends StatelessWidget {
   final Color activeColor;
   final VoidCallback onTap;
 
+  final bool compactFeedback, hasUpdate;
+  @override
+  State<_NavButton> createState() => _NavButtonState();
+}
+
+class _NavButtonState extends State<_NavButton> {
+  bool _pressed = false, _hovered = false, _focused = false;
+
   @override
   Widget build(BuildContext context) {
+    final item = widget.item,
+        active = widget.active,
+        activeColor = widget.activeColor;
+    final emphasized =
+        active ||
+        (widget.compactFeedback && (_pressed || _hovered || _focused));
     final duration = AppMotion.of(context, AppMotion.medium);
     final color = active
         ? context.colors.tone(activeColor)
@@ -181,12 +197,31 @@ class _NavButton extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
-      label: item.label,
+      label: widget.hasUpdate ? '${item.label}, new content' : item.label,
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          onTap: onTap,
+          onTap: widget.onTap,
+          overlayColor: widget.compactFeedback
+              ? const WidgetStatePropertyAll(Colors.transparent)
+              : null,
+          splashFactory: widget.compactFeedback ? NoSplash.splashFactory : null,
+          onHighlightChanged: widget.compactFeedback
+              ? (v) => setState(() => _pressed = v)
+              : null,
+          onHover: widget.compactFeedback
+              ? (v) => setState(() => _hovered = v)
+              : null,
+          onFocusChange: widget.compactFeedback
+              ? (v) => setState(
+                  () => _focused =
+                      v &&
+                      FocusManager.instance.highlightMode ==
+                          FocusHighlightMode.traditional,
+                )
+              : null,
           borderRadius: BorderRadius.circular(AppRadii.md),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -194,23 +229,50 @@ class _NavButton extends StatelessWidget {
               AnimatedContainer(
                 duration: duration,
                 curve: AppMotion.curve,
-                width: active ? 54 : 40,
+                width: emphasized ? 54 : 40,
                 height: 30,
                 decoration: BoxDecoration(
-                  color: active
+                  color: emphasized
                       ? activeColor.withValues(alpha: 0.13)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
+                  border: _focused
+                      ? Border.all(color: context.colors.tone(activeColor))
+                      : null,
                 ),
-                child: AnimatedScale(
-                  scale: active ? 1.08 : 1,
-                  duration: duration,
-                  curve: Curves.easeOutBack,
-                  child: Icon(
-                    active ? item.activeIcon : item.icon,
-                    color: context.colors.tone(color),
-                    size: 23,
-                  ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedScale(
+                      scale: active ? 1.08 : 1,
+                      duration: duration,
+                      curve: Curves.easeOutBack,
+                      child: Icon(
+                        active ? item.activeIcon : item.icon,
+                        color: context.colors.tone(color),
+                        size: 23,
+                      ),
+                    ),
+                    if (widget.hasUpdate)
+                      PositionedDirectional(
+                        top: 0,
+                        end: 2,
+                        child: Container(
+                          key: ValueKey('nav-dot-${item.label}'),
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xffe64150),
+                            border: Border.all(
+                              color: context.colors.panel,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 5),
@@ -243,12 +305,14 @@ class EcoPrimaryBottomNav extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.activeColor = AppColors.green,
+    this.updatedTabs = const {},
     this.centerKey = const Key('primary-book-nav'),
     this.centerHint = 'Book home pickup',
   }) : assert(items.length == 5);
 
   final Color activeColor;
   static const double rise = 22;
+  final Set<int> updatedTabs;
   final Key centerKey;
   final String centerHint;
   final List<EcoNavItem> items;
@@ -349,6 +413,8 @@ class EcoPrimaryBottomNav extends StatelessWidget {
                       child: _NavButton(
                         item: items[index],
                         active: index == selectedIndex,
+                        compactFeedback: true,
+                        hasUpdate: updatedTabs.contains(index),
                         activeColor: activeColor,
                         onTap: () => onSelected(index),
                       ),

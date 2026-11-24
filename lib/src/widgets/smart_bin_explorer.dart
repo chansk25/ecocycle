@@ -22,6 +22,7 @@ class SmartBinExplorer extends StatefulWidget {
   const SmartBinExplorer({
     super.key,
     this.loadBins,
+    this.onBins,
     this.refreshController,
     this.height = 280,
     this.tileProvider,
@@ -33,6 +34,7 @@ class SmartBinExplorer extends StatefulWidget {
     this.roadDistances,
   });
   final Stream<List<SmartBinRecord>> Function()? loadBins;
+  final ValueChanged<List<SmartBinRecord>>? onBins;
   final SmartBinRefreshController? refreshController;
   final double height;
   final TileProvider? tileProvider;
@@ -349,6 +351,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             _updateRoads();
             _reconcileSelection();
           });
+          widget.onBins?.call(bins);
           _consumeMapRequest();
           _finishReload();
           _queueCamera();

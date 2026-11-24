@@ -23,7 +23,9 @@ class NotificationBell extends StatefulWidget {
     this.color,
     this.role = LoginRole.customer,
     this.onSelectTask,
+    this.onNotifications,
   });
+  final ValueChanged<List<AppNotification>>? onNotifications;
   final LoginRole role;
   final ValueChanged<String>? onSelectTask;
 
@@ -119,6 +121,7 @@ class _NotificationBellState extends State<NotificationBell>
         (page) {
           if (mounted && request == _epoch) {
             setState(() => _unread = page.unread);
+            widget.onNotifications?.call(page.rows);
           }
         },
         // A missing migration or a dropped connection hides the count only.
