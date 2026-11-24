@@ -41,6 +41,7 @@ void main() {
     WidgetTester tester, {
     bool narrow = false,
     bool start = true,
+    bool auto = false,
   }) async {
     await tester.binding.setSurfaceSize(
       narrow ? const Size(320, 650) : const Size(390, 780),
@@ -61,6 +62,7 @@ void main() {
           routingService: routes,
           tileProvider: NavigationTiles(),
           now: () => now,
+          autoStartNavigation: auto,
         ),
       ),
     );
@@ -173,7 +175,7 @@ void main() {
       expect(find.text('Route preview'), findsOneWidget);
       expect(find.text('Turn left onto Jalan Maju'), findsNothing);
       expect(find.text('In about 500 m'), findsNothing);
-      expect(find.text('2.4 km · about 8 min'), findsOneWidget);
+      expect(find.text('2.4 km remaining · about 8 min 00 s'), findsOneWidget);
       final camera = tester
           .widget<FlutterMap>(find.byType(FlutterMap))
           .mapController!
@@ -325,6 +327,112 @@ void main() {
   );
 
   testWidgets(
+    'browser unavailable pulses followed by valid readings do not clear or reload the route',
+    (tester) async {
+      await open(tester, start: false);
+      for (var i = 0; i < 15; i++) {
+        now = now.add(const Duration(seconds: 1));
+        gps.changes.addError(const PositionUpdateException(''));
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(find.text('Route preview'), findsOneWidget);
+        expect(find.byType(PolylineLayer), findsOneWidget);
+        gps.changes.add(sample(const LatLng(2.51, 102.81)));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      expect(routes.requests, hasLength(1));
+      expect(find.text('Route preview'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'persistent unavailable GPS clears guidance after the recovery window; permission loss is immediate',
+    (tester) async {
+      await open(tester);
+      gps.changes.addError(const PositionUpdateException('unavailable'));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Turn left onto Jalan Maju'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 360));
+      await tester.pump();
+      expect(find.byType(PolylineLayer), findsNothing);
+      gps.changes.add(sample(const LatLng(2.51, 102.81)));
+      await tester.pumpAndSettle();
+      expect(find.byType(PolylineLayer), findsOneWidget);
+      gps.changes.addError(const PermissionDeniedException('revoked'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(PolylineLayer), findsNothing);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'stationary preview retains its route and chosen map view across fresh GPS heartbeats',
+    (tester) async {
+      await open(tester, start: false);
+      final map = tester
+          .widget<FlutterMap>(find.byType(FlutterMap))
+          .mapController!;
+      const chosenCenter = LatLng(2.508, 102.809);
+      map.move(chosenCenter, 14);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 30; i++) {
+        now = now.add(const Duration(seconds: 5));
+        gps.changes.add(sample(const LatLng(2.51, 102.81)));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 5));
+      }
+      expect(routes.requests, hasLength(1));
+      expect(find.text('Route preview'), findsOneWidget);
+      expect(map.camera.center, chosenCenter);
+      expect(map.camera.zoom, 14);
+      expect(find.byType(PolylineLayer), findsOneWidget);
+      expect(find.text('Calculating road route…'), findsNothing);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'stationary navigation keeps guidance fresh without automatic reroutes; manual refresh still works',
+    (tester) async {
+      await open(tester);
+      for (var i = 0; i < 30; i++) {
+        now = now.add(const Duration(seconds: 5));
+        gps.changes.add(sample(const LatLng(2.51, 102.81)));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 5));
+      }
+      expect(routes.requests, hasLength(1));
+      expect(find.text('Turn left onto Jalan Maju'), findsOneWidget);
+      expect(find.textContaining('2.4 km remaining'), findsOneWidget);
+      expect(
+        find.text('Your location is out of date. Retry location.'),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Refresh route'));
+      await tester.pumpAndSettle();
+      expect(routes.requests, hasLength(2));
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'small stationary GPS jitter does not reroute, while real movement still refreshes',
+    (tester) async {
+      await open(tester);
+      now = now.add(const Duration(seconds: 65));
+      gps.changes.add(sample(const LatLng(2.51005, 102.81005)));
+      await tester.pumpAndSettle();
+      expect(routes.requests, hasLength(1));
+      gps.changes.add(sample(const LatLng(2.5103, 102.8103)));
+      await tester.pumpAndSettle();
+      expect(routes.requests, hasLength(2));
+      expect(routes.requests.last.$1, const LatLng(2.5103, 102.8103));
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'leaving the route triggers throttled rerouting from latest GPS',
     (tester) async {
       await open(tester);
@@ -391,6 +499,61 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(gps.changes.hasListener, isFalse);
+    },
+  );
+
+  testWidgets('preview updates remaining distance and seconds as GPS moves', (
+    t,
+  ) async {
+    await open(t, start: false);
+    expect(find.text('Route preview'), findsOneWidget);
+    final initial = t
+        .widget<Text>(find.byKey(const ValueKey('bin-navigation-remaining')))
+        .data;
+    expect(initial, contains('8 min 00 s'));
+    gps.changes.add(sample(const LatLng(2.515, 102.815)));
+    await t.pumpAndSettle();
+    final updated = t
+        .widget<Text>(find.byKey(const ValueKey('bin-navigation-remaining')))
+        .data;
+    expect(updated, isNot(initial));
+    expect(updated, contains('1.2 km remaining'));
+    expect(updated, contains('4 min'));
+    expect(find.text('Route preview'), findsOneWidget);
+    expect(routes.requests, hasLength(1));
+    await finish(t);
+  });
+
+  testWidgets(
+    'demo automatically follows GPS and the path split stays attached to the animated marker',
+    (t) async {
+      await open(t, start: false, auto: true);
+      expect(find.text('Navigate to Smart Bin'), findsOneWidget);
+      expect(find.text('Route preview'), findsNothing);
+      gps.changes.add(sample(const LatLng(2.516, 102.816)));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 90));
+      final marker = t
+          .widgetList<MarkerLayer>(find.byType(MarkerLayer))
+          .last
+          .markers
+          .single
+          .point;
+      final lines = t
+          .widget<PolylineLayer>(find.byType(PolylineLayer))
+          .polylines;
+      expect(lines, hasLength(2));
+      expect(
+        const Distance().as(LengthUnit.Meter, lines.last.points.first, marker),
+        lessThan(.2),
+      );
+      expect(lines.first.points.last, lines.last.points.first);
+      expect(lines.first.color, isNot(lines.last.color));
+      await t.pumpAndSettle();
+      final map = t.widget<FlutterMap>(find.byType(FlutterMap)).mapController!;
+      expect(map.camera.center, const LatLng(2.516, 102.816));
+      expect(find.textContaining('2.4 km remaining'), findsNothing);
+      await finish(t);
     },
   );
 

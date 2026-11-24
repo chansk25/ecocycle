@@ -136,7 +136,42 @@ void main() {
       expect(afterTurn?.nextStep?.instruction, 'Arrive at the pickup point');
       expect(afterTurn!.remainingMeters, closeTo(600, 10));
       expect(afterTurn.etaMinutes, 2);
+      expect(afterTurn.remainingSeconds, closeTo(120, 2));
+      expect(afterTurn.travelledPoints.first, route.points.first);
+      expect(afterTurn.travelledPoints.last, const LatLng(2.015, 102.0));
+      expect(afterTurn.remainingPoints.first, afterTurn.travelledPoints.last);
+      expect(afterTurn.remainingPoints.last, route.points.last);
       expect(route.guidanceAt(const LatLng(2.015, 102.005)), isNull);
+    },
+  );
+
+  test(
+    'travelled and remaining paths keep road bends and meet at the current projection',
+    () {
+      const route = RoadRoute(
+        points: [LatLng(0, 0), LatLng(0, .01), LatLng(.01, .01)],
+        distanceMeters: 2000,
+        durationSeconds: 400,
+        steps: [
+          RoadStep(type: 'arrive', point: LatLng(.01, .01), distanceMeters: 0),
+        ],
+      );
+      final progress = route.guidanceAt(const LatLng(.005, .01))!;
+      expect(progress.travelledPoints, const [
+        LatLng(0, 0),
+        LatLng(0, .01),
+        LatLng(.005, .01),
+      ]);
+      expect(progress.remainingPoints, const [
+        LatLng(.005, .01),
+        LatLng(.01, .01),
+      ]);
+      // WGS84 north/south and east/west segments have slightly different lengths.
+      expect(progress.remainingMeters, closeTo(500, 3));
+      expect(progress.remainingSeconds, closeTo(100, 1));
+      final end = route.guidanceAt(const LatLng(.01, .01))!;
+      expect(end.remainingMeters, 0);
+      expect(end.remainingSeconds, 0);
     },
   );
 

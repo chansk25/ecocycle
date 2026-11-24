@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart' show PositionUpdateException;
 import 'package:latlong2/latlong.dart';
 
 import '../../models/app_models.dart';
@@ -9,9 +10,11 @@ import '../../models/pickup_tracking_data.dart' show PositionSample;
 import '../../services/road_routing_service.dart';
 import '../../services/smart_bin_distance.dart';
 import '../../services/smart_bin_position_source.dart';
+import '../../services/mock_gps_demo_launcher.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/moving_map_marker.dart';
+import '../../widgets/mock_gps_controls.dart';
 
 /// Customer-only, foreground GPS guidance. Navigation never creates a QR
 /// session, verifies a disposal, awards points or writes location records.
@@ -23,6 +26,9 @@ class SmartBinNavigationPage extends StatefulWidget {
     this.routingService = const OsrmRoadRoutingService(),
     this.tileProvider,
     this.now,
+    this.mockGpsLauncher = const BrowserMockGpsDemoLauncher(),
+    this.showMockGpsDemo = true,
+    this.autoStartNavigation = false,
   });
 
   final SmartBinRecord bin;
@@ -30,6 +36,11 @@ class SmartBinNavigationPage extends StatefulWidget {
   final RoadRoutingService routingService;
   final TileProvider? tileProvider;
   final DateTime Function()? now;
+  final MockGpsDemoLauncher mockGpsLauncher;
+  final bool showMockGpsDemo;
+
+  /// Opt-in for the standalone presentation only. Normal navigation stays explicit.
+  final bool autoStartNavigation;
 
   @override
   State<SmartBinNavigationPage> createState() => _SmartBinNavigationPageState();
@@ -40,6 +51,13 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
   final _map = MapController();
   StreamSubscription<PositionSample>? _gps;
   Timer? _clock;
+  Timer? _gpsErrorTimer;
+  Timer? _mockClock;
+  String? _mockRenderSignature;
+  int? _ownedMockSession;
+  bool _mockCommandBusy = false;
+  bool _choosingMockStart = false, _openingMockGps = false;
+  String? _mockGpsMessage;
   PositionSample? _position;
   RoadRoute? _route;
   LatLng? _requestedOrigin;
@@ -53,6 +71,11 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
       _loadingGps = false,
       _routing = false;
 
+  MockGpsDemoState? get _mockState {
+    final state = widget.mockGpsLauncher.state;
+    return state?.binId == widget.bin.id ? state : null;
+  }
+
   bool get _validDestination =>
       validMapCoordinates(widget.bin.latitude, widget.bin.longitude);
   LatLng get _destination => LatLng(widget.bin.latitude, widget.bin.longitude);
@@ -63,6 +86,15 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (_validDestination) unawaited(_startGps());
+    _mockClock = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (!mounted || !_foreground) return;
+      final state = widget.mockGpsLauncher.state;
+      final signature =
+          '${widget.mockGpsLauncher.connected}:${state?.session}:${state?.playing}:${state?.finished}:${state?.progress}:${state?.speedKmh}:${state?.multiplier}:${state?.point}';
+      if (signature == _mockRenderSignature) return;
+      _mockRenderSignature = signature;
+      setState(() {});
+    });
     _clock = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted || !_foreground) return;
       setState(() {}); // Expire stale readings even if the GPS stream stops.
@@ -80,6 +112,13 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     if (foreground == _foreground) return;
     _foreground = foreground;
     if (!foreground) {
+      if (_mockState?.session == _ownedMockSession &&
+          _ownedMockSession != null) {
+        unawaited(
+          widget.mockGpsLauncher.control('pause').catchError((Object _) {}),
+        );
+      }
+      _gpsErrorTimer?.cancel();
       _gpsEpoch++;
       _routeEpoch++;
       unawaited(_gps?.cancel());
@@ -101,6 +140,13 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     _gpsEpoch++;
     _routeEpoch++;
     _clock?.cancel();
+    _mockClock?.cancel();
+    if (_ownedMockSession != null && _mockState?.session == _ownedMockSession) {
+      unawaited(
+        widget.mockGpsLauncher.control('finish').catchError((Object _) {}),
+      );
+    }
+    _gpsErrorTimer?.cancel();
     unawaited(_gps?.cancel());
     _map.dispose();
     super.dispose();
@@ -108,6 +154,8 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
 
   Future<void> _startGps() async {
     if (!_foreground || !_validDestination) return;
+    _gpsErrorTimer?.cancel();
+    _gpsErrorTimer = null;
     final epoch = ++_gpsEpoch;
     _routeEpoch++;
     final previous = _gps;
@@ -136,7 +184,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
           }
         },
         onError: (Object error) {
-          if (mounted && epoch == _gpsEpoch) _gpsFailed(error);
+          if (mounted && epoch == _gpsEpoch) _gpsStreamError(error, epoch);
         },
         onDone: () {
           if (mounted && _foreground && epoch == _gpsEpoch) {
@@ -153,7 +201,28 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     }
   }
 
+  void _gpsStreamError(Object error, int epoch) {
+    // Chromium's override can briefly report POSITION_UNAVAILABLE immediately
+    // before its valid update. Preserve a fresh position for a short recovery
+    // window instead of clearing the route on every browser heartbeat.
+    // Permission failures, closed streams and prolonged loss still fail closed.
+    if (error is PositionUpdateException &&
+        _position != null &&
+        _fresh(_position!)) {
+      _gpsErrorTimer ??= Timer(const Duration(milliseconds: 350), () {
+        _gpsErrorTimer = null;
+        if (mounted && _foreground && epoch == _gpsEpoch) {
+          _gpsFailed(error);
+        }
+      });
+    } else {
+      _gpsFailed(error);
+    }
+  }
+
   void _gpsFailed(Object error) {
+    _gpsErrorTimer?.cancel();
+    _gpsErrorTimer = null;
     _routeEpoch++;
     setState(() {
       _loadingGps = false;
@@ -217,19 +286,35 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
       );
       return;
     }
+    if (_fresh(sample)) {
+      _gpsErrorTimer?.cancel();
+      _gpsErrorTimer = null;
+    }
     setState(() {
       _position = sample;
       _loadingGps = false;
       _locationError = null;
     });
-    if (_mapReady && _navigating && _following && _routeGps(sample)) {
+    if (_mapReady &&
+        _navigating &&
+        _following &&
+        _routeGps(sample) &&
+        const Distance().as(
+              LengthUnit.Meter,
+              _map.camera.center,
+              sample.point,
+            ) >=
+            1) {
       _map.move(sample.point, _map.camera.zoom);
     }
     _maybeRoute(sample);
+    _maybeAutoStartNavigation();
   }
 
   void _maybeRoute(PositionSample sample) {
-    if (!_foreground || !_routeGps(sample) || _routing || _nearBin) return;
+    if (!_foreground || !_routeGps(sample) || _routing || _nearBin) {
+      return;
+    }
     final elapsed = _requestedAt == null
         ? const Duration(days: 1)
         : _now.difference(_requestedAt!);
@@ -247,7 +332,10 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     if (_requestedAt == null ||
         ((_route == null || offRoute) &&
             elapsed >= const Duration(seconds: 10)) ||
-        elapsed >= const Duration(seconds: 60) ||
+        // A fresh reading at the same point is a heartbeat, not a new journey.
+        // Keep paused mock GPS and stationary real GPS steady, including normal
+        // small GPS jitter. Missing/off-route retries still work independently.
+        (moved >= 20 && elapsed >= const Duration(seconds: 60)) ||
         (moved >= 80 && elapsed >= const Duration(seconds: 25))) {
       unawaited(_requestRoute(sample.point));
     }
@@ -301,7 +389,99 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
             'Could not load the road route. Check your connection and retry.';
       });
     } finally {
-      if (mounted && epoch == _routeEpoch) setState(() => _routing = false);
+      if (mounted && epoch == _routeEpoch) {
+        setState(() => _routing = false);
+        _maybeAutoStartNavigation();
+      }
+    }
+  }
+
+  Future<void> _openMockGps({LatLng? start}) async {
+    if (_openingMockGps || !_foreground) return;
+    final sample = _position;
+    start ??= sample != null && _routeGps(sample) ? sample.point : null;
+    if (start == null) {
+      setState(() {
+        _choosingMockStart = true;
+        _mockGpsMessage = null;
+      });
+      return;
+    }
+    setState(() {
+      _openingMockGps = true;
+      _choosingMockStart = false;
+      _mockGpsMessage = null;
+    });
+    try {
+      await widget.mockGpsLauncher.open(bin: widget.bin, start: start);
+      if (!mounted) {
+        if (widget.mockGpsLauncher.connected) {
+          await widget.mockGpsLauncher.control('finish');
+        }
+        return;
+      }
+      _ownedMockSession = _mockState?.session;
+      if (widget.mockGpsLauncher.connected) await _startGps();
+      if (mounted) {
+        setState(
+          () => _mockGpsMessage = widget.mockGpsLauncher.connected
+              ? 'Mock GPS is ready here. Press Start movement to begin.'
+              : 'Opening the demo website. If your browser asks, choose Open. This laptop needs the one-time Mock GPS link setup.',
+        );
+      }
+    } on MockGpsDemoException catch (error) {
+      if (mounted) setState(() => _mockGpsMessage = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _mockGpsMessage =
+              'Could not open Mock GPS. Check the demo link setup and try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingMockGps = false);
+    }
+  }
+
+  Future<void> _mockAction(
+    String action, {
+    double? speedKmh,
+    int? multiplier,
+  }) async {
+    if (_mockCommandBusy) return;
+    if (action == 'play') {
+      _startNavigation();
+      if (!_navigating) return;
+    }
+    setState(() {
+      _mockCommandBusy = true;
+      _mockGpsMessage = null;
+    });
+    try {
+      await widget.mockGpsLauncher.control(
+        action,
+        speedKmh: speedKmh,
+        multiplier: multiplier,
+      );
+      if (!mounted) return;
+      if (action == 'finish' || action == 'restart') {
+        if (action == 'finish') _ownedMockSession = null;
+        setState(() {
+          _navigating = false;
+          _following = false;
+        });
+        await _startGps();
+      }
+    } on MockGpsDemoException catch (error) {
+      if (mounted) setState(() => _mockGpsMessage = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _mockGpsMessage = 'The mock GPS companion is unavailable.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _mockCommandBusy = false);
     }
   }
 
@@ -334,6 +514,42 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     _recenter();
   }
 
+  void _maybeAutoStartNavigation() {
+    if (widget.autoStartNavigation &&
+        _foreground &&
+        !_navigating &&
+        !_nearBin) {
+      _startNavigation();
+    }
+  }
+
+  List<Widget> _roadLayers(BuildContext context, LatLng point) {
+    final position = _position;
+    if (position == null) return const [];
+    final guidance = _route?.guidanceAt(
+      point,
+      maxOffsetMeters: _tolerance(position),
+    );
+    if (guidance == null) return const [];
+    return [
+      PolylineLayer(
+        polylines: [
+          if (guidance.travelledPoints.length > 1)
+            Polyline(
+              points: guidance.travelledPoints,
+              strokeWidth: 5,
+              color: context.colors.muted.withValues(alpha: .45),
+            ),
+          Polyline(
+            points: guidance.remainingPoints,
+            strokeWidth: 6,
+            color: context.colors.green,
+          ),
+        ],
+      ),
+    ];
+  }
+
   void _overview() {
     if (!_mapReady || _route == null) return;
     setState(() => _following = false);
@@ -355,6 +571,17 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
       ? '${(meters / 1000).toStringAsFixed(1)} km'
       : '${meters.round()} m';
 
+  String _remainingDistance(double meters) => meters >= 1000
+      ? '${(meters / 1000).toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '')} km'
+      : '${meters.round()} m';
+
+  String _remainingTime(double seconds) {
+    final rounded = seconds.ceil();
+    return rounded < 60
+        ? '$rounded s'
+        : '${rounded ~/ 60} min ${(rounded % 60).toString().padLeft(2, '0')} s';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_validDestination) {
@@ -370,6 +597,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
         ),
       );
     }
+    final mock = _mockState;
     final position = _position;
     final routeGps = position != null && _routeGps(position);
     Future<void> refreshRoute() async {
@@ -392,7 +620,9 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     final next = _navigating && precise && !_routing
         ? guidance?.nextStep
         : null;
-    final heading = _nearBin
+    final heading = _choosingMockStart
+        ? 'Tap the map to choose a mock GPS starting point'
+        : _nearBin
         ? 'You’re near the Smart Bin'
         : _locationError ??
               (_loadingGps
@@ -412,7 +642,11 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _navigating ? 'Navigate to Smart Bin' : 'Route to Smart Bin',
+          mock != null
+              ? 'Mock GPS navigation'
+              : _navigating
+              ? 'Navigate to Smart Bin'
+              : 'Route to Smart Bin',
         ),
         actions: [
           IconButton(
@@ -494,6 +728,11 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                       initialZoom: 15,
                       minZoom: 4,
                       maxZoom: 18,
+                      onTap: (_, point) {
+                        if (_choosingMockStart) {
+                          unawaited(_openMockGps(start: point));
+                        }
+                      },
                       onMapReady: () {
                         _mapReady = true;
                         if (!_navigating && _route != null) {
@@ -518,16 +757,6 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.example.ecocycle',
                       ),
-                      if (routeVisible)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: _route!.points,
-                              strokeWidth: 6,
-                              color: context.colors.green,
-                            ),
-                          ],
-                        ),
                       MarkerLayer(
                         markers: [
                           Marker(
@@ -548,12 +777,17 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                       if (routeGps)
                         MovingMapMarker(
                           point: position.point,
+                          layersBehindMarker: routeVisible
+                              ? (point) => _roadLayers(context, point)
+                              : null,
                           builder: (point) => Marker(
                             point: point,
                             width: 30,
                             height: 30,
                             child: Semantics(
-                              label: 'Your current location',
+                              label: mock != null
+                                  ? 'Simulated GPS location'
+                                  : 'Your current location',
                               child: Container(
                                 key: const ValueKey('bin-live-position'),
                                 decoration: BoxDecoration(
@@ -607,7 +841,9 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
               ),
             ),
             ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: size.maxHeight * .40),
+              constraints: BoxConstraints(
+                maxHeight: size.maxHeight * (mock != null ? .52 : .40),
+              ),
               child: RefreshIndicator(
                 onRefresh: refreshRoute,
                 child: SingleChildScrollView(
@@ -652,16 +888,17 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                           Text(
                             _nearBin
                                 ? 'Check the bin sign and entrance to complete your journey.'
-                                : routeVisible && !_routing
-                                ? _navigating
-                                      ? '${precise ? '' : 'Approx. '}${_distance(guidance.remainingMeters)} remaining · about ${guidance.etaMinutes} min'
-                                      : '${precise ? '' : 'Approx. '}${_distance(_route!.distanceMeters)} · about ${_route!.etaMinutes} min'
+                                : routeVisible
+                                ? '${precise ? '' : 'Approx. '}${_remainingDistance(guidance.remainingMeters)} remaining · about ${_remainingTime(guidance.remainingSeconds)}'
                                 : 'Road distance and ETA appear when a route is available.',
+                            key: const ValueKey('bin-navigation-remaining'),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Current location · Driving route · ETA excludes traffic',
+                            mock != null
+                                ? 'Simulated browser GPS · Driving route · ETA excludes traffic'
+                                : 'Current location · Driving route · ETA excludes traffic',
                             style: TextStyle(
                               color: context.colors.muted,
                               fontSize: 11,
@@ -702,7 +939,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                               label: const Text('Retry route'),
                             ),
                           const SizedBox(height: 10),
-                          if (!_navigating) ...[
+                          if (!_navigating && mock == null) ...[
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton.icon(
@@ -725,6 +962,58 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                                 style: TextStyle(fontSize: 12),
                               ),
                             ],
+                            const SizedBox(height: 8),
+                          ],
+                          if (mock != null) ...[
+                            MockGpsControls(
+                              state: mock,
+                              busy: _mockCommandBusy,
+                              canPlay: precise && routeVisible && !_routing,
+                              onAction: (action, {speedKmh, multiplier}) =>
+                                  unawaited(
+                                    _mockAction(
+                                      action,
+                                      speedKmh: speedKmh,
+                                      multiplier: multiplier,
+                                    ),
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          if (mock == null &&
+                              widget.showMockGpsDemo &&
+                              widget.mockGpsLauncher.supported) ...[
+                            SizedBox(
+                              width: double.infinity,
+                              child: TextButton.icon(
+                                key: const ValueKey('bin-demo-navigation'),
+                                onPressed: _openingMockGps
+                                    ? null
+                                    : () => _openMockGps(),
+                                icon: const Icon(Icons.gps_fixed),
+                                label: Text(
+                                  _openingMockGps
+                                      ? 'Opening mock GPS…'
+                                      : 'Mock GPS demo',
+                                ),
+                              ),
+                            ),
+                            if (_choosingMockStart)
+                              TextButton(
+                                onPressed: () =>
+                                    setState(() => _choosingMockStart = false),
+                                child: const Text('Cancel starting point'),
+                              ),
+                            if (_mockGpsMessage != null)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(
+                                  _mockGpsMessage!,
+                                  key: const ValueKey('mock-gps-message'),
+                                ),
+                              ),
                             const SizedBox(height: 8),
                           ],
                           SizedBox(

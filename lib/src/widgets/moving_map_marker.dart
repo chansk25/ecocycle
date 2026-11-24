@@ -9,9 +9,11 @@ class MovingMapMarker extends StatelessWidget {
     super.key,
     required this.point,
     required this.builder,
+    this.layersBehindMarker,
   });
   final LatLng point;
   final Marker Function(LatLng) builder;
+  final List<Widget> Function(LatLng)? layersBehindMarker;
 
   @override
   Widget build(BuildContext context) {
@@ -20,8 +22,12 @@ class MovingMapMarker extends StatelessWidget {
       tween: Tween(begin: target, end: target),
       duration: AppMotion.of(context, AppMotion.medium),
       curve: AppMotion.curve,
-      builder: (_, value, _) =>
-          MarkerLayer(markers: [builder(LatLng(value.dy, value.dx))]),
+      builder: (_, value, _) {
+        final point = LatLng(value.dy, value.dx);
+        final marker = MarkerLayer(markers: [builder(point)]);
+        if (layersBehindMarker == null) return marker;
+        return Stack(children: [...layersBehindMarker!(point), marker]);
+      },
     );
   }
 }

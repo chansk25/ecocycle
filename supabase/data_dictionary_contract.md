@@ -1,5 +1,23 @@
 # Project 1 section 4.2.2 data contract
 
+## Live navigation route progress — 24 November 2026
+
+`RoadGuidance.remainingSeconds`, `travelledPoints` and `remainingPoints` are
+computed presentation values from the existing route geometry and transient
+position, not entity or persisted attributes. No Project 1 section 4.2.2 model,
+mapping, stored field, table or API is removed or changed. Automatic navigation
+is opt-in only for the standalone presentation fixture. No GPS history,
+business record, SQL, wallet or disposal change is introduced.
+
+## Direct Mock GPS website link — 24 November 2026
+
+The local Windows URL handler carries the same existing bin navigation projection
+and starting coordinate in a transient launch request. It creates no new entity,
+stored attribute, persistence mapping, table, column, RPC or business record.
+Every original section 4.2.2 attribute and existing mapping is retained. The
+standalone demo needs no authentication or Supabase connection. Windows link
+registration and the external preview build are laptop-only presentation setup.
+
 ## Payment review and wallet pending purchases — proposed 24 November 2026
 
 Section 4.2.2 payment, orders, reward account, transaction and payout attributes retain their existing mappings.
@@ -11,6 +29,53 @@ The wallet adds a computed `pending_purchases` projection (order ID, points, eli
 The admin review queue and transfer-reference matches are computed. Confirmed duplicate references are
 audited using the existing audit log. Net paid, refund display fields and the order voucher outcome at refund are derived.
 
+## Selected-bin mock GPS handoff — 24 November 2026
+
+The full-app revision keeps controls inside EcoCycle in an isolated controlled
+browser. `MockGpsDemoState` (session, binId, playing, finished, progress, speedKmh,
+multiplier, point) is transient control/status UI state, not a dictionary entity
+or stored attributes. It does not replace the persisted Smart Bin model or any
+original section 4.2.2 mapping. The app's normal location adapter still receives
+browser Geolocation updates. The full app authenticates normally; the companion
+does not copy credentials, cookies or account storage. No schema, model
+persistence, SQL, balance or business-record changes are involved. Earlier
+standalone-preview/playback notes below describe superseded demonstrations.
+
+The mock GPS button replaces internal Auto/Manual playback. It transfers an
+in-memory navigation projection of the selected Smart Bin (`id`, `binCode`,
+`locationName`, `address`, `latitude`, `longitude`) and a start coordinate to the
+local companion. These are existing model attributes, not new database fields.
+The unchanged SmartBinRecord entity retains every original attribute and mapping;
+the controlled view is a navigation-only projection, never persisted back to
+that entity. No session, credential, reward or disposal data is transferred.
+All source/model/persistence mappings remain intact. There is no schema, table,
+column, RPC, live SQL or Edge Function change.
+
+## Browser GPS test tool — 24 November 2026
+
+The standalone browser GPS presentation controller changes only an isolated
+test browser's transient geolocation through Chromium's emulation protocol.
+The sample page uses the existing production location adapter and all existing
+`PositionSample` fields. It has no Supabase connection and does not change a
+dictionary entity, persistence model, stored attribute, backend API, credential,
+balance, QR or disposal record. All original section 4.2.2 mappings are retained.
+See [browser API test behavior](../docs/smart_bin_navigation.md).
+
+## Navigation presentation playback — 23 November 2026
+
+The customer navigation demo reuses existing road geometry and transient
+`PositionSample` values. Its playback position, progress, speed and timers are
+in-memory UI state, not dictionary entities or stored attributes. No Supabase
+table, Dart persistence model, GPS record, QR, disposal, wallet, credential or
+other original entity changes. All section 4.2.2 mappings remain intact. The
+demo's location source is discarded before real GPS is read again. See
+[navigation behavior and validation](../docs/smart_bin_navigation.md).
+
+The 24 November manual mode uses the same existing location-source interface
+and `PositionSample` fields for fresh simulated readings. The step size, mode
+and coordinate display are transient UI state only. Real GPS is reacquired on
+exit. Every original entity/model attribute remains; no persisted attribute,
+table, permission, GPS record or backend API is added or changed.
 
 ## Marketplace purchase wait demo — applied 22 November 2026
 

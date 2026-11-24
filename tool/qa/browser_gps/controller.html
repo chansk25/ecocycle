@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EcoCycle · Browser GPS test</title>
+<style>
+:root{font-family:Segoe UI,Arial,sans-serif;color:#163b30;background:#f1f7f4;font-size:15px}*{box-sizing:border-box}body{margin:0}header{padding:18px 24px;background:#123b30;color:white;display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:21px;margin:0 0 5px}header p{margin:0;color:#c2ded2;font-size:13px}.tag{border:1px solid #6ad4ac;border-radius:20px;padding:7px 12px;color:#a2f5d5;white-space:nowrap;font-size:13px}main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;padding:20px;height:calc(100vh - 85px);min-height:650px}aside{overflow:auto;scrollbar-width:thin}.card{background:white;border:1px solid #d6e7de;border-radius:18px;padding:19px;margin-bottom:16px;box-shadow:0 4px 14px #173e2907}h2{font-size:17px;margin:0 0 12px}p{line-height:1.5;margin:8px 0;color:#547366}.muted{font-size:12px;color:#607c70}.number{font-size:29px;color:#00845e;font-weight:700;margin:9px 0}.buttons{display:flex;gap:8px;flex-wrap:wrap}button{font:inherit;font-weight:600;border:1px solid #a8c8b9;border-radius:11px;padding:10px 13px;background:white;color:#164b38;cursor:pointer}button.primary{background:#00825a;color:white;border-color:#00825a}button:disabled{opacity:.45;cursor:default}button:hover:enabled{filter:brightness(.95)}label{display:block;font-size:12px;font-weight:600;margin:12px 0 6px}input,select{width:100%;border:1px solid #a9c7b8;border-radius:9px;padding:9px;font:inherit;background:#f7fbf8;color:#173d30}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.readout{font-family:Consolas,monospace;font-size:14px;overflow-wrap:anywhere}.ok{display:inline-block;font-size:12px;background:#e1f5eb;color:#007b51;padding:5px 8px;border-radius:8px}progress{width:100%;accent-color:#00825a;height:10px}#error{color:#a52a3b;background:#fff0f2;border-radius:9px;padding:10px;display:none}.view{display:flex;flex-direction:column;min-height:0;border:1px solid #d0e3d8;border-radius:18px;overflow:hidden;background:white}.viewbar{padding:12px 18px;border-bottom:1px solid #d5e8de;font-size:13px;background:#eaf5ee}iframe{border:0;width:100%;flex:1;min-height:470px}#placeholder{padding:35px;line-height:1.7}.step{font-size:13px;border-left:3px solid #00825a;padding-left:10px;margin:12px 0}.danger{color:#b12e41}.foot{font-size:12px;margin-top:12px}details summary{cursor:pointer;font-weight:600;font-size:13px}#stop{width:100%;background:transparent}.hidden{display:none}@media(max-width:850px){main{display:flex;flex-direction:column;height:auto;padding:12px}aside{overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.card{margin:0}.view{height:800px}header{padding:14px}.tag{font-size:11px}}
+</style></head><body>
+<header><div><h1>Browser GPS test</h1><p>EcoCycle reads location through its normal browser API.</p></div><span class="tag">Simulated GPS · Test session</span></header>
+<main><aside>
+<section class="card"><h2>Journey controls</h2><span id="status" class="ok">Connecting…</span><div id="remaining" class="number">Choose a Smart Bin</div><progress id="progress" max="1" value="0"></progress>
+<p id="progressText" class="muted">In EcoCycle, open Get directions → Mock GPS demo.</p><div class="buttons"><button class="primary" id="play" disabled>Start movement</button><button id="pause" disabled>Pause</button><button id="restart" disabled>Restart</button></div>
+<div class="row"><div><label for="speed">Travel speed</label><select id="speed"><option value="5">5 km/h · Walk</option><option value="30" selected>30 km/h · Drive</option><option value="60">60 km/h · Drive</option></select></div><div><label for="multiplier">Playback</label><select id="multiplier"><option value="1">1× · Real time</option><option value="5">5× faster</option><option value="10" selected>10× faster</option><option value="20">20× faster</option></select></div></div>
+<p class="muted">Coordinates update every second. Playback speed changes how quickly the journey is demonstrated.</p><p id="error" role="alert"></p></section>
+<section class="card"><h2>Browser location feed</h2><label>Sent to browser</label><div id="sent" class="readout">Waiting…</div><label>Received from browser API</label><div id="received" class="readout">Waiting for watchPosition…</div><p id="receipt" class="muted">This readout comes from navigator.geolocation.watchPosition.</p><p class="muted">These are test coordinates, not your physical location.</p></section>
+<section class="card"><h2>How to present</h2><div class="step">1. Click <b>Start movement</b> here.</div><div class="step">2. Navigation follows the marker automatically.</div><div class="step">3. Watch the directions and distance update until arrival.</div><p class="muted">Choose a bin with EcoCycle’s “Mock GPS demo” button. This companion supplies browser location updates for that bin.</p>
+
+<p class="foot">No sign-in, database connection, rewards or disposal records.</p><button id="stop" class="danger">End test and close test browser</button></section>
+</aside><section class="view"><div class="viewbar"><b>Normal navigation</b> · Browser location is being emulated</div><div id="placeholder">Companion ready. In EcoCycle, open a Smart Bin, choose Get directions, then Mock GPS demo.</div><iframe id="app" title="EcoCycle normal browser navigation" allow="geolocation" class="hidden"></iframe></section></main>
+<script>
+const config = __GPS_CONFIG__;
+const $ = id => document.getElementById(id);
+let version = -1, locked = false, speedSet = false, locationErrorTimer, watching = false;
+const api = async (path, body) => {
+  const response = await fetch('/api/' + path, {method:body?'POST':'GET',cache:'no-store',headers:{'X-GPS-Token':config.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Test request failed.'); return data;
+};
+function showError(message){$('error').textContent=message;$('error').style.display=message?'block':'none'}
+const coords = point => point ? point.map(n=>n.toFixed(6)).join(', ') : 'Waiting…';
+function render(s){
+  $('status').textContent = s.busy?'Loading road route':!s.connected?'Test browser closed':!s.ready?'Ready for EcoCycle':s.finished?'Road endpoint reached':s.playing?'Moving · Simulated GPS':'Paused · Simulated GPS';
+  $('remaining').textContent = s.ready ? (s.remaining/1000).toFixed(2)+' km remaining' : 'Choose a Smart Bin';
+  $('progress').value=s.progress; $('progressText').textContent=s.ready?Math.round(s.progress*100)+'% of '+(s.total/1000).toFixed(2)+' km road route'+(s.endpointOffset>30?' · Endpoint is '+Math.round(s.endpointOffset)+' m from destination':''):'In EcoCycle, open Get directions → Mock GPS demo.';
+  $('play').disabled=locked||!s.ready||s.playing||s.finished||s.busy; $('pause').disabled=locked||!s.playing; $('restart').disabled=locked||!s.ready||s.busy;
+  $('sent').textContent=coords(s.point);$('received').textContent=coords(s.observed?.point);
+  $('receipt').textContent=s.observed?'Browser API updates: '+s.observed.count+' · Accuracy ±'+s.observed.accuracy+' m · '+new Date(s.observed.timestamp).toLocaleTimeString():'Waiting for navigator.geolocation.watchPosition…';
+  if(s.error)showError(s.error);
+  if(s.ready&&config.controlled&&!watching){watching=true;startObservation()}
+  if(s.ready&&s.frameVersion!==version){version=s.frameVersion;if(config.controlled){$('app').src=s.appUrl;$('app').classList.remove('hidden');$('placeholder').classList.add('hidden')}else{$('placeholder').textContent='The live navigation is open in the separate EcoCycle test browser window. Navigation starts automatically in that window. This page can monitor and control that test session.'}}
+  if(s.ready&&!speedSet){speedSet=true;void act('speed',{speedKmh:Number($('speed').value),multiplier:Number($('multiplier').value)})}
+}
+async function act(action,extra={}){if(locked)return;locked=true;showError('');try{render(await api('action',{action,...extra}))}catch(e){showError(e.message)}finally{locked=false;void poll()}}
+$('play').onclick=()=>act('play');$('pause').onclick=()=>act('pause');$('restart').onclick=()=>act('restart');$('stop').onclick=()=>act('stop');
+for(const id of ['speed','multiplier'])$(id).onchange=()=>act('speed',{speedKmh:Number($('speed').value),multiplier:Number($('multiplier').value)});
+
+async function poll(){try{render(await api('state'))}catch(e){showError('Test connection ended. Run the launcher to start again.')}}
+function startObservation(){navigator.geolocation.watchPosition(p=>{clearTimeout(locationErrorTimer);locationErrorTimer=null;if($('error').textContent.startsWith('Browser location API:'))showError('');void api('observed',{point:[p.coords.latitude,p.coords.longitude],accuracy:p.coords.accuracy,timestamp:p.timestamp}).catch(()=>{})},e=>{const report=()=>{locationErrorTimer=null;showError('Browser location API: '+(e.message||'Location is unavailable.'))};if(e.code===2){if(!locationErrorTimer)locationErrorTimer=setTimeout(report,350)}else report();void api('location-error',{code:e.code,message:e.message}).catch(()=>{})},{enableHighAccuracy:true,maximumAge:0,timeout:20000});}
+if(config.handoff){
+  $('placeholder').textContent='Opening the selected Smart Bin in the mock GPS browser…';
+  try{const request=JSON.parse(decodeURIComponent(location.hash.slice(1)));void act('handoff',{request})}
+  catch(e){showError('Open Mock GPS demo from the Smart Bin page in EcoCycle.')}
+}
+void poll();setInterval(poll,700);
+</script></body></html>

@@ -30,6 +30,8 @@ class RoadRoute {
     var geometryLength = 0.0;
     var nearestOffset = double.infinity;
     var nearestProgress = 0.0;
+    var nearestSegment = 0;
+    var nearestFraction = 0.0;
     for (var i = 0; i < points.length - 1; i++) {
       final start = points[i];
       final end = points[i + 1];
@@ -49,6 +51,8 @@ class RoadRoute {
       if (offset < nearestOffset) {
         nearestOffset = offset;
         nearestProgress = geometryLength + segmentLength * fraction;
+        nearestSegment = i;
+        nearestFraction = fraction;
       }
       geometryLength += segmentLength;
     }
@@ -72,13 +76,25 @@ class RoadRoute {
       }
     }
     final remaining = math.max(0.0, distanceMeters - travelled);
+    final segmentStart = points[nearestSegment];
+    final segmentEnd = points[nearestSegment + 1];
+    final matchedPoint = LatLng(
+      segmentStart.latitude +
+          (segmentEnd.latitude - segmentStart.latitude) * nearestFraction,
+      segmentStart.longitude +
+          (segmentEnd.longitude - segmentStart.longitude) * nearestFraction,
+    );
+    final remainingSeconds = distanceMeters <= 0
+        ? 0.0
+        : durationSeconds * remaining / distanceMeters;
     return RoadGuidance(
       nextStep: next,
       distanceToNextMeters: distanceToNext,
       remainingMeters: remaining,
-      etaMinutes: distanceMeters <= 0
-          ? 0
-          : (durationSeconds * remaining / distanceMeters / 60).ceil(),
+      etaMinutes: (remainingSeconds / 60).ceil(),
+      remainingSeconds: remainingSeconds,
+      travelledPoints: [...points.take(nearestSegment + 1), matchedPoint],
+      remainingPoints: [matchedPoint, ...points.skip(nearestSegment + 1)],
     );
   }
 }
@@ -89,12 +105,17 @@ class RoadGuidance {
     required this.distanceToNextMeters,
     required this.remainingMeters,
     required this.etaMinutes,
+    this.remainingSeconds = 0,
+    this.travelledPoints = const [],
+    this.remainingPoints = const [],
   });
 
   final RoadStep? nextStep;
   final double? distanceToNextMeters;
   final double remainingMeters;
   final int etaMinutes;
+  final double remainingSeconds;
+  final List<LatLng> travelledPoints, remainingPoints;
 }
 
 class RoadStep {
