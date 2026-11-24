@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Payment status · EcoCycle</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f0f6f3;--surface:#fff;--ink:#132c23;--muted:#496257;--line:#d3e3da;--accent:#006a4d;--tint:#e1f4e9}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1915;--surface:#172a22;--ink:#eef7f2;--muted:#b4c9bd;--line:#344b40;--accent:#87dfb6;--tint:#243c31}}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:1rem/1.5 Inter,system-ui,sans-serif;padding:24px}
+main{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:clamp(24px,6vw,48px);width:min(100%,520px);box-shadow:0 10px 38px #102b2010}
+header{font-weight:750;color:var(--accent);letter-spacing:-.03em;display:flex;align-items:center;gap:10px}
+.mark{border:2px solid currentColor;border-radius:6px;width:24px;height:18px;position:relative}
+.mark:after{content:'';position:absolute;left:0;right:0;top:4px;border-top:3px solid currentColor}
+h1{font-size:clamp(1.8rem,6vw,2.55rem);letter-spacing:-.045em;line-height:1.1;margin:30px 0 12px}
+p{margin:0;color:var(--muted)}
+section{margin-top:26px;border-radius:14px;padding:18px;background:var(--tint)}
+h2{font-size:1rem;margin:0 0 6px}
+button{display:block;margin-top:22px;padding:12px 18px;border:0;border-radius:12px;background:var(--accent);color:var(--surface);font:inherit;font-weight:650;cursor:pointer}
+[hidden]{display:none}
+</style>
+</head>
+<body><main>
+<header><span class="mark" aria-hidden="true"></span>EcoCycle Marketplace</header>
+<h1 id="title">Check payment status</h1>
+<p id="summary">Your order and payment status are available in the EcoCycle app.</p>
+<section><h2>Back in EcoCycle</h2><p id="steps">Open Market and tap <strong>Check payment status</strong>. Confirmed purchases appear in <strong>My orders</strong>.</p></section>
+<button id="back" hidden>Return to EcoCycle</button>
+</main><script>
+const state = new URLSearchParams(location.search).get('state');
+if (state === 'success') {
+ document.getElementById('title').textContent = 'Payment submitted';
+ document.getElementById('summary').textContent = 'Stripe has returned you to EcoCycle. Your order appears once payment is confirmed. Please avoid making a second payment.';
+} else if (state === 'cancel') {
+ document.getElementById('title').textContent = 'You left checkout';
+ document.getElementById('summary').textContent = 'Check your payment status before starting again.';
+ document.getElementById('steps').textContent = 'Open Market and check payment status. If checkout is still open, resume payment or cancel the unpaid reservation.';
+}
+if (window.opener && !window.opener.closed) {
+ const back = document.getElementById('back');
+ back.hidden = false;
+ back.addEventListener('click', () => { window.opener.focus(); window.close(); });
+}
+</script></body></html>

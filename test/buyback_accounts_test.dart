@@ -148,7 +148,8 @@ Future<void> tapVisible(WidgetTester t, Finder f) async {
       scrollable: find.byType(Scrollable).first,
     );
   }
-  await t.ensureVisible(f);
+  await Scrollable.ensureVisible(t.element(f), alignment: 0.5);
+  await t.pumpAndSettle();
   await t.tap(f);
   await t.pumpAndSettle();
 }

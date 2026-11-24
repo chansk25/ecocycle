@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'dart:typed_data';
 
 import 'package:ecocycle/src/screens/collector/handover_verification_page.dart';
@@ -41,17 +43,45 @@ Uint8List qrPhoto(String data, {img.Color? ink, img.Color? paper}) {
   return img.encodeJpg(image, quality: 85);
 }
 
-/// Taps Scan QR code and waits for the photo to be decoded off-thread.
-Future<void> scan(WidgetTester tester) async {
+class _CameraFeed extends MobileScannerPlatform {
+  final frames = StreamController<BarcodeCapture>.broadcast();
+  @override
+  Stream<BarcodeCapture> get barcodesStream => frames.stream;
+  @override
+  Stream<TorchState> get torchStateStream =>
+      Stream.value(TorchState.unavailable);
+  @override
+  Stream<double> get zoomScaleStateStream => Stream.value(1);
+  @override
+  Future<MobileScannerViewAttributes> start(StartOptions options) async =>
+      const MobileScannerViewAttributes(
+        cameraDirection: CameraFacing.back,
+        currentTorchMode: TorchState.unavailable,
+        size: Size(320, 480),
+        numberOfCameras: 1,
+      );
+  @override
+  Widget buildCameraView() => const SizedBox.expand();
+  @override
+  Future<void> stop({bool force = false}) async {}
+  @override
+  Future<void> dispose() async => frames.close();
+}
+
+Future<void> scan(WidgetTester tester, String payload) async {
+  final original = MobileScannerPlatform.instance;
+  final feed = _CameraFeed();
+  MobileScannerPlatform.instance = feed;
+  addTearDown(() => MobileScannerPlatform.instance = original);
   await tester.tap(find.byKey(const Key('scan-handover-qr')));
-  await tester.pump();
-  await tester.runAsync(() async {
-    for (var i = 0; i < 100; i++) {
-      if (find.text('Reading QR code...').evaluate().isEmpty) break;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await tester.pump();
-    }
-  });
+  await tester.pumpAndSettle();
+  expect(find.text('Scan handover QR'), findsOneWidget);
+  final capture = BarcodeCapture(
+    barcodes: [Barcode(rawValue: payload, format: BarcodeFormat.qrCode)],
+  );
+  feed.frames.add(capture);
+  feed.frames.add(capture);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -116,7 +146,7 @@ void main() {
     tester,
   ) async {
     final store = hc.FakeCollectionStore(hc.jobWithStatus('arrived'));
-    final photo = qrPhoto(handoverQrPayload(hc.bookingId, store.handoverCode));
+    final payload = handoverQrPayload(hc.bookingId, store.handoverCode);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -126,13 +156,12 @@ void main() {
               job: store.job,
               store: store,
               onVerified: (_) {},
-              takePhoto: () async => photo,
             ),
           ),
         ),
       ),
     );
-    await scan(tester);
+    await scan(tester, payload);
     await tester.pumpAndSettle();
     expect(
       tester
@@ -151,8 +180,9 @@ void main() {
 
   testWidgets('a QR code for another pickup is refused', (tester) async {
     final store = hc.FakeCollectionStore(hc.jobWithStatus('arrived'));
-    final photo = qrPhoto(
-      handoverQrPayload('ffffffff-0000-0000-0000-000000000000', '111111'),
+    final payload = handoverQrPayload(
+      'ffffffff-0000-0000-0000-000000000000',
+      '111111',
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -163,18 +193,20 @@ void main() {
               job: store.job,
               store: store,
               onVerified: (_) {},
-              takePhoto: () async => photo,
             ),
           ),
         ),
       ),
     );
-    await scan(tester);
+    await scan(tester, payload);
     await tester.pumpAndSettle();
     expect(
       find.text('This QR code is for a different pickup.'),
       findsOneWidget,
     );
+    await tester.tap(find.text('Enter code manually'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('handover-code-field')), findsOneWidget);
     expect(store.calls.where((c) => c.startsWith('verify')), isEmpty);
   });
 }

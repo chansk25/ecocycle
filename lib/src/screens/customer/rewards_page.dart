@@ -387,7 +387,12 @@ class RewardTransactionCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(rewardSourceLabel(t.sourceType)),
+                  Text(t.activityLabel),
+                  if (t.activityLabel != rewardSourceLabel(t.sourceType))
+                    InfoRow(
+                      label: 'Source',
+                      value: rewardSourceLabel(t.sourceType),
+                    ),
                   const SizedBox(height: 12),
                   InfoRow(
                     label: 'Points',
@@ -444,11 +449,15 @@ class RewardTransactionCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                rewardSourceLabel(t.sourceType),
+                t.activityLabel,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               Text(
-                formatDayTime(t.createdAt),
+                [
+                  if (t.activityLabel != rewardSourceLabel(t.sourceType))
+                    rewardSourceLabel(t.sourceType),
+                  formatDayTime(t.createdAt),
+                ].join(' · '),
                 style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
             ],

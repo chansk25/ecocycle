@@ -129,10 +129,10 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
                       (sum, d) => sum + d.metrics[m]!.visible(includeDemo),
                     );
                     if (narrow) {
-                      return DropdownButtonFormField<WeeklyMetric>(
+                      return ecoSelectField<WeeklyMetric>(
+                        context,
                         key: ValueKey(metric),
                         initialValue: metric,
-                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Activity',
                         ),

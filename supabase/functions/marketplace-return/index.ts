@@ -1,24 +1,35 @@
-// Stripe Checkout returns the customer here after paying or cancelling.
-// Supabase Edge Functions serve GET responses as text/plain (HTML is not
-// rendered on the default functions domain), so the page is plain text.
+// Stripe returns here after checkout. A static HTTPS page can render the branded
+// result even when the Supabase project's default domain only serves plain text.
 Deno.serve((request) => {
-  const state = new URL(request.url).searchParams.get("state");
-  const cancelled = state === "cancel";
-  const text = cancelled
-    ? [
-      "EcoCycle - You left checkout",
-      "",
-      "Return to EcoCycle to check your payment status.",
-      "If checkout is still open, you can resume it or cancel the unpaid reservation.",
-    ]
-    : [
+  const raw = new URL(request.url).searchParams.get("state");
+  const state = raw === "success" || raw === "cancel" ? raw : "unknown";
+  const hosted = Deno.env.get("MARKETPLACE_RETURN_PAGE_URL");
+  if (hosted && URL.canParse(hosted)) {
+    const page = new URL(hosted);
+    if (page.protocol === "https:") {
+      // The deployment selects the destination. Only forward a known state.
+      page.searchParams.set("state", state);
+      return Response.redirect(page.toString(), 303);
+    }
+  }
+
+  const instructions = {
+    success: [
       "EcoCycle - Payment submitted",
-      "",
-      "Thank you. You can close this page.",
-      "Go back to the EcoCycle app and tap Check payment status.",
-      "Your order appears once Stripe confirms the payment. Do not pay again.",
-    ];
-  return new Response(text.join("\n") + "\n", {
-    headers: { "Content-Type": "text/plain; charset=utf-8" },
+      "Return to EcoCycle and tap Check payment status.",
+      "Your order appears in My orders once Stripe confirms payment. Do not pay again.",
+    ],
+    cancel: [
+      "EcoCycle - You left checkout",
+      "Return to EcoCycle and check payment status.",
+      "You can resume an open checkout or cancel the unpaid reservation.",
+    ],
+    unknown: [
+      "EcoCycle - Check payment status",
+      "Open EcoCycle to check your order.",
+    ],
+  };
+  return new Response(instructions[state].join("\n\n"), {
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
   });
 });

@@ -1,3 +1,4 @@
+import 'support/notice_helpers.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -15,6 +16,7 @@ const orderId = 'abcdef12-0000-4000-8000-000000000001';
 MarketplaceOrder order({
   String status = 'processing',
   DateTime? completedAt,
+  DateTime? receivedAt,
   String paymentStatus = 'paid',
   String? courier,
   String? tracking,
@@ -27,6 +29,7 @@ MarketplaceOrder order({
   deliveryAddress: '18 Jalan Maju, Segamat',
   shippedAt: status == 'processing' ? null : DateTime(2026, 10, 11),
   completedAt: completedAt,
+  customerReceivedAt: receivedAt,
   courierName: courier,
   trackingNo: tracking,
   returnRequest: request,
@@ -78,6 +81,37 @@ class ReturnStore implements MarketplaceStore {
         details: details,
         status: 'requested',
         requestedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> acknowledgeDelivery(String id) async {
+    calls.add('received');
+    current = order(
+      status: current.status,
+      completedAt: current.completedAt,
+      receivedAt: DateTime.now(),
+      request: current.returnRequest,
+    );
+  }
+
+  @override
+  Future<void> withdrawReturn(String id) async {
+    calls.add('withdraw');
+    final r = current.returnRequest!;
+    current = order(
+      status: current.status,
+      completedAt: current.completedAt,
+      receivedAt: current.customerReceivedAt,
+      request: ReturnRequest(
+        returnId: id,
+        orderId: r.orderId,
+        requestType: r.requestType,
+        reasonCode: r.reasonCode,
+        details: r.details,
+        status: 'withdrawn',
+        requestedAt: r.requestedAt,
       ),
     );
   }
@@ -139,6 +173,46 @@ Future<void> pumpDetail(
 }
 
 void main() {
+  testWidgets(
+    'customer acknowledges delivered parcel, withdraws pending return and can reapply',
+    (t) async {
+      final now = DateTime.now();
+      final store = ReturnStore(
+        order(
+          status: 'completed',
+          completedAt: now,
+          request: ReturnRequest(
+            returnId: 'r',
+            orderId: orderId,
+            requestType: 'return',
+            reasonCode: 'other',
+            details: 'A test request.',
+            status: 'requested',
+            requestedAt: now,
+          ),
+        ),
+      );
+      await pumpDetail(t, store.current, store: store);
+      Future<void> tap(String label) async {
+        await dismissNotice(t);
+        final f = find.text(label);
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await tap('I have received my order');
+      await tap('Confirm receipt');
+      expect(find.text('Receipt confirmed by you'), findsOneWidget);
+      await tap('Withdraw return request');
+      await tap('Withdraw return');
+      expect(store.calls, ['received', 'withdraw']);
+      expect(find.text('Withdrawn by customer'), findsOneWidget);
+      expect(find.text('Request a return'), findsOneWidget);
+      expect(find.text('Withdraw return request'), findsNothing);
+    },
+  );
   testWidgets(
     'Return tracking stays usable on a phone with the keyboard open',
     (tester) async {

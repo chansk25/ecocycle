@@ -541,10 +541,10 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                 children: [
                   SizedBox(
                     width: 250,
-                    child: DropdownButtonFormField<String>(
+                    child: ecoSelectField<String>(
+                      context,
                       key: ValueKey('${data.section}-${data.status}'),
                       initialValue: data.status,
-                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Status'),
                       items: [
                         for (final f in filters.entries)
@@ -558,10 +558,10 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                   if (disposals)
                     SizedBox(
                       width: 250,
-                      child: DropdownButtonFormField<String>(
+                      child: ecoSelectField<String>(
+                        context,
                         key: ValueKey('admin-disposal-period-${data.period}'),
                         initialValue: data.period,
-                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Date'),
                         items: [
                           for (final option
@@ -579,10 +579,10 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                   if (bins || disposals)
                     SizedBox(
                       width: 300,
-                      child: DropdownButtonFormField<String>(
+                      child: ecoSelectField<String>(
+                        context,
                         key: ValueKey('admin-bin-sort-${data.sort}'),
                         initialValue: data.sort,
-                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Sort by',
                           prefixIcon: Icon(Icons.swap_vert),

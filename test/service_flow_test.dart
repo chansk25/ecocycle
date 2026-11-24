@@ -1,8 +1,11 @@
+import 'order_returns_test.dart' show MemoryDocuments;
 import 'support/notice_helpers.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:ecocycle/src/app.dart';
+import 'package:ecocycle/src/models/app_models.dart';
+import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/models/appraisal_data.dart';
 import 'package:ecocycle/src/models/booking_data.dart';
 import 'package:ecocycle/src/models/home_collection_data.dart';
@@ -265,7 +268,67 @@ Widget _app(Widget child) => MaterialApp(
   home: Scaffold(body: child),
 );
 
+class _RestoreAuth extends FakeAuthService {
+  final failures = <Object>[];
+  int reads = 0;
+  @override
+  Future<UserProfile?> currentProfile() async {
+    reads++;
+    if (failures.isNotEmpty) throw failures.removeAt(0);
+    return makeProfile();
+  }
+}
+
 void main() {
+  testWidgets(
+    'temporary restore failure gets one automatic retry and keeps the login',
+    (t) async {
+      final auth = _RestoreAuth()..failures.add(AuthRetryableFetchException());
+      await t.pumpWidget(EcoCycleApp(authService: auth));
+      await t.pumpAndSettle();
+      expect(find.text('Choose your service'), findsOneWidget);
+      expect(auth.reads, 2);
+      expect(auth.signOutCount, 0);
+    },
+  );
+  testWidgets('a persistent connection problem offers manual retry', (t) async {
+    final auth = _RestoreAuth()
+      ..failures.addAll([
+        TimeoutException('first'),
+        TimeoutException('second'),
+      ]);
+    await t.pumpWidget(EcoCycleApp(authService: auth));
+    await t.pumpAndSettle();
+    expect(auth.reads, 2);
+    expect(find.textContaining('Check your internet'), findsOneWidget);
+    await _tap(t, find.text('Try again'));
+    expect(find.text('Choose your service'), findsOneWidget);
+    expect(auth.reads, 3);
+  });
+  for (final (error, title) in [
+    (
+      const AuthException('expired', code: 'session_expired'),
+      'Session expired',
+    ),
+    (
+      const AuthFlowException(
+        'This account is inactive.',
+        code: 'account_inactive',
+      ),
+      'Account access',
+    ),
+  ]) {
+    testWidgets('$title gets a specific message without automatic retry', (
+      t,
+    ) async {
+      final auth = _RestoreAuth()..failures.add(error);
+      await t.pumpWidget(EcoCycleApp(authService: auth));
+      await t.pumpAndSettle();
+      expect(auth.reads, 1);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+    });
+  }
   group('service flow helpers', () {
     test('references match the server notification text', () {
       const id = '1a2b3c4d-5e6f-0000-0000-000000000000';
@@ -533,6 +596,7 @@ void main() {
   testWidgets('Activity shows payout and the issued wipe certificate', (
     tester,
   ) async {
+    final documents = MemoryDocuments();
     final store = _BookingStore([
       _booking(
         'completed',
@@ -564,6 +628,7 @@ void main() {
         ActivityPage(
           active: true,
           onBook: (_) {},
+          documentStore: documents,
           bookingStore: store,
           appraisalStore: _QuoteStore(const []),
         ),
@@ -585,6 +650,17 @@ void main() {
     expect(find.text('Wipe completed'), findsOneWidget);
     expect(find.text('Certificate issued'), findsOneWidget);
     expect(find.text('Device reset verified at facility'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.ensureVisible(find.text('Download certificate PDF'));
+      await tester.tap(find.text('Download certificate PDF'));
+      for (var i = 0; i < 100 && documents.bytes == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(documents.mimeType, 'application/pdf');
+    expect(documents.fileName, contains('1a2b3c4d-'));
+    expect(ascii.decode(documents.bytes!.take(5).toList()), '%PDF-');
   });
 
   for (final started in [false, true]) {

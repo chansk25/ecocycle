@@ -450,6 +450,18 @@ The wallet uses one existing Smart Bin earn transaction keyed by disposal ID.
 The customer's station snapshot adds the recorded points, disposal ID and
 pending reason. No public table attributes change.
 
+## Physical phone charger disposal history · 24 November 2026
+
+`smart_bin_charger_history_20261124.sql` uses the existing section 4.2.2
+`disposal_record` and `ai_recognition` attributes. A successful, authenticated
+tray result for a phone charger records one accepted disposal for the verified
+QR, together with the matched pre-release capture, its original confidence and
+the tray command ID. The original claim supplies the disposal time and the
+station's successful report supplies the verification time. The recognition
+retains `after_outcome='uncertain'` because this flow takes no post-return
+photo. Physical chargers currently earn zero points. An existing review keeps
+its administrator decision path when a delayed station report arrives.
+
 ## Recognition of the item on the physical tray · 22 November 2026
 
 `smart_bin_tray_recognition_20261122.sql` adds one private attribute,
@@ -1223,8 +1235,9 @@ bucket, secret, Edge Function or public table is required.
 
 FYP data configuration `segamat_demo_service_20261116.sql` uses the existing
 service-area, weekly-template and schedule entities. It adds **no columns**.
-Coverage is a 10 km circle around the saved college map point, explicitly named
-Segamat town & surroundings (FYP), not a district-boundary claim. Two Collectors
+The area is named `Segamat town & surroundings` and covers a 10 km circle
+around the saved college map point. `segamat_service_area_name_20261124.sql`
+updates the display name on the existing service-area ID. Two Collectors
 can share an area, with separate templates and one capacity unit per published
 working Collector/slot. The second account is not automatically created.
 
@@ -2450,3 +2463,22 @@ The existing Return_Request ID, order and customer relationship, decision, physi
 | marketplace_product | extra_image_paths | text[], nullable | Ordered additional photos, up to five per device. The existing image_path remains the cover used in catalogues, carts and order snapshots. Uploaded photos use paths in ecocycle-marketplace. The seeded iPhone can also use two bundled reference photos. NULL uses the listing default and an empty array explicitly clears all additional photos. |
 
 The gallery-aware admin publish and edit functions save changes with the listing in one transaction and check for concurrent photo edits. Demo camera and titanium design images are credited to [Apple Newsroom](https://www.apple.com/newsroom/2023/09/apple-unveils-iphone-15-pro-and-iphone-15-pro-max/).
+
+## Measured battery health in home collection
+
+For iPhone and iPad estimates, `price_appraisal.condition_answers.battery_health_pct`
+is an optional integer from 0 to 100. The measured-battery RPC stores the percentage
+and computes the existing `battery` pricing category atomically (90–100 healthy,
+80–89 reduced, 0–79 weak). Unavailable readings and Android estimates use the
+declared category alone. The collector's independent reading uses the existing
+`pickup_inspection.battery_health_pct` column. Existing records require no backfill.
+Install `appraisal_battery_health_20261124.sql` after the image-check migration.
+
+### Marketplace customer receipt and return withdrawal (25 November 2026)
+
+| Entity | Attribute | Type | Meaning |
+| --- | --- | --- | --- |
+| Orders | customer_received_at | timestamptz, nullable | First acknowledgement by the purchasing customer after recorded delivery. The existing completed_at continues to determine the return deadline. |
+| Return_Request | withdrawn_at | timestamptz, nullable | Time the owner withdrew a physical return while it was awaiting review. The status is withdrawn. |
+
+The original request, details and ID remain available for audit. A customer may submit a fresh return within the original seven-day window after withdrawing. One non-withdrawn request of each type is allowed per order. Acknowledgement and withdrawal do not issue refunds, spend a voucher or award points. Both RPCs require an active customer and check order ownership.

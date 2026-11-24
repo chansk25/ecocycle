@@ -99,30 +99,22 @@ void main() {
           final report = find.byKey(const Key('inspection-report'));
           final price = find.byKey(const Key('inspection-price'));
           await tester.ensureVisible(report);
-          await tester.enterText(report, 'Too short');
+          expect(find.text('Additional findings (optional)'), findsOneWidget);
+          await tester.enterText(report, 'Tiny mark');
           await tester.pumpAndSettle();
           expect(
-            find.text('Inspection findings: write at least 20 characters.'),
-            findsOneWidget,
+            tester.widget<TextFormField>(report).controller!.text,
+            'Tiny mark',
           );
-          final errorBottom = tester
+          final helperBottom = tester
               .getBottomLeft(
-                find.text('Inspection findings: write at least 20 characters.'),
+                find.text('Add anything the checks above do not cover.'),
               )
               .dy;
           final priceLabelTop = tester
               .getTopLeft(find.text('Final buyback offer (RM)'))
               .dy;
-          expect(priceLabelTop - errorBottom, greaterThanOrEqualTo(8));
-          await tester.enterText(
-            report,
-            'The screen has visible cracks along the lower right edge.',
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.text('Inspection findings: write at least 20 characters.'),
-            findsNothing,
-          );
+          expect(priceLabelTop - helperBottom, greaterThanOrEqualTo(8));
           await tester.ensureVisible(price);
           await tester.enterText(price, '0');
           await tester.pumpAndSettle();

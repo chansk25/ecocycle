@@ -152,6 +152,21 @@ Future<void> answerQuestion(
   String key,
   String choice,
 ) async {
+  if (key == 'battery') {
+    final field = find.byKey(const Key('battery-health-percent'));
+    await tester.scrollUntilVisible(
+      field,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(field, switch (choice) {
+      'Healthy' => '95',
+      'Reduced capacity' => '85',
+      _ => '75',
+    });
+    await tester.pumpAndSettle();
+    return;
+  }
   final option = find.descendant(
     of: find.byKey(Key('question-$key')),
     matching: find.widgetWithText(ChoiceChip, choice),
@@ -178,7 +193,88 @@ Future<void> answerAll(WidgetTester tester) async {
 Future<void> tapSubmit(WidgetTester tester) =>
     tapAfterScroll(tester, find.byKey(const Key('get-buyback-estimate')));
 
+class MixedCatalog extends FakeAppraisalStore {
+  @override
+  Future<List<AppraisalCatalogItem>> variants({
+    required String category,
+    required String brand,
+    required String model,
+  }) async => [
+    for (final (id, capacity) in [(3, '1TB'), (1, '256GB'), (2, '512GB')])
+      AppraisalCatalogItem(
+        referenceId: (brand == 'Apple' ? 10 : 20) + id,
+        category: category,
+        brand: brand,
+        model: model,
+        capacity: capacity,
+        tradeInReferenceRm: 1000,
+      ),
+  ];
+}
+
 void main() {
+  testWidgets(
+    'storage order, device-specific draft and unavailable battery reading',
+    (tester) async {
+      await showAppraisal(tester, MixedCatalog());
+      Future<void> brand(String name, String model) async {
+        await tapAfterScroll(tester, find.byKey(const Key('choose-brand')));
+        await tester.tap(find.text(name).last);
+        await tester.pumpAndSettle();
+        await tapAfterScroll(tester, find.widgetWithText(ListTile, model));
+      }
+
+      Future<void> storage(String value) async {
+        await tapAfterScroll(tester, find.widgetWithText(ChoiceChip, value));
+        await tapAfterScroll(
+          tester,
+          find.byKey(const Key('continue-condition')),
+        );
+      }
+
+      await brand('Apple', 'iPhone 12');
+      final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
+      expect(chips.map((c) => (c.label as Text).data), [
+        '256GB',
+        '512GB',
+        '1TB',
+      ]);
+      await storage('256GB');
+      await answerQuestion(tester, 'screen', 'Light scratches');
+      await answerQuestion(tester, 'battery', 'Healthy');
+      final field = find.byKey(const Key('battery-health-percent'));
+      await tester.enterText(field, '101');
+      await tester.pump();
+      expect(find.text('Enter a percentage from 0 to 100.'), findsOneWidget);
+      await tapAfterScroll(
+        tester,
+        find.text('Battery health reading unavailable'),
+      );
+      expect(field, findsNothing);
+      await tapAfterScroll(tester, find.widgetWithText(ChoiceChip, 'Weak'));
+      await tester.drag(find.byType(ListView).first, const Offset(0, 4000));
+      await tester.pumpAndSettle();
+      await tapAfterScroll(tester, find.byKey(const Key('appraisal-step-0')));
+      await storage('512GB');
+      expect(find.text('0 of 8 answered'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        field,
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.widget<TextFormField>(field).controller!.text, isEmpty);
+      await tester.drag(find.byType(ListView).first, const Offset(0, 4000));
+      await tester.pumpAndSettle();
+      await tapAfterScroll(tester, find.byKey(const Key('appraisal-step-0')));
+      await brand('Oppo', 'Reno 10 5G');
+      await storage('256GB');
+      await tapAfterScroll(tester, find.widgetWithText(ChoiceChip, 'Healthy'));
+      expect(field, findsNothing);
+      expect(find.text('Battery health reading unavailable'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('Appraisal record reads saved price and device relationship', () {
     final record = AppraisalRecord.fromMap({
       'appraisal_id': 'one',

@@ -15,6 +15,8 @@ import 'package:ecocycle/src/services/home_collection_store.dart';
 import 'package:ecocycle/src/services/collector_position_source.dart';
 import 'package:ecocycle/src/services/pickup_tracking_store.dart';
 import 'package:ecocycle/src/services/road_routing_service.dart';
+import 'package:ecocycle/src/theme/app_theme.dart';
+import 'package:ecocycle/src/widgets/app_widgets.dart' show EcoBottomNav;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -26,6 +28,7 @@ const taskId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 CollectionJob jobWithStatus(
   String status, {
   bool withPoint = false,
+  String deviceName = 'Apple iPhone 16 128GB',
 }) => CollectionJob.fromMap({
   'booking_id': bookingId,
   'customer_id': 'dddddddd-dddd-dddd-dddd-dddddddddddd',
@@ -39,7 +42,7 @@ CollectionJob jobWithStatus(
   'created_at': '2026-10-18T02:00:00Z',
   'customer_name': 'Customer A',
   'customer_phone': '0123456789',
-  'device_name': 'Apple iPhone 16 128GB',
+  'device_name': deviceName,
   'estimated_price': 788,
   'final_price': null,
   'pickup_task_id':
@@ -810,6 +813,61 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'collector nav limits touch feedback to the green icon pill (dark=$dark)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark ? AppTheme.dark : AppTheme.light,
+            home: CollectorShell(
+              collectionStore: FakeCollectionStore(jobWithStatus('assigned')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final nav = find.byType(EcoBottomNav);
+        final tabs = find.descendant(of: nav, matching: find.byType(InkWell));
+        expect(tabs, findsNWidgets(5));
+        for (final button in tester.widgetList<InkWell>(tabs)) {
+          expect(
+            button.overlayColor?.resolve({WidgetState.pressed}),
+            Colors.transparent,
+          );
+          expect(button.splashFactory, NoSplash.splashFactory);
+        }
+        Color? pillColor(int tab) {
+          final pill = tester.widget<AnimatedContainer>(
+            find.descendant(
+              of: tabs.at(tab),
+              matching: find.byType(AnimatedContainer),
+            ),
+          );
+          return (pill.decoration! as BoxDecoration).color;
+        }
+
+        final green = AppColors.green.withValues(alpha: 0.13);
+        expect(pillColor(1), Colors.transparent);
+        final routeLabel = find.descendant(
+          of: nav,
+          matching: find.text('Route'),
+        );
+        final touch = await tester.startGesture(tester.getCenter(routeLabel));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(pillColor(1), green);
+        await touch.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Scheduled stops'), findsOneWidget);
+        expect(pillColor(1), green);
+        expect(pillColor(0), Colors.transparent);
+      },
+    );
   }
 
   testWidgets('collector navigation opens the five designed work views', (

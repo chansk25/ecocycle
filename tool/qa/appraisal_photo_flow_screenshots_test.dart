@@ -80,9 +80,11 @@ void main() {
         await page.tapAfterScroll(tester, find.text('Add photo'));
         await photo.checkPhoto(tester);
         await page.tapSubmit(tester);
-        await tester.tap(find.text('Keep my answer and estimate'));
+        await tester.tap(find.text('Use my answer'));
         await tester.pumpAndSettle();
         await photo.rewindQuestionnaire(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('notice-dismiss')), findsNothing);
         expect(
           find.byKey(const Key('back-to-condition')).hitTestable(),
           findsOneWidget,

@@ -662,7 +662,8 @@ class _ListingEditorState extends State<_ListingEditor> {
                   ),
                 ],
               ),
-            DropdownButtonFormField<String>(
+            ecoSelectField<String>(
+              context,
               initialValue: _grade,
               decoration: const InputDecoration(labelText: 'Condition grade'),
               items: [
@@ -1396,15 +1397,60 @@ class _AdminOrderCard extends StatelessWidget {
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const Divider(height: 22),
-          if (order.recipient case final recipient?) ...[
-            Text(
-              recipient.name,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            SelectableText(recipient.phone),
-            Text('${order.deliveryAddress} · ${recipient.postcode}'),
-          ] else
-            Text('Deliver to: ${order.deliveryAddress}'),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final delivery = _OrderInfoBlock(
+                icon: Icons.location_on_outlined,
+                title: 'Deliver to',
+                children: [
+                  if (order.recipient case final recipient?) ...[
+                    Text(
+                      recipient.name,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    SelectableText(recipient.phone),
+                  ],
+                  Text(order.deliveryAddress),
+                  if (order.recipient case final recipient?
+                      when !order.deliveryAddress.contains(recipient.postcode))
+                    Text(recipient.postcode),
+                ],
+              );
+              final shipment = _OrderInfoBlock(
+                icon: Icons.local_shipping_outlined,
+                title: 'Outbound shipment',
+                children: [
+                  if (order.courierName != null) ...[
+                    Text(
+                      order.courierName!,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    SelectableText(
+                      order.trackingNo ?? 'Tracking pending',
+                      key: ValueKey('tracking-${order.orderId}'),
+                    ),
+                  ] else
+                    const Text('Awaiting shipment'),
+                  if (order.customerReceivedAt case final time?)
+                    Text('Customer confirmed receipt · ${formatDayTime(time)}'),
+                ],
+              );
+              if (constraints.maxWidth < 580) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [delivery, const SizedBox(height: 8), shipment],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: delivery),
+                  const SizedBox(width: 12),
+                  Expanded(child: shipment),
+                ],
+              );
+            },
+          ),
           if (order.readyToShip || order.status == 'shipped')
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -1415,15 +1461,7 @@ class _AdminOrderCard extends StatelessWidget {
                 style: TextStyle(color: context.colors.muted),
               ),
             ),
-          if (order.courierName != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                '${order.courierName} · ${order.trackingNo ?? '-'}',
-                key: ValueKey('tracking-${order.orderId}'),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
+          const SizedBox(height: 8),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: 10),
@@ -1520,6 +1558,46 @@ class _AdminOrderCard extends StatelessWidget {
 /// The theme's buttons fill the width; request actions sit side by side.
 final _compact = FilledButton.styleFrom(minimumSize: const Size(0, 46));
 
+class _OrderInfoBlock extends StatelessWidget {
+  const _OrderInfoBlock({
+    required this.icon,
+    required this.title,
+    required this.children,
+  });
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: context.colors.lineSoft.withValues(alpha: .45),
+      borderRadius: BorderRadius.circular(AppRadii.md),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 18, color: context.colors.greenDeep),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: context.colors.muted),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ...children,
+      ],
+    ),
+  );
+}
+
 class _RequestPanel extends StatelessWidget {
   final MarketplaceStore store;
   const _RequestPanel({
@@ -1548,7 +1626,7 @@ class _RequestPanel extends StatelessWidget {
     final color = switch (request.status) {
       'requested' => AppColors.amber,
       'approved' => AppColors.blue,
-      'rejected' => context.colors.muted,
+      'rejected' || 'withdrawn' => context.colors.muted,
       _ => AppColors.red,
     };
     return Container(
@@ -1589,7 +1667,14 @@ class _RequestPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text('"${request.details}"'),
+          const SizedBox(height: 6),
+          Text(
+            'Customer note',
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: context.colors.muted),
+          ),
+          SelectableText(request.details),
           const SizedBox(height: 4),
           Text(
             'Requested ${formatDayTime(request.requestedAt)}'

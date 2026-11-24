@@ -510,10 +510,10 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                 'Who changed what. Latest 300 entries, independent of the report period.',
             trailing: SizedBox(
               width: 190,
-              child: DropdownButtonFormField<String>(
+              child: ecoSelectField<String>(
+                context,
                 key: const Key('audit-filter'),
                 initialValue: _auditFilter,
-                isExpanded: true,
                 decoration: const InputDecoration(isDense: true),
                 items: [
                   for (final entry in auditFilters.entries)

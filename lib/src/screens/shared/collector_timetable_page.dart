@@ -279,10 +279,10 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
           if (widget.admin && _data != null)
             SizedBox(
               width: 220,
-              child: DropdownButtonFormField<String>(
+              child: ecoSelectField<String>(
+                context,
                 key: ValueKey('schedule-filter-$_collector'),
                 initialValue: _collector ?? '',
-                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Collector',
                   isDense: true,
@@ -418,7 +418,12 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
             ),
             const SizedBox(height: 14),
           ],
-          if (widget.admin)
+          if (widget.admin) ...[
+            const Text(
+              'Service area capacity · all collectors',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 12,
               runSpacing: 6,
@@ -441,6 +446,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
                   ),
               ],
             ),
+          ],
         ],
       ),
     ),

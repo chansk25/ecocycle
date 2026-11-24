@@ -367,10 +367,10 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
             ),
             if (data.accounts.isNotEmpty) ...[
               const SizedBox(height: 18),
-              DropdownButtonFormField<String>(
+              ecoSelectField<String>(
+                context,
                 key: ValueKey('demo-customer-${data.customerId}'),
                 initialValue: data.customerId,
-                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'View test account',
                 ),
@@ -464,10 +464,10 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
               ),
             ),
             const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
+            ecoSelectField<String>(
+              context,
               key: ValueKey('demo-bin-$selected'),
               initialValue: selected,
-              isExpanded: true,
               hint: const Text('Select Smart Bin'),
               decoration: const InputDecoration(),
               items: [
@@ -720,9 +720,9 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
                 'Choose a simulated item type. Accepted items earn the points set in the matching reward rule.',
               ),
               const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
+              ecoSelectField<String>(
+                context,
                 initialValue: item,
-                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Demo item'),
                 items: [
                   for (final option in smartBinDemoItems.entries)
@@ -739,10 +739,10 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
                       }),
               ),
               const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
+              ecoSelectField<String>(
+                context,
                 key: ValueKey('demo-rule-$item-$selectedRule'),
                 initialValue: selectedRule,
-                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Active Smart Bin reward rule',
                 ),

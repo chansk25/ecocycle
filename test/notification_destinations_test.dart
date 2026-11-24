@@ -190,6 +190,7 @@ void main() {
       );
       expect(find.text('Wipe started'), findsOneWidget);
       expect(find.text('Wipe completed'), findsOneWidget);
+      expect(find.text('Download certificate PDF'), findsOneWidget);
       expect(find.text('Certificate issued'), findsOneWidget);
     },
   );

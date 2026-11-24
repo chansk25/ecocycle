@@ -4,6 +4,7 @@ import '../../models/reward_voucher_data.dart';
 import '../../models/service_flow_data.dart' show formatDay;
 import '../../services/reward_voucher_store.dart';
 import '../../services/reward_store.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_widgets.dart';
 
@@ -12,9 +13,11 @@ class VoucherPickerPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.subtotalCents,
+    this.selectedId,
   });
   final RewardVoucherStore store;
   final int subtotalCents;
+  final String? selectedId;
   @override
   State<VoucherPickerPage> createState() => _VoucherPickerPageState();
 }
@@ -78,6 +81,17 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
     body: AppPage(
       onRefresh: () => load(restart: true),
       children: [
+        AmountRow(
+          label: 'Order subtotal',
+          value: 'RM ${(widget.subtotalCents / 100).toStringAsFixed(2)}',
+          emphasized: true,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Choose one voucher for this purchase.',
+          style: TextStyle(color: context.colors.muted),
+        ),
+        const SizedBox(height: 18),
         if (error != null) Text(error!),
         if (rows.isEmpty && !loading && error == null)
           const Text(
@@ -97,15 +111,53 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.confirmation_number_outlined,
+                        color: context.colors.green,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'RM ${(v.offer.discountCents / 100).toStringAsFixed(2)} off',
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(color: context.colors.greenDeep),
+                        ),
+                      ),
+                      if (widget.selectedId == v.redemptionId)
+                        const Icon(
+                          Icons.check_circle_outline,
+                          semanticLabel: 'Selected',
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   Text(
                     v.offer.title,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
+                  const SizedBox(height: 4),
                   Text(
                     'Minimum order RM ${(v.offer.minimumSpendCents / 100).toStringAsFixed(2)}',
                   ),
-                  Text(v.offer.terms),
-                  Text('Expires ${formatDay(v.expiresAt.toLocal())}'),
+                  Text(
+                    'Expires ${formatDay(v.expiresAt.toLocal())}',
+                    style: TextStyle(color: context.colors.muted),
+                  ),
+                  if (v.offer.terms.isNotEmpty)
+                    ExpansionTile(
+                      key: PageStorageKey(v.redemptionId),
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('Voucher terms'),
+                      expandedAlignment: Alignment.centerLeft,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(v.offer.terms),
+                        ),
+                      ],
+                    ),
                   const SizedBox(height: 8),
                   if (v.checkoutRestriction(widget.subtotalCents)
                       case final reason?)
@@ -116,7 +168,7 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
                       ),
                     )
                   else
-                    TextButton.icon(
+                    FilledButton.tonalIcon(
                       onPressed: () => Navigator.pop(context, v),
                       icon: const Icon(Icons.local_offer_outlined),
                       label: const Text('Use voucher'),
@@ -128,7 +180,7 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
         if (loading) const Center(child: AppLoadingIndicator()),
         if (more || error != null)
           TextButton(
-            onPressed: loading ? null : load,
+            onPressed: loading || changedAccount ? null : load,
             child: Text(error != null ? 'Retry' : 'More vouchers'),
           ),
       ],

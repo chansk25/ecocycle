@@ -351,9 +351,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     ),
                   if (free.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
+                    ecoSelectField<String>(
+                      context,
                       initialValue: selected,
-                      isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'Available collector',
                         prefixIcon: selected == null
@@ -638,7 +638,8 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                     ),
                   if (canResolve) ...[
                     const Divider(height: 24),
-                    DropdownButtonFormField<String>(
+                    ecoSelectField<String>(
+                      context,
                       initialValue: finding,
                       decoration: const InputDecoration(labelText: 'Finding'),
                       items: [

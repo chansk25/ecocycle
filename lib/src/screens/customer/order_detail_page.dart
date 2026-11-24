@@ -1,3 +1,4 @@
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/parcel_progress.dart';
 import '../../widgets/return_parcel.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -152,6 +153,42 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   void _message(String text) => AppNotice.show(context, text);
 
+  Future<void> _customerAction({ReturnRequest? withdraw}) async {
+    if (_sending || _refreshing) return;
+    final accepted = await showEcoConfirmation(
+      context: context,
+      title: withdraw == null
+          ? 'Have you received your order?'
+          : 'Withdraw this return?',
+      target: orderRef(_order.orderId),
+      message: withdraw == null
+          ? 'Confirm after you have the parcel. Your original return deadline still applies.'
+          : 'EcoCycle will stop reviewing this request. You can apply again within the original return window.',
+      confirmLabel: withdraw == null ? 'Confirm receipt' : 'Withdraw return',
+      destructive: withdraw != null,
+    );
+    if (accepted != true || !mounted || _sending || _refreshing) return;
+    setState(() => _sending = true);
+    late String message;
+    try {
+      if (withdraw == null) {
+        await _store.acknowledgeDelivery(_order.orderId);
+        message = 'Receipt confirmed.';
+      } else {
+        await _store.withdrawReturn(withdraw.returnId);
+        message = 'Return request withdrawn.';
+      }
+      widget.onChanged?.call();
+    } catch (error) {
+      message = marketplaceErrorMessage(error);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    if (!mounted) return;
+    await _refreshOrder();
+    if (mounted) _message(message);
+  }
+
   Future<void> _request(String type) async {
     final result = await showEcoDialog<(String, String)>(
       context: context,
@@ -234,11 +271,30 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             const SizedBox(height: 12),
             _TrackingCard(order: order),
           ],
+          if (order.customerReceivedAt case final time?) ...[
+            const SizedBox(height: 10),
+            InfoRow(
+              label: 'Receipt confirmed by you',
+              value: formatDayTime(time),
+            ),
+          ] else if (delivered != null && order.isPaid) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: _sending || _refreshing
+                  ? null
+                  : () => _customerAction(),
+              icon: const Icon(Icons.inventory_2_outlined),
+              label: const Text('I have received my order'),
+            ),
+          ],
           if (request != null) ...[
             const SizedBox(height: 12),
             _RequestStatusCard(
               request: request,
               store: () => _store,
+              onWithdraw: _sending || _refreshing
+                  ? null
+                  : () => _customerAction(withdraw: request),
               onChanged: () async {
                 await _refreshOrder();
                 widget.onChanged?.call();
@@ -513,21 +569,25 @@ class _RequestStatusCard extends StatelessWidget {
     required this.request,
     required this.store,
     required this.onChanged,
+    required this.onWithdraw,
   });
   final MarketplaceStore Function() store;
   final VoidCallback onChanged;
+  final VoidCallback? onWithdraw;
 
   final ReturnRequest request;
 
   @override
   Widget build(BuildContext context) {
     final color = switch (request.status) {
+      'withdrawn' => context.colors.muted,
       'requested' => AppColors.amber,
       'approved' => AppColors.blue,
       'rejected' => AppColors.red,
       _ => AppColors.green,
     };
     final next = switch (request.status) {
+      'withdrawn' => 'You withdrew this return before review.',
       'requested' => 'EcoCycle will review it and reply in your notifications.',
       'approved' => switch (request.refundState) {
         'failed' || 'error' || 'requires_action' || 'canceled' =>
@@ -598,6 +658,14 @@ class _RequestStatusCard extends StatelessWidget {
             InfoRow(label: 'Refund reference', value: request.refundRef!),
           const SizedBox(height: 6),
           Text(next, style: const TextStyle(height: 1.35)),
+          if (!request.isCancel && request.status == 'requested') ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: onWithdraw,
+              icon: const Icon(Icons.undo),
+              label: const Text('Withdraw return request'),
+            ),
+          ],
           ReturnParcelDetails(
             request: request,
             store: store,
@@ -665,10 +733,10 @@ class _ReturnRequestDialogState extends State<_ReturnRequestDialog> {
               style: TextStyle(color: context.colors.muted, height: 1.35),
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
+            ecoSelectField<String>(
+              context,
               key: const Key('return-reason'),
               initialValue: _reason,
-              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Reason'),
               items: [
                 for (final entry in reasons)

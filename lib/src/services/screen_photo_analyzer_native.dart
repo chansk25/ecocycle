@@ -9,6 +9,7 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../models/screen_photo_check.dart';
 import 'screen_photo_analyzer.dart';
+import 'screen_photo_quality.dart';
 
 ScreenPhotoAnalyzer createAnalyzer() => _MobileScreenPhotoAnalyzer();
 
@@ -151,11 +152,18 @@ ScreenPhotoResult _inferPhoto(
         score.isFinite ? score : null,
       );
     }
+    if (prediction == 'cracked' && hasScreenGlare(sized)) {
+      return result(
+        'inconclusive',
+        'A bright reflection obscures the screen. Scratches and cracks can look alike. '
+            'Retake the photo without flash or use your own screen assessment.',
+      );
+    }
     return result(
       prediction,
       prediction == 'cracked'
-          ? 'The photo may show screen cracks. Reflections or a cracked screen '
-                'protector can look similar. Please check your answer.'
+          ? 'Lines in the photo may be cracks, scratches or marks on a screen protector. '
+                'Check the glass before choosing your answer.'
           : 'No obvious crack was detected in this photo. This does not confirm '
                 'the absence of damage or that the display works.',
       score,

@@ -553,7 +553,8 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
           ),
         ),
         const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
+        ecoSelectField<String>(
+          context,
           initialValue: _slot,
           decoration: const InputDecoration(labelText: 'Pickup time'),
           items: [

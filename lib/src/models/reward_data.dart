@@ -60,6 +60,12 @@ class RewardTransaction {
       idempotencyKey;
   final String? sourceId, ruleId, reversesTransactionId, actorUserId, reason;
   final int points, balanceAfter;
+  String get activityLabel {
+    if (reversesTransactionId != null) return 'Points reversed';
+    if (transactionType == 'adjust') return 'Points adjustment';
+    return rewardSourceLabel(sourceType);
+  }
+
   final DateTime createdAt;
   // Admin-only fields are absent from customer responses, not empty evidence.
   final Map<String, dynamic>? calculationBreakdown;

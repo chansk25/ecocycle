@@ -191,12 +191,20 @@ class SupabaseAppraisalStore implements AppraisalStore {
               ),
             );
       }
+      final params = _quoteParams(submission);
+      final percent = submission.answers.batteryHealthPct;
+      if (percent != null) {
+        params.remove('p_battery');
+        params['p_battery_health_pct'] = percent;
+      }
       final id = await _client.rpc(
-        check == null
+        percent != null
+            ? 'create_measured_battery_appraisal'
+            : check == null
             ? 'create_customer_appraisal_v2'
             : 'create_customer_appraisal_with_image_check',
         params: {
-          ..._quoteParams(submission),
+          ...params,
           'p_image_path': path,
           if (check != null) 'p_image_check': check.toJson(),
         },
@@ -260,6 +268,12 @@ String appraisalErrorMessage(Object error) {
   }
   if (error is PostgrestException) {
     if (error.code == 'PGRST202') {
+      if (error.message.contains('create_measured_battery_appraisal')) {
+        return setupMessage(
+          'Battery health estimates',
+          'appraisal_battery_health_20261124.sql',
+        );
+      }
       if (error.message.contains(
         'create_customer_appraisal_with_image_check',
       )) {

@@ -491,6 +491,54 @@ void main() {
     expect(find.text('BK-BOOKING-'), findsOneWidget);
   });
 
+  testWidgets('DuitNow stays on one line on a narrow phone with large text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(1.4)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: BookingPage(
+            active: true,
+            requestedQuote: quote,
+            accountStore: _MemoryAccountStore(),
+            appraisalStore: _MemoryAppraisalStore(),
+            bookingStore: _MemoryBookingStore(),
+            onBooked: (_) {},
+            onOpenProfile: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = Scrollable.of(
+      tester.element(find.text('Arrange pickup')),
+    ).position;
+    for (var i = 0; i < 24 && find.text('DuitNow').evaluate().isEmpty; i++) {
+      list.jumpTo((list.pixels + 250).clamp(0.0, list.maxScrollExtent));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('DuitNow'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DuitNow'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.text('DuitNow')).height,
+      tester.getSize(find.text('Cash')).height,
+    );
+    expect(find.byKey(const Key('payout-account')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('Booking needs data wipe consent and valid payout details', (
     tester,
   ) async {

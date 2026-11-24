@@ -67,6 +67,10 @@ void main() {
       );
       await t.pumpAndSettle();
       await fixture.fillInspection(t);
+      await show(t, find.byKey(const ValueKey('inspection-field-screen')));
+      await snap(t, '$mode-inspection-choices');
+      await show(t, find.text('Inspection report'));
+      await snap(t, '$mode-inspection-summary');
       await fixture.inspectionSelect(t, 'battery', 'Weak');
       await t.pumpAndSettle();
       await fixture.inspectionTap(t, find.text('Price explanation'));

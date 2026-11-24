@@ -140,8 +140,21 @@ Future<void> inspectionSelect(
   String key,
   String label,
 ) async {
-  await inspectionTap(tester, find.byKey(ValueKey('inspection-field-$key')));
-  await inspectionTap(tester, find.text(label).last);
+  if (key == 'battery' &&
+      find.byKey(const Key('battery-health-percent')).evaluate().isNotEmpty) {
+    final field = find.byKey(const Key('battery-health-percent'));
+    await Scrollable.ensureVisible(tester.element(field), alignment: .5);
+    await tester.enterText(field, label == 'Healthy' ? '95' : '75');
+    await tester.pump();
+    return;
+  }
+  await inspectionTap(
+    tester,
+    find.descendant(
+      of: find.byKey(ValueKey('inspection-field-$key')),
+      matching: find.widgetWithText(ChoiceChip, label),
+    ),
+  );
 }
 
 Future<void> fillInspection(WidgetTester tester) async {
@@ -167,6 +180,7 @@ Future<void> mountInspection(
   PriceInspectionStore store, {
   InspectionAnalyzer? analyzer,
   bool dark = true,
+  String deviceName = "Apple iPhone 16 128GB",
   double scale = 1,
 }) async {
   tester.view.physicalSize = const Size(390, 900);
@@ -181,7 +195,7 @@ Future<void> mountInspection(
         child: child!,
       ),
       home: OnsiteInspectionPage(
-        job: jobs.jobWithStatus('arrived'),
+        job: jobs.jobWithStatus('arrived', deviceName: deviceName),
         store: store,
         chooseProof: () async => onsitePhoto,
         photoAnalyzer: analyzer ?? InspectionAnalyzer(),
@@ -192,6 +206,20 @@ Future<void> mountInspection(
 }
 
 void main() {
+  testWidgets('Android inspection shows qualitative condition only', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await mountInspection(
+      tester,
+      PriceInspectionStore(),
+      deviceName: 'Honor 400 Pro 256GB',
+    );
+    await inspectionSelect(tester, 'battery', 'Reduced capacity');
+    expect(find.byKey(const Key('battery-health-percent')), findsNothing);
+    expect(find.text('Battery health reading unavailable'), findsNothing);
+  });
   tearDown(() {
     TestWidgetsFlutterBinding.instance.platformDispatcher.clearAllTestValues();
   });
@@ -247,6 +275,9 @@ void main() {
       await inspectionTap(tester, find.text('Send offer'));
       expect(store.submissions, hasLength(1));
       final s = store.submissions.single;
+      expect(s.report, contains('Screen: Flawless'));
+      expect(s.report, contains('Battery: Healthy (95%)'));
+      expect(s.report, contains('Collector notes: The screen was checked'));
       expect(s.proposedPrice, 900);
       expect(s.previewToken, 'token-1');
       expect(s.priceAdjustmentReason, contains('Connector'));
@@ -258,6 +289,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'collector submits questionnaire findings without additional notes',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = PriceInspectionStore();
+      await mountInspection(tester, store);
+      await fillInspection(tester);
+      await inspectionSelect(tester, 'screen', 'Cracked');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await inspectionTap(tester, find.text('Add screen photo'));
+      await inspectionTap(tester, find.text('Send offer to customer'));
+      await inspectionTap(tester, find.text('Send offer'));
+      final report = store.submissions.single.report;
+      expect(report, contains('Screen: Cracked'));
+      expect(report, isNot(contains('Collector notes:')));
+    },
+  );
   testWidgets('late price response cannot overwrite newer answers', (
     tester,
   ) async {
@@ -266,6 +316,16 @@ void main() {
     final store = PriceInspectionStore();
     await mountInspection(tester, store);
     await fillInspection(tester);
+    final notes = find.byKey(const Key('inspection-report'));
+    await tester.enterText(notes, 'Checked at the doorstep.');
+    await inspectionSelect(tester, 'screen', 'Light scratches');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Screen: Light scratches'), findsOneWidget);
+    expect(
+      tester.widget<TextFormField>(notes).controller!.text,
+      'Checked at the doorstep.',
+    );
     final slow = Completer<InspectionPricePreview>();
     store.onPreview = (a) async =>
         a['battery'] == 'weak' ? slow.future : store.price(a);

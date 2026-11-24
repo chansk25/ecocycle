@@ -385,10 +385,10 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
                 ),
               ),
           ] else ...[
-            DropdownButtonFormField<String>(
+            ecoSelectField<String>(
+              context,
               key: ValueKey('planning-collector-$collectorId'),
               initialValue: collectorId,
-              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Collector'),
               items: [
                 for (final c in widget.collectors)
@@ -794,10 +794,10 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
       ],
     ),
   );
-  Widget _areaChoice() => DropdownButtonFormField<String>(
+  Widget _areaChoice() => ecoSelectField<String>(
+    context,
     key: ValueKey('planning-area-$areaId-$tab'),
     initialValue: areaId,
-    isExpanded: true,
     decoration: const InputDecoration(labelText: 'Service area'),
     items: [
       for (final a in data!.areas)

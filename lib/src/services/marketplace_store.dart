@@ -86,6 +86,8 @@ abstract class MarketplaceStore {
     DateTime deliveredAt,
     String basis,
   );
+  Future<void> acknowledgeDelivery(String orderId);
+  Future<void> withdrawReturn(String returnId);
   Future<void> requestReturn(String orderId, String reasonCode, String details);
   Future<String> cancelPaidOrder(String orderId, String reason);
   Future<void> issueReturnInstructions(
@@ -118,11 +120,24 @@ abstract interface class CheckoutReviewStore {
   Future<String> checkPayment(String checkoutId, {String? sessionId});
 }
 
+abstract interface class MarketplaceAccountSource {
+  String? get cartOwner;
+  Stream<String?> get cartOwnerChanges;
+}
+
 class SupabaseMarketplaceStore
-    implements MarketplaceStore, CheckoutReviewStore {
+    implements MarketplaceStore, CheckoutReviewStore, MarketplaceAccountSource {
   const SupabaseMarketplaceStore(this.client);
 
   final SupabaseClient client;
+
+  @override
+  String? get cartOwner => client.auth.currentUser?.id;
+
+  @override
+  Stream<String?> get cartOwnerChanges => client.auth.onAuthStateChange
+      .map((event) => event.session?.user.id)
+      .distinct();
 
   @override
   Future<List<Map<String, dynamic>>> reviewQueue() async {
@@ -561,6 +576,24 @@ class SupabaseMarketplaceStore
         'p_expected_courier': order.courierName,
         'p_expected_tracking': order.trackingNo,
       },
+    );
+  }
+
+  @override
+  Future<void> acknowledgeDelivery(String orderId) async {
+    _userId;
+    await client.rpc(
+      'customer_acknowledge_delivery',
+      params: {'p_order_id': orderId},
+    );
+  }
+
+  @override
+  Future<void> withdrawReturn(String returnId) async {
+    _userId;
+    await client.rpc(
+      'customer_withdraw_return',
+      params: {'p_return_id': returnId},
     );
   }
 
