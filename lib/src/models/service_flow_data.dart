@@ -70,7 +70,11 @@ bool quoteExpired(DateTime appraisedAt, {DateTime? now}) =>
 
 enum PayoutMethod {
   cash('cash', 'Cash on collection', 'The collector pays you after you accept'),
-  duitnow('duitnow', 'DuitNow transfer', 'Sent to your phone number or NRIC'),
+  duitnow(
+    'duitnow',
+    'DuitNow transfer',
+    'Transferred to your registered DuitNow ID',
+  ),
   bankTransfer(
     'bank_transfer',
     'Bank transfer',

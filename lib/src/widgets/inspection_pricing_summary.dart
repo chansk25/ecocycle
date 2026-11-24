@@ -15,10 +15,12 @@ class InspectionPricingSummary extends StatelessWidget {
     required this.originalAnswers,
     required this.answers,
     this.adjustmentReason,
+    this.batteryHealthPct,
   });
   final double price;
   final Map<String, dynamic> snapshot, breakdown, originalAnswers, answers;
   final String? adjustmentReason;
+  final int? batteryHealthPct;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +28,9 @@ class InspectionPricingSummary extends StatelessWidget {
     final components = Map<String, dynamic>.from(
       breakdown['components'] as Map? ?? {},
     );
+    final customerPercent = originalAnswers['battery_health_pct'];
+    final compareBattery =
+        customerPercent is int && customerPercent != batteryHealthPct;
     final changes = inspectionConditionLabels.entries.where((e) {
       if (!originalAnswers.containsKey(e.key)) return false;
       final a = originalAnswers[e.key], b = answers[e.key];
@@ -98,11 +103,18 @@ class InspectionPricingSummary extends StatelessWidget {
           if (originalAnswers.isNotEmpty) ...[
             const Divider(height: 24),
             Text(
-              changes.isEmpty
+              changes.isEmpty && !compareBattery
                   ? 'No condition changes from the customer answers.'
                   : 'Changes found during inspection',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
+            if (compareBattery)
+              InfoRow(
+                label: 'Battery health',
+                value:
+                    'Customer: $customerPercent%\nInspection: '
+                    '${batteryHealthPct == null ? "Reading unavailable" : "$batteryHealthPct%"}',
+              ),
             for (final change in changes)
               InfoRow(
                 label: change.value,

@@ -315,6 +315,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             snapshot: review.pricingSnapshot,
             breakdown: review.calculationBreakdown,
             originalAnswers: review.originalAnswers,
+            batteryHealthPct: review.batteryHealthPct,
             answers: review.conditionAnswers,
             adjustmentReason: review.priceAdjustmentReason,
           ),

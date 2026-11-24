@@ -9,6 +9,32 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'motion.dart';
 
+/// Keep the native keyboard, focus and Form behavior for longer option lists.
+DropdownButtonFormField<T> ecoSelectField<T>(
+  BuildContext context, {
+  Key? key,
+  T? initialValue,
+  required InputDecoration decoration,
+  required List<DropdownMenuItem<T>> items,
+  required ValueChanged<T?>? onChanged,
+  FormFieldValidator<T>? validator,
+  Widget? hint,
+}) => DropdownButtonFormField<T>(
+  key: key,
+  initialValue: initialValue,
+  decoration: decoration,
+  items: items,
+  onChanged: onChanged,
+  validator: validator,
+  hint: hint,
+  isExpanded: true,
+  borderRadius: BorderRadius.circular(AppRadii.md),
+  menuMaxHeight: 320,
+  elevation: 4,
+  dropdownColor: context.colors.panel,
+  icon: Icon(Icons.expand_more_rounded, color: context.colors.muted),
+);
+
 class AppPage extends StatelessWidget {
   const AppPage({
     super.key,
@@ -165,7 +191,6 @@ class _NavButton extends StatefulWidget {
     required this.active,
     required this.activeColor,
     required this.onTap,
-    this.compactFeedback = false,
     this.hasUpdate = false,
   });
 
@@ -174,7 +199,7 @@ class _NavButton extends StatefulWidget {
   final Color activeColor;
   final VoidCallback onTap;
 
-  final bool compactFeedback, hasUpdate;
+  final bool hasUpdate;
   @override
   State<_NavButton> createState() => _NavButtonState();
 }
@@ -187,9 +212,7 @@ class _NavButtonState extends State<_NavButton> {
     final item = widget.item,
         active = widget.active,
         activeColor = widget.activeColor;
-    final emphasized =
-        active ||
-        (widget.compactFeedback && (_pressed || _hovered || _focused));
+    final emphasized = active || _pressed || _hovered || _focused;
     final duration = AppMotion.of(context, AppMotion.medium);
     final color = active
         ? context.colors.tone(activeColor)
@@ -204,24 +227,16 @@ class _NavButtonState extends State<_NavButton> {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onTap,
-          overlayColor: widget.compactFeedback
-              ? const WidgetStatePropertyAll(Colors.transparent)
-              : null,
-          splashFactory: widget.compactFeedback ? NoSplash.splashFactory : null,
-          onHighlightChanged: widget.compactFeedback
-              ? (v) => setState(() => _pressed = v)
-              : null,
-          onHover: widget.compactFeedback
-              ? (v) => setState(() => _hovered = v)
-              : null,
-          onFocusChange: widget.compactFeedback
-              ? (v) => setState(
-                  () => _focused =
-                      v &&
-                      FocusManager.instance.highlightMode ==
-                          FocusHighlightMode.traditional,
-                )
-              : null,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          onHighlightChanged: (v) => setState(() => _pressed = v),
+          onHover: (v) => setState(() => _hovered = v),
+          onFocusChange: (v) => setState(
+            () => _focused =
+                v &&
+                FocusManager.instance.highlightMode ==
+                    FocusHighlightMode.traditional,
+          ),
           borderRadius: BorderRadius.circular(AppRadii.md),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -413,7 +428,6 @@ class EcoPrimaryBottomNav extends StatelessWidget {
                       child: _NavButton(
                         item: items[index],
                         active: index == selectedIndex,
-                        compactFeedback: true,
                         hasUpdate: updatedTabs.contains(index),
                         activeColor: activeColor,
                         onTap: () => onSelected(index),

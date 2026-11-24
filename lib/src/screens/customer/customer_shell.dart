@@ -248,6 +248,7 @@ class _CustomerShellState extends State<CustomerShell> {
               MaterialPage<void>(
                 child: MarketplacePage(
                   active: index == 1,
+                  rewardStore: widget.rewardStore,
                   onDetailChanged: (visible) {
                     if (mounted && visible != _marketDetailVisible) {
                       setState(() => _marketDetailVisible = visible);

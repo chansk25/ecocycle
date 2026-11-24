@@ -250,10 +250,10 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
+        ecoSelectField<String>(
+          context,
           key: const Key('notice-subsystem'),
           initialValue: _subsystem,
-          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Subsystem'),
           items: [
             for (final entry in announcementSubsystems.entries)
@@ -263,10 +263,10 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
               setState(() => _subsystem = value ?? _subsystem),
         ),
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
+        ecoSelectField<String>(
+          context,
           key: const Key('notice-audience'),
           initialValue: _audience,
-          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Audience'),
           items: [
             for (final entry in announcementAudiences.entries)

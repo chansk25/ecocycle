@@ -766,6 +766,50 @@ void main() {
   );
 
   testWidgets(
+    'a previously missing charger appears in history on refresh with its original date',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(440, 1650);
+      addTearDown(tester.view.reset);
+      final visit = store.time.subtract(const Duration(hours: 1));
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(visit, status: 'used', category: 'phone_charger'),
+        'closed_at': visit.toIso8601String(),
+      });
+      store.station = const DisposalStationState(StationStage.trayOpened);
+      await open(tester);
+      expect(find.byType(DisposalHistoryCard), findsNothing);
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(visit),
+          'item_type': 'phone_charger',
+          'disposal_status': 'accepted',
+          'verified_at': visit.toIso8601String(),
+        }),
+      ];
+      store.events.add(null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      final row = find.byType(DisposalHistoryCard);
+      expect(
+        find.descendant(of: row, matching: find.text('Phone charger')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('Accepted')),
+        findsOneWidget,
+      );
+      expect(tester.widget<DisposalHistoryCard>(row).record.disposedAt, visit);
+      expectFreshDraft(tester);
+      await openHistoryDetails(tester);
+      expect(find.text('Phone charger'), findsOneWidget);
+      expect(find.text('Accepted'), findsOneWidget);
+      expect(find.text('+100 points'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'a mouse completed while on another tab returns in history only',
     (tester) async {
       tester.view.devicePixelRatio = 1;

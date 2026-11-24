@@ -20,6 +20,44 @@ void main() {
     offers = MemoryAdminOfferStore(store)..catalogue = [];
   });
   tearDown(() => store.close());
+  for (final (source, sourceLabel, original, title) in [
+    (
+      'smart_bin_disposal',
+      'Smart Bin disposal',
+      'original-earn',
+      'Points reversed',
+    ),
+    (
+      'marketplace_order',
+      'Marketplace',
+      'original-purchase',
+      'Points reversed',
+    ),
+    ('smart_bin_disposal', 'Smart Bin disposal', null, 'Points adjustment'),
+  ]) {
+    testWidgets('$title shows $source as context for a debit', (tester) async {
+      final tx = RewardTransaction.fromMap({
+        ...transactionRow(1, source: source),
+        'transaction_type': 'adjust',
+        'points': -100,
+        'reverses_transaction_id': original,
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RewardTransactionCard(transaction: tx, store: store),
+          ),
+        ),
+      );
+      expect(find.text(title), findsOneWidget);
+      expect(find.textContaining('$sourceLabel · '), findsOneWidget);
+      expect(find.text('-100'), findsOneWidget);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text('Source'), findsOneWidget);
+      expect(find.text(sourceLabel), findsOneWidget);
+    });
+  }
   Future<void> open(
     WidgetTester tester, {
     bool admin = false,

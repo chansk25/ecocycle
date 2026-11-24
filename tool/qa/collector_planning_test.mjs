@@ -94,6 +94,16 @@ try{
   const {request,preview}=await plan();await save(a,[slots[1]]);
   await rejects(()=>rpc('admin_plan_collector_schedule',{p_request:request,p_publish:true,p_preview_token:preview.preview_token}),/Preview again/);
  });
+ await test('second collector adds a customer place only after publishing that area and slot',async()=>{
+  const capacity=async()=>{await actor(ids.customer);const rows=await rpc('pickup_slot_availability_at',{p_date:date,p_lat:2.51,p_lng:102.82});return rows.map(row=>row.capacity);};
+  await save(a,slots,date,area2);
+  assert.deepEqual(await capacity(),[1,1,1,1]);
+  const {request,preview}=await plan(b,[slots[1]],date,area2);
+  assert.deepEqual(await capacity(),[1,1,1,1]);
+  await actor(ids.admin);
+  await rpc('admin_plan_collector_schedule',{p_request:request,p_publish:true,p_preview_token:preview.preview_token});
+  assert.deepEqual(await capacity(),[1,2,1,1]);
+ });
  await test('capacity follows map area; wrong area capacity cannot be borrowed',async()=>{
   await save(a,slots,date,area2);await actor(ids.customer);
   const rows=await rpc('pickup_slot_availability_at',{p_date:date,p_lat:3.15,p_lng:101.7});assert.equal(rows[0].capacity,0);assert.equal(rows[0].reason,'No service scheduled');

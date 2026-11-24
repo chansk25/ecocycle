@@ -455,7 +455,8 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                 ),
                 const SizedBox(height: 16),
                 SurfaceCard(
-                  child: DropdownButtonFormField<String>(
+                  child: ecoSelectField<String>(
+                    context,
                     initialValue: _preferredContact,
                     decoration: const InputDecoration(
                       labelText: 'Preferred contact',

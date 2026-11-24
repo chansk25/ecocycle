@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../models/home_collection_data.dart';
 import '../../models/service_flow_data.dart';
@@ -23,29 +23,103 @@ class HandoverVerificationPanel extends StatefulWidget {
     required this.job,
     required this.store,
     required this.onVerified,
-    this.takePhoto,
   });
 
   final CollectionJob job;
   final HomeCollectionStore store;
   final ValueChanged<HandoverResult> onVerified;
 
-  /// Photo source for scanning the customer's QR code; the camera by default.
-  final Future<Uint8List?> Function()? takePhoto;
-
   @override
   State<HandoverVerificationPanel> createState() =>
       _HandoverVerificationPanelState();
 }
 
-Future<Uint8List?> _cameraPhoto() async {
-  final picked = await ImagePicker().pickImage(
-    source: ImageSource.camera,
-    maxWidth: 1600,
-    maxHeight: 1600,
-    imageQuality: 85,
+class HandoverScanner extends StatefulWidget {
+  const HandoverScanner({super.key, required this.bookingId});
+  final String bookingId;
+
+  @override
+  State<HandoverScanner> createState() => _HandoverScannerState();
+}
+
+class _HandoverScannerState extends State<HandoverScanner> {
+  bool _finished = false;
+  String? _message;
+
+  void _detect(BarcodeCapture capture) {
+    if (!mounted || _finished || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    String? problem;
+    for (final barcode in capture.barcodes) {
+      final payload = barcode.rawValue;
+      if (barcode.format != BarcodeFormat.qrCode || payload == null) continue;
+      try {
+        final code = handoverCodeFromQr(payload, widget.bookingId);
+        _finished = true;
+        Navigator.of(context).pop(code);
+        return;
+      } on FormatException catch (error) {
+        problem = error.message;
+      }
+    }
+    if (problem != null && _message != problem) {
+      setState(() => _message = problem);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Scan handover QR')),
+    body: SafeArea(
+      child: Column(
+        children: [
+          Expanded(
+            child: MobileScanner(
+              onDetect: _detect,
+              errorBuilder: (context, error) => ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      error.errorCode == MobileScannerErrorCode.permissionDenied
+                          ? 'Allow camera access in Settings, or enter the six-digit code below.'
+                          : 'Camera unavailable. Enter the six-digit code instead.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _message ??
+                        'Point the camera at the QR in the customer’s Activity page.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Enter code manually'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
   );
-  return picked?.readAsBytes();
 }
 
 class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
@@ -63,11 +137,21 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
       _error = null;
     });
     try {
-      final bytes = await (widget.takePhoto ?? _cameraPhoto)();
-      if (bytes == null || !mounted) return;
-      final payload = await decodeQrPhoto(bytes);
-      final code = handoverCodeFromQr(payload, widget.job.bookingId);
-      if (!mounted) return;
+      if (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.windows ||
+              defaultTargetPlatform == TargetPlatform.linux)) {
+        setState(
+          () => _error =
+              'Live scanning is available on a phone or in a supported browser. Enter the six-digit code here.',
+        );
+        return;
+      }
+      final code = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => HandoverScanner(bookingId: widget.job.bookingId),
+        ),
+      );
+      if (!mounted || code == null) return;
       _code.text = code;
       setState(() => _scanned = true);
     } on FormatException catch (error) {
@@ -245,8 +329,10 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
           maxLength: 40,
           textCapitalization: TextCapitalization.characters,
           decoration: const InputDecoration(
-            labelText: 'Device serial number or IMEI',
-            helperText: 'Settings › About, or dial *#06# on a phone.',
+            labelText: 'Serial / IMEI',
+            helperText:
+                'Copy the S/N or IMEI from Settings › About. Check every character against the device before verifying.',
+            helperMaxLines: 4,
             prefixIcon: Icon(AppIcons.idCard),
             counterText: '',
           ),

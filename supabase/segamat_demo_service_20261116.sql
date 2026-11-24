@@ -13,9 +13,11 @@ begin
    where lower(p.email)='chansoonkit1225@gmail.com' and p.role='collector' and p.status='active' and p.deleted_at is null;
  perform set_config('request.jwt.claim.sub',owner_id::text,true);
  perform set_config('request.jwt.claim.role','authenticated',true);
- select service_area_id into area_value from public.collection_service_area where name='Segamat town & surroundings (FYP)';
+ select service_area_id into area_value from public.collection_service_area
+   where name in ('Segamat town & surroundings','Segamat town & surroundings (FYP)')
+   order by (name='Segamat town & surroundings') desc limit 1;
  area_value:=public.admin_save_collection_area(jsonb_build_object(
-   'service_area_id',area_value,'name','Segamat town & surroundings (FYP)',
+   'service_area_id',area_value,'name','Segamat town & surroundings',
    'latitude',2.4656793,'longitude',102.9013747,'radius_km',10,'is_active',true));
  perform public.admin_save_schedule_template(jsonb_build_object(
    'collector_id',collector_value,'service_area_id',area_value,

@@ -7,6 +7,9 @@ export async function returnTrackingScenarios({db,q,scalar,actor,rejects,test,ro
   await actor();
   const migration=await readFile(new URL('supabase/marketplace_return_tracking_20261124.sql',root),'utf8');
   await db.exec(migration);await db.exec(migration);
+  const actions = await readFile(new URL('supabase/marketplace_customer_actions_20261125.sql',root),'utf8');
+  await db.exec(actions);
+  await db.exec(actions);
   const address='EcoCycle QA Returns, 16 Jalan Melati, 85000 Segamat, Johor';
   const note='Include the charging cable for the power test.';
   const instructions=(id,deadline=null)=>scalar('select public.admin_issue_return_instructions($1,$2,$3,$4)',[id,address,note,deadline]);
@@ -20,6 +23,27 @@ export async function returnTrackingScenarios({db,q,scalar,actor,rejects,test,ro
     await scalar("select public.admin_confirm_marketplace_delivery($1,now(),'courier','J&T Express','OUT85001234')",[order]);
     await actor(ids.a);return scalar("select public.customer_request_return($1,'defective','Device loses power during normal use.')",[order]);
   }
+  await test('customer delivery acknowledgement and pending-return withdrawal', async () => {
+    const order = await purchase();
+    const acknowledge = () => scalar('select public.customer_acknowledge_delivery($1)',[order]);
+    const withdraw = id => scalar('select public.customer_withdraw_return($1)',[id]);
+    await actor(ids.a); await rejects(acknowledge,/delivered/);
+    const id = await requested(order);
+    await actor(ids.b); await rejects(acknowledge,/not found/); await rejects(()=>withdraw(id),/not found/);
+    await actor(ids.a);
+    const delivery = await scalar('select completed_at from public.orders where order_id=$1',[order]);
+    const first = await acknowledge();
+    assert.equal(String(await acknowledge()),String(first));
+    assert.equal(String(await scalar('select completed_at from public.orders where order_id=$1',[order])),String(delivery));
+    await withdraw(id); await withdraw(id);
+    assert.equal(await scalar('select status from public.return_request where return_id=$1',[id]),'withdrawn');
+    await actor(ids.admin); await rejects(()=>instructions(id),/awaiting|approved|review/i);
+    await actor(ids.a);
+    const next = await scalar("select public.customer_request_return($1,'defective','The charging port is faulty.')",[order]);
+    assert.notEqual(next,id);
+    await actor(ids.admin); await instructions(next);
+    await actor(ids.a); await rejects(()=>withdraw(next),/awaiting review/);
+  });
   await test('physical return: customer posts, admin receives and inspects, Stripe settles once',async()=>{
     const order=await purchase('Refurbished smartphone 128GB');const snapshots={};
     // Reads from the real disposable PostgreSQL rows for the external UI walkthrough.

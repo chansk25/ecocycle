@@ -72,22 +72,46 @@ class ReturnParcelDetails extends StatelessWidget {
           if (r.adminNote != null && onChanged != null) Text(r.adminNote!),
         ],
         if (r.returnSentAt != null) ...[
-          Text('Return parcel', style: Theme.of(context).textTheme.titleMedium),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(r.returnCourier ?? 'Courier'),
-            subtitle: SelectableText(r.returnTracking ?? ''),
-            trailing: IconButton(
-              tooltip: 'Copy return tracking',
-              icon: const Icon(Icons.copy_outlined),
-              onPressed: () async {
-                await Clipboard.setData(
-                  ClipboardData(text: r.returnTracking ?? ''),
-                );
-                if (context.mounted) {
-                  AppNotice.show(context, 'Return tracking number copied.');
-                }
-              },
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(
+                Icons.local_shipping_outlined,
+                size: 20,
+                color: context.colors.blue,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Return parcel',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ],
+          ),
+          Material(
+            color: context.colors.blueSoft,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.md),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 3,
+              ),
+              title: Text(r.returnCourier ?? 'Courier'),
+              subtitle: SelectableText(r.returnTracking ?? ''),
+              trailing: IconButton(
+                tooltip: 'Copy return tracking',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: r.returnTracking ?? ''),
+                  );
+                  if (context.mounted) {
+                    AppNotice.show(context, 'Return tracking number copied.');
+                  }
+                },
+              ),
             ),
           ),
           Text('Posted · ${formatDayTime(r.returnSentAt!)}'),

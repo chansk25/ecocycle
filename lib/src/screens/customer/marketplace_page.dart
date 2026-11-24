@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
@@ -8,8 +10,12 @@ import '../../models/marketplace_data.dart';
 import '../../models/reward_voucher_data.dart';
 import '../../services/reward_voucher_store.dart';
 import 'voucher_picker_page.dart';
+import 'redeem_rewards_page.dart';
+import '../../services/reward_store.dart';
+import '../../models/reward_data.dart';
 import '../../models/marketplace_order.dart';
 import '../../services/marketplace_store.dart';
+import '../../services/marketplace_cart.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
@@ -31,6 +37,7 @@ class MarketplacePage extends StatefulWidget {
     this.requestVersion = 0,
     this.store,
     this.voucherStore,
+    this.rewardStore,
     this.onDetailChanged,
   });
 
@@ -40,15 +47,66 @@ class MarketplacePage extends StatefulWidget {
   final int requestVersion;
   final MarketplaceStore? store;
   final RewardVoucherStore? voucherStore;
+  final RewardStore? rewardStore;
 
   @override
-  State<MarketplacePage> createState() => _MarketplacePageState();
+  State<MarketplacePage> createState() => _CustomerMarketSession();
 }
 
-class _MarketplacePageState extends State<MarketplacePage>
+class _CustomerMarketSession extends State<MarketplacePage> {
+  Stream<String?>? _changes;
+  MarketplaceAccountSource? _account;
+
+  void _bind() {
+    MarketplaceStore? source = widget.store;
+    if (source == null) {
+      try {
+        source = SupabaseMarketplaceStore(Supabase.instance.client);
+      } on AssertionError {
+        // Standalone widget previews can run without Supabase.
+      }
+    }
+    _account = source is MarketplaceAccountSource
+        ? source as MarketplaceAccountSource
+        : null;
+    _changes = _account?.cartOwnerChanges;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(MarketplacePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) _bind();
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<String?>(
+    stream: _changes,
+    builder: (_, _) {
+      final owner = _account?.cartOwner;
+      return _AccountMarket(key: ValueKey(owner), page: widget, owner: owner);
+    },
+  );
+}
+
+class _AccountMarket extends StatefulWidget {
+  const _AccountMarket({super.key, required this.page, required this.owner});
+  final MarketplacePage page;
+  final String? owner;
+  @override
+  State<_AccountMarket> createState() => _MarketplacePageState();
+}
+
+class _MarketplacePageState extends State<_AccountMarket>
     with WidgetsBindingObserver {
+  MarketplacePage get page => widget.page;
   MarketplaceStore get store =>
-      widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
+      page.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
 
   final _search = TextEditingController();
   final _address = TextEditingController();
@@ -61,8 +119,11 @@ class _MarketplacePageState extends State<MarketplacePage>
     _postcode.text,
   );
   String? _orderLoadError;
-  final Map<String, int> _cart = {};
-  final Set<String> _selectedCartIds = {};
+  late final _draft = MarketplaceCart(widget.owner);
+  late final Future<void> _draftReady;
+  Map<String, String> get _cart => _draft.items;
+  Set<String> get _selectedCartIds => _draft.selected;
+  String? _storageNotice;
   List<MarketplaceProduct> _products = [];
   List<MarketplaceOrder> _orders = [];
   String? _selectedId;
@@ -84,6 +145,34 @@ class _MarketplacePageState extends State<MarketplacePage>
   String? _priceNotice;
   int _refreshVersion = 0;
   bool _detailReported = false;
+  late final RewardStore? _rewards =
+      page.rewardStore ??
+      (store is SupabaseMarketplaceStore
+          ? SupabaseRewardStore((store as SupabaseMarketplaceStore).client)
+          : null);
+  int _walletRevision = 0;
+  void _reloadWallet() {
+    _walletRevision++;
+  }
+
+  Future<void> _redeem() async {
+    final rewards = _rewards;
+    if (rewards == null || _busy || _checkingPayment || _checkoutLink != null) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RedeemRewardsPage(
+          rewards: rewards,
+          vouchers:
+              page.voucherStore ??
+              SupabaseRewardVoucherStore(Supabase.instance.client),
+        ),
+      ),
+    );
+    if (mounted) setState(_reloadWallet);
+  }
+
   RewardVoucher? _cartVoucher, _directVoucher;
   RewardVoucher? get _voucher =>
       _directId == null ? _cartVoucher : _directVoucher;
@@ -111,26 +200,45 @@ class _MarketplacePageState extends State<MarketplacePage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _search.addListener(_searchChanged);
-    _selectedId = widget.requestedProductId;
+    _selectedId = page.requestedProductId;
+    _draftReady = _draft.restore().catchError((Object _) {
+      if (mounted) {
+        setState(
+          () => _storageNotice = 'Could not restore the cart from this device.',
+        );
+      }
+    });
     _refresh();
   }
 
+  Future<void> _saveCart() async {
+    try {
+      if (!await _draft.save()) throw StateError('Storage unavailable');
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _storageNotice = 'Your cart could not be saved on this device.',
+        );
+      }
+    }
+  }
+
   @override
-  void didUpdateWidget(covariant MarketplacePage oldWidget) {
+  void didUpdateWidget(covariant _AccountMarket oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.requestVersion != oldWidget.requestVersion) {
+    if (page.requestVersion != oldWidget.page.requestVersion) {
       setState(() {
         _directId = null;
         _removedDetail = null;
         _priceNotice = null;
-        _selectedId = widget.requestedProductId;
+        _selectedId = page.requestedProductId;
         _showCart = false;
         _showReview = false;
         _showOrders = false;
         _checkoutError = null;
       });
       _refresh();
-    } else if (widget.active && !oldWidget.active) {
+    } else if (page.active && !oldWidget.page.active) {
       _refresh();
     }
   }
@@ -149,7 +257,7 @@ class _MarketplacePageState extends State<MarketplacePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.active) {
+    if (state == AppLifecycleState.resumed && page.active) {
       _checkPaymentStatus(silent: true);
     }
   }
@@ -157,7 +265,7 @@ class _MarketplacePageState extends State<MarketplacePage>
   void _searchChanged() => setState(() {});
 
   Future<void> _pullToRefresh() async {
-    if (_loading || _busy || _checkingPayment || _ordersLoading) return;
+    if (_loading || _busy || _ordersLoading) return;
     if (_showOrders) return _loadOrders();
     if (_showReview && _checkoutLink != null) return _checkPaymentStatus();
     if (_showReview) return _refreshReview();
@@ -171,10 +279,11 @@ class _MarketplacePageState extends State<MarketplacePage>
         _loading = true;
         _error = null;
       });
-      await _syncCheckout(silent: true);
+      unawaited(_syncCheckout(silent: true));
     }
     try {
       final products = await store.loadProducts();
+      await _draftReady;
       if (!mounted || version != _refreshVersion) return;
       var soldOut = false;
       setState(() {
@@ -191,10 +300,6 @@ class _MarketplacePageState extends State<MarketplacePage>
         }
         _products = products;
         _loading = false;
-        if (_checkoutLink == null) {
-          _cart.removeWhere((id, _) => !products.any((p) => p.productId == id));
-          _selectedCartIds.retainAll(_cart.keys);
-        }
         if (_selectedId != null &&
             _removedDetail == null &&
             !products.any((p) => p.productId == _selectedId)) {
@@ -263,7 +368,7 @@ class _MarketplacePageState extends State<MarketplacePage>
       _showOrders = false;
       _selectedId = null;
     });
-    await _loadRecipientFields();
+    await Future.wait([_loadRecipientFields(), _refresh()]);
   }
 
   Future<void> _loadRecipientFields() async {
@@ -306,6 +411,8 @@ class _MarketplacePageState extends State<MarketplacePage>
       _selectedCartIds.remove(id);
     }
     _checkoutLink = null;
+    _draft.checkoutId = null;
+    unawaited(_saveCart());
     _pendingCheckout = null;
     _checkoutProducts = [];
     _checkoutAddress = '';
@@ -313,13 +420,29 @@ class _MarketplacePageState extends State<MarketplacePage>
     _directId = null;
   }
 
-  Future<MarketplaceCheckoutState?> _syncCheckout({bool silent = false}) async {
-    if (_checkingPayment || _busy) return null;
+  Future<MarketplaceCheckoutState?> _syncCheckout({
+    bool silent = false,
+    bool beforePayment = false,
+  }) async {
+    await _draftReady;
+    if (!mounted || _checkingPayment || (_busy && !beforePayment)) return null;
     setState(() => _checkingPayment = true);
     try {
-      final state = await store.syncCheckout(
-        checkoutId: _checkoutLink?.checkoutId ?? _pendingCheckout?.checkoutId,
-      );
+      final state = await store
+          .syncCheckout(
+            checkoutId:
+                _checkoutLink?.checkoutId ??
+                _pendingCheckout?.checkoutId ??
+                _draft.checkoutId,
+          )
+          .timeout(const Duration(seconds: 20));
+      if (!mounted) return null;
+      // Keep the checkout reference even if the following order read is offline.
+      if (state.checkoutId != null && state.checkoutId != _draft.checkoutId) {
+        _draft.checkoutId = state.checkoutId;
+        await _saveCart();
+        if (!mounted) return null;
+      }
       // A recovered checkout may not have an in-memory selection. Read the
       // paid order so only its products are removed from this cart.
       final paidIds = state.kind == MarketplaceCheckoutStateKind.paid
@@ -351,7 +474,6 @@ class _MarketplacePageState extends State<MarketplacePage>
           case MarketplaceCheckoutStateKind.expired:
             _forgetCheckout(paidProductIds: paidIds);
             _showReview = false;
-            _showCart = false;
         }
       });
       return state;
@@ -392,22 +514,25 @@ class _MarketplacePageState extends State<MarketplacePage>
     }
   }
 
-  void _back() => setState(() {
-    if (_showReview && _checkoutLink == null) {
-      _showReview = false;
-      _showCart = _directId == null;
-      _directId = null;
-    } else {
-      _removedDetail = null;
-      _priceNotice = null;
-      if (_checkoutLink == null) _directId = null;
-      _showCart = false;
-      _showReview = false;
-      _showOrders = false;
-      _selectedId = null;
-    }
-    _checkoutError = null;
-  });
+  void _back() {
+    if (_busy) return;
+    setState(() {
+      if (_showReview && _checkoutLink == null) {
+        _showReview = false;
+        _showCart = _directId == null;
+        _directId = null;
+      } else {
+        _removedDetail = null;
+        _priceNotice = null;
+        if (_checkoutLink == null) _directId = null;
+        _showCart = false;
+        _showReview = false;
+        _showOrders = false;
+        _selectedId = null;
+      }
+      _checkoutError = null;
+    });
+  }
 
   MarketplaceProduct? get _selected {
     for (final product in _products) {
@@ -416,17 +541,17 @@ class _MarketplacePageState extends State<MarketplacePage>
     return _removedDetail?.productId == _selectedId ? _removedDetail : null;
   }
 
-  int get _cartCount => _cart.values.fold(0, (sum, count) => sum + count);
+  int get _cartCount => _cart.length;
   List<MarketplaceProduct> get _cartEntries => _products
-      .where((product) => _cart.containsKey(product.productId))
+      .where(
+        (product) => product.available && _cart.containsKey(product.productId),
+      )
       .toList();
   List<MarketplaceProduct> get _selectedCartEntries => _cartEntries
       .where((p) => _selectedCartIds.contains(p.productId))
       .toList();
-  double get _cartTotal => _selectedCartEntries.fold(
-    0,
-    (sum, product) => sum + product.price * (_cart[product.productId] ?? 0),
-  );
+  double get _cartTotal =>
+      _selectedCartEntries.fold(0, (sum, product) => sum + product.price);
 
   List<MarketplaceProduct> get _visibleProducts {
     final query = _search.text.trim().toLowerCase();
@@ -451,17 +576,20 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   void _changeCart(MarketplaceProduct product, int delta) {
-    final next = (_cart[product.productId] ?? 0) + delta;
-    if (next > product.stockQuantity) return;
+    if (delta > 0 &&
+        (!product.available || _cart.containsKey(product.productId))) {
+      return;
+    }
     setState(() {
-      if (next <= 0) {
+      if (delta < 0) {
         _cart.remove(product.productId);
         _selectedCartIds.remove(product.productId);
       } else {
-        _cart[product.productId] = next;
+        _cart[product.productId] = product.productName;
         _selectedCartIds.add(product.productId);
       }
     });
+    unawaited(_saveCart());
   }
 
   Future<void> _buyNow(MarketplaceProduct product) async {
@@ -499,6 +627,7 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   Future<void> _refreshReview() async {
+    if (_showReview && _rewards != null) setState(_reloadWallet);
     await _refresh();
     if (mounted) setState(() => _checkoutError = null);
   }
@@ -507,8 +636,9 @@ class _MarketplacePageState extends State<MarketplacePage>
     final selected = await Navigator.of(context).push<RewardVoucher>(
       MaterialPageRoute(
         builder: (_) => VoucherPickerPage(
+          selectedId: _voucher?.redemptionId,
           store:
-              widget.voucherStore ??
+              page.voucherStore ??
               SupabaseRewardVoucherStore(Supabase.instance.client),
           subtotalCents: (_purchaseTotal * 100).round(),
         ),
@@ -565,25 +695,35 @@ class _MarketplacePageState extends State<MarketplacePage>
       _busy = true;
       _checkoutError = null;
     });
-    final cart = {
-      for (final p in _purchaseEntries)
-        p.productId: _directId != null ? 1 : _cart[p.productId]!,
-    };
+    final cart = {for (final p in _purchaseEntries) p.productId: 1};
     final reviewedProducts = List<MarketplaceProduct>.from(_purchaseEntries);
     final reviewedAddress = _address.text.trim();
+    final reviewedRecipient = _recipient;
     final reviewedTotalCents =
         (_purchaseTotal * 100).round() - (_voucher?.offer.discountCents ?? 0);
     try {
+      final paymentState = await _syncCheckout(beforePayment: true);
+      if (!mounted ||
+          !_showReview ||
+          paymentState?.kind != MarketplaceCheckoutStateKind.none) {
+        return;
+      }
+      if (store case MarketplaceAccountSource account
+          when account.cartOwner != widget.owner) {
+        return;
+      }
+      // The server also verifies stock and this reviewed total when reserving.
       final link = await store.startCheckout(
         cart,
         reviewedAddress,
-        recipient: _recipient,
+        recipient: reviewedRecipient,
         expectedTotalCents: reviewedTotalCents,
-        rewardRedemptionId: _voucher?.redemptionId,
+        rewardRedemptionId: voucher?.redemptionId,
       );
       if (!mounted) return;
       setState(() {
         _checkoutLink = link;
+        _draft.checkoutId = link.checkoutId;
         _pendingCheckout = MarketplaceCheckoutState(
           kind: MarketplaceCheckoutStateKind.open,
           checkoutId: link.checkoutId,
@@ -591,12 +731,14 @@ class _MarketplacePageState extends State<MarketplacePage>
         );
         _checkoutProducts = reviewedProducts;
         _checkoutAddress = [
-          _recipient.name,
-          _recipient.phone,
+          reviewedRecipient.name,
+          reviewedRecipient.phone,
           reviewedAddress,
-          _recipient.postcode,
+          reviewedRecipient.postcode,
         ].join('\n');
       });
+      await _saveCart();
+      if (!mounted) return;
       if (!await launchUrl(link.url, mode: LaunchMode.externalApplication)) {
         throw StateError('Could not open Stripe Checkout. Use Resume payment.');
       }
@@ -608,6 +750,8 @@ class _MarketplacePageState extends State<MarketplacePage>
         setState(() {
           if (error is MarketplaceCheckoutException &&
               error.checkoutId != null) {
+            _draft.checkoutId = error.checkoutId;
+            unawaited(_saveCart());
             _pendingCheckout = MarketplaceCheckoutState(
               kind: MarketplaceCheckoutStateKind.processing,
               checkoutId: error.checkoutId,
@@ -679,21 +823,21 @@ class _MarketplacePageState extends State<MarketplacePage>
   @override
   Widget build(BuildContext context) {
     final visible =
-        !_showCart && !_showOrders && !_showReview && _selected != null;
+        _showReview || (!_showCart && !_showOrders && _selected != null);
     if (visible != _detailReported) {
       _detailReported = visible;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _detailReported == visible) {
-          widget.onDetailChanged?.call(visible);
+          page.onDetailChanged?.call(visible);
         }
       });
     }
     return PopScope(
       canPop:
-          !widget.active ||
+          !page.active ||
           (!_showCart && !_showReview && !_showOrders && _selected == null),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && widget.active) _back();
+        if (!didPop && page.active) _back();
       },
       child: TabSwitchTransition(
         index: _showOrders
@@ -1084,6 +1228,10 @@ class _MarketplacePageState extends State<MarketplacePage>
 
   Widget _cartView() {
     final entries = _cartEntries;
+    final availableIds = entries.map((p) => p.productId).toSet();
+    final unavailable = _cart.entries.where(
+      (item) => !availableIds.contains(item.key),
+    );
     return AppPage(
       onRefresh: _pullToRefresh,
       key: const ValueKey('market-cart'),
@@ -1091,103 +1239,137 @@ class _MarketplacePageState extends State<MarketplacePage>
       children: [
         _MarketSubHeader(title: 'Cart', onBack: _back),
         const SizedBox(height: 16),
-        if (entries.isEmpty && _pendingCheckout != null)
-          _paymentActions(_pendingCheckout!, catalog: false)
-        else if (entries.isEmpty)
+        if (_storageNotice case final message?) Text(message),
+        if (_pendingCheckout case final payment?)
+          _paymentActions(payment, catalog: false),
+        if (_loading)
+          const Center(child: AppLoadingIndicator())
+        else if (_error != null)
           _MarketEmpty(
-            icon: AppIcons.shoppingBag,
-            message: 'Your cart is empty.',
-            onRetry: _back,
-            actionLabel: 'Browse devices',
-            actionIcon: AppIcons.store,
+            icon: AppIcons.error,
+            message: 'Could not check prices and availability.',
+            onRetry: _refresh,
           )
         else ...[
-          CheckboxListTile(
-            key: const Key('market-select-all'),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text('Select all (${entries.length})'),
-            subtitle: Text('${_selectedCartEntries.length} selected'),
-            tristate: true,
-            value: _selectedCartEntries.isEmpty
-                ? false
-                : _selectedCartEntries.length == entries.length
-                ? true
-                : null,
-            onChanged: _busy
-                ? null
-                : (_) => setState(() {
-                    if (_selectedCartEntries.length == entries.length) {
-                      _selectedCartIds.clear();
-                    } else {
-                      _selectedCartIds.addAll(entries.map((p) => p.productId));
-                    }
-                  }),
-          ),
-          for (final product in entries) ...[
-            Row(
-              children: [
-                Checkbox(
-                  key: ValueKey('market-select-${product.productId}'),
-                  semanticLabel: 'Select ${product.productName}',
-                  value: _selectedCartIds.contains(product.productId),
-                  onChanged: _busy
-                      ? null
-                      : (selected) => setState(() {
-                          if (selected == true) {
-                            _selectedCartIds.add(product.productId);
-                          } else {
-                            _selectedCartIds.remove(product.productId);
-                          }
-                        }),
-                ),
-                SizedBox(
-                  width: 72,
-                  height: 72,
-                  child: MarketplaceProductImage(product: product),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        product.productName,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      Text(
-                        product.priceLabel,
-                        style: TextStyle(
-                          color: context.colors.green,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Remove product',
-                  onPressed: () => _changeCart(product, -1),
-                  icon: const Icon(AppIcons.trash),
-                ),
-              ],
+          for (final item in unavailable)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(item.value),
+              subtitle: const Text(
+                'Currently unavailable · excluded from checkout',
+              ),
+              trailing: IconButton(
+                tooltip: 'Remove unavailable item',
+                icon: const Icon(AppIcons.trash),
+                onPressed: () {
+                  setState(() {
+                    _cart.remove(item.key);
+                    _selectedCartIds.remove(item.key);
+                  });
+                  unawaited(_saveCart());
+                },
+              ),
             ),
-            const Divider(height: 24),
+          if (_cart.isEmpty && _pendingCheckout == null)
+            _MarketEmpty(
+              icon: AppIcons.shoppingBag,
+              message: 'Your cart is empty.',
+              onRetry: _back,
+              actionLabel: 'Browse devices',
+              actionIcon: AppIcons.store,
+            ),
+          if (entries.isNotEmpty) ...[
+            CheckboxListTile(
+              key: const Key('market-select-all'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text('Select all (${entries.length})'),
+              subtitle: Text('${_selectedCartEntries.length} selected'),
+              tristate: true,
+              value: _selectedCartEntries.isEmpty
+                  ? false
+                  : _selectedCartEntries.length == entries.length
+                  ? true
+                  : null,
+              onChanged: _busy
+                  ? null
+                  : (_) => setState(() {
+                      if (_selectedCartEntries.length == entries.length) {
+                        _selectedCartIds.clear();
+                      } else {
+                        _selectedCartIds.addAll(
+                          entries.map((p) => p.productId),
+                        );
+                      }
+                      unawaited(_saveCart());
+                    }),
+            ),
+            for (final product in entries) ...[
+              Row(
+                children: [
+                  Checkbox(
+                    key: ValueKey('market-select-${product.productId}'),
+                    semanticLabel: 'Select ${product.productName}',
+                    value: _selectedCartIds.contains(product.productId),
+                    onChanged: _busy
+                        ? null
+                        : (selected) => setState(() {
+                            if (selected == true) {
+                              _selectedCartIds.add(product.productId);
+                            } else {
+                              _selectedCartIds.remove(product.productId);
+                            }
+                            unawaited(_saveCart());
+                          }),
+                  ),
+                  SizedBox(
+                    width: 72,
+                    height: 72,
+                    child: MarketplaceProductImage(product: product),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          product.productName,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          product.priceLabel,
+                          style: TextStyle(
+                            color: context.colors.green,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove product',
+                    onPressed: () => _changeCart(product, -1),
+                    icon: const Icon(AppIcons.trash),
+                  ),
+                ],
+              ),
+              const Divider(height: 24),
+            ],
+            AmountRow(
+              label: 'Selected subtotal',
+              value: 'RM ${_cartTotal.toStringAsFixed(2)}',
+              emphasized: true,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const Key('market-checkout'),
+              onPressed: _busy || _selectedCartEntries.isEmpty
+                  ? null
+                  : _reviewOrder,
+              icon: const Icon(AppIcons.arrowRight),
+              label: const Text('Review order'),
+            ),
           ],
-          AmountRow(
-            label: 'Selected subtotal',
-            value: 'RM ${_cartTotal.toStringAsFixed(2)}',
-            emphasized: true,
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            key: const Key('market-checkout'),
-            onPressed: _busy || _selectedCartEntries.isEmpty
-                ? null
-                : _reviewOrder,
-            icon: const Icon(AppIcons.arrowRight),
-            label: const Text('Review order'),
-          ),
         ],
       ],
     );
@@ -1346,12 +1528,49 @@ class _MarketplacePageState extends State<MarketplacePage>
             'Available card, online banking and wallet options appear at checkout.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
-          const Divider(height: 32),
+          const SizedBox(height: 16),
+          if (_rewards case final rewards?)
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.stars_outlined, color: context.colors.green),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _CheckoutBalance(
+                          key: ValueKey(_walletRevision),
+                          store: rewards,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_checkoutLink == null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed:
+                            _busy ||
+                                _checkingPayment ||
+                                _pendingCheckout != null
+                            ? null
+                            : _redeem,
+                        icon: const Icon(Icons.card_giftcard_outlined),
+                        label: const Text('Redeem rewards'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const Divider(height: 24),
           AmountRow(label: 'Subtotal', value: 'RM ${total.toStringAsFixed(2)}'),
           const AmountRow(label: 'Shipping', value: 'RM 0.00'),
           if (_checkoutLink == null)
             TextButton.icon(
-              onPressed: _busy || _checkingPayment ? null : _chooseVoucher,
+              onPressed: _busy || _checkingPayment || _pendingCheckout != null
+                  ? null
+                  : _chooseVoucher,
               icon: const Icon(Icons.local_offer_outlined),
               label: Text(
                 _voucher == null
@@ -1367,7 +1586,9 @@ class _MarketplacePageState extends State<MarketplacePage>
             ),
             if (_checkoutLink == null)
               TextButton(
-                onPressed: _busy ? null : () => setState(() => _voucher = null),
+                onPressed: _busy || _checkingPayment || _pendingCheckout != null
+                    ? null
+                    : () => setState(() => _voucher = null),
                 child: const Text('Remove voucher'),
               ),
           ],
@@ -1380,7 +1601,7 @@ class _MarketplacePageState extends State<MarketplacePage>
           ),
           const SizedBox(height: 12),
           Text(
-            'No shipping fee for this project prototype. Payment is processed after you confirm on Stripe.',
+            'Shipping is free. One reward voucher per order. After paying on Stripe, return here to check payment status.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           if (_error != null && _checkoutLink == null)
@@ -1420,14 +1641,18 @@ class _MarketplacePageState extends State<MarketplacePage>
                       _address.text.trim().length < 10
                   ? null
                   : _checkout,
-              icon: _busy
+              icon: _busy || _checkingPayment
                   ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: AppLoadingIndicator(strokeWidth: 2),
                     )
                   : const Icon(AppIcons.lock),
-              label: const Text('Continue to secure payment'),
+              label: Text(
+                _checkingPayment
+                    ? 'Checking payment status…'
+                    : 'Continue to secure payment',
+              ),
             ),
         ],
       ],
@@ -1671,5 +1896,42 @@ class _MarketEmpty extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class _CheckoutBalance extends StatefulWidget {
+  const _CheckoutBalance({super.key, required this.store});
+  final RewardStore store;
+  @override
+  State<_CheckoutBalance> createState() => _CheckoutBalanceState();
+}
+
+class _CheckoutBalanceState extends State<_CheckoutBalance> {
+  late Future<RewardAccount> _wallet = widget.store.wallet();
+  @override
+  Widget build(BuildContext context) => FutureBuilder<RewardAccount>(
+    future: _wallet,
+    builder: (context, snapshot) => snapshot.hasError
+        ? TextButton(
+            onPressed: () => setState(() {
+              _wallet = widget.store.wallet();
+            }),
+            child: const Text('Points unavailable · Retry'),
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Available reward points',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Text(
+                snapshot.hasData
+                    ? '${snapshot.data!.totalPoints} points'
+                    : 'Loading points…',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ],
+          ),
   );
 }

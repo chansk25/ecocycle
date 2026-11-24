@@ -15,6 +15,7 @@ import '../../models/screen_photo_check.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/screen_photo_analyzer.dart';
 import '../../widgets/appraisal_photo_guidance.dart';
+import '../../widgets/battery_health_field.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
@@ -41,6 +42,9 @@ class AppraisalPage extends StatefulWidget {
 }
 
 class _AppraisalPageState extends State<AppraisalPage> {
+  final _batteryHealth = TextEditingController();
+  bool _batteryUnavailable = false;
+  int? _draftReference;
   final _modelSearch = TextEditingController();
   final Map<String, String> _answers = {};
   final Set<String> _issues = {};
@@ -108,6 +112,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     _photoRevision++;
     _searchDebounce?.cancel();
     _modelSearch.dispose();
+    _batteryHealth.dispose();
     super.dispose();
   }
 
@@ -172,7 +177,13 @@ class _AppraisalPageState extends State<AppraisalPage> {
 
   Future<void> _refreshQuote() async {
     final id = _result?.appraisalId;
-    if (id == null || _refreshingHistory) return;
+    // Only a saved estimate has a record to reload. Keep the draft and its photo.
+    if (_pendingSubmission != null ||
+        id == null ||
+        id.isEmpty ||
+        _refreshingHistory) {
+      return;
+    }
     final source = store;
     setState(() => _refreshingHistory = true);
     try {
@@ -233,7 +244,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     _modelSearch.clear();
     setState(() {
       _category = category;
-      _clearPhoto();
+      _resetCondition();
       _brand = null;
       _model = null;
       _device = null;
@@ -307,7 +318,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
     _modelSearch.clear();
     setState(() {
       _brand = selected;
-      _clearPhoto();
+      _resetCondition();
       _model = null;
       _device = null;
       _result = null;
@@ -381,7 +392,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       );
       if (!mounted || brand != _brand || model != _model) return;
       setState(() {
-        _variants = variants;
+        _variants = [...variants]..sort(AppraisalCatalogItem.byCapacity);
         if (variants.isEmpty) {
           _message = 'No storage variants are available for this model.';
         }
@@ -399,7 +410,6 @@ class _AppraisalPageState extends State<AppraisalPage> {
 
   void _changeModel() {
     setState(() {
-      _clearPhoto();
       _model = null;
       _device = null;
       _variants = [];
@@ -492,6 +502,19 @@ class _AppraisalPageState extends State<AppraisalPage> {
     } finally {
       if (mounted) setState(() => _photoBusy = false);
     }
+  }
+
+  void _resetCondition() {
+    _clearPhoto();
+    _answers.clear();
+    _issues.clear();
+    _issuesAnswered = false;
+    _batteryHealth.clear();
+    _batteryUnavailable = false;
+    _draftReference = null;
+    _result = null;
+    _pendingSubmission = null;
+    _message = null;
   }
 
   void _clearPhoto() {
@@ -599,17 +622,20 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   ? 'kept_answer'
                   : 'acknowledged',
             ),
-            child: const Text('Keep my answer and estimate'),
+            child: const Text('Use my answer', textAlign: TextAlign.center),
           ),
           if (result.prediction == 'cracked' && screen != 'cracked')
             OutlinedButton(
               onPressed: () =>
                   Navigator.pop(dialogContext, 'change_to_cracked'),
-              child: const Text('Change screen answer to Cracked'),
+              child: const Text('Select Cracked', textAlign: TextAlign.center),
             ),
           OutlinedButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Back to answers / retake'),
+            child: const Text(
+              'Edit answers or retake',
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),
@@ -671,6 +697,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
           screenCondition: _answers['screen']!,
           bodyCondition: _answers['body']!,
           battery: _answers['battery']!,
+          batteryHealthPct: int.tryParse(_batteryHealth.text),
           biometricOk: _answers['biometric'] == 'yes',
           coreFunctionsOk: _answers['functions'] == 'yes',
           camerasOk: _answers['cameras'] == 'yes',
@@ -786,10 +813,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _variants = [];
       _result = null;
       _pendingSubmission = null;
-      _clearPhoto();
-      _answers.clear();
-      _issues.clear();
-      _issuesAnswered = false;
+      _resetCondition();
       _message = null;
     });
   }
@@ -952,8 +976,9 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   label: Text(variant.capacity),
                   selected: _device?.referenceId == variant.referenceId,
                   onSelected: (_) => setState(() {
-                    if (_device?.referenceId != variant.referenceId) {
-                      _draftRevision++;
+                    if (_draftReference != variant.referenceId) {
+                      _resetCondition();
+                      _draftReference = variant.referenceId;
                     }
                     _device = variant;
                     _result = null;
@@ -1171,16 +1196,30 @@ class _AppraisalPageState extends State<AppraisalPage> {
       keyName: 'cameras',
       options: const [('Yes', 'yes'), ('No', 'no')],
     ),
-    _question(
-      number: '07',
-      title: 'How is the battery?',
-      keyName: 'battery',
-      options: const [
-        ('Healthy', 'healthy'),
-        ('Reduced capacity', 'reduced'),
-        ('Weak', 'weak'),
-      ],
-    ),
+    if (_device!.brand.toLowerCase() == 'apple' &&
+        usesBatteryHealth(_device!.model)) ...[
+      Divider(height: 30, color: context.colors.line),
+      const _FieldLabel('07', 'What is the battery health?'),
+      const SizedBox(height: 12),
+      BatteryHealthField(
+        controller: _batteryHealth,
+        unavailable: _batteryUnavailable,
+        onUnavailableChanged: (value) => setState(() {
+          _batteryUnavailable = value;
+          _batteryHealth.clear();
+          _answers.remove('battery');
+        }),
+        onChanged: (band) => setState(() {
+          if (band == null) {
+            _answers.remove('battery');
+          } else {
+            _answers['battery'] = band;
+          }
+        }),
+        conditionPicker: _batteryChoices(showHeading: false),
+      ),
+    ] else
+      _batteryChoices(),
     Divider(height: 30, color: context.colors.line),
     const _FieldLabel('08', 'Does the device have any of these issues?'),
     const SizedBox(height: 10),
@@ -1379,7 +1418,20 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
   ];
 
+  Widget _batteryChoices({bool showHeading = true}) => _question(
+    number: '07',
+    showHeading: showHeading,
+    title: 'How is the battery?',
+    keyName: 'battery',
+    options: const [
+      ('Healthy', 'healthy'),
+      ('Reduced capacity', 'reduced'),
+      ('Weak', 'weak'),
+    ],
+  );
+
   Widget _question({
+    bool showHeading = true,
     required String number,
     required String title,
     required String keyName,
@@ -1388,8 +1440,10 @@ class _AppraisalPageState extends State<AppraisalPage> {
     key: Key('question-$keyName'),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Divider(height: 30, color: context.colors.line),
-      _FieldLabel(number, title),
+      if (showHeading) ...[
+        Divider(height: 30, color: context.colors.line),
+        _FieldLabel(number, title),
+      ],
       if (keyName == 'screen') const ScreenConditionGuide(),
       if (keyName == 'body') const BodyConditionGuide(),
       const SizedBox(height: 10),
@@ -1804,6 +1858,8 @@ class _EstimateResult extends StatelessWidget {
               label: 'Original estimate',
               value: 'RM ${record.estimatedPrice!.toStringAsFixed(0)}',
             ),
+          if (record.conditionAnswers['battery_health_pct'] case final int pct)
+            InfoRow(label: 'Battery health', value: '$pct%'),
           InfoRow(
             label: 'Model reference',
             value: 'RM ${record.referencePrice.toStringAsFixed(0)}',

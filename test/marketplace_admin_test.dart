@@ -484,7 +484,8 @@ void main() {
     await tapAfterNotice(tester, find.byKey(const Key('confirm-ship')));
     await tester.pumpAndSettle();
     expect(store.calls, ['ship:Pos Laju:en123456789my']);
-    expect(find.text('Pos Laju · EN123456789MY'), findsOneWidget);
+    expect(find.text('Pos Laju'), findsOneWidget);
+    expect(find.text('EN123456789MY'), findsOneWidget);
     await tapAfterNotice(tester, find.text('Confirm delivery'));
     await tester.pumpAndSettle();
     expect(find.text('How was delivery confirmed?'), findsOneWidget);

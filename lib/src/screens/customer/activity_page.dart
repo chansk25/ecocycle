@@ -11,6 +11,8 @@ import '../../models/booking_data.dart';
 import '../../models/service_flow_data.dart';
 import '../../services/appraisal_store.dart';
 import '../../services/booking_store.dart';
+import '../../services/document_store.dart';
+import '../../services/wipe_certificate_pdf.dart';
 import '../../services/handover_qr.dart';
 import '../../services/pickup_exception_store.dart';
 import '../../services/pickup_tracking_store.dart';
@@ -33,6 +35,7 @@ class ActivityPage extends StatefulWidget {
     this.appraisalStore,
     this.trackingStore,
     this.exceptionStore,
+    this.documentStore,
   }) : focusedBookingId = null,
        detailView = BookingDetailView.overview;
 
@@ -43,6 +46,7 @@ class ActivityPage extends StatefulWidget {
     this.bookingStore,
     this.trackingStore,
     this.exceptionStore,
+    this.documentStore,
   }) : focusedBookingId = bookingId,
        active = true,
        onBook = null,
@@ -53,6 +57,7 @@ class ActivityPage extends StatefulWidget {
   final bool active;
   final ValueChanged<AppraisalRecord?>? onBook;
   final BookingStore? bookingStore;
+  final DocumentStore? documentStore;
   final AppraisalStore? appraisalStore;
   final PickupTrackingStore? trackingStore;
   final PickupExceptionStore? exceptionStore;
@@ -293,20 +298,20 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  void _showCertificate(BookingAppointment booking) => showEcoDialog<void>(
-    context: context,
-    builder: (dialogContext) => EcoDialog(
-      cancelAction: TextButton(
-        onPressed: () => Navigator.pop(dialogContext),
-        child: const Text('Close'),
-      ),
-      scrollable: true,
-      icon: Icon(AppIcons.shieldCheck, color: context.colors.green, size: 34),
-      title: const Text('Data wipe certificate'),
-      content: _certificateDetails(booking),
-      actions: [],
-    ),
-  );
+  Future<void> _showCertificate(BookingAppointment booking) =>
+      showEcoDialog<void>(
+        context: context,
+        builder: (context) => EcoDialog(
+          scrollable: true,
+          icon: Icon(
+            AppIcons.shieldCheck,
+            color: context.colors.green,
+            size: 34,
+          ),
+          title: const Text('Data wipe certificate'),
+          content: _certificateDetails(booking),
+        ),
+      );
 
   Widget _certificateDetails(BookingAppointment booking) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -339,6 +344,8 @@ class _ActivityPageState extends State<ActivityPage> {
       ),
       if (booking.wipeConsent!.wipeNote case final note? when note.isNotEmpty)
         InfoRow(label: 'Wipe note', value: note),
+      const SizedBox(height: 12),
+      _CertificateDownload(booking: booking, store: widget.documentStore),
     ],
   );
 
@@ -1081,3 +1088,60 @@ Color _statusColor(String status) => switch (status) {
   'cancelled' || 'rejected' => AppColors.red,
   _ => AppColors.amber,
 };
+
+class _CertificateDownload extends StatefulWidget {
+  const _CertificateDownload({required this.booking, this.store});
+  final BookingAppointment booking;
+  final DocumentStore? store;
+
+  @override
+  State<_CertificateDownload> createState() => _CertificateDownloadState();
+}
+
+class _CertificateDownloadState extends State<_CertificateDownload> {
+  bool _preparing = false;
+  String? _feedback;
+
+  Future<void> _download() async {
+    if (_preparing) return;
+    setState(() {
+      _preparing = true;
+      _feedback = null;
+    });
+    String message;
+    try {
+      final booking = widget.booking;
+      final store =
+          widget.store ?? SupabaseDocumentStore(Supabase.instance.client);
+      await store.saveAndOpen(
+        'certificates/EcoCycle-Wipe-${booking.bookingId}.pdf',
+        await buildWipeCertificatePdf(booking),
+        'application/pdf',
+      );
+      message = 'PDF opened. You can save a copy in the viewer.';
+    } catch (error) {
+      message = documentErrorMessage(error);
+    }
+    if (!mounted) return;
+    setState(() {
+      _preparing = false;
+      _feedback = message;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FilledButton.icon(
+        onPressed: _preparing ? null : _download,
+        icon: const Icon(Icons.download_outlined),
+        label: Text(_preparing ? 'Preparing PDF…' : 'Download certificate PDF'),
+      ),
+      if (_feedback case final feedback?) ...[
+        const SizedBox(height: 8),
+        Semantics(liveRegion: true, child: Text(feedback)),
+      ],
+    ],
+  );
+}

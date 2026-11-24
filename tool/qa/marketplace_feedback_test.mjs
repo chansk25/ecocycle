@@ -51,9 +51,20 @@ try {
     await db.exec(await readFile(new URL('supabase/marketplace_feedback_20261102.sql',root),'utf8'));
     await db.exec(await readFile(new URL('supabase/marketplace_relist_20261105.sql',root),'utf8'));
     const contract=await readFile(new URL('supabase/data_dictionary_contract.md',root),'utf8');
-    for(const [,table,attrs] of contract.matchAll(/^\| (marketplace_product|refurbishment_record|orders|order_item|payment) \| (.+) \|$/gm)) {
-      for(const column of attrs.split(', ')) assert.ok(await one('select 1 from information_schema.columns where table_schema=\'public\' and table_name=$1 and column_name=$2',[table,column]));
+    const baseline = contract.replaceAll('\r\n', '\n').split(/^## /m)
+      .find(section => section.startsWith('Original baseline\n'));
+    assert.ok(baseline, 'Missing Project 1 baseline section');
+    const tables = new Set(['marketplace_product', 'refurbishment_record', 'orders', 'order_item', 'payment']);
+    for (const line of baseline.split(/\r?\n/)) {
+      const cells = line.split('|').map(cell => cell.trim());
+      const table = cells[1];
+      if (!tables.delete(table)) continue;
+      assert.equal(cells.length, 4, `Unexpected baseline format for ${table}`);
+      for (const column of cells[2].split(/,\s*/)) {
+        assert.ok(await one("select 1 from information_schema.columns where table_schema='public' and table_name=$1 and column_name=$2", [table,column]), `Missing ${table}.${column}`);
+      }
     }
+    assert.equal(tables.size, 0, `Missing baseline tables: ${[...tables]}`);
   });
   await actor();
   for(const [id,name] of [[admin,'admin'],[buyer,'buyer'],[other,'other']]) await q("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,now(),$3)",[id,`${name}@example.invalid`,JSON.stringify({display_name:name})]);

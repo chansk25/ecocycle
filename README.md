@@ -71,6 +71,12 @@ flutter run -d chrome --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.c
 | [Screen appraisal](supabase/onsite_appraisal.md) | Pricing rules, photo evidence and the collector’s inspection and approval workflow |
 | [test](test/) and [QA guide](tool/qa/README.md) | Flutter regression tests and additional workflow checks |
 
+### Marketplace checkout and customer order actions
+
+Apply `supabase/marketplace_customer_actions_20261125.sql` after the return tracking migration. Customers can confirm receipt on a delivered order and withdraw a physical return while it awaits admin review. The delivery timestamp still sets the return deadline.
+
+Publish `web/payment-return.html` on your HTTPS static site (Flutter Web includes it in the web build). Set the Edge Function secret `MARKETPLACE_RETURN_PAGE_URL` to that file’s full HTTPS URL and deploy `supabase functions deploy marketplace-return`. The Stripe return endpoint redirects to the hosted page. Without a configured URL, it displays plain-text instructions. Stripe confirmation continues through the existing webhook and payment status check.
+
 Run the standard Flutter checks from the repository root.
 
 ```sh

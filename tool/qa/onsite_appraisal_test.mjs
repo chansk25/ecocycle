@@ -66,6 +66,8 @@ try {
   await db.exec(migration);await db.exec(migration);
   const approvalMigration=await readFile(new URL('supabase/collection_price_approval_20261116.sql',root),'utf8');
   await db.exec(approvalMigration);await db.exec(approvalMigration);
+  const batteryMigration=await readFile(new URL('supabase/appraisal_battery_health_20261124.sql',root),'utf8');
+  await db.exec(batteryMigration); await db.exec(batteryMigration);
   const after=await q("select table_name,column_name,data_type from information_schema.columns where table_schema='public'");
   for(const col of columns) assert.ok(after.some(x=>JSON.stringify(x)===JSON.stringify(col)));
   console.log('PASS migration applies twice with all latest modules; every existing column retained');passed++;
@@ -82,6 +84,36 @@ try {
   await actor();
   await q("insert into collector_schedule(collector_id,work_date,time_slot,schedule_status,service_area_id) select collector_id,private.kl_today(),'09:00-11:00','working',$1 from collector",[area]);
 
+  await test('measured Apple estimates persist the reading and existing pricing bands atomically',async()=>{
+    const apple=await scalar("select reference_id from appraisal_price_reference where brand='Apple' and model ilike '%iphone%' and active limit 1");
+    const android=await scalar("select reference_id from appraisal_price_reference where brand<>'Apple' and active limit 1");
+    const params={p_reference_id:apple,p_unlocked:true,p_screen_condition:'flawless',p_body_condition:'flawless',p_biometric_ok:true,p_core_functions_ok:true,p_cameras_ok:true,p_issues:[]};
+    await actor(ids.customer);
+    for (const [pct,band] of [[0,'weak'],[79,'weak'],[80,'reduced'],[89,'reduced'],[90,'healthy'],[100,'healthy']]) {
+      const id=await rpc('create_measured_battery_appraisal',{...params,p_battery_health_pct:pct});
+      const saved=await scalar('select condition_answers from price_appraisal where appraisal_id=$1',[id]);
+      assert.equal(saved.battery,band);assert.equal(saved.battery_health_pct,pct);
+    }
+    await actor();
+    const photo=ids.customer+'/'+randomUUID()+'.jpg';
+    await q("insert into storage.objects(bucket_id,name) values('ecocycle-appraisals',$1)",[photo]);
+    await actor(ids.customer);
+    const withPhoto={...params,p_battery_health_pct:86,p_screen_condition:'minor_scratches',p_image_path:photo,
+      p_image_check:{prediction:'inconclusive',model_version:'qa-glare',image_sha256:'aa'.repeat(32),
+        declared_screen_condition:'minor_scratches',confirmed_screen_condition:'minor_scratches',
+        consistency_status:'inconclusive',user_decision:'acknowledged',reason:'Reflection in the glass.'}};
+    const photoId=await rpc('create_measured_battery_appraisal',withPhoto);
+    const before=await scalar('select count(*)::int from price_appraisal');
+    await rejects(()=>rpc('create_measured_battery_appraisal',{...withPhoto,p_image_check:{...withPhoto.p_image_check,confirmed_screen_condition:'cracked'}}),/confirmed screen/);
+    assert.equal(await scalar('select count(*)::int from price_appraisal'),before);
+    await actor();const evidence=await one('select e.photo_path,e.prediction,p.condition_answers from appraisal_image_check e join price_appraisal p using(appraisal_id) where appraisal_id=$1',[photoId]);
+    assert.equal(evidence.photo_path,photo);assert.equal(evidence.prediction,'inconclusive');
+    assert.equal(evidence.condition_answers.battery_health_pct,86);assert.equal(evidence.condition_answers.screen_condition,'minor_scratches');
+    await actor(ids.customer);
+    await rejects(()=>rpc('create_measured_battery_appraisal',{...params,p_battery_health_pct:101}),/percentage/);
+    await rejects(()=>rpc('create_measured_battery_appraisal',{...params,p_reference_id:android,p_battery_health_pct:95}),/iPhone or iPad/);
+    await actor(ids.collector);await rejects(()=>rpc('create_measured_battery_appraisal',{...params,p_battery_health_pct:95}),/customer/);
+  });
   await test('new quotes snapshot all rules; preview is read-only and agrees with customer estimate',async()=>{
     const f=await fixture();const p=await preview(f);assert.equal(+p.recommended_price,1000);assert.equal(p.pricing_snapshot.source,'original_estimate');
     assert.equal(Object.keys(p.pricing_snapshot.rules).length,27);

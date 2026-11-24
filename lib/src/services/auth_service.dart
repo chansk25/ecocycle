@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
@@ -11,6 +14,46 @@ class AuthFlowException implements Exception {
   const AuthFlowException(this.message, {this.code});
   final String message;
   final String? code;
+}
+
+enum SessionRestoreFailure { connection, expired, access, service }
+
+SessionRestoreFailure sessionRestoreFailure(Object error) {
+  if (error is AuthFlowException ||
+      error is AuthException && error.code == 'user_banned') {
+    return SessionRestoreFailure.access;
+  }
+  if (error is AuthSessionMissingException ||
+      error is AuthInvalidJwtException ||
+      error is AuthException &&
+          (error.statusCode == '401' ||
+              const {
+                'session_expired',
+                'session_not_found',
+                'refresh_token_not_found',
+                'refresh_token_already_used',
+                'bad_jwt',
+              }.contains(error.code)) ||
+      error is PostgrestException && error.code == 'PGRST301') {
+    return SessionRestoreFailure.expired;
+  }
+  if (error is TimeoutException ||
+      error is http.ClientException ||
+      error is AuthRetryableFetchException ||
+      error is PostgrestException &&
+          (const {
+                '502',
+                '503',
+                '504',
+                'PGRST000',
+                'PGRST001',
+                'PGRST002',
+                'PGRST003',
+              }.contains(error.code) ||
+              error.code?.startsWith('08') == true)) {
+    return SessionRestoreFailure.connection;
+  }
+  return SessionRestoreFailure.service;
 }
 
 abstract class AuthService {

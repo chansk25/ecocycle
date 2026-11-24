@@ -1,7 +1,40 @@
 import 'dart:typed_data';
 import 'screen_photo_check.dart';
 
+final _appleMobileModel = RegExp(r'\b(?:iphone|ipad)\b', caseSensitive: false);
+
+bool usesBatteryHealth(String deviceName) =>
+    _appleMobileModel.hasMatch(deviceName);
+
+String? batteryConditionForPercent(String value) {
+  final percent = int.tryParse(value);
+  if (percent == null || percent < 0 || percent > 100) return null;
+  if (percent >= 90) return 'healthy';
+  return percent >= 80 ? 'reduced' : 'weak';
+}
+
 class AppraisalCatalogItem {
+  static final _size = RegExp(
+    r'(\d+(?:\.\d+)?)\s*(MB|GB|TB)\b',
+    caseSensitive: false,
+  );
+
+  static double _capacityGb(String capacity) {
+    final match = _size.firstMatch(capacity);
+    if (match == null) return double.infinity;
+    final amount = double.parse(match[1]!);
+    return switch (match[2]!.toUpperCase()) {
+      'TB' => amount * 1024,
+      'MB' => amount / 1024,
+      _ => amount,
+    };
+  }
+
+  static int byCapacity(AppraisalCatalogItem a, AppraisalCatalogItem b) {
+    final size = _capacityGb(a.capacity).compareTo(_capacityGb(b.capacity));
+    return size != 0 ? size : a.capacity.compareTo(b.capacity);
+  }
+
   const AppraisalCatalogItem({
     required this.referenceId,
     required this.category,
@@ -37,6 +70,7 @@ class AppraisalAnswers {
     required this.screenCondition,
     required this.bodyCondition,
     required this.battery,
+    this.batteryHealthPct,
     required this.biometricOk,
     required this.coreFunctionsOk,
     required this.camerasOk,
@@ -47,6 +81,7 @@ class AppraisalAnswers {
   final String screenCondition;
   final String bodyCondition;
   final String battery;
+  final int? batteryHealthPct;
   final bool biometricOk;
   final bool coreFunctionsOk;
   final bool camerasOk;
@@ -205,7 +240,10 @@ class AppraisalRecord {
       ruleVersion: (quote['rule_version'] as num).toInt(),
       appraisedAt: DateTime.now(),
       adminNote: null,
-      conditionAnswers: quote['condition_answers'] as Map<String, dynamic>,
+      conditionAnswers: {
+        ...quote['condition_answers'] as Map<String, dynamic>,
+        'battery_health_pct': ?submission.answers.batteryHealthPct,
+      },
       calculationBreakdown: breakdown,
     );
   }

@@ -33,7 +33,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo for the EcoCycle profile.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo for the EcoCycle profile.</string>
+	<string>Scan the customer’s handover QR code and take photos for EcoCycle.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Use your current location for Smart Bin navigation, or share the collector's location with the assigned customer during an active pickup.</string>
 	<key>UIApplicationSceneManifest</key>

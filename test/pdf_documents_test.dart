@@ -1,3 +1,6 @@
+import 'package:ecocycle/src/models/booking_data.dart';
+import 'package:ecocycle/src/models/service_flow_data.dart';
+import 'package:ecocycle/src/services/wipe_certificate_pdf.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +75,35 @@ Future<void> verifyAndSave(String name, List<int> bytes) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final legacy in [false, true]) {
+    test('issued wipe certificate PDF, legacy=$legacy', () async {
+      final booking = BookingAppointment(
+        bookingId: '10000000-0000-4000-8000-000000000001',
+        itemId: 'item-qa',
+        customerId: 'qa',
+        deviceName: 'QA sample phone 512GB',
+        pickupAddress: 'QA',
+        pickupDate: DateTime(2026, 11, 24),
+        pickupTime: '09:00-11:00',
+        bookingStatus: 'completed',
+        createdAt: DateTime.utc(2026, 11, 23),
+        handover: const HandoverStatus(deviceSerial: 'QA-SN-1234'),
+        wipeConsent: DataWipeConsent(
+          consentedAt: DateTime.utc(2026, 11, 23),
+          certificateRequested: true,
+          wipeStartedAt: legacy ? null : DateTime.utc(2026, 11, 24, 10),
+          wipeCompletedAt: legacy ? null : DateTime.utc(2026, 11, 24, 11),
+          certifiedAt: DateTime.utc(2026, 11, 24, 12),
+          wipeNote: 'Factory reset checked on the demonstration device.',
+        ),
+      );
+      await verifyAndSave(
+        legacy ? 'wipe-legacy' : 'wipe-app',
+        await buildWipeCertificatePdf(booking),
+      );
+    });
+  }
+
   test(
     'document timestamps explicitly use Malaysia time across day boundaries',
     () {

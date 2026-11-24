@@ -60,6 +60,7 @@ class MarketplaceOrder {
     this.checkoutId = '',
     this.shippedAt,
     this.completedAt,
+    this.customerReceivedAt,
     this.payment,
     this.recipient,
     this.deliveryBasis,
@@ -80,6 +81,7 @@ class MarketplaceOrder {
   final String checkoutId;
   final DateTime? shippedAt;
   final DateTime? completedAt;
+  final DateTime? customerReceivedAt;
   final List<MarketplaceOrderItem> items;
   final MarketplacePayment? payment;
   final DeliveryRecipient? recipient;
@@ -110,7 +112,9 @@ class MarketplaceOrder {
   /// stop a later return, but each type can be asked for once.
   String? requestTypeAvailable({DateTime? now}) {
     final latest = returnRequest;
-    if (!isPaid || (latest != null && latest.status != 'rejected')) {
+    if (!isPaid ||
+        (latest != null &&
+            !{'rejected', 'withdrawn'}.contains(latest.status))) {
       return null;
     }
     String? kind;
@@ -122,7 +126,9 @@ class MarketplaceOrder {
         (now ?? DateTime.now()).isBefore(delivered.add(returnWindow))) {
       kind = 'return';
     }
-    return kind == latest?.requestType ? null : kind;
+    return kind == latest?.requestType && latest?.status != 'withdrawn'
+        ? null
+        : kind;
   }
 
   factory MarketplaceOrder.fromMap(
@@ -141,6 +147,9 @@ class MarketplaceOrder {
       refundVoucherOutcome: row['refund_voucher_outcome'] as String?,
       redemptionId: row['redemption_id'] as String?,
       status: row['order_status'] as String,
+      customerReceivedAt: DateTime.tryParse(
+        row['customer_received_at'] as String? ?? '',
+      )?.toLocal(),
       createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
       deliveryAddress: row['delivery_address'] as String,
       checkoutId: row['checkout_id'] as String? ?? '',
@@ -332,6 +341,7 @@ class ReturnRequest {
   String get typeLabel => isCancel ? 'Cancellation' : 'Return';
   String get reasonLabel => returnReasons[reasonCode] ?? reasonCode;
   String get statusLabel => switch (status) {
+    'withdrawn' => 'Withdrawn by customer',
     'requested' => 'Waiting for review',
     'approved' => switch (refundState) {
       'failed' ||

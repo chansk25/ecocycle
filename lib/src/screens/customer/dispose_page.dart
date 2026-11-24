@@ -418,10 +418,10 @@ class _DisposePageState extends State<DisposePage>
                       ),
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
+                    ecoSelectField<String>(
+                      context,
                       key: ValueKey('bin-${controller.selectedBinId}'),
                       initialValue: controller.selectedBinId,
-                      isExpanded: true,
                       hint: const Text('Select Smart Bin'),
                       decoration: const InputDecoration(),
                       items: controller.bins

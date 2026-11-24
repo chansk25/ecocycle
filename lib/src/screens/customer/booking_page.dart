@@ -749,29 +749,23 @@ class _AppointmentFormState extends State<_AppointmentForm> {
           style: TextStyle(color: context.colors.muted),
         ),
         const SizedBox(height: 12),
-        SegmentedButton<PayoutMethod>(
+        Wrap(
           key: const Key('payout-method'),
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(
-              value: PayoutMethod.cash,
-              icon: Icon(AppIcons.wallet),
-              label: Text('Cash'),
-            ),
-            ButtonSegment(
-              value: PayoutMethod.duitnow,
-              icon: Icon(AppIcons.mobile),
-              label: Text('DuitNow'),
-            ),
-            ButtonSegment(
-              value: PayoutMethod.bankTransfer,
-              icon: Icon(AppIcons.transfer),
-              label: Text('Bank'),
-            ),
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final (method, label, icon) in const [
+              (PayoutMethod.cash, 'Cash', AppIcons.wallet),
+              (PayoutMethod.duitnow, 'DuitNow', AppIcons.mobile),
+              (PayoutMethod.bankTransfer, 'Bank', AppIcons.transfer),
+            ])
+              ChoiceChip(
+                avatar: Icon(icon, size: 18),
+                label: Text(label),
+                selected: _payoutMethod == method,
+                onSelected: (_) => setState(() => _payoutMethod = method),
+              ),
           ],
-          selected: {_payoutMethod},
-          onSelectionChanged: (value) =>
-              setState(() => _payoutMethod = value.first),
         ),
         const SizedBox(height: 8),
         Text(
@@ -780,10 +774,10 @@ class _AppointmentFormState extends State<_AppointmentForm> {
         ),
         if (_payoutMethod == PayoutMethod.bankTransfer) ...[
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          ecoSelectField<String>(
+            context,
             key: const Key('payout-bank'),
             initialValue: _bank,
-            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Bank',
               prefixIcon: Icon(AppIcons.store),

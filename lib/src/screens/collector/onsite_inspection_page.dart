@@ -2,7 +2,7 @@ import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../models/appraisal_data.dart';
 import '../../models/home_collection_data.dart';
@@ -17,6 +17,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/appraisal_evidence_button.dart';
 import '../../widgets/appraisal_photo_guidance.dart';
+import '../../widgets/battery_health_field.dart';
 import '../../widgets/inspection_pricing_summary.dart';
 
 class OnsiteInspectionPage extends StatefulWidget {
@@ -60,6 +61,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   bool _loadingPreview = false, _checkingPhoto = false, _manualPrice = false;
   Uint8List? _proof;
   bool _issuesAnswered = false;
+  bool _batteryUnavailable = false;
   bool _busy = false;
 
   @override
@@ -144,6 +146,46 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     'issues': _issues.toList()..sort(),
     'data_removal': _answers['data_removal'],
   };
+
+  String get _findings {
+    final lines = <String>[];
+    for (final (key, label) in const [
+      ('unlocked', 'Account lock'),
+      ('screen', 'Screen'),
+      ('body', 'Body'),
+      ('biometric', 'Fingerprint / face unlock'),
+      ('functions', 'Core functions'),
+      ('cameras', 'Cameras'),
+      ('battery', 'Battery'),
+      ('data_removal', 'Personal data'),
+    ]) {
+      final answer = _answers[key];
+      if (answer == null) continue;
+      final description = switch ((key, answer)) {
+        ('unlocked', 'yes') => 'Unlocked',
+        ('unlocked', 'no') => 'Locked',
+        (_, 'yes') => 'Working',
+        (_, 'no') => 'Issue found',
+        ('data_removal', 'customer_removed') => 'Removed before handover',
+        ('data_removal', 'reset_at_facility') => 'Reset requested at EcoCycle',
+        _ => inspectionConditionName(answer),
+      };
+      final reading = key == 'battery' && _batteryHealth.text.isNotEmpty
+          ? ' (${_batteryHealth.text}%)'
+          : '';
+      lines.add('$label: $description$reading');
+    }
+    if (_issuesAnswered) {
+      final issues = _issues.toList()..sort();
+      lines.add('Other issues: ${inspectionConditionName(issues)}');
+    }
+    return lines.join('\n');
+  }
+
+  String _fullReport(String notes) => [
+    _findings,
+    if (notes.trim().isNotEmpty) 'Collector notes: ${notes.trim()}',
+  ].join('\n\n');
 
   void _schedulePreview() {
     _previewTimer?.cancel();
@@ -310,7 +352,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           batteryHealthPct: _batteryHealth.text.trim().isEmpty
               ? null
               : int.parse(_batteryHealth.text.trim()),
-          report: _report.text.trim(),
+          report: _fullReport(_report.text),
           proposedPrice: price,
           proofJpeg: _proof!,
           dataRemoval: _answers['data_removal']!,
@@ -409,34 +451,37 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                   ('Work', 'yes'),
                   ('Issues found', 'no'),
                 ]),
-                _select('Battery condition', 'battery', const [
-                  ('Healthy', 'healthy'),
-                  ('Reduced capacity', 'reduced'),
-                  ('Weak', 'weak'),
-                ]),
+                if (usesBatteryHealth(widget.job.deviceName))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: BatteryHealthField(
+                      controller: _batteryHealth,
+                      unavailable: _batteryUnavailable,
+                      onUnavailableChanged: (value) {
+                        setState(() {
+                          _batteryUnavailable = value;
+                          _batteryHealth.clear();
+                          _answers.remove('battery');
+                        });
+                        _schedulePreview();
+                      },
+                      onChanged: (band) {
+                        if (band == null) {
+                          _answers.remove('battery');
+                        } else {
+                          _answers['battery'] = band;
+                        }
+                        _schedulePreview();
+                      },
+                      conditionPicker: _batteryChoices(),
+                    ),
+                  )
+                else
+                  _batteryChoices(),
                 _select('Personal data on the device', 'data_removal', const [
                   ('Removed before handover', 'customer_removed'),
                   ('Reset at EcoCycle facility', 'reset_at_facility'),
                 ]),
-                TextFormField(
-                  controller: _batteryHealth,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  maxLength: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Battery health % (optional)',
-                    helperText:
-                        'Enter only if the device displays a measured value.',
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) return null;
-                    final number = int.tryParse(value.trim());
-                    return number == null || number < 0 || number > 100
-                        ? 'Enter 0 to 100.'
-                        : null;
-                  },
-                ),
                 const SizedBox(height: 16),
                 Text(
                   'Other issues',
@@ -491,21 +536,32 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 10),
+                SurfaceCard(
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      _findings.isEmpty
+                          ? 'Your device checks will appear here.'
+                          : _findings,
+                      style: const TextStyle(height: 1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 TextFormField(
                   key: const Key('inspection-report'),
                   controller: _report,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
-                  minLines: 3,
+                  minLines: 2,
                   maxLines: 6,
-                  maxLength: 2000,
+                  maxLength: 1500,
                   decoration: const InputDecoration(
-                    labelText: 'Inspection findings',
-                    helperText:
-                        'Explain the condition and reason for the offer. Minimum 20 characters.',
+                    labelText: 'Additional findings (optional)',
+                    helperText: 'Add anything the checks above do not cover.',
                     alignLabelWithHint: true,
                   ),
-                  validator: (value) => (value?.trim().length ?? 0) < 20
-                      ? 'Inspection findings: write at least 20 characters.'
+                  validator: (value) => _fullReport(value ?? '').length > 2000
+                      ? 'Shorten the notes so the full report fits 2000 characters.'
                       : null,
                 ),
                 const SizedBox(height: 20),
@@ -669,6 +725,12 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     ),
   );
 
+  Widget _batteryChoices() => _select('Battery condition', 'battery', const [
+    ('Healthy', 'healthy'),
+    ('Reduced capacity', 'reduced'),
+    ('Weak', 'weak'),
+  ]);
+
   Widget _select(
     String title,
     String key,
@@ -676,29 +738,42 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     String? helper,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 20),
-    child: DropdownButtonFormField<String>(
+    child: FormField<String>(
       key: ValueKey('inspection-field-$key'),
       autovalidateMode: AutovalidateMode.onUserInteraction,
       initialValue: _answers[key],
-      decoration: InputDecoration(labelText: title, helperText: helper),
-      isExpanded: true,
-      items: [
-        for (final option in options)
-          DropdownMenuItem(value: option.$2, child: Text(option.$1)),
-      ],
-      onChanged: (value) {
-        setState(() {
-          if (value != null) {
-            if (key == 'screen' && _answers[key] != value) {
-              _photoResolution.clear();
-            }
-            _answers[key] = value;
-          }
-        });
-        _schedulePreview();
-      },
       validator: (value) =>
           value == null ? 'Select ${title.toLowerCase()}.' : null,
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          if (helper != null)
+            Text(helper, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final (label, value) in options)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _answers[key] == value,
+                  onSelected: (_) {
+                    field.didChange(value);
+                    if (key == 'screen' && _answers[key] != value) {
+                      _photoResolution.clear();
+                    }
+                    _answers[key] = value;
+                    _schedulePreview();
+                  },
+                ),
+            ],
+          ),
+          if (field.errorText case final message?)
+            Text(message, style: TextStyle(color: context.colors.red)),
+        ],
+      ),
     ),
   );
 
@@ -740,6 +815,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         snapshot: preview.snapshot,
         breakdown: preview.breakdown,
         originalAnswers: preview.originalAnswers,
+        batteryHealthPct: int.tryParse(_batteryHealth.text),
         answers: _conditionMap,
       );
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'support/notice_helpers.dart';
 import 'support/reward_fixtures.dart';
 import 'support/voucher_fixtures.dart';
@@ -125,6 +127,8 @@ Future<void> showMarket(
   FakeMarketplaceStore store, {
   String? requestedProductId,
   RewardVoucherStore? voucherStore,
+  MemoryRewardStore? rewardStore,
+  ValueChanged<bool>? onDetailChanged,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -133,6 +137,8 @@ Future<void> showMarket(
         body: MarketplacePage(
           store: store,
           voucherStore: voucherStore,
+          rewardStore: rewardStore,
+          onDetailChanged: onDetailChanged,
           requestedProductId: requestedProductId,
           requestVersion: 1,
         ),
@@ -203,7 +209,136 @@ class _OfflineCatalogue extends FakeMarketplaceStore {
   }
 }
 
+class _AccountCatalogue extends FakeMarketplaceStore
+    implements MarketplaceAccountSource {
+  _AccountCatalogue({super.orders});
+  @override
+  String cartOwner = 'customer-a';
+  final changes = StreamController<String?>.broadcast();
+  @override
+  Stream<String?> get cartOwnerChanges => changes.stream;
+  List<MarketplaceProduct> current = products;
+  Completer<MarketplaceCheckoutState>? delayed;
+  bool syncFails = false;
+  String? lastChecked;
+  @override
+  Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async =>
+      current;
+  @override
+  Future<MarketplaceCheckoutState> syncCheckout({String? checkoutId}) async {
+    lastChecked = checkoutId;
+    if (syncFails) {
+      throw const MarketplaceCheckoutException(
+        'Cannot verify payment right now.',
+      );
+    }
+    return delayed == null ? syncState : await delayed!.future;
+  }
+}
+
 void main() {
+  testWidgets(
+    'a slow payment check leaves the catalogue browsable and blocks only payment',
+    (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = _AccountCatalogue()
+        ..delayed = Completer<MarketplaceCheckoutState>();
+      addTearDown(store.changes.close);
+      await showMarket(t, store);
+      await t.pump(const Duration(seconds: 5));
+      await t.enterText(find.byKey(const Key('market-search')), 'Apple');
+      await t.pumpAndSettle();
+      await tapVisible(t, find.byKey(const Key('market-product-p1')));
+      await t.ensureVisible(find.text('Buy now'));
+      await t.tap(find.text('Buy now'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 350));
+      await t.scrollUntilVisible(
+        find.byKey(const Key('market-confirm-payment')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        t
+            .widget<FilledButton>(
+              find.byKey(const Key('market-confirm-payment')),
+            )
+            .onPressed,
+        isNull,
+      );
+      store.delayed!.complete(store.syncState);
+      store.delayed = null;
+      await t.pumpAndSettle();
+      store.syncFails = true;
+      await tapVisible(t, find.byKey(const Key('market-confirm-payment')));
+      expect(find.text('Cannot verify payment right now.'), findsOneWidget);
+      expect(store.checkoutCalls, 0);
+      store.syncFails = false;
+      store.syncState = const MarketplaceCheckoutState(
+        kind: MarketplaceCheckoutStateKind.processing,
+        checkoutId: 'older',
+      );
+      await tapVisible(t, find.byKey(const Key('market-confirm-payment')));
+      expect(store.checkoutCalls, 0);
+      expect(find.byKey(const Key('market-confirm-payment')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'review survives a page restart as a saved cart, rechecks stock, and is isolated by account',
+    (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = _AccountCatalogue();
+      addTearDown(store.changes.close);
+      await showMarket(t, store);
+      await addBothToCart(t);
+      await tapAfterNotice(t, find.byKey(const Key('market-select-p2')));
+      await tapVisible(t, find.byKey(const Key('market-checkout')));
+      await t.pumpWidget(const SizedBox());
+      await showMarket(t, store);
+      await tapVisible(t, find.byKey(const Key('market-open-cart')));
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(
+        t.widget<Checkbox>(find.byKey(const Key('market-select-p2'))).value,
+        false,
+      );
+      store.cartOwner = 'customer-b';
+      store.changes.add(store.cartOwner);
+      await t.pumpAndSettle();
+      await tapVisible(t, find.byKey(const Key('market-open-cart')));
+      expect(find.text('Your cart is empty.'), findsOneWidget);
+      store.current = [
+        MarketplaceProduct.fromMap({
+          'product_id': 'p2',
+          'item_id': 'i2',
+          'refurbishment_id': 'r2',
+          'product_name': products.last.productName,
+          'price': 455,
+          'product_status': 'available',
+          'stock_quantity': 1,
+          'category': 'Tablet',
+          'brand': 'Samsung',
+          'grade': 'B',
+          'capacity': '128GB',
+          'warranty_months': 3,
+          'diagnostics': 'Inspected',
+        }),
+      ];
+      store.cartOwner = 'customer-a';
+      store.changes.add(store.cartOwner);
+      await t.pumpAndSettle();
+      await tapVisible(t, find.byKey(const Key('market-open-cart')));
+      expect(find.text(products.first.productName), findsOneWidget);
+      expect(find.textContaining('Currently unavailable'), findsOneWidget);
+      expect(find.text('RM 455.00'), findsOneWidget);
+      expect(
+        t
+            .widget<FilledButton>(find.byKey(const Key('market-checkout')))
+            .onPressed,
+        isNull,
+      );
+    },
+  );
   testWidgets(
     'A failed refresh disables both purchase actions until Retry succeeds',
     (tester) async {
@@ -262,7 +397,14 @@ void main() {
       final vouchers = MemoryVoucherStore(rewards)
         ..owned = [RewardVoucher.fromMap(voucherRow())];
       final market = FakeMarketplaceStore();
-      await showMarket(tester, market, voucherStore: vouchers);
+      final visibility = <bool>[];
+      await showMarket(
+        tester,
+        market,
+        voucherStore: vouchers,
+        rewardStore: rewards,
+        onDetailChanged: visibility.add,
+      );
       await tapVisible(tester, find.byKey(const Key('market-product-p1')));
       await tapVisible(tester, find.byKey(const Key('market-add-cart')));
       await dismissNotice(tester);
@@ -275,6 +417,17 @@ void main() {
       await tester.tap(find.byTooltip('Open cart'));
       await tester.pumpAndSettle();
       await tapVisible(tester, find.byKey(const Key('market-checkout')));
+      expect(visibility.last, isTrue);
+      await tester.scrollUntilVisible(
+        find.text('Available reward points'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('0 points'), findsOneWidget);
+      await tapVisible(tester, find.text('Redeem rewards'));
+      Navigator.of(tester.element(find.text('Redeem rewards').last)).pop();
+      await tester.pumpAndSettle();
       await tapVisible(tester, find.text('Choose reward voucher'));
       await tester.tap(find.text('Use voucher'));
       await tester.pumpAndSettle();
@@ -321,12 +474,8 @@ void main() {
   testWidgets(
     'Recovered payment removes only purchased items and retains unselected cart',
     (tester) async {
-      final store = FakeMarketplaceStore(
-        syncState: MarketplaceCheckoutState(
-          kind: MarketplaceCheckoutStateKind.open,
-          checkoutId: 'checkout-1',
-          url: Uri.parse('https://checkout.stripe.com/test'),
-        ),
+      SharedPreferences.setMockInitialValues({});
+      final store = _AccountCatalogue(
         orders: [
           MarketplaceOrder(
             orderId: 'order-1',
@@ -347,6 +496,12 @@ void main() {
           ),
         ],
       );
+      store.syncState = MarketplaceCheckoutState(
+        kind: MarketplaceCheckoutStateKind.open,
+        checkoutId: 'checkout-1',
+        url: Uri.parse('https://checkout.stripe.com/test'),
+      );
+      addTearDown(store.changes.close);
       await showMarket(tester, store);
       await addBothToCart(tester);
       await tapAfterNotice(tester, find.byKey(const Key('market-select-p2')));
@@ -355,8 +510,9 @@ void main() {
         kind: MarketplaceCheckoutStateKind.paid,
         checkoutId: 'checkout-1',
       );
-      await tapVisible(tester, find.byKey(const Key('market-recover-payment')));
-      await tapVisible(tester, find.byKey(const Key('market-back')));
+      await tester.pumpWidget(const SizedBox());
+      await showMarket(tester, store);
+      expect(store.lastChecked, 'checkout-1');
       expect(
         (tester.widget<Badge>(find.byKey(const Key('market-cart-badge'))).label
                 as Text)

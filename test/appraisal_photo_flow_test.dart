@@ -377,7 +377,7 @@ void main() {
       );
       expect(store.previews, isEmpty);
       expectUnsaved(store);
-      await tester.tap(find.text('Keep my answer and estimate'));
+      await tester.tap(find.text('Use my answer'));
       await tester.pumpAndSettle();
       final submittedPreview = store.previews.single;
       expect(submittedPreview.answers.screenCondition, 'minor_scratches');
@@ -423,7 +423,7 @@ void main() {
       await checkPhoto(tester);
       await page.tapSubmit(tester);
       expect(store.previews, isEmpty);
-      await tester.tap(find.text('Change screen answer to Cracked'));
+      await tester.tap(find.text('Select Cracked'));
       await tester.pumpAndSettle();
       final preview = store.previews.single;
       expect(preview.answers.screenCondition, 'cracked');
@@ -452,7 +452,7 @@ void main() {
       await tester.tap(
         close
             ? find.byTooltip('Close dialog')
-            : find.text('Back to answers / retake'),
+            : find.text('Edit answers or retake'),
       );
       await tester.pumpAndSettle();
       expect(find.byType(EcoDialog), findsNothing);
@@ -821,9 +821,9 @@ void main() {
     );
     await page.tapSubmit(tester);
     expect(find.text('Continue with your answers?'), findsOneWidget);
-    expect(find.text('Change screen answer to Cracked'), findsNothing);
+    expect(find.text('Select Cracked'), findsNothing);
     expect(store.previews, isEmpty);
-    await tester.tap(find.text('Keep my answer and estimate'));
+    await tester.tap(find.text('Use my answer'));
     await tester.pumpAndSettle();
     expect(store.previews.single.answers.screenCondition, 'minor_scratches');
     expect(store.previews.single.imageCheck?.userDecision, 'acknowledged');

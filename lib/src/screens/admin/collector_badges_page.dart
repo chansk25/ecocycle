@@ -139,8 +139,8 @@ class _CollectorBadgesPageState extends State<CollectorBadgesPage> {
             if (accounts.isEmpty) {
               return const Text('No active collectors available.');
             }
-            return DropdownButtonFormField<CollectorAccount>(
-              isExpanded: true,
+            return ecoSelectField<CollectorAccount>(
+              context,
               decoration: const InputDecoration(labelText: 'Collector'),
               items: accounts
                   .map((a) => DropdownMenuItem(value: a, child: Text(a.name)))

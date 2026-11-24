@@ -928,8 +928,8 @@ class _RuleDialogState extends State<_RuleDialog> {
             ),
             const SizedBox(height: 12),
             if (!simple)
-              DropdownButtonFormField<String>(
-                isExpanded: true,
+              ecoSelectField<String>(
+                context,
                 initialValue: source,
                 decoration: const InputDecoration(labelText: 'Reward source'),
                 items: [

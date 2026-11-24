@@ -26,7 +26,23 @@ class _SessionGateState extends State<SessionGate> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _profile ??= AuthScope.of(context).currentProfile();
+    _profile ??= _restore(AuthScope.of(context));
+  }
+
+  Future<UserProfile?> _restore(AuthService auth) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await auth.currentProfile();
+      } catch (error) {
+        final failure = sessionRestoreFailure(error);
+        debugPrint('Session restore: ${failure.name}, attempt $attempt');
+        if (attempt != 1 || failure != SessionRestoreFailure.connection) {
+          rethrow;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        if (!mounted) return null;
+      }
+    }
   }
 
   @override
@@ -41,18 +57,43 @@ class _SessionGateState extends State<SessionGate> {
         );
       }
       if (snapshot.hasError) {
+        final error = snapshot.error!;
+        final failure = sessionRestoreFailure(error);
         return AuthLayout(
-          title: 'Reconnect to EcoCycle',
-          subtitle: 'Your account could not be loaded.',
+          title: switch (failure) {
+            SessionRestoreFailure.expired => 'Session expired',
+            SessionRestoreFailure.access => 'Account access',
+            _ => 'Reconnect to EcoCycle',
+          },
+          subtitle: switch (failure) {
+            SessionRestoreFailure.expired => 'Sign in again to continue.',
+            SessionRestoreFailure.access => 'Your account needs attention.',
+            _ => 'Your account could not be loaded.',
+          },
           children: [
-            AuthNotice(message: authErrorMessage(snapshot.error!), error: true),
-            FilledButton.icon(
-              onPressed: () => setState(() {
-                _profile = AuthScope.of(context).currentProfile();
-              }),
-              icon: const Icon(AppIcons.refresh),
-              label: const Text('Try again'),
+            AuthNotice(
+              message: switch (failure) {
+                SessionRestoreFailure.expired =>
+                  'Your saved session is no longer valid.',
+                SessionRestoreFailure.connection =>
+                  'Check your internet connection and try again.',
+                SessionRestoreFailure.access when error is! AuthFlowException =>
+                  'This account is inactive. Please contact EcoCycle support.',
+                SessionRestoreFailure.service =>
+                  'Account services are temporarily unavailable. Please try again.',
+                _ => authErrorMessage(error),
+              },
+              error: true,
             ),
+            if (failure == SessionRestoreFailure.connection ||
+                failure == SessionRestoreFailure.service)
+              FilledButton.icon(
+                onPressed: () => setState(() {
+                  _profile = _restore(AuthScope.of(context));
+                }),
+                icon: const Icon(AppIcons.refresh),
+                label: const Text('Try again'),
+              ),
             const SizedBox(height: 16),
             TextButton(
               onPressed: () => _signOut(context),

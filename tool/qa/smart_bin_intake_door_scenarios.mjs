@@ -5,13 +5,13 @@ import {readFile} from 'node:fs/promises';
 export async function intakeDoorScenarios({db,q,scalar,rpc,actor,test,root,customer,bin,stationDevice,customerCall,deviceCall,jpeg,mouse}) {
   await actor();
   await db.exec(await readFile(new URL('supabase/smart_bin_intake_door_20261123.sql',root),'utf8'));
-  async function session(intake=true) {
+  async function session(intake=true,category='computer_mouse') {
     if(intake) {
       await actor();
       await q('insert into smart_bin_private.intake_bin values($1)',[bin]);
     }
     const auth=await stationDevice();
-    const qr=await customerCall('create_smart_bin_qr_session',{p_bin_code:bin,p_declared_category:'computer_mouse'});
+    const qr=await customerCall('create_smart_bin_qr_session',{p_bin_code:bin,p_declared_category:category});
     const ref={p_qr_session_id:qr.qr_session_id};
     const verifyArgs={...auth,...ref,p_token:qr.qr_payload.split(':').at(-1),p_request_id:randomUUID()};
     return {
@@ -115,5 +115,59 @@ export async function intakeDoorScenarios({db,q,scalar,rpc,actor,test,root,custo
     assert.equal(receipt.stage,'mouse_rewarded');assert.equal(receipt.intake_enabled,true);
     assert.equal((await s.request('open_intake')).code,'invalid_stage');
     await actor();assert.equal(await scalar('select count(*)::int from public.reward_transaction where source_id=$1',[receipt.disposal_id]),1);
+  });
+  const chargerMigration=await readFile(new URL('supabase/smart_bin_charger_history_20261124.sql',root),'utf8');
+  async function chargerTray(s) {
+    await s.verify();await s.result((await s.claim()).id,true);
+    const cap=await capture(s,'phone_charger');
+    const tray=randomUUID();await s.request('open_tray',tray,cap);assert.equal((await s.claim()).capture_id,cap);
+    return {tray,cap};
+  }
+  await test('a pre-fix successful charger cycle is repairable once from its original camera and device evidence',async()=>{
+    const s=await session(true,'phone_charger'),{tray}=await chargerTray(s);
+    await s.result(tray,true);assert.equal((await s.state()).disposal_id,undefined);
+    await actor();await db.exec(chargerMigration.replace(/^begin;$/m,'').replace(/\ncommit;\s*$/,''));
+    const repair=()=>scalar('select smart_bin_private.record_confirmed_charger($1)',[tray]);
+    const receipt=await repair();assert.ok(receipt);assert.equal(await repair(),receipt);
+    assert.equal((await s.state()).disposal_id,receipt);
+    assert.equal((await s.result(tray,true)).disposal_id,receipt);
+  });
+  await actor();await db.exec(chargerMigration);
+  await test('a matched charger success writes one customer history item tied to the tray and earns no points',async()=>{
+    const s=await session(true,'phone_charger'),{tray,cap}=await chargerTray(s);
+    const refused=await deviceCall('smart_bin_station_result',{...s.auth,...s.ref,p_device_secret:'f'.repeat(64),p_command_id:tray,p_success:true});
+    assert.equal(refused.code,'unauthorized');
+    assert.equal((await s.state()).disposal_id,undefined);
+    const first=await s.result(tray,true);assert.ok(first.disposal_id);assert.equal(first.points,0);
+    const again=await s.result(tray,true);assert.equal(again.disposal_id,first.disposal_id);assert.equal(again.replayed,true);
+    const state=await s.state();assert.equal(state.stage,'tray_opened');assert.equal(state.disposal_id,first.disposal_id);assert.equal(state.points,0);
+    await actor(customer);
+    assert.equal(await scalar('select disposal_status from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),'accepted');
+    await actor();
+    const audit=(await q(`select d.disposed_at=t.claimed_at as original_time,d.verified_at=t.finished_at as verified,
+      d.recorded_by_device_id as device,r.capture_command_id as cap,r.cycle_confirmed,r.after_photo,r.credited_basis
+      from public.disposal_record d join smart_bin_private.ai_recognition r using(disposal_id)
+      join smart_bin_private.station_command t on t.command_id=d.device_event_id where d.disposal_id=$1`,[first.disposal_id]))[0];
+    assert.deepEqual(audit,{original_time:true,verified:true,device:s.auth.p_device_id,cap,cycle_confirmed:true,after_photo:null,credited_basis:null});
+    assert.equal(await scalar('select count(*)::int from public.reward_transaction where source_id=$1',[first.disposal_id]),0);
+    for(const role of ['anon','authenticated','service_role'])
+      assert.equal(await scalar("select has_function_privilege($1,'smart_bin_private.record_confirmed_charger(uuid)','execute')",[role]),false);
+  });
+  await test('missing/failed charger motion has no automatic disposal; late ACK preserves a submitted review',async()=>{
+    const s=await session(true,'phone_charger'),{tray}=await chargerTray(s);
+    await expire(tray);assert.equal((await s.state()).stage,'tray_result_missing');
+    await actor();assert.equal(await scalar('select smart_bin_private.record_confirmed_charger($1)',[tray]),null);
+    const submitted=await customerCall('submit_tray_result_review',s.ref);
+    assert.equal(submitted.stage,'review_pending');
+    assert.equal((await s.result(tray,true)).ok,true);
+    const after=await s.state();assert.equal(after.stage,'review_pending');assert.equal(after.disposal_id,submitted.disposal_id);
+    await actor();assert.equal(await scalar('select smart_bin_private.record_confirmed_charger($1)',[tray]),null);
+    assert.equal(await scalar('select disposal_status from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),'pending');
+  });
+  await test('an explicit charger failure closes the visit without recording an accepted item',async()=>{
+    const s=await session(true,'phone_charger'),{tray}=await chargerTray(s);
+    assert.equal((await s.result(tray,false)).ok,true);assert.equal((await s.result(tray,true)).code,'result_conflict');
+    await actor();assert.equal(await scalar('select smart_bin_private.record_confirmed_charger($1)',[tray]),null);
+    assert.equal(await scalar('select count(*)::int from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),0);
   });
 }

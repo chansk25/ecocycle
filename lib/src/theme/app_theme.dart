@@ -534,6 +534,7 @@ class AppTheme {
           ),
         ),
       ),
+      buttonTheme: const ButtonThemeData(alignedDropdown: true),
       popupMenuTheme: PopupMenuThemeData(
         color: p.panel,
         surfaceTintColor: Colors.transparent,
