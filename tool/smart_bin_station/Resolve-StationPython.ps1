@@ -6,6 +6,21 @@ $requirements = Join-Path $PSScriptRoot 'requirements-win-x64.lock'
 $bundled = Join-Path $PSScriptRoot 'runtime\python.exe'
 $legacy = Join-Path $base 'venv\Scripts\python.exe'
 
+function Get-StationHash([string]$File, [switch]$TextFile) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        if ($TextFile) {
+            # git clone and git archive may use different newlines for the same wheel lock.
+            $content = [IO.File]::ReadAllText($File).Replace("`r`n", "`n")
+            $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($content))
+        } else {
+            $stream = [IO.File]::OpenRead($File)
+            try { $bytes = $sha.ComputeHash($stream) } finally { $stream.Dispose() }
+        }
+        return [BitConverter]::ToString($bytes).Replace('-', '')
+    } finally { $sha.Dispose() }
+}
+
 function Test-Interpreter([string]$File) {
     if (!(Test-Path -LiteralPath $File -PathType Leaf)) { return $false }
     try {
@@ -19,7 +34,7 @@ function Test-Interpreter([string]$File) {
 foreach ($python in @($bundled, $legacy)) {
     if (Test-Interpreter $python) { return $python }
 }
-$lockHash = (Get-FileHash -LiteralPath $requirements -Algorithm SHA256).Hash.Substring(0,12)
+$lockHash = (Get-StationHash $requirements -TextFile).Substring(0,12)
 $environment = Join-Path $base "runtimes\py311-$lockHash"
 $python = Join-Path $environment 'Scripts\python.exe'
 $ready = Join-Path $environment 'station.ready'
@@ -45,7 +60,7 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
     $expected = 'edd61f7f5728a56cc62455386661860bdfc7bab65872f39b0c25bdcc1d8e1beb'
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $expected) { throw 'uv download checksum mismatch.' }
+    if ((Get-StationHash $zip) -ne $expected) { throw 'uv download checksum mismatch.' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
