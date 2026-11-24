@@ -52,6 +52,8 @@ class FakeAdminMarketStore implements MarketplaceStore {
     required String diagnostics,
     required int warrantyMonths,
     String? imagePath,
+    List<String>? extraImagePaths,
+    List<String>? expectedExtraImagePaths,
   }) async {
     published = {
       'itemId': itemId,

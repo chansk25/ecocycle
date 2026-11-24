@@ -9,7 +9,6 @@ import '../../models/reward_voucher_data.dart';
 import '../../services/reward_voucher_store.dart';
 import 'voucher_picker_page.dart';
 import '../../models/marketplace_order.dart';
-import '../../models/service_flow_data.dart';
 import '../../services/marketplace_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -18,6 +17,7 @@ import '../../widgets/motion.dart';
 import '../../widgets/marketplace_product_image.dart';
 import '../../widgets/marketplace_order_card.dart';
 import 'order_detail_page.dart';
+import '../../widgets/marketplace_detail.dart';
 
 enum _MarketFilter { all, phone, tablet }
 
@@ -31,8 +31,10 @@ class MarketplacePage extends StatefulWidget {
     this.requestVersion = 0,
     this.store,
     this.voucherStore,
+    this.onDetailChanged,
   });
 
+  final ValueChanged<bool>? onDetailChanged;
   final bool active;
   final String? requestedProductId;
   final int requestVersion;
@@ -77,7 +79,30 @@ class _MarketplacePageState extends State<MarketplacePage>
   List<MarketplaceProduct> _checkoutProducts = [];
   String? _checkoutError;
   String _checkoutAddress = '';
-  RewardVoucher? _voucher;
+  String? _directId;
+  MarketplaceProduct? _removedDetail;
+  String? _priceNotice;
+  int _refreshVersion = 0;
+  bool _detailReported = false;
+  RewardVoucher? _cartVoucher, _directVoucher;
+  RewardVoucher? get _voucher =>
+      _directId == null ? _cartVoucher : _directVoucher;
+  set _voucher(RewardVoucher? value) {
+    if (_directId == null) {
+      _cartVoucher = value;
+    } else {
+      _directVoucher = value;
+    }
+  }
+
+  List<MarketplaceProduct> get _purchaseEntries => _directId == null
+      ? _selectedCartEntries
+      : _products
+            .where((p) => p.productId == _directId && p.available)
+            .toList();
+  double get _purchaseTotal => _directId == null
+      ? _cartTotal
+      : _purchaseEntries.fold(0.0, (a, p) => a + p.price);
   _MarketFilter _filter = _MarketFilter.all;
   _MarketSort _sort = _MarketSort.newest;
 
@@ -95,6 +120,9 @@ class _MarketplacePageState extends State<MarketplacePage>
     super.didUpdateWidget(oldWidget);
     if (widget.requestVersion != oldWidget.requestVersion) {
       setState(() {
+        _directId = null;
+        _removedDetail = null;
+        _priceNotice = null;
         _selectedId = widget.requestedProductId;
         _showCart = false;
         _showReview = false;
@@ -137,6 +165,7 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   Future<void> _refresh() async {
+    final version = ++_refreshVersion;
     if (mounted) {
       setState(() {
         _loading = true;
@@ -146,9 +175,20 @@ class _MarketplacePageState extends State<MarketplacePage>
     }
     try {
       final products = await store.loadProducts();
-      if (!mounted) return;
+      if (!mounted || version != _refreshVersion) return;
       var soldOut = false;
       setState(() {
+        final previous = _selected;
+        final updated = products
+            .where((p) => p.productId == _selectedId)
+            .firstOrNull;
+        _removedDetail = updated == null ? previous : null;
+        if (updated != null &&
+            previous != null &&
+            previous.price != updated.price) {
+          _priceNotice =
+              'Price updated from ${previous.priceLabel} to ${updated.priceLabel}.';
+        }
         _products = products;
         _loading = false;
         if (_checkoutLink == null) {
@@ -156,6 +196,7 @@ class _MarketplacePageState extends State<MarketplacePage>
           _selectedCartIds.retainAll(_cart.keys);
         }
         if (_selectedId != null &&
+            _removedDetail == null &&
             !products.any((p) => p.productId == _selectedId)) {
           _selectedId = null;
           soldOut = true;
@@ -165,7 +206,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         _message('That device has been sold or is no longer listed.');
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && version == _refreshVersion) {
         setState(() {
           _error = marketplaceErrorMessage(error);
           _loading = false;
@@ -214,11 +255,18 @@ class _MarketplacePageState extends State<MarketplacePage>
 
   Future<void> _openCart() async {
     setState(() {
+      if (_checkoutLink == null) _directId = null;
+      _removedDetail = null;
+      _priceNotice = null;
       _showCart = _checkoutLink == null;
       _showReview = _checkoutLink != null;
       _showOrders = false;
       _selectedId = null;
     });
+    await _loadRecipientFields();
+  }
+
+  Future<void> _loadRecipientFields() async {
     await Future.wait([
       () async {
         try {
@@ -247,6 +295,7 @@ class _MarketplacePageState extends State<MarketplacePage>
         }
       }(),
     ]);
+    if (mounted) setState(() {});
   }
 
   void _message(String text) => AppNotice.show(context, text);
@@ -261,6 +310,7 @@ class _MarketplacePageState extends State<MarketplacePage>
     _checkoutProducts = [];
     _checkoutAddress = '';
     _voucher = null;
+    _directId = null;
   }
 
   Future<MarketplaceCheckoutState?> _syncCheckout({bool silent = false}) async {
@@ -345,8 +395,12 @@ class _MarketplacePageState extends State<MarketplacePage>
   void _back() => setState(() {
     if (_showReview && _checkoutLink == null) {
       _showReview = false;
-      _showCart = true;
+      _showCart = _directId == null;
+      _directId = null;
     } else {
+      _removedDetail = null;
+      _priceNotice = null;
+      if (_checkoutLink == null) _directId = null;
       _showCart = false;
       _showReview = false;
       _showOrders = false;
@@ -359,7 +413,7 @@ class _MarketplacePageState extends State<MarketplacePage>
     for (final product in _products) {
       if (product.productId == _selectedId) return product;
     }
-    return null;
+    return _removedDetail?.productId == _selectedId ? _removedDetail : null;
   }
 
   int get _cartCount => _cart.values.fold(0, (sum, count) => sum + count);
@@ -410,9 +464,34 @@ class _MarketplacePageState extends State<MarketplacePage>
     });
   }
 
+  Future<void> _buyNow(MarketplaceProduct product) async {
+    if (_busy ||
+        _loading ||
+        _error != null ||
+        !product.available ||
+        _removedDetail != null) {
+      return;
+    }
+    if (_checkoutLink != null || _pendingCheckout != null) {
+      _message(
+        'Finish or cancel your pending checkout before buying another device.',
+      );
+      return;
+    }
+    setState(() {
+      _directId = product.productId;
+      _directVoucher = null;
+      _showCart = false;
+      _showReview = true;
+      _checkoutError = null;
+    });
+    await _loadRecipientFields();
+  }
+
   void _reviewOrder() {
     if (_selectedCartEntries.isEmpty || _busy) return;
     setState(() {
+      _directId = null;
       _showCart = false;
       _showReview = true;
       _checkoutError = null;
@@ -431,7 +510,7 @@ class _MarketplacePageState extends State<MarketplacePage>
           store:
               widget.voucherStore ??
               SupabaseRewardVoucherStore(Supabase.instance.client),
-          subtotalCents: (_cartTotal * 100).round(),
+          subtotalCents: (_purchaseTotal * 100).round(),
         ),
       ),
     );
@@ -444,7 +523,9 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   Future<void> _checkout() async {
-    if (_selectedCartEntries.isEmpty ||
+    if (_purchaseEntries.isEmpty ||
+        _loading ||
+        _error != null ||
         _busy ||
         _checkingPayment ||
         _checkoutLink != null) {
@@ -471,8 +552,9 @@ class _MarketplacePageState extends State<MarketplacePage>
     final voucher = _voucher;
     if (voucher != null &&
         (!voucher.usable ||
-            (_cartTotal * 100).round() < voucher.offer.minimumSpendCents ||
-            (_cartTotal * 100).round() - voucher.offer.discountCents < 200)) {
+            (_purchaseTotal * 100).round() < voucher.offer.minimumSpendCents ||
+            (_purchaseTotal * 100).round() - voucher.offer.discountCents <
+                200)) {
       setState(
         () => _checkoutError =
             'This voucher cannot be used for this order. Choose another or remove it.',
@@ -484,14 +566,13 @@ class _MarketplacePageState extends State<MarketplacePage>
       _checkoutError = null;
     });
     final cart = {
-      for (final p in _selectedCartEntries) p.productId: _cart[p.productId]!,
+      for (final p in _purchaseEntries)
+        p.productId: _directId != null ? 1 : _cart[p.productId]!,
     };
-    final reviewedProducts = List<MarketplaceProduct>.from(
-      _selectedCartEntries,
-    );
+    final reviewedProducts = List<MarketplaceProduct>.from(_purchaseEntries);
     final reviewedAddress = _address.text.trim();
     final reviewedTotalCents =
-        (_cartTotal * 100).round() - (_voucher?.offer.discountCents ?? 0);
+        (_purchaseTotal * 100).round() - (_voucher?.offer.discountCents ?? 0);
     try {
       final link = await store.startCheckout(
         cart,
@@ -596,34 +677,46 @@ class _MarketplacePageState extends State<MarketplacePage>
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop:
-        !widget.active ||
-        (!_showCart && !_showReview && !_showOrders && _selected == null),
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && widget.active) _back();
-    },
-    child: TabSwitchTransition(
-      index: _showOrders
-          ? 4
-          : _showReview
-          ? 3
-          : _showCart
-          ? 2
-          : _selected != null
-          ? 1
-          : 0,
-      child: _showOrders
-          ? _ordersView()
-          : _showReview
-          ? _reviewView()
-          : _showCart
-          ? _cartView()
-          : _selected != null
-          ? _detailView(_selected!)
-          : _catalogView(),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final visible =
+        !_showCart && !_showOrders && !_showReview && _selected != null;
+    if (visible != _detailReported) {
+      _detailReported = visible;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _detailReported == visible) {
+          widget.onDetailChanged?.call(visible);
+        }
+      });
+    }
+    return PopScope(
+      canPop:
+          !widget.active ||
+          (!_showCart && !_showReview && !_showOrders && _selected == null),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && widget.active) _back();
+      },
+      child: TabSwitchTransition(
+        index: _showOrders
+            ? 4
+            : _showReview
+            ? 3
+            : _showCart
+            ? 2
+            : _selected != null
+            ? 1
+            : 0,
+        child: _showOrders
+            ? _ordersView()
+            : _showReview
+            ? _reviewView()
+            : _showCart
+            ? _cartView()
+            : _selected != null
+            ? _detailView(_selected!)
+            : _catalogView(),
+      ),
+    );
+  }
 
   Widget _cartButton() => TweenAnimationBuilder<double>(
     key: ValueKey(_cartCount),
@@ -949,94 +1042,44 @@ class _MarketplacePageState extends State<MarketplacePage>
         const SizedBox(height: 10),
         _ProductGrid(
           products: _visibleProducts,
-          onOpen: (product) => setState(() => _selectedId = product.productId),
+          onOpen: (product) => setState(() {
+            _selectedId = product.productId;
+            _removedDetail = null;
+            _priceNotice = null;
+          }),
         ),
       ],
     ],
   );
 
-  Widget _detailView(MarketplaceProduct product) => AppPage(
-    onRefresh: _pullToRefresh,
+  Widget _detailView(MarketplaceProduct product) => MarketplaceDetail(
     key: ValueKey('market-detail-${product.productId}'),
-    maxWidth: 600,
-    children: [
-      _MarketSubHeader(
-        title: 'Product detail',
-        onBack: _back,
-        trailing: _cartButton(),
-      ),
-      const SizedBox(height: 12),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        child: AspectRatio(
-          aspectRatio: 1.25,
-          child: MarketplaceProductImage(product: product),
-        ),
-      ),
-      const SizedBox(height: 18),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              product.productName,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                height: 1.25,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          StatusBadge('Grade ${product.grade}', color: AppColors.green),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Text(
-        product.priceLabel,
-        style: TextStyle(
-          color: context.colors.green,
-          fontSize: 26,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-      const SizedBox(height: 14),
-      InfoRow(label: 'Storage', value: product.capacity),
-      if (product.batteryHealth > 0)
-        InfoRow(label: 'Battery health', value: '${product.batteryHealth}%'),
-      InfoRow(label: 'Diagnostics', value: product.diagnostics),
-      InfoRow(
-        label: 'Warranty',
-        value: product.warrantyMonths == 0
-            ? 'No additional warranty'
-            : '${product.warrantyMonths} ${product.warrantyMonths == 1 ? 'month' : 'months'}',
-      ),
-      if (product.listedAt != null)
-        InfoRow(label: 'Listed', value: formatDay(product.listedAt!)),
-      const SizedBox(height: 18),
-      FilledButton.icon(
-        key: const Key('market-add-cart'),
-        onPressed: product.available && !_cart.containsKey(product.productId)
-            ? () {
-                _changeCart(product, 1);
-                AppNotice.show(
-                  context,
-                  'Your device is in the cart. You can keep browsing or review your selected items.',
-                  title: 'Added to cart',
-                  kind: NoticeKind.success,
-                  actionLabel: 'View cart',
-                  onAction: _openCart,
-                );
-              }
-            : null,
-        icon: const Icon(AppIcons.cartAdd),
-        label: Text(
-          _cart.containsKey(product.productId)
-              ? 'Already in cart'
-              : 'Add to cart',
-        ),
-      ),
-    ],
+    product: product,
+    header: _MarketSubHeader(
+      title: 'Product detail',
+      onBack: _back,
+      trailing: _cartButton(),
+    ),
+    loading: _loading || _busy,
+    failed: _error != null,
+    unavailable: _removedDetail != null || !product.available,
+    priceNotice: _priceNotice,
+    inCart: _cart.containsKey(product.productId),
+    onRefresh: _pullToRefresh,
+    onBack: _back,
+    onBuy: () => _buyNow(product),
+    onCart: _openCart,
+    onAdd: () {
+      _changeCart(product, 1);
+      AppNotice.show(
+        context,
+        'Your device is in the cart. You can keep browsing or review your selected items.',
+        title: 'Added to cart',
+        kind: NoticeKind.success,
+        actionLabel: 'View cart',
+        onAction: _openCart,
+      );
+    },
   );
 
   Widget _cartView() {
@@ -1152,7 +1195,7 @@ class _MarketplacePageState extends State<MarketplacePage>
 
   Widget _reviewView() {
     final entries = _checkoutLink == null
-        ? _selectedCartEntries
+        ? _purchaseEntries
         : _checkoutProducts;
     final total = entries.fold<double>(0, (sum, item) => sum + item.price);
     return AppPage(
@@ -1224,7 +1267,7 @@ class _MarketplacePageState extends State<MarketplacePage>
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
                 ),
               ),
-              if (_checkoutLink == null)
+              if (_checkoutLink == null && _directId == null)
                 IconButton(
                   tooltip: 'Edit cart',
                   onPressed: _back,
@@ -1340,6 +1383,12 @@ class _MarketplacePageState extends State<MarketplacePage>
             'No shipping fee for this project prototype. Payment is processed after you confirm on Stripe.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
+          if (_error != null && _checkoutLink == null)
+            TextButton.icon(
+              onPressed: _refreshReview,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Couldn’t update prices. Retry'),
+            ),
           if (_checkoutError != null) ...[
             const SizedBox(height: 14),
             Row(
@@ -1364,7 +1413,11 @@ class _MarketplacePageState extends State<MarketplacePage>
             FilledButton.icon(
               key: const Key('market-confirm-payment'),
               onPressed:
-                  _busy || _checkingPayment || _address.text.trim().length < 10
+                  _busy ||
+                      _loading ||
+                      _error != null ||
+                      _checkingPayment ||
+                      _address.text.trim().length < 10
                   ? null
                   : _checkout,
               icon: _busy

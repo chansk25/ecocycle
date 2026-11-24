@@ -2377,3 +2377,11 @@ The existing Return_Request ID, order and customer relationship, decision, physi
 | shipping_proof_path | text | Optional private JPEG/PNG postage receipt in `ecocycle-return-proofs`, up to 5 MB. |
 
 `admin_note` may include packing instructions. The existing `received_at`, `inspected_at`, `inspection_passed`, `refund_started_at` and `refunded_at` record later stages. Return shipment does not mark the item physically received. Outbound progress and return history use recorded timestamps. Legacy rows have no inferred return address or posting date.
+
+### Marketplace listing gallery (24 November 2026)
+
+| Entity | Attribute | Type | Meaning |
+| --- | --- | --- | --- |
+| marketplace_product | extra_image_paths | text[], nullable | Ordered additional photos, up to five per device. The existing image_path remains the cover used in catalogues, carts and order snapshots. Uploaded photos use paths in ecocycle-marketplace. The seeded iPhone can also use two bundled reference photos. NULL uses the listing default and an empty array explicitly clears all additional photos. |
+
+The gallery-aware admin publish and edit functions save changes with the listing in one transaction and check for concurrent photo edits. Demo camera and titanium design images are credited to [Apple Newsroom](https://www.apple.com/newsroom/2023/09/apple-unveils-iphone-15-pro-and-iphone-15-pro-max/).

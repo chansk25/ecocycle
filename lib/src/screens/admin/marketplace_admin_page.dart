@@ -368,6 +368,13 @@ class _ListingEditor extends StatefulWidget {
   State<_ListingEditor> createState() => _ListingEditorState();
 }
 
+class _AdditionalPhoto {
+  _AdditionalPhoto.saved(this.path) : bytes = null;
+  _AdditionalPhoto.picked(this.bytes) : path = null;
+  final Uint8List? bytes;
+  String? path;
+}
+
 class _ListingEditorState extends State<_ListingEditor> {
   MarketplaceProduct? get _original => widget.product ?? widget.draft?.product;
   late final _name = TextEditingController(
@@ -399,6 +406,12 @@ class _ListingEditorState extends State<_ListingEditor> {
   late String _grade = _original?.grade ?? 'B';
   Uint8List? _photo;
   bool _pickingPhoto = false;
+  late final List<_AdditionalPhoto> _extras = [
+    for (final path in _original?.galleryPaths ?? const <String>[])
+      _AdditionalPhoto.saved(path),
+  ];
+  bool _galleryChanged = false;
+  String? _uploadedCover;
   bool _archived = false;
   bool _saving = false;
   String? _error;
@@ -440,6 +453,7 @@ class _ListingEditorState extends State<_ListingEditor> {
       if (mounted) {
         setState(() {
           _photo = bytes;
+          _uploadedCover = null;
           _error = null;
         });
       }
@@ -447,6 +461,53 @@ class _ListingEditorState extends State<_ListingEditor> {
       if (mounted) {
         setState(
           () => _error = 'Could not open this photo. Choose a valid image.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
+
+  Future<void> _addPhotos() async {
+    if (_saving || _pickingPhoto) return;
+    setState(() => _pickingPhoto = true);
+    try {
+      final files = await ImagePicker().pickMultiImage(
+        maxWidth: 1600,
+        imageQuality: 90,
+      );
+      if (!mounted || files.isEmpty) return;
+      final availableCover = _photo == null && !_hasExistingPhoto ? 1 : 0;
+      if (_extras.length + files.length >
+          maxAdditionalListingPhotos + availableCover) {
+        setState(
+          () => _error = 'Choose up to five additional photos in total.',
+        );
+        return;
+      }
+      final added = <_AdditionalPhoto>[];
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final codec = await ui.instantiateImageCodec(bytes, targetWidth: 240);
+        codec.dispose();
+        added.add(_AdditionalPhoto.picked(bytes));
+      }
+      if (mounted) {
+        setState(() {
+          if (_photo == null && !_hasExistingPhoto && added.isNotEmpty) {
+            _photo = added.removeAt(0).bytes;
+            _uploadedCover = null;
+          }
+          _extras.addAll(added);
+          _galleryChanged = true;
+          _error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Could not open the selected photos. Choose valid images.',
         );
       }
     } finally {
@@ -491,7 +552,15 @@ class _ListingEditorState extends State<_ListingEditor> {
     try {
       final imagePath = _photo == null
           ? _original?.imagePath
-          : await widget.store.uploadPhoto(_photo!);
+          : (_uploadedCover ??= await widget.store.uploadPhoto(_photo!));
+      List<String>? extraPaths;
+      if (_galleryChanged) {
+        extraPaths = [];
+        for (final photo in _extras) {
+          photo.path ??= await widget.store.uploadPhoto(photo.bytes!);
+          extraPaths.add(photo.path!);
+        }
+      }
       if (creating) {
         await widget.store.publish(
           itemId: widget.candidate!.itemId,
@@ -505,6 +574,8 @@ class _ListingEditorState extends State<_ListingEditor> {
           diagnostics: _diagnostics.text.trim(),
           warrantyMonths: warranty,
           imagePath: imagePath,
+          extraImagePaths: extraPaths,
+          expectedExtraImagePaths: _original?.extraImagePaths,
         );
       } else {
         await widget.store.updateProduct(
@@ -517,6 +588,8 @@ class _ListingEditorState extends State<_ListingEditor> {
           batteryHealth: battery,
           archived: _archived,
           imagePath: imagePath,
+          extraImagePaths: extraPaths,
+          expectedExtraImagePaths: _original?.extraImagePaths,
         );
       }
       if (mounted) Navigator.of(context).pop(true);
@@ -592,11 +665,12 @@ class _ListingEditorState extends State<_ListingEditor> {
             DropdownButtonFormField<String>(
               initialValue: _grade,
               decoration: const InputDecoration(labelText: 'Condition grade'),
-              items: const [
-                DropdownMenuItem(value: 'A', child: Text('A · Excellent')),
-                DropdownMenuItem(value: 'B', child: Text('B · Good')),
-                DropdownMenuItem(value: 'C', child: Text('C · Fair')),
-                DropdownMenuItem(value: 'D', child: Text('D · Functional')),
+              items: [
+                for (final grade in const ['A', 'B', 'C', 'D'])
+                  DropdownMenuItem(
+                    value: grade,
+                    child: Text('$grade · ${marketplaceGradeLabel(grade)}'),
+                  ),
               ],
               onChanged: (value) => setState(() => _grade = value ?? 'B'),
             ),
@@ -729,11 +803,72 @@ class _ListingEditorState extends State<_ListingEditor> {
                   : 'Add product photo',
             ),
           ),
+          if (_extras.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (index, photo) in _extras.indexed)
+                  SizedBox(
+                    width: 86,
+                    height: 88,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: photo.bytes != null
+                              ? Image.memory(photo.bytes!, fit: BoxFit.contain)
+                              : MarketplaceImage(
+                                  imageUrl:
+                                      _original?.extraImageUrls[photo.path],
+                                  imageAsset:
+                                      _original?.isReferencePhoto(
+                                            photo.path!,
+                                          ) ==
+                                          true
+                                      ? photo.path!
+                                      : '',
+                                  fit: BoxFit.contain,
+                                ),
+                        ),
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: IconButton.filledTonal(
+                            tooltip: 'Remove additional photo ${index + 1}',
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: _saving || _pickingPhoto
+                                ? null
+                                : () => setState(() {
+                                    _extras.removeAt(index);
+                                    _galleryChanged = true;
+                                  }),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (_extras.length < maxAdditionalListingPhotos)
+            TextButton.icon(
+              key: const Key('listing-add-photos'),
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Add gallery photos'),
+              onPressed: !_saving && !_pickingPhoto ? _addPhotos : null,
+            ),
           if (_photo != null)
             TextButton(
               onPressed: _saving || _pickingPhoto
                   ? null
-                  : () => setState(() => _photo = null),
+                  : () => setState(() {
+                      _photo = !_hasExistingPhoto && _extras.isNotEmpty
+                          ? _extras.removeAt(0).bytes
+                          : null;
+                      _uploadedCover = null;
+                    }),
               child: Text(
                 _hasExistingPhoto
                     ? 'Keep current photo'

@@ -194,7 +194,66 @@ Future<void> addBothToCart(WidgetTester tester) async {
   await tapVisible(tester, find.byKey(const Key('market-open-cart')));
 }
 
+class _OfflineCatalogue extends FakeMarketplaceStore {
+  bool offline = false;
+  @override
+  Future<List<MarketplaceProduct>> loadProducts({bool admin = false}) async {
+    if (offline) throw StateError('Offline');
+    return listings;
+  }
+}
+
 void main() {
+  testWidgets(
+    'A failed refresh disables both purchase actions until Retry succeeds',
+    (tester) async {
+      final store = _OfflineCatalogue();
+      await showMarket(tester, store, requestedProductId: 'p1');
+      store.offline = true;
+      await tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await tester.pumpAndSettle();
+      final add = find.byKey(const Key('market-add-cart'));
+      final buy = find.byKey(const Key('market-buy-now'));
+      expect(tester.widget<OutlinedButton>(add).onPressed, isNull);
+      expect(tester.widget<FilledButton>(buy).onPressed, isNull);
+      store.offline = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(add).onPressed, isNotNull);
+      expect(tester.widget<FilledButton>(buy).onPressed, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'Direct review returns to detail and checkout submits only that device with another item selected in cart',
+    (tester) async {
+      final store = FakeMarketplaceStore();
+      await showMarket(tester, store);
+      await tapVisible(tester, find.byKey(const Key('market-product-p1')));
+      await tapVisible(tester, find.byKey(const Key('market-add-cart')));
+      await dismissNotice(tester);
+      await tapVisible(tester, find.byKey(const Key('market-back')));
+      await tapVisible(tester, find.byKey(const Key('market-product-p2')));
+      await tapVisible(tester, find.text('Buy now'));
+      expect(find.text(products.first.productName), findsNothing);
+      expect(find.text(products.last.productName), findsOneWidget);
+      expect(store.checkoutCalls, 0);
+      await tapVisible(tester, find.byKey(const Key('market-back')));
+      expect(find.text('Product detail'), findsOneWidget);
+      expect(find.text('Add to cart'), findsOneWidget);
+      final badge = tester.widget<Badge>(
+        find.byKey(const Key('market-cart-badge')),
+      );
+      expect((badge.label as Text).data, '1');
+      await tapVisible(tester, find.text('Buy now'));
+      await tapVisible(tester, find.byKey(const Key('market-confirm-payment')));
+      expect(store.lastCart, {'p2': 1});
+      expect(store.lastExpectedTotalCents, 89900);
+    },
+  );
+
   testWidgets(
     'owned voucher is selected at review and discounted total reaches checkout',
     (tester) async {

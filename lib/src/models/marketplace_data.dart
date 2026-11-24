@@ -22,6 +22,20 @@ class MarketplaceListingDraft {
   final double refurbishmentCost;
 }
 
+const demoIphoneId = 'ec0c0000-0000-4000-8000-000000000601';
+const demoIphoneGallery = [
+  'assets/marketplace/iphone15pro_camera.jpg',
+  'assets/marketplace/iphone15pro_design.jpg',
+];
+const maxAdditionalListingPhotos = 5;
+String marketplaceGradeLabel(String grade) => switch (grade) {
+  'A' => 'Excellent',
+  'B' => 'Good',
+  'C' => 'Fair',
+  'D' => 'Functional',
+  _ => grade,
+};
+
 class MarketplaceProduct {
   const MarketplaceProduct({
     required this.productId,
@@ -42,6 +56,8 @@ class MarketplaceProduct {
     this.imageAsset = '',
     this.imageUrl,
     this.imagePath,
+    this.extraImagePaths,
+    this.extraImageUrls = const {},
     this.returnState = 'none',
   });
 
@@ -68,6 +84,14 @@ class MarketplaceProduct {
   final String imageAsset;
   final String? imageUrl;
   final String? imagePath;
+  final List<String>? extraImagePaths;
+  final Map<String, String> extraImageUrls;
+
+  List<String> get galleryPaths =>
+      extraImagePaths ??
+      (productId == demoIphoneId ? demoIphoneGallery : const []);
+  bool isReferencePhoto(String path) =>
+      productId == demoIphoneId && demoIphoneGallery.contains(path);
 
   final String returnState;
   String get statusLabel => switch (productStatus) {
@@ -91,6 +115,7 @@ class MarketplaceProduct {
     Map<String, dynamic> row, {
     String? imageUrl,
     String imageAsset = '',
+    Map<String, String> extraImageUrls = const {},
   }) => MarketplaceProduct(
     productId: row['product_id'] as String,
     itemId: row['item_id'] as String,
@@ -112,6 +137,8 @@ class MarketplaceProduct {
     imageUrl: imageUrl,
     imageAsset: imageAsset,
     imagePath: row['image_path'] as String?,
+    extraImagePaths: (row['extra_image_paths'] as List?)?.cast<String>(),
+    extraImageUrls: extraImageUrls,
     returnState: row['return_state'] as String? ?? 'none',
   );
 }

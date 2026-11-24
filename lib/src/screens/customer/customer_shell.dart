@@ -82,6 +82,7 @@ class _CustomerShellState extends State<CustomerShell> {
   late Future<AccountDetails> _account;
   final _marketNavigator = GlobalKey<NavigatorState>();
   bool _marketHandlesBack = false;
+  bool _marketDetailVisible = false;
 
   @override
   void initState() {
@@ -196,6 +197,11 @@ class _CustomerShellState extends State<CustomerShell> {
               MaterialPage<void>(
                 child: MarketplacePage(
                   active: index == 1,
+                  onDetailChanged: (visible) {
+                    if (mounted && visible != _marketDetailVisible) {
+                      setState(() => _marketDetailVisible = visible);
+                    }
+                  },
                   requestedProductId: _marketProductId,
                   requestVersion: _marketRequestVersion,
                   store: widget.marketplaceStore,
@@ -331,7 +337,8 @@ class _CustomerShellState extends State<CustomerShell> {
   @override
   Widget build(BuildContext context) {
     final color = isHomeCollection ? AppColors.green : AppColors.blue;
-
+    final hideNavigation =
+        isHomeCollection && index == 1 && _marketDetailVisible;
     return PopScope<void>(
       canPop: index == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -344,7 +351,7 @@ class _CustomerShellState extends State<CustomerShell> {
         }
       },
       child: Scaffold(
-        extendBody: true,
+        extendBody: !hideNavigation,
         appBar: index == 0
             ? AppBar(
                 leading: IconButton(
@@ -361,8 +368,12 @@ class _CustomerShellState extends State<CustomerShell> {
             // Scaffold supplies the measured bar (including the system inset).
             // Only the raised circle overlaps the scrollable viewport.
             final media = MediaQuery.of(context);
-            final bottom = (media.padding.bottom - EcoPrimaryBottomNav.rise)
-                .clamp(0.0, double.infinity);
+            final bottom = hideNavigation
+                ? media.padding.bottom
+                : (media.padding.bottom - EcoPrimaryBottomNav.rise).clamp(
+                    0.0,
+                    double.infinity,
+                  );
             return MediaQuery(
               data: media.copyWith(
                 padding: media.padding.copyWith(bottom: bottom),
@@ -376,18 +387,20 @@ class _CustomerShellState extends State<CustomerShell> {
             );
           },
         ),
-        bottomNavigationBar: EcoPrimaryBottomNav(
-          selectedIndex: index,
-          onSelected: _setIndex,
-          items: destinations,
-          activeColor: color,
-          centerHint: isHomeCollection
-              ? 'Book home pickup'
-              : 'Open disposal QR',
-          centerKey: isHomeCollection
-              ? const Key('primary-book-nav')
-              : const Key('primary-dispose-nav'),
-        ),
+        bottomNavigationBar: hideNavigation
+            ? null
+            : EcoPrimaryBottomNav(
+                selectedIndex: index,
+                onSelected: _setIndex,
+                items: destinations,
+                activeColor: color,
+                centerHint: isHomeCollection
+                    ? 'Book home pickup'
+                    : 'Open disposal QR',
+                centerKey: isHomeCollection
+                    ? const Key('primary-book-nav')
+                    : const Key('primary-dispose-nav'),
+              ),
       ),
     );
   }

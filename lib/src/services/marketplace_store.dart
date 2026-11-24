@@ -41,6 +41,8 @@ abstract class MarketplaceStore {
     required String diagnostics,
     required int warrantyMonths,
     String? imagePath,
+    List<String>? extraImagePaths,
+    List<String>? expectedExtraImagePaths,
   });
   Future<void> updateProduct({
     required MarketplaceProduct product,
@@ -52,6 +54,8 @@ abstract class MarketplaceStore {
     required int? batteryHealth,
     required bool archived,
     String? imagePath,
+    List<String>? extraImagePaths,
+    List<String>? expectedExtraImagePaths,
   });
   Future<DeliveryRecipient> loadRecipient();
   Future<String> loadDeliveryAddress();
@@ -154,6 +158,14 @@ class SupabaseMarketplaceStore
       imageUrl: path == null
           ? null
           : client.storage.from('ecocycle-marketplace').getPublicUrl(path),
+      extraImageUrls: {
+        for (final path
+            in (row['extra_image_paths'] as List? ?? const []).cast<String>())
+          if (!demoIphoneGallery.contains(path))
+            path: client.storage
+                .from('ecocycle-marketplace')
+                .getPublicUrl(path),
+      },
       imageAsset: marketplaceDemoImage(row['product_id'] as String),
     );
   }
@@ -231,11 +243,19 @@ class SupabaseMarketplaceStore
     required String diagnostics,
     required int warrantyMonths,
     String? imagePath,
+    List<String>? extraImagePaths,
+    List<String>? expectedExtraImagePaths,
   }) async {
     _userId;
     await client.rpc(
-      'admin_publish_marketplace_product',
+      extraImagePaths == null
+          ? 'admin_publish_marketplace_product'
+          : 'admin_publish_marketplace_product_gallery',
       params: {
+        if (extraImagePaths != null) ...{
+          'p_extra_image_paths': extraImagePaths,
+          'p_expected_extra_paths': expectedExtraImagePaths,
+        },
         'p_item_id': itemId,
         'p_condition_after': conditionAfter,
         'p_repair_note': repairNote,
@@ -262,11 +282,19 @@ class SupabaseMarketplaceStore
     required int? batteryHealth,
     required bool archived,
     String? imagePath,
+    List<String>? extraImagePaths,
+    List<String>? expectedExtraImagePaths,
   }) async {
     _userId;
     await client.rpc(
-      'admin_update_marketplace_product',
+      extraImagePaths == null
+          ? 'admin_update_marketplace_product'
+          : 'admin_update_marketplace_product_gallery',
       params: {
+        if (extraImagePaths != null) ...{
+          'p_extra_image_paths': extraImagePaths,
+          'p_expected_extra_paths': expectedExtraImagePaths,
+        },
         'p_product_id': product.productId,
         'p_product_name': name,
         'p_price': price,

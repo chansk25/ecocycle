@@ -35,7 +35,7 @@ class PhotoStore extends fixtures.FakeAdminMarketStore {
   @override
   Future<String> uploadPhoto(Uint8List bytes) async {
     uploads++;
-    return 'admin/new-photo.jpg';
+    return 'admin/photo-$uploads.jpg';
   }
 
   @override
@@ -49,11 +49,23 @@ class PhotoStore extends fixtures.FakeAdminMarketStore {
     required int? batteryHealth,
     required bool archived,
     String? imagePath,
-  }) async => updated = {'name': name, 'price': price, 'image': imagePath};
+    List<String>? extraImagePaths,
+    List<String>? expectedExtraImagePaths,
+  }) async => updated = {
+    'name': name,
+    'price': price,
+    'image': imagePath,
+    'gallery': extraImagePaths,
+  };
 }
 
 class _Picker extends ImagePickerPlatform {
   XFile? next;
+  List<XFile> multiple = [];
+  @override
+  Future<List<XFile>> getMultiImageWithOptions({
+    MultiImagePickerOptions options = const MultiImagePickerOptions(),
+  }) async => multiple;
   @override
   Future<XFile?> getImageFromSource({
     required ImageSource source,
@@ -88,6 +100,43 @@ Future<void> _open(
 }
 
 void main() {
+  testWidgets(
+    'Multi-select previews each photo, removes one and saves the remaining gallery in order',
+    (tester) async {
+      final previous = ImagePickerPlatform.instance;
+      final picker = _Picker();
+      ImagePickerPlatform.instance = picker;
+      addTearDown(() => ImagePickerPlatform.instance = previous);
+      final store = PhotoStore()..listings = [photoListing];
+      await _open(tester, store);
+      final bytes = Uint8List.fromList(
+        img.encodePng(img.Image(width: 8, height: 8)),
+      );
+      picker.multiple = List.generate(
+        3,
+        (_) => XFile.fromData(bytes, mimeType: 'image/png'),
+      );
+      await tester.runAsync(() async {
+        final button = tester.widget<TextButton>(
+          find.byKey(const Key('listing-add-photos')),
+        );
+        await (button.onPressed! as Future<void> Function())();
+      });
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Remove additional photo 3'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove additional photo 2'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Remove additional photo 3'), findsNothing);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(store.updated?['gallery'], [
+        'admin/photo-1.jpg',
+        'admin/photo-2.jpg',
+      ]);
+      expect(store.uploads, 2);
+    },
+  );
+
   testWidgets(
     'Editing an asset-only example shows, enlarges and preserves its photo',
     (tester) async {
