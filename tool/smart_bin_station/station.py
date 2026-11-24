@@ -426,9 +426,9 @@ class Station:
                     home_generation = self.restore_home()
                 if expires <= time.time():
                     raise HardwareError("Tray deadline elapsed before home confirmation")
+                if tip_generation is None or tip_generation != home_generation:
+                    raise HardwareError("ESP32 restarted or reconnected during the tray cycle")
                 if is_mouse:
-                    if tip_generation is None or tip_generation != home_generation:
-                        raise HardwareError("ESP32 restarted or reconnected during the tray cycle")
                     # Acked tip, dwell and return. The later photo has its own outcome.
                     cycle_confirmed = True
                 if is_mouse and not self.stop.wait(self.settle) and not self.stopping():

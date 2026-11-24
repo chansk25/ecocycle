@@ -355,6 +355,19 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.api.log[-1][0], "station_result")
         self.assertTrue(self.api.log[-1][1]["success"])
 
+    def test_charger_cycle_with_reconnect_never_reports_a_successful_disposal(self):
+        self.station.step()
+        self.journal.activate(self.sid, time.time() + 300, "phone_charger")
+        self.recognizer.predict_jpeg.return_value["label"] = "phone_charger"
+        self.capture_and_report()
+        self.board.send = Mock(side_effect=[4, 5])
+        tray = self.queue("open_tray")
+        self.station.step()
+        self.station.step()
+        self.assertEqual(self.api.log[-1], ("station_result", dict(
+            qr_session_id=self.sid, command_id=tray["id"], success=False)))
+        self.assertEqual(self.cams.shots, 1)
+
     def prepare_mouse_pending(self):
         self.station.step()
         self.capture_and_report()

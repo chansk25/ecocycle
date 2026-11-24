@@ -2,6 +2,15 @@
 
 ESP32 经 USB 接电脑的 **COM7，115200 baud**。两个 Logitech C270 也接这台电脑。当前桌测分配为外侧扫码镜头 **2**、箱内拍物品镜头 **0**。手机和电脑都需要能访问项目的 Supabase。
 
+## 从 Git 在 Windows x64 上启动
+
+拉取项目后，打开 `tool\smart_bin_station`，双击 `Station.cmd`。原电脑会沿用当前 Windows 账号的箱子配置、容量校准和 Python 环境。新电脑首次需要联网下载运行环境和依赖，AI 模型随 Git 项目提供。
+
+1. 同一个实体箱每次由一台电脑运行。换电脑前先结束进行中的投放或清运，在原电脑运行 `.\Station.cmd stop`，再双击 `CopyStationSetup.cmd`。通过私密渠道把剪贴板里的整行设置资料交给负责这台实体箱的队友。它含有可重复使用的设备凭证，请勿提交到 Git、贴在 issue 或截图分享。
+2. 在新电脑接好 ESP32 和两只 webcam，关闭 Arduino 串口监视器，双击 `Station.cmd`。按提示粘贴设置资料并按 Enter，选择 ESP32 的实际 COM 口，再确认外侧与内侧两个不同的镜头编号。已有原始 `station.json` 时，也可以在粘贴提示处直接按 Enter，选取文件。
+3. 设置会保存在新电脑自己的 Windows 用户目录。之后两台电脑都可以直接双击 `Station.cmd`。约十秒后在同一文件夹运行 `.\Station.cmd status`；看到 `Distance … cm -> fill …%` 表示容量已上传。
+4. 如果镜头不对，先运行 `.\Station.cmd stop`，再运行 `.\Station.cmd preview`。第一个画面应是外侧，按 Tab 切到箱内，按 Q 退出。双击 `Setup.cmd` 可以更改串口和镜头编号，完成后再启动。
+
 ## 启动与停止
 
 先关闭 Arduino 的 Serial Monitor 和占用摄像头的测试网页。在 PowerShell 进入以下目录，然后按需要执行命令。
@@ -65,5 +74,5 @@ cd F:\StudioProjects1\ecocycle\tool\smart_bin_station
 | 手机提示托盘动作未确认 | 目视检查绿色投放门、蓝色托盘与 COM7。新版 ESP32 需打印 `D33 V1` 心跳，并接收与当前关门照片对应的翻盘指令。 |
 
 ```powershell
-& "$env:LOCALAPPDATA\EcoCycle\smart-bin-station\venv\Scripts\python.exe" .\station.py --preview --front 2 --inner 0
+.\Station.cmd preview
 ```
