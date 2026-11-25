@@ -484,11 +484,7 @@ class SmartBinLocationCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.location_on_outlined,
-                color: context.colors.green,
-                size: 23,
-              ),
+              Icon(Icons.location_on_outlined, color: context.accent, size: 23),
               const SizedBox(width: 8),
               Expanded(
                 child: SizedBox(
@@ -546,7 +542,7 @@ class SmartBinLocationCard extends StatelessWidget {
                         Icon(
                           Icons.near_me_outlined,
                           size: 16,
-                          color: context.colors.green,
+                          color: context.accent,
                         ),
                         const SizedBox(width: 6),
                         Expanded(

@@ -336,7 +336,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                                 ),
                                 if (option.eligible)
                                   Text(
-                                    '${option.areaName ?? option.collector.assignedArea} · ${option.dayTasks} ${option.dayTasks == 1 ? "pickup" : "pickups"} on this date'
+                                    '${option.areaName ?? option.collector.assignedArea} · ${option.dayTasks} ${option.dayTasks == 1 ? "task" : "tasks"} on this date'
                                     '${option.previousStopKm == null ? "" : " · ${option.previousStopKm!.toStringAsFixed(1)} km from previous stop"}',
                                     style: TextStyle(
                                       fontSize: 12,
@@ -378,7 +378,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                   ],
                   const SizedBox(height: 12),
                   Text(
-                    'Eligible collectors match the pickup area and time slot. Recommendations prefer fewer tasks, then a nearer previous stop. Distances are straight-line hints; check travel time. Admin confirms the assignment. Today also requires Available.',
+                    'Collectors must have a free shift in this area. Same-day assignments also require Available status. The suggestion favours fewer pickup and bin tasks that day, then the shortest straight-line distance from the previous pickup. Ties are sorted by name. You can choose any eligible collector.',
                     style: TextStyle(fontSize: 12, color: context.colors.muted),
                   ),
                 ],
@@ -1351,7 +1351,7 @@ class _AdminJobCard extends StatelessWidget {
           InfoRow(
             label: 'Data wipe',
             value: wipe.statusLabel(
-              deviceCollected: job.bookingStatus == 'completed',
+              bookingStatus: job.bookingStatus,
             ),
           ),
         if (job.wipeStartedAt != null || job.wipeCertifiedAt != null)

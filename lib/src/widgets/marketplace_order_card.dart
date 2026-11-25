@@ -78,7 +78,7 @@ class MarketplaceOrderCard extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              '${formatDay(order.createdAt)} · ${order.paymentStatus ?? 'Pending'}',
+              '${formatDay(malaysiaClock(order.createdAt))} · ${order.paymentStatus ?? 'Pending'}',
               style: TextStyle(color: context.colors.muted, fontSize: 13),
             ),
           ],

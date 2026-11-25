@@ -7,10 +7,15 @@ String reportStatusLabel(String value) => value
     .split(' ')
     .map((s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}')
     .join(' ');
+String reportPercent(num part, num total) {
+  final value = total == 0 ? 0.0 : 100 * part / total;
+  return "${value.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')}%";
+}
+
 String bookingInsight(ReportSummary s) {
   if (s.bookings == 0) return 'No pickup bookings were created in this period.';
   final complete = s.bookingsByStatus['completed'] ?? 0;
-  return '$complete of ${s.bookings} bookings created in this period are now completed (${(complete / s.bookings * 100).toStringAsFixed(0)}%).';
+  return '$complete of ${s.bookings} bookings created in this period are now completed (${reportPercent(complete, s.bookings)}).';
 }
 
 String paymentInsight(ReportSummary s) {
@@ -36,5 +41,5 @@ String disposalInsight(SmartBinReportSummary s) {
   if (decided == 0) {
     return 'No accepted or rejected outcomes are recorded yet. Pending and reviewed records are excluded from the acceptance percentage.';
   }
-  return '$accepted of $decided accepted/rejected records were accepted (${(accepted / decided * 100).toStringAsFixed(0)}%). Pending and reviewed records are excluded from this percentage.';
+  return '$accepted of $decided accepted/rejected records were accepted (${reportPercent(accepted, decided)}). Pending and reviewed records are excluded from this percentage.';
 }

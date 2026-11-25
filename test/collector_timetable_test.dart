@@ -1,3 +1,4 @@
+import 'package:ecocycle/src/models/collector_schedule.dart';
 import 'support/planning_fixture.dart';
 import 'package:ecocycle/src/screens/shared/collector_timetable_page.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
@@ -38,6 +39,18 @@ Future<void> showSchedule(
 }
 
 void main() {
+  test('a working slot ends at its Malaysia end time', () {
+    final date = DateTime(2026, 11, 25);
+    expect(
+      shiftHasEnded(date, '09:00-11:00', DateTime.utc(2026, 11, 25, 2, 59)),
+      isFalse,
+    );
+    expect(
+      shiftHasEnded(date, '09:00-11:00', DateTime.utc(2026, 11, 25, 3)),
+      isTrue,
+    );
+  });
+
   testWidgets(
     'inactive staff are not shown as assignable and stale filters clear',
     (tester) async {

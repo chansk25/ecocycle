@@ -1,3 +1,4 @@
+import '../models/screen_photo_check.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -185,12 +186,19 @@ class _EvidenceDialogState extends State<_EvidenceDialog> {
         else ...[
           InfoRow(
             label: 'Reported prediction',
-            value: _label(check['prediction']),
+            value: check['model_version'] == 'unavailable'
+                ? photoCheckTitle(
+                    check['prediction'],
+                    check['model_version'],
+                    check['reason'],
+                  )
+                : _label(check['prediction']),
           ),
-          InfoRow(
-            label: 'Reported consistency',
-            value: _label(check['consistency_status']),
-          ),
+          if (check['model_version'] != 'unavailable')
+            InfoRow(
+              label: 'Reported consistency',
+              value: _label(check['consistency_status']),
+            ),
           InfoRow(
             label: 'Customer decision',
             value: _label(check['user_decision']),
@@ -204,7 +212,8 @@ class _EvidenceDialogState extends State<_EvidenceDialog> {
               label: 'Reported model confidence',
               value: '${confidence.toStringAsFixed(2)} (not measured accuracy)',
             ),
-          if (check['reason'] case final String reason when reason.isNotEmpty)
+          if (check['reason'] case final String reason
+              when reason.isNotEmpty && check['model_version'] != 'unavailable')
             InfoRow(label: 'Advisory reason', value: reason),
           const SizedBox(height: 12),
           const Text(

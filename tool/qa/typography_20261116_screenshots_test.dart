@@ -22,7 +22,7 @@ import 'screenshot_fixtures.dart';
 
 final output = Directory(
   Platform.environment['ECOCYCLE_QA_SCREENSHOT_DIR'] ??
-  '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/typography-review-2026-11-16/screenshots',
+      '${Directory.current.parent.path}/EcoCycle_Local_Artifacts/typography-review-2026-11-16/screenshots',
 );
 final boundaryKey = GlobalKey();
 
@@ -98,7 +98,7 @@ void main() {
         report,
         'Visible cracks along the lower right edge. Battery replacement is needed.',
       );
-      await tester.enterText(find.byKey(const Key('inspection-price')), '380');
+
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.ensureVisible(find.text('Inspection report'));
       await snap(tester, '$mode-03-inspection-corrected');

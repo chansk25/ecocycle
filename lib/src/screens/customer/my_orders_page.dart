@@ -1,3 +1,4 @@
+import '../../widgets/orders_route_refresh.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,7 +19,25 @@ class MyOrdersPage extends StatefulWidget {
   State<MyOrdersPage> createState() => _MyOrdersPageState();
 }
 
-class _MyOrdersPageState extends State<MyOrdersPage> {
+class _MyOrdersPageState extends State<MyOrdersPage>
+    with WidgetsBindingObserver, OrdersRouteRefresh<MyOrdersPage> {
+  int _revision = 0;
+  @override
+  void refreshVisibleOrders() => _load(sync: false);
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   MarketplaceStore get _store =>
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
   List<MarketplaceOrder> _orders = [];
@@ -28,10 +47,12 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool sync = true}) async {
+    final revision = ++_revision;
     setState(() {
       _loading = true;
       _error = null;
@@ -39,15 +60,17 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
     // Reconcile a recent Stripe checkout, but still show existing orders if
     // the payment service is temporarily unreachable.
     try {
-      await _store.syncCheckout();
+      if (sync) await _store.syncCheckout();
     } catch (_) {}
     try {
       final orders = await _store.loadOrders();
-      if (mounted) setState(() => _orders = orders);
+      if (mounted && revision == _revision) setState(() => _orders = orders);
     } catch (error) {
-      if (mounted) setState(() => _error = marketplaceErrorMessage(error));
+      if (mounted && revision == _revision) {
+        setState(() => _error = marketplaceErrorMessage(error));
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && revision == _revision) setState(() => _loading = false);
     }
   }
 

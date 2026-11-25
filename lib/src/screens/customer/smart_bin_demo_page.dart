@@ -844,8 +844,8 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: context.colors.greenSoft,
-            child: Icon(Icons.stars_outlined, color: context.colors.green),
+            backgroundColor: context.accentSoft,
+            child: Icon(Icons.stars_outlined, color: context.accent),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -862,7 +862,7 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
                   style: TextStyle(
                     fontSize: 25,
                     fontWeight: FontWeight.w900,
-                    color: context.colors.green,
+                    color: context.accent,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -968,7 +968,7 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
         itemBuilder: (tx) => SurfaceCard(
           child: Row(
             children: [
-              Icon(Icons.add_circle_outline, color: context.colors.green),
+              Icon(Icons.add_circle_outline, color: context.accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1046,7 +1046,7 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
                 horizontal: 16,
                 vertical: 12,
               ),
-              leading: Icon(Icons.qr_code, color: context.colors.green),
+              leading: Icon(Icons.qr_code, color: context.accent),
               title: Text(
                 session.binCode,
                 style: const TextStyle(fontWeight: FontWeight.w800),
@@ -1175,7 +1175,7 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
           ),
           leading: Icon(
             smartBinItemIcon(row['item_type'] as String?),
-            color: context.colors.green,
+            color: context.accent,
           ),
           title: Text(
             smartBinDemoItems[row['item_type']] ?? 'Awaiting item recognition',

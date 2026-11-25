@@ -1,3 +1,4 @@
+import 'service_flow_data.dart';
 import 'dart:typed_data';
 import 'screen_photo_check.dart';
 
@@ -51,7 +52,7 @@ class AppraisalCatalogItem {
   final String capacity;
   final double tradeInReferenceRm;
 
-  String get displayName => '$brand $model $capacity';
+  String get displayName => deviceDisplayName(brand, model, capacity);
 
   factory AppraisalCatalogItem.fromMap(Map<String, dynamic> row) =>
       AppraisalCatalogItem(
@@ -207,7 +208,11 @@ class AppraisalRecord {
     return AppraisalRecord(
       appraisalId: row['appraisal_id'] as String,
       itemId: row['item_id'] as String?,
-      deviceName: '${item['brand']} ${item['model']} ${item['capacity']}',
+      deviceName: deviceDisplayName(
+        item['brand'] as String?,
+        item['model'] as String?,
+        item['capacity'] as String?,
+      ),
       status: row['appraisal_status'] as String,
       estimatedPrice: (row['estimated_price'] as num?)?.toDouble(),
       finalPrice: (row['final_price'] as num?)?.toDouble(),

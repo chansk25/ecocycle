@@ -1,4 +1,5 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../widgets/logout_confirmation.dart';
 import '../../widgets/staff_interactions.dart';
@@ -474,6 +475,57 @@ class _NavSection extends StatelessWidget {
   );
 }
 
+class _MalaysiaDateLabel extends StatefulWidget {
+  const _MalaysiaDateLabel();
+  @override
+  State<_MalaysiaDateLabel> createState() => _MalaysiaDateLabelState();
+}
+
+class _MalaysiaDateLabelState extends State<_MalaysiaDateLabel>
+    with WidgetsBindingObserver {
+  late DateTime _day;
+  Timer? _midnight;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _schedule();
+  }
+
+  void _schedule() {
+    final utc = DateTime.now().toUtc();
+    _day = utc.add(const Duration(hours: 8));
+    final next = DateTime.utc(
+      _day.year,
+      _day.month,
+      _day.day + 1,
+    ).subtract(const Duration(hours: 8));
+    _midnight?.cancel();
+    _midnight = Timer(next.difference(utc), () => setState(_schedule));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(_schedule);
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = _day;
+    return Text(
+      '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
+      style: TextStyle(color: context.colors.muted, fontSize: 12),
+    );
+  }
+}
+
 class _AdminTopBar extends StatelessWidget {
   const _AdminTopBar({
     required this.section,
@@ -486,7 +538,6 @@ class _AdminTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
     return Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -510,10 +561,7 @@ class _AdminTopBar extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
-            style: TextStyle(color: context.colors.muted, fontSize: 12),
-          ),
+          const _MalaysiaDateLabel(),
           const SizedBox(width: 12),
           NotificationBell(
             store: notificationStore,

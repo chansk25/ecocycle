@@ -200,9 +200,11 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 
   Future<void> _reschedule(BookingAppointment booking) async {
-    final window = CustomerPickupWindow(kualaLumpurToday());
+    final today = kualaLumpurToday();
+    final window = CustomerPickupWindow(today);
     final date = await showDatePicker(
       context: context,
+      currentDate: today,
       initialDate: window.clamp(booking.pickupDate),
       firstDate: window.first,
       lastDate: window.last,
@@ -699,7 +701,10 @@ class _BookingCard extends StatelessWidget {
               ],
             ),
             StatusBadge(
-              _statusName(booking.bookingStatus),
+              booking.inspectionStatus == 'accepted' &&
+                      booking.bookingStatus == 'awaiting_customer'
+                  ? 'Cash handover'
+                  : _statusName(booking.bookingStatus),
               color: _statusColor(booking.bookingStatus),
             ),
           ],
@@ -753,7 +758,7 @@ class _BookingCard extends StatelessWidget {
           InfoRow(
             label: 'Data wipe',
             value: wipe.statusLabel(
-              deviceCollected: booking.bookingStatus == 'completed',
+              bookingStatus: booking.bookingStatus,
             ),
           ),
         ],
@@ -808,7 +813,16 @@ class _BookingCard extends StatelessWidget {
                         'revision_required',
                       }.contains(booking.inspectionStatus)
                     ? 'Inspection price under review'
-                    : 'View inspection and rate',
+                    : booking.inspectionStatus == 'accepted' &&
+                          !booking.hasFeedback &&
+                          (booking.bookingStatus == 'awaiting_customer' ||
+                              (booking.payout?.method == PayoutMethod.cash &&
+                                  booking.payout?.paid == true &&
+                                  booking.payout?.receivedAt == null))
+                    ? (booking.payout?.paid == true
+                          ? 'Confirm cash received'
+                          : 'View cash handover')
+                    : booking.inspectionReviewLabel,
               ),
             ),
           ),

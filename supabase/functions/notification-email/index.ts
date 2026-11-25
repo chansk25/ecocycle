@@ -1,3 +1,4 @@
+import { marketplaceAttachment } from "./marketplace_attachment.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@10.3.1";
 import { Buffer } from "node:buffer";
@@ -63,10 +64,10 @@ Deno.serve(async (request) => {
       const attachments = [];
       if (row.event_key === "payout_paid" && row.related_type === "booking") {
         const { data: payout, error } = await db.from("buyback_payout")
-          .select("customer_id,payout_status,receipt_snapshot").eq("booking_id", row.related_id).single();
+          .select("customer_id,payout_status,receipt_snapshot,received_at").eq("booking_id", row.related_id).single();
         const { data: customer } = await db.from("customer").select("user_id").eq("customer_id", payout?.customer_id ?? "").maybeSingle();
         if (error || payout?.payout_status !== "paid" || !payout.receipt_snapshot || customer?.user_id !== row.recipient_id) throw new Error("Payout receipt unavailable.");
-        const pdf = await buybackReceiptPdf(payout.receipt_snapshot);
+        const pdf = await buybackReceiptPdf({ ...payout.receipt_snapshot, received_at: payout.received_at });
         attachments.push({ filename: `EcoCycle-${payout.receipt_snapshot.receipt_number}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" });
       }
       if (row.event_key === "wipe_certificate" && row.related_type === "booking") {
@@ -87,11 +88,13 @@ Deno.serve(async (request) => {
           serial: handover?.device_serial ?? undefined });
         attachments.push({ filename: `EcoCycle-Wipe-${row.related_id}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" });
       }
+      const marketplace = await marketplaceAttachment(db, row);
+      if (marketplace) attachments.push(marketplace);
       smtpStarted = true;
       const info = await transport.sendMail({
         from: { name: "EcoCycle", address: smtpUser }, to: row.to_email,
         messageId: `<ecocycle-${row.delivery_id}@${smtpUser.split("@")[1]}>`,
-        ...emailContent(row.subject, row.message), attachments,
+        ...emailContent(row.subject, row.message, row.related_type, marketplace !== null), attachments,
       });
       if (!info.accepted?.length) throw { responseCode: 550 };
       outcome = "sent";

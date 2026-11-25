@@ -14,6 +14,24 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_widgets.dart';
 
+Future<bool> confirmCashHandover(BuildContext context, String amount) async =>
+    await showEcoDialog<bool>(
+      context: context,
+      builder: (c) => EcoDialog(
+        title: const Text('Confirm cash received?'),
+        content: Text(
+          'Count the $amount from your collector. Confirming closes this collection and lets you rate the visit.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('I received the cash'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
 class BuybackPaymentPage extends StatefulWidget {
   const BuybackPaymentPage({
     super.key,
@@ -180,24 +198,33 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                     label: 'Collection',
                     value: p.text('collection_status') == 'completed'
                         ? 'Collection completed'
+                        : p.cash &&
+                              p.text('collection_status') ==
+                                  'awaiting_customer' &&
+                              (p.paid || p.status == 'pending')
+                        ? (p.paid
+                              ? 'Awaiting customer confirmation'
+                              : 'Awaiting cash handover')
                         : p.text('collection_status'),
                   ),
                   InfoRow(label: 'Payment method', value: p.methodLabel),
-                  if (!p.paid)
+                  if (!p.paid && !p.cash)
                     const Padding(
                       padding: EdgeInsets.only(top: 8),
                       child: Text(
                         'Collection progress and payment progress are tracked separately. A completed pickup does not mean a transfer has been sent.',
                       ),
                     ),
-                  if (!p.cash && p.paid)
+                  if (p.paid)
                     InfoRow(
                       label: 'Customer acknowledgement',
                       value: p.received
                           ? 'Customer confirmed receipt'
+                          : p.cash && p.text('collection_status') == 'completed'
+                          ? 'Not recorded for this past collection'
                           : 'Awaiting customer confirmation',
                     ),
-                  if (p.paid)
+                  if (p.paid && !p.cash)
                     const Padding(
                       padding: EdgeInsets.only(top: 8),
                       child: Text(
@@ -208,6 +235,57 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
               ),
             ),
             const SizedBox(height: 16),
+            if (!widget.admin && !widget.readOnly && p.paid && !p.received) ...[
+              FilledButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final yes = p.cash
+                            ? await confirmCashHandover(context, p.amountLabel)
+                            : await showEcoDialog<bool>(
+                                context: context,
+                                builder: (c) => EcoDialog(
+                                  title: const Text('Confirm money received?'),
+                                  content: const Text(
+                                    'Confirm only after checking your bank account. This records your acknowledgement.',
+                                  ),
+                                  actions: [
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(c, true),
+                                      child: const Text(
+                                        'I have received the money',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                        if (yes == true && mounted) {
+                          await run(
+                            () => store.respond(p.bookingId, 'received'),
+                            'Thank you. Receipt of payment confirmed.',
+                          );
+                        }
+                      },
+                icon: const Icon(Icons.check_circle_outline),
+                label: Text(
+                  p.cash ? 'Confirm cash received' : 'Confirm received',
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (!widget.admin &&
+                !widget.readOnly &&
+                ['pending', 'paid'].contains(p.status) &&
+                !p.issueOpen)
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () =>
+                          note(title: 'Report payment issue', action: 'issue'),
+                icon: const Icon(Icons.help_outline),
+                label: const Text('Report payment issue'),
+              ),
+            const SizedBox(height: 8),
             if (widget.admin && p.status == 'pending' && !p.cash) ...[
               FilledButton.icon(
                 onPressed: busy ? null : () => record(p),
@@ -279,38 +357,6 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
               ),
               const SizedBox(height: 16),
             ],
-            if (!widget.admin && !widget.readOnly && p.paid && !p.received) ...[
-              OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        final yes = await showEcoDialog<bool>(
-                          context: context,
-                          builder: (c) => EcoDialog(
-                            title: const Text('Confirm money received?'),
-                            content: const Text(
-                              'Confirm only after checking your bank account or receiving the cash. This records your acknowledgement.',
-                            ),
-                            actions: [
-                              FilledButton(
-                                onPressed: () => Navigator.pop(c, true),
-                                child: const Text('I have received the money'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (yes == true && mounted) {
-                          await run(
-                            () => store.respond(p.bookingId, 'received'),
-                            'Thank you. Receipt of payment confirmed.',
-                          );
-                        }
-                      },
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Confirm received'),
-              ),
-              const SizedBox(height: 12),
-            ],
             if (p.text('issue_status') != 'none') ...[
               SurfaceCard(
                 child: Column(
@@ -336,18 +382,6 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
               ),
               const SizedBox(height: 12),
             ],
-            if (!widget.admin &&
-                !widget.readOnly &&
-                ['pending', 'paid'].contains(p.status) &&
-                !p.issueOpen)
-              OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () =>
-                          note(title: 'Report payment issue', action: 'issue'),
-                icon: const Icon(Icons.help_outline),
-                label: const Text('Report payment issue'),
-              ),
             if (widget.admin && p.issueOpen)
               FilledButton.icon(
                 onPressed: busy

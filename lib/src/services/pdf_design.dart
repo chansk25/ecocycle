@@ -1,3 +1,4 @@
+import '../models/service_flow_data.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -264,22 +265,4 @@ class EcoPdf {
 }
 
 /// Receipts always identify Malaysia time, regardless of the device timezone.
-String pdfMalaysiaTime(DateTime value) {
-  final d = value.toUtc().add(const Duration(hours: 8));
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${d.day} ${months[d.month - 1]} ${d.year}, ${two(d.hour)}:${two(d.minute)} MYT';
-}
+String pdfMalaysiaTime(DateTime value) => formatMalaysiaDayTime(value);

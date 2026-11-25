@@ -1,5 +1,10 @@
 # Project 1 section 4.2.2 data contract
 
+## Marketplace reports and emailed receipts — 26 November 2026
+
+The marketplace scope is derived from the existing Checkout Stripe session identifier. The order CSV adds two derived export columns, `payment_source` and `report_scope`. Unverified historical sources are excluded in both scopes. The admin RPCs `admin_scoped_report_summary` and `admin_scoped_order_rows` use the original Order, Payment and Return attributes. Receipts use the stored order items and confirmed payment/refund records. No table attributes are added.
+
+
 ## Live navigation route progress — 24 November 2026
 
 `RoadGuidance.remainingSeconds`, `travelledPoints` and `remainingPoints` are
@@ -17,6 +22,12 @@ stored attribute, persistence mapping, table, column, RPC or business record.
 Every original section 4.2.2 attribute and existing mapping is retained. The
 standalone demo needs no authentication or Supabase connection. Windows link
 registration and the external preview build are laptop-only presentation setup.
+
+## Cash handover and collector estimate — 25 November 2026
+
+Section 4.2.2 retains all existing attributes. Cash offer acceptance fixes the price and leaves the booking and task at `awaiting_customer`. The assigned collector records cash handed over in `buyback_payout.paid_at`. The customer's existing payout acknowledgement sets `received_at` and completes the booking and task atomically. New ratings on accepted cash visits require that acknowledgement. Completed historical visits keep their recorded completion times. Transfer and declined-visit handling retain the existing rules.
+
+The inspection review returns the existing payout method and status plus a derived receipt flag. The collector reads the device's existing category before the photo check. The physical questionnaire screen answer and the screen condition confirmed for pricing map to the existing inspection image check's declared and confirmed conditions. No additional persistent attributes.
 
 ## Payment review and wallet pending purchases — proposed 24 November 2026
 

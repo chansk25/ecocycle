@@ -14,6 +14,7 @@ import 'package:ecocycle/src/screens/customer/profile_edit_screens.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/services/marketplace_store.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
+import 'package:ecocycle/src/theme/appearance.dart';
 import 'package:ecocycle/src/widgets/app_widgets.dart' show EcoPrimaryBottomNav;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +103,108 @@ Future<FakeAuthService> _openService(
 }
 
 void main() {
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets(
+      'Smart Bin theme follows tabs and detail routes in ${mode.name}',
+      (t) async {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(360, 800);
+        addTearDown(t.view.reset);
+        final auth = FakeAuthService()
+          ..profile = FakeAuthService().makeProfile();
+        final appearance = AppearanceController(initialMode: mode);
+        addTearDown(appearance.dispose);
+        await t.pumpWidget(
+          EcoCycleApp(authService: auth, appearance: appearance),
+        );
+        await _settle(t);
+        final disposals = disposal.MemoryDisposalStore(DateTime.now());
+        final wallet = reward.MemoryRewardStore();
+        addTearDown(disposals.close);
+        addTearDown(wallet.close);
+        final selectorContext = t.element(find.text('Choose your service'));
+        Navigator.of(selectorContext).push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(arguments: Subsystem.smartBin),
+            builder: (_) => CustomerShell(
+              subsystem: Subsystem.smartBin,
+              accountStore: MemoryAccountStore(record('user', 'Alice')),
+              disposalStore: disposals,
+              rewardStore: wallet,
+              roadDistances: SmartBinRoadDistances(
+                source: FixtureRoadDistances(),
+              ),
+            ),
+          ),
+        );
+        await _settle(t);
+        final palette = mode == ThemeMode.dark
+            ? AppPalette.dark
+            : AppPalette.light;
+        void expectBlue(Finder target) {
+          final c = t.element(target.first);
+          expect(c.accent, palette.blue);
+          expect(c.headingColor, palette.blue);
+          expect(c.colors.red, palette.red);
+          expect(c.colors.green, palette.green);
+        }
+
+        expectBlue(find.text('Start disposal'));
+        await t.tap(find.text('Bins').last);
+        await _settle(t);
+        final binsTitle = find.text('Find a Smart Bin');
+        expectBlue(binsTitle);
+        final banner = t
+            .widgetList<Container>(
+              find.ancestor(of: binsTitle, matching: find.byType(Container)),
+            )
+            .map((c) => c.decoration)
+            .whereType<BoxDecoration>()
+            .firstWhere((d) => d.gradient != null);
+        expect(banner.gradient!.colors.first, AppColors.blue);
+        await t.tap(find.byKey(const Key('primary-dispose-nav')));
+        await _settle(t);
+        expectBlue(find.text('Disposal QR'));
+        await t.tap(find.text('Me').last);
+        await _settle(t);
+        final me = t.element(find.text('My account'));
+        expect(me.accent, palette.green);
+        expect(me.headingColor, palette.ink);
+        expect(
+          t.element(find.byType(EcoPrimaryBottomNav)).accent,
+          palette.blue,
+        );
+        final edit = find.text('Edit').first;
+        await Scrollable.ensureVisible(t.element(edit), alignment: .4);
+        await _settle(t);
+        await t.tap(edit);
+        await _settle(t);
+        expect(
+          t.element(find.text('Edit personal details')).accent,
+          palette.green,
+        );
+        await _systemBack(t);
+        final rewardsLink = find.byKey(const Key('profile-rewards'));
+        await Scrollable.ensureVisible(t.element(rewardsLink), alignment: .45);
+        await _settle(t);
+        await t.tap(rewardsLink);
+        await _settle(t);
+        expectBlue(find.text('Reward Wallet'));
+        await t.tap(find.text('Home').last);
+        await _settle(t);
+        await t.tap(find.byTooltip('Switch service'));
+        await _settle(t);
+        final selector = t.element(find.text('Choose your service'));
+        expect(selector.accent, palette.green);
+        expect(selector.headingColor, palette.ink);
+        await t.tap(find.text('Valuable E-Waste'));
+        await _settle(t);
+        final collection = t.element(find.text('Estimate & book pickup'));
+        expect(collection.accent, palette.green);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('Raised labels use the service colour only on the active tab', (
     t,
   ) async {

@@ -1767,10 +1767,25 @@ class _HomeCollectionCollectorPageState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Awaiting customer decision',
-                    style: TextStyle(fontWeight: FontWeight.w900),
+                  Text(
+                    job.inspectionStatus == 'accepted'
+                        ? 'Cash handover'
+                        : 'Awaiting customer decision',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
+                  if (job.inspectionStatus == 'accepted')
+                    if (job.payout?.status == 'pending')
+                      FilledButton.icon(
+                        onPressed: _busyId == job.pickupTaskId
+                            ? null
+                            : () => _markCashPaid(job),
+                        icon: const Icon(AppIcons.wallet),
+                        label: const Text('Mark cash paid'),
+                      )
+                    else
+                      const Text(
+                        'Waiting for the customer to confirm receipt of the cash.',
+                      ),
                   if (job.proposedPrice != null)
                     InfoRow(
                       label: 'Offer',
@@ -2105,7 +2120,11 @@ class _CollectorJobCard extends StatelessWidget {
                 ),
               if (job.taskStatus == 'awaiting_customer')
                 Text(
-                  'Inspection sent. Do not take the device until the customer accepts.',
+                  job.inspectionStatus == 'accepted'
+                      ? (job.payout?.paid == true
+                            ? 'Cash recorded. Waiting for the customer to confirm receipt.'
+                            : 'Price accepted. Hand the cash to the customer and record payment below.')
+                      : 'Inspection sent. Do not take the device until the customer accepts.',
                   style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               if (job.taskStatus == 'exception_review')

@@ -1,3 +1,4 @@
+import '../../widgets/orders_route_refresh.dart';
 import 'dart:async';
 
 import '../../widgets/app_loading_indicator.dart';
@@ -14,6 +15,7 @@ import 'redeem_rewards_page.dart';
 import '../../services/reward_store.dart';
 import '../../models/reward_data.dart';
 import '../../models/marketplace_order.dart';
+import '../../models/service_flow_data.dart' show orderRef;
 import '../../services/marketplace_store.dart';
 import '../../services/marketplace_cart.dart';
 import '../../theme/app_icons.dart';
@@ -103,7 +105,7 @@ class _AccountMarket extends StatefulWidget {
 }
 
 class _MarketplacePageState extends State<_AccountMarket>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, OrdersRouteRefresh<_AccountMarket> {
   MarketplacePage get page => widget.page;
   MarketplaceStore get store =>
       page.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
@@ -126,9 +128,15 @@ class _MarketplacePageState extends State<_AccountMarket>
   String? _storageNotice;
   List<MarketplaceProduct> _products = [];
   List<MarketplaceOrder> _orders = [];
+  (String, String)? _lastPaymentNotice;
   String? _selectedId;
   String? _error;
   bool _loading = true;
+  int _ordersVersion = 0;
+  @override
+  void refreshVisibleOrders() {
+    if (page.active && _showOrders) _loadOrders(sync: false);
+  }
   bool _ordersLoading = false;
   bool _busy = false;
   bool _checkingPayment = false;
@@ -239,7 +247,11 @@ class _MarketplacePageState extends State<_AccountMarket>
       });
       _refresh();
     } else if (page.active && !oldWidget.page.active) {
-      _refresh();
+      if (_showOrders) {
+        _loadOrders();
+      } else {
+        _refresh();
+      }
     }
   }
 
@@ -258,7 +270,11 @@ class _MarketplacePageState extends State<_AccountMarket>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && page.active) {
-      _checkPaymentStatus(silent: true);
+      if (_showOrders) {
+        _loadOrders();
+      } else {
+        _checkPaymentStatus(silent: true);
+      }
     }
   }
 
@@ -320,7 +336,8 @@ class _MarketplacePageState extends State<_AccountMarket>
     }
   }
 
-  Future<void> _loadOrders() async {
+  Future<void> _loadOrders({bool sync = true}) async {
+    final version = ++_ordersVersion;
     setState(() {
       _showOrders = true;
       _showCart = false;
@@ -330,9 +347,9 @@ class _MarketplacePageState extends State<_AccountMarket>
       _orderLoadError = null;
     });
     try {
-      await _syncCheckout(silent: true);
+      if (sync) await _syncCheckout(silent: true);
       final orders = await store.loadOrders();
-      if (mounted) {
+      if (mounted && version == _ordersVersion) {
         setState(() {
           _orders = orders;
           _ordersLoading = false;
@@ -349,7 +366,7 @@ class _MarketplacePageState extends State<_AccountMarket>
         });
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && version == _ordersVersion) {
         setState(() {
           _ordersLoading = false;
           _orderLoadError = marketplaceErrorMessage(error);
@@ -492,8 +509,7 @@ class _MarketplacePageState extends State<_AccountMarket>
     if (!mounted || state == null) return;
     switch (state.kind) {
       case MarketplaceCheckoutStateKind.paid:
-        await _loadOrders();
-        if (mounted) _message('Payment confirmed. Your order is ready.');
+        await _showReconciledOrder(state.checkoutId);
       case MarketplaceCheckoutStateKind.expired:
         await _refresh();
         if (mounted) _message('Checkout expired. No payment was recorded.');
@@ -512,6 +528,32 @@ class _MarketplacePageState extends State<_AccountMarket>
           _message('No pending checkout. Check My orders for past payments.');
         }
     }
+  }
+
+  Future<void> _showReconciledOrder(String? checkoutId) async {
+    await _loadOrders(sync: false);
+    if (!mounted ||
+        _orderLoadError != null ||
+        checkoutId == null ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final order = _orders.where((o) => o.checkoutId == checkoutId).firstOrNull;
+    if (order == null) return;
+    final status = order.payment?.paymentStatus == 'refunded'
+        ? 'refunded'
+        : order.status;
+    if (_lastPaymentNotice == (order.orderId, status)) return;
+    _lastPaymentNotice = (order.orderId, status);
+    final reference = orderRef(order.orderId);
+    _message(switch (status) {
+      'refunded' => '$reference has been refunded.',
+      'shipped' => '$reference has shipped.',
+      'completed' => '$reference has been delivered.',
+      'cancelled' => '$reference has been cancelled.',
+      'processing' => 'Payment confirmed for $reference.',
+      _ => 'Payment status updated. See $reference in My orders.',
+    });
   }
 
   void _back() {
@@ -742,9 +784,6 @@ class _MarketplacePageState extends State<_AccountMarket>
       if (!await launchUrl(link.url, mode: LaunchMode.externalApplication)) {
         throw StateError('Could not open Stripe Checkout. Use Resume payment.');
       }
-      if (mounted) {
-        _message('Stripe Checkout opened. Return here to check your order.');
-      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -787,12 +826,7 @@ class _MarketplacePageState extends State<_AccountMarket>
               ..addAll(_checkoutProducts.map((p) => p.productId));
         if (!mounted) return;
         setState(() => _forgetCheckout(paidProductIds: paidIds));
-        await _loadOrders();
-        if (mounted) {
-          _message(
-            'Payment was already completed. Your order is in My orders.',
-          );
-        }
+        await _showReconciledOrder(checkoutId);
       } else if (state.kind == MarketplaceCheckoutStateKind.expired) {
         setState(() {
           _forgetCheckout();
@@ -1525,7 +1559,7 @@ class _MarketplacePageState extends State<_AccountMarket>
           ),
           const SizedBox(height: 5),
           Text(
-            'Available card, online banking and wallet options appear at checkout.',
+            'If Stripe asks for a Link phone number, choose Pay without Link to use a card. After paying, return to My orders.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const SizedBox(height: 16),
@@ -1802,7 +1836,7 @@ class _ProductGrid extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Grade ${product.grade} · ${product.warrantyMonths} month warranty',
+                        'Grade ${product.grade} · ${product.warrantyMonths}-month warranty',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

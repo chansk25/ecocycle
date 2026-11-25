@@ -1,5 +1,5 @@
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
-import { bookingReference, buybackReceiptPdf, certificatePdf } from "./documents.ts";
+import { marketplaceReceiptPdf, bookingReference, buybackReceiptPdf, certificatePdf } from "./documents.ts";
 import { malaysiaTime } from "./design.ts";
 
 function check(value: boolean, message: string) {
@@ -40,6 +40,14 @@ Deno.test("MYT timestamps remain stable on the UTC server", () => {
 Deno.test("email receipt embeds Chinese recipient, fits A4 and subsets fonts", async () => {
   await verify("buyback-receipt", await buybackReceiptPdf(receipt));
 });
+Deno.test("cash receipts render before and after customer confirmation", async () => {
+  for (const received of [null, "2026-11-17T02:45:00Z"]) {
+    await verify(received ? "cash-confirmed" : "cash-recorded", await buybackReceiptPdf({
+      ...receipt, method: "cash", account_name: null, bank_name: null,
+      account_masked: null, transferred_at: null, received_at: received,
+    }));
+  }
+});
 Deno.test("certificate includes device and explicit event timestamps", async () => {
   await verify(
     "data-wipe-certificate",
@@ -77,4 +85,11 @@ Deno.test("long reference and international recipient wrap without failure", asy
     }),
     2,
   );
+});
+
+Deno.test("marketplace payment and refund receipts preserve the same reference",async()=>{
+  const sample = {orderId:"308bc4cd-qa",paymentId:"81dcc469-qa",paidAt:"2026-11-25T16:16:00Z",
+    paymentReference:"QA-SANDBOX",paid:12,discount:5,items:[{name:"QA sample device",quantity:1,subtotal:17}]};
+  await verify("marketplace-payment",await marketplaceReceiptPdf(sample));
+  await verify("marketplace-refund",await marketplaceReceiptPdf({...sample,refund:{amount:12,reference:"QA-REFUND",at:"2026-11-25T16:20:00Z"}}));
 });

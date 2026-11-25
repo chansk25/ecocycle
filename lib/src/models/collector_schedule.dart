@@ -14,6 +14,20 @@ DateTime kualaLumpurToday() {
   return DateTime(now.year, now.month, now.day);
 }
 
+DateTime shiftEndUtc(DateTime date, String slot) {
+  final end = slot.split('-').last.split(':');
+  return DateTime.utc(
+    date.year,
+    date.month,
+    date.day,
+    int.parse(end.first) - 8,
+    int.parse(end.last),
+  );
+}
+
+bool shiftHasEnded(DateTime date, String slot, DateTime now) =>
+    !now.isBefore(shiftEndUtc(date, slot));
+
 class CustomerPickupWindow {
   CustomerPickupWindow(DateTime today)
     : first = DateTime(today.year, today.month, today.day + 1),
@@ -67,7 +81,7 @@ class ScheduleTask {
       status = row['task_status'] as String,
       address = row['pickup_address'] as String,
       customerName = row['customer_name'] as String? ?? 'Customer',
-      deviceName = row['device_name'] as String? ?? 'Device';
+      deviceName = savedDeviceTitle(row['device_name'] as String?);
   final String bookingId, taskId, status, address, customerName, deviceName;
   String get reference => bookingRef(bookingId);
   String get label => switch (status) {

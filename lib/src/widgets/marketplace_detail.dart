@@ -163,7 +163,7 @@ class MarketplaceDetail extends StatelessWidget {
               if (product.listedAt != null) ...[
                 const SizedBox(height: 14),
                 Text(
-                  'Listed ${formatDay(product.listedAt!)}',
+                  'Listed ${formatDay(malaysiaClock(product.listedAt!))}',
                   style: theme.bodySmall?.copyWith(color: colors.muted),
                 ),
               ],

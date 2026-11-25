@@ -19,7 +19,7 @@ class MockGpsControls extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: context.colors.greenSoft,
+      color: context.accentSoft,
       borderRadius: BorderRadius.circular(16),
     ),
     child: Column(
@@ -27,7 +27,7 @@ class MockGpsControls extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(Icons.gps_fixed, color: context.colors.green),
+            Icon(Icons.gps_fixed, color: context.accent),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

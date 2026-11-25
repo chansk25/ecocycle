@@ -68,6 +68,9 @@ try {
   await db.exec(approvalMigration);await db.exec(approvalMigration);
   const batteryMigration=await readFile(new URL('supabase/appraisal_battery_health_20261124.sql',root),'utf8');
   await db.exec(batteryMigration); await db.exec(batteryMigration);
+  await db.exec(await readFile(new URL('supabase/collector_accounts_buyback_20261117.sql',root),'utf8'));
+  const cashMigration=await readFile(new URL('supabase/collection_cash_handover_20261125.sql',root),'utf8');
+  await db.exec(cashMigration); await db.exec(cashMigration);
   const after=await q("select table_name,column_name,data_type from information_schema.columns where table_schema='public'");
   for(const col of columns) assert.ok(after.some(x=>JSON.stringify(x)===JSON.stringify(col)));
   console.log('PASS migration applies twice with all latest modules; every existing column retained');passed++;
@@ -190,6 +193,45 @@ try {
     await actor();assert.equal(+(await scalar('select final_price from price_appraisal where appraisal_id=$1',[f.appraisal])),950);
     assert.equal(+(await scalar('select estimated_price from price_appraisal where appraisal_id=$1',[f.appraisal])),1000);
   });
+  for (const method of ['cash','bank_transfer','duitnow']) {
+    await test('customer handover and rating order: '+method, async()=>{
+      const f=await fixture(), booking={p_booking_id:f.booking};
+      const rating={...booking,p_process_rating:5,p_collector_rating:4};
+      const ack={...booking,p_action:'received'};
+      assert.ok(await rpc('collector_inspection_category',{p_pickup_task_id:f.task}));
+      await actor(ids.otherCollector);
+      assert.equal(await rpc('collector_inspection_category',{p_pickup_task_id:f.task}),null);
+      await actor();
+      await q("insert into buyback_payout(booking_id,customer_id,payout_method,account_name,account_ref,bank_name) values($1,$2,$3,$4,$5,$6)",[f.booking,customer,method,method==='cash'?null:'QA holder',method==='cash'?null:'123456789',method==='bank_transfer'?'QA bank':null]);
+      await actor(ids.collector);
+      await rpc('collector_submit_inspection_v2',await submission(f));
+      await actor(ids.customer);
+      await rpc('customer_respond_inspection',{...booking,p_accept:true});
+      const read=()=>rpc('customer_collection_review',booking);
+      assert.equal((await read()).offer_status,'accepted');
+      if(method==='cash'){
+        assert.equal((await read()).booking_status,'awaiting_customer');
+        await rejects(()=>rpc('customer_rate_collection',rating),/closed/);
+        await rejects(()=>rpc('customer_buyback_response',ack),/recorded/);
+        await actor(ids.otherCollector);
+        await rejects(()=>rpc('collector_mark_cash_paid',{p_pickup_task_id:f.task}),/No payout/);
+        await actor(ids.collector);
+        await rpc('collector_mark_cash_paid',{p_pickup_task_id:f.task});
+        await actor(ids.otherCustomer);await rejects(()=>rpc('customer_buyback_response',ack),/No payment/);
+        await actor(ids.customer);
+        const paid=await read();assert.equal(paid.payout_status,'paid');assert.equal(paid.cash_received,false);
+        assert.equal(paid.booking_status,'awaiting_customer');
+        await rejects(()=>rpc('customer_rate_collection',rating),/closed/);
+        await rpc('customer_buyback_response',ack);await rpc('customer_buyback_response',ack);
+        assert.equal((await read()).cash_received,true);
+      }
+      assert.equal((await read()).booking_status,'completed');
+      await rpc('customer_rate_collection',rating);
+      await actor();
+      assert.ok(await scalar('select completed_at from pickup_task where pickup_task_id=$1',[f.task]));
+      assert.equal(await scalar('select count(*)::int from collection_feedback where booking_id=$1',[f.booking]),1);
+    });
+  }
   await test('photo mismatch is advisory and cannot secretly reduce price or forge consistency',async()=>{
     const f=await fixture();const s=await submission(f,{check:image(answers,{prediction:'cracked',consistency_status:'consistent',resolution_note:'A removable protector is cracked; the device glass was checked.'})});
     await rpc('collector_submit_inspection_v2',s);await actor(ids.customer);const review=await rpc('customer_collection_review',{p_booking_id:f.booking});

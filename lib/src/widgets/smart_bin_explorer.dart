@@ -667,16 +667,12 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: context.colors.greenSoft,
+                color: context.accentSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.location_on,
-                    color: context.colors.green,
-                    size: 20,
-                  ),
+                  Icon(Icons.location_on, color: context.accent, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -704,9 +700,13 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             ),
           ),
         const SizedBox(height: 22),
-        const Text(
+        Text(
           'Smart Bin locations',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: context.headingColor,
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         const SizedBox(height: 4),
         Text(
@@ -805,7 +805,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: bin.id == _selectedId
-                      ? context.colors.green
+                      ? context.accent
                       : Colors.transparent,
                   width: 2,
                 ),

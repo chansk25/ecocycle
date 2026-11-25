@@ -20,6 +20,7 @@ import '../../services/smart_bin_distance.dart';
 import '../../services/smart_bin_road_distances.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/customer_theme_observer.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
@@ -87,6 +88,7 @@ class _CustomerShellState extends State<CustomerShell> {
   int _mapRequestVersion = 0;
   bool _mapNearby = false;
   late Future<AccountDetails> _account;
+  final _marketObserver = RouteObserver<PageRoute<dynamic>>();
   final _marketNavigator = GlobalKey<NavigatorState>();
   bool _marketHandlesBack = false;
   bool _marketDetailVisible = false;
@@ -244,6 +246,7 @@ class _CustomerShellState extends State<CustomerShell> {
           },
           child: Navigator(
             key: _marketNavigator,
+            observers: [_marketObserver],
             pages: [
               MaterialPage<void>(
                 child: MarketplacePage(
@@ -327,6 +330,17 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _setIndex(int value) {
+    if (!isHomeCollection && (index == 4 || value == 4)) {
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        final observers = Navigator.of(
+          context,
+        ).widget.observers.whereType<CustomerThemeObserver>();
+        for (final observer in observers) {
+          observer.selectTab(route, useBlue: value != 4);
+        }
+      }
+    }
     _navUpdates.visit(value);
     setState(() {
       index = value;
@@ -451,19 +465,28 @@ class _CustomerShellState extends State<CustomerShell> {
             ? null
             : ValueListenableBuilder<Set<int>>(
                 valueListenable: _navUpdates,
-                builder: (context, updated, _) => EcoPrimaryBottomNav(
-                  updatedTabs: updated,
-                  selectedIndex: index,
-                  onSelected: _setIndex,
-                  items: destinations,
-                  activeColor: color,
-                  centerHint: isHomeCollection
-                      ? 'Book home pickup'
-                      : 'Open disposal QR',
-                  centerKey: isHomeCollection
-                      ? const Key('primary-book-nav')
-                      : const Key('primary-dispose-nav'),
-                ),
+                builder: (context, updated, _) {
+                  final bar = EcoPrimaryBottomNav(
+                    updatedTabs: updated,
+                    selectedIndex: index,
+                    onSelected: _setIndex,
+                    items: destinations,
+                    activeColor: color,
+                    centerHint: isHomeCollection
+                        ? 'Book home pickup'
+                        : 'Open disposal QR',
+                    centerKey: isHomeCollection
+                        ? const Key('primary-book-nav')
+                        : const Key('primary-dispose-nav'),
+                  );
+                  if (isHomeCollection || index != 4) return bar;
+                  return Theme(
+                    data: Theme.brightnessOf(context) == Brightness.dark
+                        ? AppTheme.smartBinDark
+                        : AppTheme.smartBinLight,
+                    child: bar,
+                  );
+                },
               ),
       ),
     );
@@ -757,7 +780,11 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
         Container(
           padding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
           decoration: BoxDecoration(
-            gradient: AppGradients.brand,
+            gradient: const LinearGradient(
+              colors: [AppColors.blue, Color(0xFF17487F)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
             borderRadius: BorderRadius.circular(AppRadii.lg),
           ),
           child: Column(
@@ -807,9 +834,13 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
           ),
         ),
         const SizedBox(height: 22),
-        const Text(
+        Text(
           'Explore locations',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: context.colors.blue,
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         const SizedBox(height: 4),
         Text(

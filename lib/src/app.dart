@@ -13,6 +13,7 @@ import 'screens/auth_screens.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/appearance.dart';
+import 'theme/customer_theme_observer.dart';
 
 class EcoCycleApp extends StatefulWidget {
   const EcoCycleApp({super.key, this.authService, this.appearance});
@@ -26,7 +27,10 @@ class EcoCycleApp extends StatefulWidget {
 
 class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
-  final _pageVisits = RouteObserver<PageRoute<dynamic>>();
+  late final _serviceTheme = CustomerThemeObserver((smartBin) {
+    if (mounted && smartBin != _smartBin) setState(() => _smartBin = smartBin);
+  });
+  bool _smartBin = false;
   late final _appearance = widget.appearance ?? AppearanceController();
   StreamSubscription<Uri>? _activationLinks;
   bool _activationOpen = false;
@@ -41,16 +45,51 @@ class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
     if (!kIsWeb && widget.authService == null) {
       final links = AppLinks();
       _activationLinks = links.uriLinkStream.listen(
-        _openActivation,
+        _handleLink,
         onError: (Object _) {},
       );
       links.getInitialLink().then((uri) {
-        if (uri != null) _openActivation(uri);
+        if (uri != null) _handleLink(uri);
       }, onError: (Object _) {});
     }
   }
 
-  void _openActivation(Uri uri) {
+  bool _ordersLinkScheduled = false;
+  Route<void>? _ordersRoute;
+
+  void _handleLink(Uri uri) {
+    if (uri.scheme == 'ecocycle' &&
+        uri.host == 'my-orders' &&
+        uri.path.isEmpty) {
+      if (!mounted || _ordersLinkScheduled) return;
+      _ordersLinkScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _ordersLinkScheduled = false;
+        final navigator = _navigator.currentState;
+        if (!mounted || navigator == null) return;
+        final previous = _ordersRoute;
+        final route = MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/my-orders'),
+          builder: (_) => const SessionGate(
+            requiredRole: LoginRole.customer,
+            openOrders: true,
+          ),
+        );
+        _ordersRoute = route;
+        if (previous != null && previous.isActive) {
+          navigator.popUntil((candidate) => identical(candidate, previous));
+          navigator.pushReplacement<void, void>(route);
+        } else {
+          navigator.push(route);
+        }
+        route.popped.whenComplete(() {
+          if (identical(_ordersRoute, route)) _ordersRoute = null;
+        });
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
+
     if (uri.scheme != 'ecocycle' ||
         uri.host != 'activate-collector' ||
         _activationOpen ||
@@ -101,11 +140,11 @@ class _EcoCycleAppState extends State<EcoCycleApp> with WidgetsBindingObserver {
           service: _auth,
           child: MaterialApp(
             navigatorKey: _navigator,
-            navigatorObservers: [_pageVisits],
+            navigatorObservers: [_serviceTheme],
             title: 'EcoCycle',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
+            theme: _smartBin ? AppTheme.smartBinLight : AppTheme.light,
+            darkTheme: _smartBin ? AppTheme.smartBinDark : AppTheme.dark,
             themeMode: _appearance.mode,
             themeAnimationDuration: AppMotion.of(context, AppMotion.medium),
             builder: (context, child) {

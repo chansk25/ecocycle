@@ -48,7 +48,7 @@ class RewardTierJourney extends StatelessWidget {
                 : 'Total earned points: $lifetimeEarnedPoints',
             key: const ValueKey('tier-lifetime-earned-points'),
             style: TextStyle(
-              color: context.colors.green,
+              color: context.accent,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
@@ -96,10 +96,10 @@ class RewardTierJourney extends StatelessWidget {
         ? switch (i) {
             1 => context.colors.muted,
             2 => context.colors.amber,
-            _ => context.colors.green,
+            _ => context.accent,
           }
         : reached
-        ? context.colors.green
+        ? context.accent
         : context.colors.muted;
     return Container(
       key: ValueKey('tier-node-${_levels[i].$1}'),
@@ -153,7 +153,7 @@ class RewardTierJourney extends StatelessWidget {
         _state(i, current),
         textAlign: centered ? TextAlign.center : TextAlign.start,
         style: TextStyle(
-          color: i == current ? context.colors.green : context.colors.muted,
+          color: i == current ? context.accent : context.colors.muted,
           fontWeight: i == current ? FontWeight.w800 : FontWeight.normal,
           fontSize: 12,
         ),
@@ -175,7 +175,7 @@ class RewardTierJourney extends StatelessWidget {
                   color: i == 0
                       ? Colors.transparent
                       : i <= current
-                      ? context.colors.green
+                      ? context.accent
                       : context.colors.lineSoft,
                 ),
               ),
@@ -186,7 +186,7 @@ class RewardTierJourney extends StatelessWidget {
                   color: i == _levels.length - 1
                       ? Colors.transparent
                       : i < current
-                      ? context.colors.green
+                      ? context.accent
                       : context.colors.lineSoft,
                 ),
               ),
@@ -219,7 +219,7 @@ class RewardTierJourney extends StatelessWidget {
                       width: 3,
                       margin: const EdgeInsets.symmetric(vertical: 5),
                       color: i < current
-                          ? context.colors.green
+                          ? context.accent
                           : context.colors.lineSoft,
                     ),
                   ),

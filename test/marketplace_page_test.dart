@@ -817,6 +817,41 @@ void main() {
     expect(store.checkoutCalls, 0);
   });
 
+  testWidgets(
+    'A paid checkout refreshed after a refund shows the refunded order status',
+    (tester) async {
+      final store = FakeMarketplaceStore(
+        syncState: MarketplaceCheckoutState(
+          kind: MarketplaceCheckoutStateKind.open,
+          checkoutId: 'checkout-1',
+          url: Uri.parse('https://checkout.stripe.com/test'),
+        ),
+        orders: [
+          MarketplaceOrder(
+            orderId: 'order-1234',
+            checkoutId: 'checkout-1',
+            totalAmount: 1199,
+            status: 'refunded',
+            createdAt: DateTime(2026, 10, 18),
+            deliveryAddress: '33 Jalan Setia Jaya',
+            items: const [],
+          ),
+        ],
+      );
+      await showMarket(tester, store);
+      expect(find.text('Previous checkout'), findsOneWidget);
+      store.syncState = const MarketplaceCheckoutState(
+        kind: MarketplaceCheckoutStateKind.paid,
+        checkoutId: 'checkout-1',
+      );
+      await tapVisible(tester, find.byKey(const Key('market-recover-payment')));
+      expect(find.text('My orders'), findsOneWidget);
+      expect(find.text('Order ORD-ORDER-12'), findsOneWidget);
+      expect(find.text('ORD-ORDER-12 has been refunded.'), findsOneWidget);
+      expect(store.checkoutCalls, 0);
+    },
+  );
+
   testWidgets('Cancel reconciles a completed payment instead of releasing it', (
     tester,
   ) async {

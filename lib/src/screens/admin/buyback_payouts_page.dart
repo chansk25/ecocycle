@@ -85,28 +85,38 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
             return Text(friendlyErrorMessage(snapshot.error!));
           }
           final all = snapshot.data!;
-          final visible = all
+          final matching = all.where(
+            (p) =>
+                "${p.text('customer_name')} ${p.text('device_name')} ${bookingRef(p.bookingId)}"
+                    .toLowerCase()
+                    .contains(query),
+          );
+          final visible = matching
               .where(
-                (p) =>
-                    (filter == 'all' ||
-                        (filter == 'transfers' &&
-                            p.status == 'pending' &&
-                            !p.cash) ||
-                        (filter == 'issues'
-                            ? p.issueOpen
-                            : p.status == filter)) &&
-                    '${p.text('customer_name')} ${p.text('device_name')} ${bookingRef(p.bookingId)}'
-                        .toLowerCase()
-                        .contains(query),
+                (p) => switch (filter) {
+                  'all' => true,
+                  'transfers' => p.status == 'pending' && !p.cash,
+                  'issues' => p.issueOpen,
+                  _ => p.status == filter,
+                },
               )
               .toList();
+          final cashPending = matching
+              .where((p) => p.cash && p.status == 'pending')
+              .length;
+          final otherCash = cashPending == 0
+              ? ''
+              : ' · $cashPending pending cash (see All)';
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '${all.where((p) => p.status == 'pending').length} awaiting payment · ${all.where((p) => p.issueOpen).length} open issues',
-                style: TextStyle(color: context.colors.muted),
-              ),
+              Text(switch (filter) {
+                'transfers' => '${visible.length} awaiting transfer$otherCash',
+                'pending' => '${visible.length} awaiting payment',
+                  'issues' => '${visible.length} open payment issues',
+                'paid' => '${visible.length} recorded payments',
+                _ => '${visible.length} payouts',
+              }, style: TextStyle(color: context.colors.muted)),
               const SizedBox(height: 16),
               if (visible.isEmpty)
                 const SurfaceCard(child: Text('No payouts in this view.')),

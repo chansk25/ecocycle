@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/staff_interactions.dart';
@@ -45,6 +46,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
   bool _loading = false;
   String? _error;
   int _request = 0;
+  Timer? _boundary;
   DateTime get _start =>
       _week ? _date.subtract(Duration(days: _date.weekday - 1)) : _date;
   DateTime get _end => _week ? _start.add(const Duration(days: 6)) : _date;
@@ -66,7 +68,32 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
   @override
   void initState() {
     super.initState();
+    _scheduleBoundary();
     _reload();
+  }
+
+  void _scheduleBoundary() {
+    final now = DateTime.now().toUtc();
+    final day = now.add(const Duration(hours: 8));
+    final midnight = DateTime.utc(day.year, day.month, day.day + 1, -8);
+    final next = scheduleSlots
+        .map((slot) => shiftEndUtc(day, slot))
+        .firstWhere((end) => end.isAfter(now), orElse: () => midnight);
+    _boundary = Timer(next.difference(now), () {
+      if (!mounted) return;
+      if (next == midnight) {
+        _reload();
+      } else {
+        setState(() {});
+      }
+      _scheduleBoundary();
+    });
+  }
+
+  @override
+  void dispose() {
+    _boundary?.cancel();
+    super.dispose();
   }
 
   Future<void> _reload() async {
@@ -103,6 +130,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
     final today = _data?.today ?? kualaLumpurToday();
     final date = await showDatePicker(
       context: context,
+      currentDate: today,
       initialDate: _date.isBefore(_firstDate)
           ? _firstDate
           : (_date.isAfter(_lastDate) ? _lastDate : _date),
@@ -463,11 +491,18 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         : date == _today && person.availabilityStatus != 'available'
         ? 'Unavailable today'
         : null;
+    final ended =
+        working &&
+        task == null &&
+        entry?.binCode == null &&
+        shiftHasEnded(date, slot, DateTime.now());
     final label =
         (entry?.binCode != null ? 'Bin clearance · ${entry!.binCode}' : null) ??
         task?.label ??
         (entry == null
             ? 'Not scheduled'
+            : ended
+            ? 'Shift ended'
             : working
             ? unavailable ??
                   (widget.admin ? 'Available to assign' : 'Working · no pickup')
@@ -477,13 +512,13 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         ? AppColors.blue
         : task != null
         ? (task.status == 'completed' ? AppColors.green : AppColors.blue)
-        : working && unavailable == null
+        : working && !ended && unavailable == null
         ? AppColors.green
         : context.colors.muted;
     return Material(
       color: task != null || hasBin
           ? context.colors.blueSoft
-          : working
+          : working && !ended
           ? context.colors.greenSoft
           : context.colors.field,
       borderRadius: BorderRadius.circular(12),
@@ -519,6 +554,11 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              if (ended && unavailable != null)
+                Text(
+                  unavailable,
+                  style: TextStyle(fontSize: 12, color: context.colors.muted),
+                ),
               if (entry?.areaName != null) ...[
                 const SizedBox(height: 5),
                 Text(

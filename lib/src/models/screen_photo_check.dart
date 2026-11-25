@@ -24,7 +24,18 @@ class ScreenPhotoResult {
         : 'possible_mismatch';
   }
 
-  String get title => switch (prediction) {
+  String get title => photoCheckTitle(prediction, modelVersion, reason);
+}
+
+String photoCheckTitle(Object? prediction, Object? version, Object? reason) {
+  if (version == 'unavailable') {
+    final detail = reason?.toString() ?? '';
+    if (detail.contains('Android') || detail.contains('Tablet')) {
+      return 'AI check not run on this device';
+    }
+    return 'AI check unavailable';
+  }
+  return switch (prediction) {
     'cracked' => 'Possible visible screen cracks',
     'no_obvious_crack' => 'No obvious crack detected',
     _ => 'Photo check inconclusive',

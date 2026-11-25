@@ -196,6 +196,11 @@ class SupabaseBookingStore implements BookingStore {
           final bookingIds = rows
               .map((row) => row['booking_id'] as String)
               .toList();
+          final feedback = await _client
+              .from('collection_feedback')
+              .select('booking_id')
+              .inFilter('booking_id', bookingIds);
+          final rated = {for (final row in feedback) row['booking_id']};
           final exceptions = await _client
               .from('pickup_exception')
               .select('booking_id,case_status,reason_code,rebooked_booking_id')
@@ -205,7 +210,7 @@ class SupabaseBookingStore implements BookingStore {
                 .from('buyback_payout')
                 .select(
                   'booking_id,payout_method,payout_status,amount,'
-                  'account_name,account_ref,bank_name,payout_ref,paid_at',
+                  'account_name,account_ref,bank_name,payout_ref,paid_at,received_at',
                 )
                 .inFilter('booking_id', bookingIds),
           );
@@ -271,6 +276,7 @@ class SupabaseBookingStore implements BookingStore {
               row,
               item: itemsById[itemId],
               appraisal: latestAppraisals[itemId],
+              hasFeedback: rated.contains(row['booking_id']),
               inspection: inspectionsByBooking[row['booking_id'] as String],
               pickupException: exceptionsByBooking[row['booking_id'] as String],
               payout: payoutsByBooking[row['booking_id'] as String],

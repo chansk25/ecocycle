@@ -56,6 +56,8 @@ void main() {
         category: 'Smartphone',
       );
       expect(response.prediction, 'inconclusive');
+      expect(response.title, 'AI check not run on this device');
+      expect(result('inconclusive').title, 'Photo check inconclusive');
       expect(response.confidence, isNull);
       expect(response.imageSha256, sha256.convert(photo).toString());
     },

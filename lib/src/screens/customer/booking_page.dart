@@ -210,9 +210,11 @@ class _AppointmentFormState extends State<_AppointmentForm> {
   }
 
   Future<void> _pickDate() async {
-    final window = CustomerPickupWindow(kualaLumpurToday());
+    final today = kualaLumpurToday();
+    final window = CustomerPickupWindow(today);
     final date = await showDatePicker(
       context: context,
+      currentDate: today,
       initialDate: window.clamp(_date),
       firstDate: window.first,
       lastDate: window.last,

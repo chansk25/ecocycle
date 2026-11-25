@@ -18,10 +18,10 @@ final user = <String, dynamic>{
   'created_at': '2026-10-06T00:00:00Z',
 };
 
-String jwt() {
+String jwt({int validSeconds = 3600}) {
   String encode(Object value) =>
       base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
-  return '${encode({'alg': 'HS256', 'typ': 'JWT'})}.${encode({'sub': accountId, 'role': 'authenticated', 'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600})}.test-signature';
+  return '${encode({'alg': 'HS256', 'typ': 'JWT'})}.${encode({'sub': accountId, 'role': 'authenticated', 'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 + validSeconds})}.test-signature';
 }
 
 Map<String, dynamic> session() => {
@@ -38,6 +38,10 @@ class AuthHttpFixture {
   bool inactive = false;
   bool loggingUnavailable = false;
   bool invalidOtp = false;
+  String? rejectedToken;
+  int rejectUserReads = 0;
+  String? refreshFailure;
+  int offlineRefreshes = 0;
   bool signupConfirmation = true;
   bool consentColumnMissing = false;
   String role = 'customer';
@@ -63,6 +67,20 @@ class AuthHttpFixture {
             ? {'user': fixtureUser, 'session': null}
             : fixtureSession();
       } else if (path.endsWith('/token')) {
+        if (offlineRefreshes > 0 &&
+            request.url.queryParameters['grant_type'] == 'refresh_token') {
+          offlineRefreshes--;
+          throw http.ClientException('Simulated network interruption');
+        }
+        if (refreshFailure != null &&
+            request.url.queryParameters['grant_type'] == 'refresh_token') {
+          return http.Response(
+            jsonEncode({'msg': 'Refresh denied', 'error_code': refreshFailure}),
+            400,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         body = fixtureSession();
       } else if (path.endsWith('/verify')) {
         if (invalidOtp) {
@@ -74,6 +92,17 @@ class AuthHttpFixture {
         }
         body = fixtureSession();
       } else if (path.endsWith('/user')) {
+        if (rejectUserReads > 0 ||
+            request.headers['authorization'] ==
+                'Bearer ${rejectedToken ?? ''}') {
+          if (rejectUserReads > 0) rejectUserReads--;
+          return http.Response(
+            jsonEncode({'msg': 'JWT expired', 'error_code': 'bad_jwt'}),
+            401,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         body = request.method == 'PUT' ? {'user': fixtureUser} : fixtureUser;
       } else if (path.endsWith('/profiles')) {
         final asksConsent = (request.url.queryParameters['select'] ?? '')
@@ -138,6 +167,100 @@ class AuthHttpFixture {
 }
 
 void main() {
+  test(
+    'cold start refreshes an expired access token before reading the user',
+    () async {
+      final fixture = AuthHttpFixture();
+      addTearDown(fixture.client.dispose);
+      final old = jwt(validSeconds: -1800);
+      fixture.rejectedToken = old;
+      await fixture.client.auth.setInitialSession(
+        jsonEncode({...session(), 'access_token': old}),
+      );
+      final auth = SupabaseAuthService(fixture.client);
+      final results = await Future.wait([
+        auth.currentProfile(),
+        auth.currentProfile(),
+      ]);
+      expect(results.map((p) => p?.id), [accountId, accountId]);
+      expect(
+        fixture.requests.first.url.queryParameters['grant_type'],
+        'refresh_token',
+      );
+      expect(
+        fixture.requests.where((r) => r.url.path.endsWith('/token')),
+        hasLength(1),
+      );
+      expect(
+        fixture.requests.where((r) => r.url.path.endsWith('/logout')),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'server-side access token rejection refreshes once and revalidates',
+    () async {
+      final fixture = AuthHttpFixture()..rejectUserReads = 1;
+      addTearDown(fixture.client.dispose);
+      await fixture.client.auth.setInitialSession(jsonEncode(session()));
+      final auth = SupabaseAuthService(fixture.client);
+      expect((await auth.currentProfile())?.id, accountId);
+      expect(
+        fixture.requests.where((r) => r.url.path.endsWith('/user')),
+        hasLength(2),
+      );
+      expect(
+        fixture.requests.where((r) => r.url.path.endsWith('/token')),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'a saved session recovers when the connection returns during refresh',
+    () async {
+      final fixture = AuthHttpFixture()..offlineRefreshes = 1;
+      addTearDown(fixture.client.dispose);
+      await fixture.client.auth.setInitialSession(
+        jsonEncode({...session(), 'access_token': jwt(validSeconds: -1800)}),
+      );
+      final auth = SupabaseAuthService(fixture.client);
+      expect((await auth.currentProfile())?.id, accountId);
+      expect(
+        fixture.requests.where((r) => r.url.path.endsWith('/token')),
+        hasLength(2),
+      );
+      expect(
+        fixture.requests.where((r) => r.url.path.endsWith('/logout')),
+        isEmpty,
+      );
+    },
+  );
+
+  test('revoked refresh token never opens a saved profile', () async {
+    final fixture = AuthHttpFixture()
+      ..refreshFailure = 'refresh_token_not_found';
+    addTearDown(fixture.client.dispose);
+    await fixture.client.auth.setInitialSession(
+      jsonEncode({...session(), 'access_token': jwt(validSeconds: -1800)}),
+    );
+    await expectLater(
+      SupabaseAuthService(fixture.client).currentProfile(),
+      throwsA(
+        predicate(
+          (e) =>
+              e != null &&
+              sessionRestoreFailure(e) == SessionRestoreFailure.expired,
+        ),
+      ),
+    );
+    expect(
+      fixture.requests.where((r) => r.url.path.endsWith('/profiles')),
+      isEmpty,
+    );
+  });
+
   test('Login fetches trusted profile and records own login event', () async {
     final fixture = AuthHttpFixture();
     addTearDown(fixture.client.dispose);

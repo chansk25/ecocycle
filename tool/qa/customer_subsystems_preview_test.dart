@@ -9,7 +9,7 @@ import 'package:ecocycle/src/models/reward_data.dart';
 import 'package:ecocycle/src/screens/customer/redeem_rewards_page.dart';
 import '../../test/support/voucher_fixtures.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
-import 'package:ecocycle/src/services/auth_service.dart';
+import 'package:ecocycle/src/app.dart';
 import 'package:ecocycle/src/services/smart_bin_road_distances.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/theme/appearance.dart';
@@ -29,13 +29,14 @@ void main() {
     testWidgets('customer subsystem screens in ${mode.name} mode', (t) async {
       final root = GlobalKey();
       final directory = Directory(
-        previewDirectory('customer-refresh-2026-11-18/screenshots'),
+        Platform.environment['ECOCYCLE_QA_SCREENSHOT_DIR'] ??
+            previewDirectory('customer-refresh-2026-11-18/screenshots'),
       );
-      final account = ShotAccountStore();
+      final account = ShotAccountStore(points: 137);
       final rewards = MemoryRewardStore()
         ..userId = 'user-1'
         ..account = RewardAccount.fromMap({
-          ...walletRow(points: 137),
+          ...walletRow(points: account.points),
           'display_name': 'Alice',
         });
       final disposals = MemoryDisposalStore(DateTime.now())..userId = 'user-1';
@@ -48,13 +49,18 @@ void main() {
       t.view.physicalSize = const Size(390, 844);
       addTearDown(t.view.reset);
       final auth = FakeAuthService()..profile = FakeAuthService().makeProfile();
-      Future<void> capture(String name) async {
+      Future<void> capture(String name, {double? headerHeight}) async {
         await t.pumpAndSettle();
         expect(t.takeException(), isNull, reason: name);
         final boundary =
             root.currentContext!.findRenderObject() as RenderRepaintBoundary;
         await t.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 1.5);
+          final image = headerHeight == null
+              ? await boundary.toImage(pixelRatio: 1.5)
+              : await (boundary.debugLayer! as OffsetLayer).toImage(
+                  Rect.fromLTWH(0, 0, boundary.size.width, headerHeight),
+                  pixelRatio: 1.5,
+                );
           try {
             final bytes = await image.toByteData(
               format: ui.ImageByteFormat.png,
@@ -74,26 +80,21 @@ void main() {
         await t.pumpWidget(
           RepaintBoundary(
             key: root,
-            child: AuthScope(
-              service: auth,
-              child: AppearanceScope(
-                controller: appearance,
-                child: MaterialApp(
-                  debugShowCheckedModeBanner: false,
-                  theme: mode == ThemeMode.dark
-                      ? AppTheme.dark
-                      : AppTheme.light,
-                  home: CustomerShell(
-                    subsystem: system,
-                    accountStore: account,
-                    disposalStore: disposals,
-                    rewardStore: rewards,
-                    marketplaceStore: FakeMarketplaceStore(),
-                    notificationStore: ShotNotificationStore([]),
-                    roadDistances: roads,
-                  ),
-                ),
-              ),
+            child: EcoCycleApp(authService: auth, appearance: appearance),
+          ),
+        );
+        await t.pumpAndSettle();
+        Navigator.of(t.element(find.text('Choose your service'))).push(
+          MaterialPageRoute<void>(
+            settings: RouteSettings(arguments: system),
+            builder: (_) => CustomerShell(
+              subsystem: system,
+              accountStore: account,
+              disposalStore: disposals,
+              rewardStore: rewards,
+              marketplaceStore: FakeMarketplaceStore(),
+              notificationStore: ShotNotificationStore([]),
+              roadDistances: roads,
             ),
           ),
         );
@@ -116,10 +117,18 @@ void main() {
           await capture('home-address');
         } else {
           await capture('smart-bin-home');
+          await t.tap(find.text('Bins').last);
+          // The map tile service is offline in widget tests. Capture the production header.
+          await capture('find-bin-header', headerHeight: 210);
           await t.tap(find.byKey(const Key('primary-dispose-nav')));
           await capture('dispose');
           await t.tap(find.text('Rewards').last);
           await capture('rewards');
+          await t.tap(find.text('Me').last);
+          await t.pumpAndSettle();
+          final c = t.element(find.text('My account'));
+          expect(c.accent, c.colors.green);
+          await capture('smart-bin-profile');
         }
       }
       await t.pumpWidget(
@@ -127,7 +136,9 @@ void main() {
           key: root,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: mode == ThemeMode.dark ? AppTheme.dark : AppTheme.light,
+            theme: AppTheme.smartBinLight,
+            darkTheme: AppTheme.smartBinDark,
+            themeMode: mode,
             home: Scaffold(
               body: RedeemRewardsPage(
                 rewards: rewards,

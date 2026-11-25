@@ -19,7 +19,7 @@ h1{font-size:clamp(1.8rem,6vw,2.55rem);letter-spacing:-.045em;line-height:1.1;ma
 p{margin:0;color:var(--muted)}
 section{margin-top:26px;border-radius:14px;padding:18px;background:var(--tint)}
 h2{font-size:1rem;margin:0 0 6px}
-button{display:block;margin-top:22px;padding:12px 18px;border:0;border-radius:12px;background:var(--accent);color:var(--surface);font:inherit;font-weight:650;cursor:pointer}
+.action,button{display:inline-block;text-decoration:none;margin-top:22px;padding:12px 18px;border:0;border-radius:12px;background:var(--accent);color:var(--surface);font:inherit;font-weight:650;cursor:pointer}
 [hidden]{display:none}
 </style>
 </head>
@@ -27,8 +27,8 @@ button{display:block;margin-top:22px;padding:12px 18px;border:0;border-radius:12
 <header><span class="mark" aria-hidden="true"></span>EcoCycle Marketplace</header>
 <h1 id="title">Check payment status</h1>
 <p id="summary">Your order and payment status are available in the EcoCycle app.</p>
-<section><h2>Back in EcoCycle</h2><p id="steps">Open Market and tap <strong>Check payment status</strong>. Confirmed purchases appear in <strong>My orders</strong>.</p></section>
-<button id="back" hidden>Return to EcoCycle</button>
+<section><h2>Find your order</h2><p id="steps">Open Market and tap <strong>Check payment status</strong>. Confirmed purchases appear in <strong>My orders</strong>.</p></section>
+<a class="action" id="android" href="ecocycle://my-orders" hidden>Open My orders</a> <button id="back" hidden>Return to EcoCycle</button>
 </main><script>
 const state = new URLSearchParams(location.search).get('state');
 if (state === 'success') {
@@ -39,6 +39,7 @@ if (state === 'success') {
  document.getElementById('summary').textContent = 'Check your payment status before starting again.';
  document.getElementById('steps').textContent = 'Open Market and check payment status. If checkout is still open, resume payment or cancel the unpaid reservation.';
 }
+document.getElementById('android').hidden = !/Android/i.test(navigator.userAgent);
 if (window.opener && !window.opener.closed) {
  const back = document.getElementById('back');
  back.hidden = false;

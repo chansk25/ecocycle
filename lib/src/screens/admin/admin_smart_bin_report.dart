@@ -60,7 +60,7 @@ class AdminSmartBinReport extends StatelessWidget {
             label: 'Acceptance among decided records',
             value: decided == 0
                 ? 'Not available'
-                : '${(dc('accepted') / decided * 100).toStringAsFixed(0)}%',
+                : reportPercent(dc('accepted'), decided),
             note: 'Accepted / (accepted + rejected). Includes demo records.',
             color: context.colors.blue,
           ),

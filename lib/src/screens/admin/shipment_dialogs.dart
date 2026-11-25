@@ -217,25 +217,27 @@ class _DeliveryConfirmationDialogState
   DateTime when = DateTime.now();
   String? basis;
   Future<void> chooseTime() async {
-    final now = DateTime.now();
+    final now = malaysiaClock(DateTime.now());
     final date = await showDatePicker(
       context: context,
-      initialDate: when,
-      firstDate: widget.order.shippedAt ?? widget.order.createdAt,
+      initialDate: malaysiaClock(when),
+      firstDate: malaysiaClock(
+        widget.order.shippedAt ?? widget.order.createdAt,
+      ),
       lastDate: now,
     );
     if (date == null || !mounted) return;
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(when),
+      initialTime: TimeOfDay.fromDateTime(malaysiaClock(when)),
     );
     if (time == null || !mounted) return;
     setState(
-      () => when = DateTime(
+      () => when = DateTime.utc(
         date.year,
         date.month,
         date.day,
-        time.hour,
+        time.hour - 8,
         time.minute,
       ),
     );
@@ -266,7 +268,7 @@ class _DeliveryConfirmationDialogState
           OutlinedButton.icon(
             onPressed: chooseTime,
             icon: const Icon(Icons.event_outlined),
-            label: Text(formatDayTime(when)),
+            label: Text(formatMalaysiaDayTime(when)),
           ),
           if (!valid)
             Text(
@@ -292,7 +294,9 @@ class _DeliveryConfirmationDialogState
             ],
           ),
           const SizedBox(height: 14),
-          Text('Return deadline · ${formatDayTime(when.add(returnWindow))}'),
+          Text(
+            'Return deadline · ${formatMalaysiaDayTime(when.add(returnWindow))}',
+          ),
         ],
       ),
       actions: [

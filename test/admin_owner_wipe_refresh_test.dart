@@ -162,11 +162,11 @@ void main() {
     var wipe = DataWipeConsent.fromMap(row)!;
     expect(wipe.status, 'waiting');
     expect(
-      wipe.statusLabel(deviceCollected: false),
+      wipe.statusLabel(bookingStatus: 'assigned'),
       contains('waiting for device'),
     );
     expect(
-      wipe.statusLabel(deviceCollected: true),
+      wipe.statusLabel(bookingStatus: 'completed'),
       contains('waiting for facility'),
     );
     expect(wipe.certificateIssued, isFalse);

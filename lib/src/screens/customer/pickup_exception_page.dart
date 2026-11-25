@@ -1,3 +1,4 @@
+import '../../models/collector_schedule.dart' show kualaLumpurToday, CustomerPickupWindow;
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'package:flutter/material.dart';
@@ -455,16 +456,14 @@ class _RebookExceptionPageState extends State<_RebookExceptionPage> {
   }
 
   Future<void> _pickDate() async {
-    final tomorrow = DateUtils.dateOnly(
-      DateTime.now().add(const Duration(days: 1)),
-    );
+    final today = kualaLumpurToday();
+    final window = CustomerPickupWindow(today);
     final date = await showDatePicker(
       context: context,
-      initialDate: tomorrow,
-      firstDate: tomorrow,
-      lastDate: DateUtils.dateOnly(
-        DateTime.now().add(const Duration(days: 30)),
-      ),
+      currentDate: today,
+      initialDate: window.clamp(_date),
+      firstDate: window.first,
+      lastDate: window.last,
     );
     if (date != null && mounted) setState(() => _date = date);
   }

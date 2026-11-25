@@ -254,6 +254,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         ? null
         : order.requestTypeAvailable();
     final rewards = _rewards;
+    final delivery = <Widget>[
+      ParcelProgress(order: order),
+      if (order.courierName != null) ...[
+        const SizedBox(height: 12),
+        _TrackingCard(order: order),
+      ],
+    ];
     return Scaffold(
       appBar: AppBar(),
       body: AppPage(
@@ -266,27 +273,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             trailing: OrderStatusBadge(order.status),
           ),
           const SizedBox(height: 10),
-          ParcelProgress(order: order),
-          if (order.courierName != null) ...[
-            const SizedBox(height: 12),
-            _TrackingCard(order: order),
-          ],
-          if (order.customerReceivedAt case final time?) ...[
-            const SizedBox(height: 10),
-            InfoRow(
-              label: 'Receipt confirmed by you',
-              value: formatDayTime(time),
-            ),
-          ] else if (delivered != null && order.isPaid) ...[
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed: _sending || _refreshing
-                  ? null
-                  : () => _customerAction(),
-              icon: const Icon(Icons.inventory_2_outlined),
-              label: const Text('I have received my order'),
-            ),
-          ],
           if (request != null) ...[
             const SizedBox(height: 12),
             _RequestStatusCard(
@@ -299,6 +285,35 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 await _refreshOrder();
                 widget.onChanged?.call();
               },
+            ),
+          ],
+          if (request != null &&
+              (delivered != null ||
+                  order.completedAt != null ||
+                  order.status == 'refunded'))
+            SurfaceCard(
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Original delivery'),
+                children: delivery,
+              ),
+            )
+          else
+            ...delivery,
+          if (order.customerReceivedAt case final time?) ...[
+            const SizedBox(height: 10),
+            InfoRow(
+              label: 'Receipt confirmed by you',
+              value: formatMalaysiaDayTime(time),
+            ),
+          ] else if (delivered != null && order.isPaid) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: _sending || _refreshing
+                  ? null
+                  : () => _customerAction(),
+              icon: const Icon(Icons.inventory_2_outlined),
+              label: const Text('I have received my order'),
             ),
           ],
           const SizedBox(height: 16),
@@ -364,7 +379,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
-                              'Warranty until ${formatDay(_addMonths(delivered, item.warrantyMonths))}',
+                              'Warranty until ${formatDay(_addMonths(malaysiaClock(delivered), item.warrantyMonths))}',
                               style: TextStyle(
                                 color: context.colors.muted,
                                 fontSize: 12,
@@ -400,7 +415,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   ],
                 ),
                 Divider(height: 20, color: context.colors.line),
-                InfoRow(label: 'Placed', value: formatDayTime(order.createdAt)),
+                InfoRow(
+                  label: 'Placed',
+                  value: formatMalaysiaDayTime(order.createdAt),
+                ),
                 if (order.discountCents > 0)
                   InfoRow(
                     label: 'Reward voucher',
@@ -461,7 +479,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               child: Text(
                 available == 'cancel'
                     ? 'Possible until EcoCycle ships the order.'
-                    : 'Possible until ${formatDayTime(order.completedAt!.add(returnWindow))}.',
+                    : 'Possible until ${formatMalaysiaDayTime(order.completedAt!.add(returnWindow))}.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.colors.muted, fontSize: 12),
               ),
@@ -652,8 +670,23 @@ class _RequestStatusCard extends StatelessWidget {
                 : color,
           ),
           Divider(height: 20, color: context.colors.line),
+          if (request.status == 'refunded') ...[
+            if (request.refundAmount != null)
+              InfoRow(
+                label: 'Refunded to original payment method',
+                value: formatRm(request.refundAmount!),
+              ),
+            if (request.refundedAt != null)
+              InfoRow(
+                label: 'Refunded at',
+                value: formatMalaysiaDayTime(request.refundedAt!),
+              ),
+          ],
           InfoRow(label: 'Reason', value: request.reasonLabel),
-          InfoRow(label: 'Sent', value: formatDayTime(request.requestedAt)),
+          InfoRow(
+            label: 'Sent',
+            value: formatMalaysiaDayTime(request.requestedAt),
+          ),
           if (request.refundRef != null)
             InfoRow(label: 'Refund reference', value: request.refundRef!),
           const SizedBox(height: 6),
@@ -825,12 +858,13 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
       'Amount refunded: ${formatRm(amount)}',
       'Net paid: ${formatRm(order.netPaid)}',
       if (order.returnRequest?.refundedAt case final moment?)
-        'Refunded at: ${formatDayTime(moment)}',
+        'Refunded at: ${formatMalaysiaDayTime(moment)}',
       if (order.returnRequest?.refundRef case final ref?)
         'Refund reference: $ref',
     ],
     'Method: ${paymentMethodLabel(payment.paymentMethod)}',
-    if (payment.paidAt != null) 'Paid: ${formatDayTime(payment.paidAt!)}',
+    if (payment.paidAt != null)
+      'Paid: ${formatMalaysiaDayTime(payment.paidAt!)}',
     'Reference: ${payment.transactionRef}',
   ].join('\n');
 
@@ -923,13 +957,19 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                   ),
                   AmountRow(label: 'Net paid', value: formatRm(order.netPaid)),
                   if (order.returnRequest?.refundedAt case final moment?)
-                    InfoRow(label: 'Refunded at', value: formatDayTime(moment)),
+                    InfoRow(
+                      label: 'Refunded at',
+                      value: formatMalaysiaDayTime(moment),
+                    ),
                   if (order.returnRequest?.refundRef case final ref?)
                     InfoRow(label: 'Refund reference', value: ref),
                 ],
                 const SizedBox(height: 4),
                 if (payment.paidAt != null)
-                  InfoRow(label: 'Paid', value: formatDayTime(payment.paidAt!)),
+                  InfoRow(
+                    label: 'Paid',
+                    value: formatMalaysiaDayTime(payment.paidAt!),
+                  ),
                 InfoRow(
                   label: 'Payment reference',
                   value: payment.transactionRef,
@@ -938,7 +978,7 @@ class _PaymentReceiptPageState extends State<PaymentReceiptPage> {
                   label: 'Warranty record',
                   value: warranty == 0
                       ? 'Not included'
-                      : 'Linked · $warranty months',
+                      : "Linked · $warranty month${warranty == 1 ? '' : 's'}",
                 ),
                 Divider(height: 22, color: context.colors.line),
                 Row(

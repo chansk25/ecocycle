@@ -86,7 +86,7 @@ class ReportAdminStore extends fixtures.FakeAdminStore {
   Future<List<Map<String, dynamic>>> reportRows(
     String kind,
     DateTime from,
-    DateTime to,
+    DateTime to, {bool includeDemo = false}
   ) async => [
     {
       'disposal_id': 'disposal-1',

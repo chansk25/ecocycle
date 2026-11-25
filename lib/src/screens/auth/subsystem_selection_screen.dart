@@ -19,6 +19,7 @@ class SubsystemSelectionScreen extends StatelessWidget {
     final reducedMotion = MediaQuery.of(context).disableAnimations;
     Navigator.of(context).push(
       PageRouteBuilder<void>(
+        settings: RouteSettings(arguments: subsystem),
         pageBuilder: (_, _, _) => CustomerShell(subsystem: subsystem),
         transitionDuration: reducedMotion
             ? Duration.zero

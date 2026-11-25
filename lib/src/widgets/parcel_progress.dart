@@ -63,11 +63,21 @@ class ParcelProgress extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Delivery progress',
-            style: Theme.of(
-              context,
-            ).textTheme.labelLarge?.copyWith(color: c.muted),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Delivery progress',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelLarge?.copyWith(color: c.muted),
+                ),
+              ),
+              Text(
+                'Malaysia time (MYT)',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ),
           const SizedBox(height: 5),
           Text(
@@ -184,7 +194,10 @@ class ParcelProgress extends StatelessWidget {
                           Text(
                             e.time == null
                                 ? 'Time not recorded'
-                                : formatDayTime(e.time!),
+                                : formatMalaysiaDayTime(
+                                    e.time!,
+                                    showZone: false,
+                                  ),
                             style: TextStyle(fontSize: 12, color: c.muted),
                           ),
                         ],

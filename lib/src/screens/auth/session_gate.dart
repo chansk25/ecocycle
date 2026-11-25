@@ -11,11 +11,13 @@ import '../collector/collector_shell.dart';
 import 'auth_navigation.dart';
 import 'auth_widgets.dart';
 import 'login_screen.dart';
+import '../customer/my_orders_page.dart';
 import 'privacy_notice.dart';
 import 'subsystem_selection_screen.dart';
 
 class SessionGate extends StatefulWidget {
-  const SessionGate({super.key, this.requiredRole});
+  const SessionGate({super.key, this.requiredRole, this.openOrders = false});
+  final bool openOrders;
   final LoginRole? requiredRole;
   @override
   State<SessionGate> createState() => _SessionGateState();
@@ -128,7 +130,10 @@ class _SessionGateState extends State<SessionGate> {
         );
       }
       return switch (profile.role) {
-        LoginRole.customer => const SubsystemSelectionScreen(),
+        LoginRole.customer =>
+          widget.openOrders
+              ? const MyOrdersPage()
+              : const SubsystemSelectionScreen(),
         LoginRole.collector => const CollectorShell(),
         LoginRole.admin => const AdminShell(),
       };

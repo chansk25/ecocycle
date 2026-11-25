@@ -187,7 +187,7 @@ class FakeAdminStore implements AdminStore {
   }
 
   @override
-  Future<ReportSummary> reportSummary(DateTime from, DateTime to) async {
+  Future<ReportSummary> reportSummary(DateTime from, DateTime to, {bool includeDemo = false}) async {
     summaries.add((from, to));
     return ReportSummary.fromMap({
       'bookings': 12,
@@ -213,7 +213,7 @@ class FakeAdminStore implements AdminStore {
   Future<List<Map<String, dynamic>>> reportRows(
     String kind,
     DateTime from,
-    DateTime to,
+    DateTime to, {bool includeDemo = false}
   ) async {
     calls.add('rows:$kind');
     return [
@@ -500,7 +500,7 @@ void main() {
         DateTime(2026, 10, 22),
       ));
       expect(find.text('RM 5,196.00'), findsWidgets);
-      expect(find.text('What happened to pickup bookings?'), findsOneWidget);
+      expect(find.text('Status of bookings created in period'), findsOneWidget);
       await tapAfterNotice(tester, find.text('This month'));
       await tester.pumpAndSettle();
       expect(store.summaries.last, (

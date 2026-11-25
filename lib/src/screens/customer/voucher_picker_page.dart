@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/reward_voucher_data.dart';
-import '../../models/service_flow_data.dart' show formatDay;
+import '../../models/service_flow_data.dart' show formatDay, malaysiaClock;
 import '../../services/reward_voucher_store.dart';
 import '../../services/reward_store.dart';
 import '../../theme/app_theme.dart';
@@ -115,14 +115,14 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
                     children: [
                       Icon(
                         Icons.confirmation_number_outlined,
-                        color: context.colors.green,
+                        color: context.accent,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'RM ${(v.offer.discountCents / 100).toStringAsFixed(2)} off',
                           style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(color: context.colors.greenDeep),
+                              ?.copyWith(color: context.accentDeep),
                         ),
                       ),
                       if (widget.selectedId == v.redemptionId)
@@ -142,7 +142,7 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
                     'Minimum order RM ${(v.offer.minimumSpendCents / 100).toStringAsFixed(2)}',
                   ),
                   Text(
-                    'Expires ${formatDay(v.expiresAt.toLocal())}',
+                    'Expires ${formatDay(malaysiaClock(v.expiresAt))}',
                     style: TextStyle(color: context.colors.muted),
                   ),
                   if (v.offer.terms.isNotEmpty)

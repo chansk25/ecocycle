@@ -89,7 +89,7 @@ void main() {
       await t.pumpAndSettle();
       await tapText(t, 'Assign collector');
       expect(find.text('Collector B · Recommended'), findsOneWidget);
-      expect(find.textContaining('1 pickup on this date'), findsOneWidget);
+      expect(find.textContaining('1 task on this date'), findsOneWidget);
       expect(find.textContaining('2.4 km from previous stop'), findsOneWidget);
       expect(t.takeException(), isNull);
     },

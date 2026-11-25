@@ -166,7 +166,7 @@ class CollectionJob {
     createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
     customerName: row['customer_name'] as String? ?? 'Customer',
     customerPhone: row['customer_phone'] as String?,
-    deviceName: row['device_name'] as String? ?? 'Device',
+    deviceName: savedDeviceTitle(row['device_name'] as String?),
     estimatedPrice: (row['estimated_price'] as num?)?.toDouble(),
     finalPrice: (row['final_price'] as num?)?.toDouble(),
     pickupTaskId: row['pickup_task_id'] as String?,

@@ -93,7 +93,7 @@ Future<Uint8List> buildReceiptPdf(
               pw.TableRow(
                 children: [
                   cell(
-                    '${item.productName}\n${item.grade == null ? '' : 'Grade ${item.grade}  /  '}${item.warrantyMonths == 0 ? 'No warranty' : '${item.warrantyMonths} month${item.warrantyMonths == 1 ? '' : 's'} warranty'}',
+                    '${item.productName}\n${item.grade == null ? '' : 'Grade ${item.grade}  /  '}${item.warrantyMonths == 0 ? 'No warranty' : '${item.warrantyMonths}-month warranty'}',
                   ),
                   cell('${item.quantity}', right: true),
                   cell(formatRm(item.subtotal), right: true),

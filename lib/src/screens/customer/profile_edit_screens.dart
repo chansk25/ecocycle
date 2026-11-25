@@ -434,7 +434,7 @@ class _EditPickupAddressScreenState extends State<EditPickupAddressScreen> {
                         children: [
                           Icon(
                             Icons.info_outline,
-                            color: context.colors.green,
+                            color: context.accent,
                             size: 18,
                           ),
                           const SizedBox(width: 8),
@@ -531,15 +531,12 @@ class _AddressStepHeading extends StatelessWidget {
         height: 34,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: context.colors.greenSoft,
+          color: context.accentSoft,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
           number,
-          style: TextStyle(
-            color: context.colors.green,
-            fontWeight: FontWeight.w800,
-          ),
+          style: TextStyle(color: context.accent, fontWeight: FontWeight.w800),
         ),
       ),
       const SizedBox(width: 12),
@@ -580,14 +577,14 @@ class _PickupPointSummary extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: context.colors.greenSoft.withValues(alpha: .45),
+      color: context.accentSoft.withValues(alpha: .45),
       border: Border.all(color: context.colors.lineSoft),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(AppIcons.mapPin, color: context.colors.green, size: 22),
+        Icon(AppIcons.mapPin, color: context.accent, size: 22),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

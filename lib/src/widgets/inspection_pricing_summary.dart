@@ -1,3 +1,4 @@
+import '../models/screen_photo_check.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -149,26 +150,44 @@ class InspectionPhotoSummary extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        Text(switch (check['prediction']) {
-          'cracked' => 'Possible visible screen cracks',
-          'no_obvious_crack' => 'No obvious crack detected',
-          _ => 'Photo check inconclusive',
-        }),
-        InfoRow(
-          label: 'Compared with inspection',
-          value: switch (check['consistency_status']) {
-            'consistent' => 'Consistent with the screen answer',
-            'possible_mismatch' =>
-              'Possible difference — verify during physical inspection',
-            'not_applicable' =>
-              'Photo cannot confirm display or touch function',
-            _ => 'Physical inspection required',
-          },
+        Text(
+          photoCheckTitle(
+            check['prediction'],
+            check['model_version'],
+            check['reason'],
+          ),
         ),
+        if (check['model_version'] != 'unavailable')
+          InfoRow(
+            label: 'Compared with inspection',
+            value: switch (check['consistency_status']) {
+              'consistent' => 'Matches the condition used for pricing',
+              'possible_mismatch' =>
+                'Possible difference from the condition used for pricing',
+              'not_applicable' =>
+                'Photo cannot confirm display or touch function',
+              _ => 'No conclusive visual comparison',
+            },
+          ),
+        if (check['declared_screen_condition'] != null &&
+            check['confirmed_screen_condition'] != null &&
+            check['declared_screen_condition'] !=
+                check['confirmed_screen_condition']) ...[
+          InfoRow(
+            label: 'Questionnaire screen answer',
+            value: inspectionConditionName(check['declared_screen_condition']),
+          ),
+        ],
+        if (check['confirmed_screen_condition'] != null)
+          InfoRow(
+            label: 'Collector assessment used for pricing',
+            value: inspectionConditionName(check['confirmed_screen_condition']),
+          ),
         if (check['resolution_note'] case final String note
             when note.isNotEmpty)
           InfoRow(label: 'Collector verification', value: note),
-        if (check['reason'] case final String reason when reason.isNotEmpty)
+        if (check['reason'] case final String reason
+            when reason.isNotEmpty && check['model_version'] != 'unavailable')
           Text(reason, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 10),
         Text(

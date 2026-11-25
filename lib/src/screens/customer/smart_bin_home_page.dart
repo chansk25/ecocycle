@@ -333,7 +333,7 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                                   '${wallet.totalPoints} points',
                                   key: const ValueKey('home-reward-points'),
                                   style: TextStyle(
-                                    color: context.colors.green,
+                                    color: context.accent,
                                     fontSize: 28,
                                     fontWeight: FontWeight.w800,
                                   ),

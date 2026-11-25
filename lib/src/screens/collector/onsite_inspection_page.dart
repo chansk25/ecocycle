@@ -1,5 +1,4 @@
 import 'package:ecocycle/src/widgets/app_notice.dart';
-import 'dart:async';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -54,11 +53,19 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       widget.photoAnalyzer ?? createScreenPhotoAnalyzer();
   InspectionPricePreview? _preview;
   ScreenPhotoResult? _photoResult;
-  String? _photoDeclaredScreen;
+  String? _category;
+  String? _photoScreen;
+  String? get _effectiveScreen => _photoScreen ?? _answers['screen'];
+  bool get _readyToEstimate =>
+      _answers.length == 8 &&
+      _issuesAnswered &&
+      _photoCheck != null &&
+      !_checkingPhoto &&
+      !_busy &&
+      !_loadingPreview;
   String? _previewError;
-  Timer? _previewTimer;
   int _previewGeneration = 0, _photoGeneration = 0;
-  bool _loadingPreview = false, _checkingPhoto = false, _manualPrice = false;
+  bool _loadingPreview = false, _checkingPhoto = false;
   Uint8List? _proof;
   bool _issuesAnswered = false;
   bool _batteryUnavailable = false;
@@ -66,7 +73,6 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
 
   @override
   void dispose() {
-    _previewTimer?.cancel();
     _adjustmentReason.dispose();
     _photoResolution.dispose();
     _report.dispose();
@@ -76,18 +82,22 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   }
 
   Future<void> _addPhoto() async {
-    final category = _preview?.category;
-    if (category == null || _busy) return;
+    if (_busy || _checkingPhoto) return;
     final generation = ++_photoGeneration;
     setState(() => _checkingPhoto = true);
     try {
+      final category = _category ??= await widget.store.inspectionCategory(
+        widget.job.pickupTaskId!,
+      );
+      if (!mounted) return;
       final photo = await widget.chooseProof();
       if (!mounted || generation != _photoGeneration) return;
       if (photo == null) return;
       setState(() {
         _proof = photo;
         _photoResult = null;
-        _photoDeclaredScreen = _answers['screen'];
+        _photoScreen = null;
+        _clearEstimate();
         _photoResolution.clear();
       });
       ScreenPhotoResult result;
@@ -126,7 +136,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
 
   AppraisalAnswers get _condition => AppraisalAnswers(
     unlocked: _answers['unlocked'] == 'yes',
-    screenCondition: _answers['screen']!,
+    screenCondition: _effectiveScreen!,
     bodyCondition: _answers['body']!,
     battery: _answers['battery']!,
     biometricOk: _answers['biometric'] == 'yes',
@@ -137,7 +147,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
 
   Map<String, dynamic> get _conditionMap => {
     'unlocked': _answers['unlocked'] == 'yes',
-    'screen_condition': _answers['screen'],
+    'screen_condition': _effectiveScreen,
     'body_condition': _answers['body'],
     'battery': _answers['battery'],
     'biometric_ok': _answers['biometric'] == 'yes',
@@ -159,7 +169,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       ('battery', 'Battery'),
       ('data_removal', 'Personal data'),
     ]) {
-      final answer = _answers[key];
+      final answer = key == 'screen' ? _effectiveScreen : _answers[key];
       if (answer == null) continue;
       final description = switch ((key, answer)) {
         ('unlocked', 'yes') => 'Unlocked',
@@ -187,23 +197,24 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     if (notes.trim().isNotEmpty) 'Collector notes: ${notes.trim()}',
   ].join('\n\n');
 
-  void _schedulePreview() {
-    _previewTimer?.cancel();
-    final generation = ++_previewGeneration;
-    setState(() {
-      _preview = null;
-      _previewError = null;
-      _loadingPreview = false;
-    });
-    if (_answers.length != 8 || !_issuesAnswered) return;
-    setState(() => _loadingPreview = true);
-    _previewTimer = Timer(
-      const Duration(milliseconds: 350),
-      () => _fetchPreview(generation),
-    );
+  void _clearEstimate() {
+    _previewGeneration++;
+    _preview = null;
+    _previewError = null;
+    _loadingPreview = false;
+    _price.clear();
+    _adjustmentReason.clear();
   }
 
-  Future<void> _fetchPreview(int generation) async {
+  void _invalidateEstimate() => setState(_clearEstimate);
+
+  Future<void> _estimate() async {
+    if (!_readyToEstimate) return;
+    final generation = ++_previewGeneration;
+    setState(() {
+      _loadingPreview = true;
+      _previewError = null;
+    });
     try {
       final preview = await widget.store.previewInspection(
         widget.job.pickupTaskId!,
@@ -211,14 +222,17 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       );
       if (!mounted || generation != _previewGeneration) return;
       setState(() {
+        final keepEditedOffer = _priceAdjusted;
         _preview = preview;
-        if (!_manualPrice) {
+        if (!keepEditedOffer) {
           _price.text = preview.recommendedPrice.toStringAsFixed(2);
         }
       });
     } catch (error) {
       if (mounted && generation == _previewGeneration) {
-        setState(() => _previewError = inspectionErrorMessage(error));
+        setState(() {
+          _previewError = inspectionErrorMessage(error);
+        });
       }
     } finally {
       if (mounted && generation == _previewGeneration) {
@@ -232,8 +246,8 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       ? null
       : InspectionPhotoCheck(
           result: _photoResult!,
-          declaredScreen: _photoDeclaredScreen ?? _answers['screen']!,
-          confirmedScreen: _answers['screen']!,
+          declaredScreen: _answers['screen']!,
+          confirmedScreen: _effectiveScreen!,
           resolutionNote: _photoResolution.text,
         );
 
@@ -286,9 +300,10 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       );
       return;
     }
-    if (_preview == null) {
+    if (_preview == null || _previewError != null || _loadingPreview) {
       await _validationMessage(
-        _previewError ?? 'Refresh the suggested price before submitting.',
+        _previewError ??
+            'Tap Estimate buyback price after the device checks and screen photo.',
         _previewKey.currentContext,
       );
       return;
@@ -381,14 +396,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('On-site inspection')),
     body: AppPage(
-      onRefresh: () async {
-        if (!_busy &&
-            !_loadingPreview &&
-            _answers.length == 8 &&
-            _issuesAnswered) {
-          await _fetchPreview(++_previewGeneration);
-        }
-      },
+      onRefresh: _preview == null ? null : _estimate,
       maxWidth: 560,
       children: [
         Text(
@@ -463,7 +471,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                           _batteryHealth.clear();
                           _answers.remove('battery');
                         });
-                        _schedulePreview();
+                        _invalidateEstimate();
                       },
                       onChanged: (band) {
                         if (band == null) {
@@ -471,7 +479,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                         } else {
                           _answers['battery'] = band;
                         }
-                        _schedulePreview();
+                        _invalidateEstimate();
                       },
                       conditionPicker: _batteryChoices(),
                     ),
@@ -512,7 +520,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                               _issues.remove(issue.$2);
                             }
                           });
-                          _schedulePreview();
+                          _invalidateEstimate();
                         },
                       ),
                     ChoiceChip(
@@ -523,12 +531,87 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                           _issuesAnswered = true;
                           _issues.clear();
                         });
-                        _schedulePreview();
+                        _invalidateEstimate();
                       },
                     ),
                   ],
                 ),
                 const SizedBox(height: 22),
+                const SizedBox(height: 18),
+                AppraisalPhotoGuide(key: _photoKey),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed:
+                      _busy || _checkingPhoto || _answers['screen'] == null
+                      ? null
+                      : _addPhoto,
+                  icon: const Icon(AppIcons.camera),
+                  label: Text(
+                    _checkingPhoto
+                        ? 'Checking photo…'
+                        : _proof == null
+                        ? 'Add screen photo'
+                        : 'Change screen photo',
+                  ),
+                ),
+                if (_proof != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    height: 190,
+                    decoration: BoxDecoration(
+                      color: context.colors.panel,
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
+                      border: Border.all(color: context.colors.line),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.memory(_proof!, fit: BoxFit.contain),
+                  ),
+                ],
+                if (_photoCheck case final check?) ...[
+                  const SizedBox(height: 16),
+                  InspectionPhotoSummary(
+                    check: {
+                      ...check.toJson(),
+                      'consistency_status': check.consistency,
+                    },
+                  ),
+                  ..._screenBasis(),
+                  if (check.needsExplanation) ...[
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      key: const Key('inspection-photo-resolution'),
+                      controller: _photoResolution,
+                      minLines: 2,
+                      maxLines: 4,
+                      maxLength: 1000,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      decoration: const InputDecoration(
+                        labelText: 'Physical screen verification',
+                        helperText:
+                            'Explain what you saw in person when the photo is unclear or disagrees. This note appears in the inspection review.',
+                      ),
+                      validator: (v) => (v?.trim().length ?? 0) < 10
+                          ? 'Physical screen check: explain in at least 10 characters.'
+                          : null,
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed:
+                        _readyToEstimate &&
+                            _preview == null &&
+                            _previewError == null
+                        ? _estimate
+                        : null,
+                    icon: const Icon(Icons.calculate_outlined),
+                    label: const Text('Estimate buyback price'),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 KeyedSubtree(key: _previewKey, child: _pricePreview()),
                 const SizedBox(height: 20),
                 const Text(
@@ -568,7 +651,8 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 TextFormField(
                   key: const Key('inspection-price'),
                   controller: _price,
-                  onChanged: (_) => setState(() => _manualPrice = true),
+                  enabled: _preview != null,
+                  onChanged: (_) => setState(() {}),
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -623,78 +707,26 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                         : null,
                   ),
                   TextButton(
-                    onPressed: () => setState(() {
-                      _manualPrice = false;
-                      _price.text = _preview!.recommendedPrice.toStringAsFixed(
-                        2,
-                      );
-                    }),
+                    onPressed: _loadingPreview || _previewError != null
+                        ? null
+                        : () => setState(() {
+                            _adjustmentReason.clear();
+                            _price.text = _preview!.recommendedPrice
+                                .toStringAsFixed(2);
+                          }),
                     child: const Text('Use suggested price'),
                   ),
-                ],
-                const SizedBox(height: 18),
-                AppraisalPhotoGuide(key: _photoKey),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _busy || _checkingPhoto || _preview == null
-                      ? null
-                      : _addPhoto,
-                  icon: const Icon(AppIcons.camera),
-                  label: Text(
-                    _checkingPhoto
-                        ? 'Checking photo…'
-                        : _proof == null
-                        ? 'Add screen photo'
-                        : 'Change screen photo',
-                  ),
-                ),
-                if (_proof != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    height: 190,
-                    decoration: BoxDecoration(
-                      color: context.colors.panel,
-                      borderRadius: BorderRadius.circular(AppRadii.lg),
-                      border: Border.all(color: context.colors.line),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Image.memory(_proof!, fit: BoxFit.contain),
-                  ),
-                ],
-                if (_photoCheck case final check?) ...[
-                  const SizedBox(height: 16),
-                  InspectionPhotoSummary(
-                    check: {
-                      ...check.toJson(),
-                      'consistency_status': check.consistency,
-                    },
-                  ),
-                  if (check.needsExplanation) ...[
-                    const SizedBox(height: 20),
-                    TextFormField(
-                      key: const Key('inspection-photo-resolution'),
-                      controller: _photoResolution,
-                      minLines: 2,
-                      maxLines: 4,
-                      maxLength: 1000,
-                      autovalidateMode: AutovalidateMode.onUserInteraction,
-                      decoration: const InputDecoration(
-                        labelText: 'Physical screen verification',
-                        helperText:
-                            'Check the screen in person and explain what you found. Retake an unclear photo if possible.',
-                      ),
-                      validator: (v) => (v?.trim().length ?? 0) < 10
-                          ? 'Physical screen check: explain in at least 10 characters.'
-                          : null,
-                    ),
-                  ],
                 ],
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _busy || _checkingPhoto || _loadingPreview
+                    onPressed:
+                        _busy ||
+                            _checkingPhoto ||
+                            _loadingPreview ||
+                            _preview == null ||
+                            _previewError != null
                         ? null
                         : _submit,
                     icon: _busy
@@ -714,7 +746,9 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'The customer must accept the inspected price before collection is completed.',
+                  _preview == null
+                      ? 'Complete the device checks, add a screen photo and estimate the price to send an offer.'
+                      : 'The customer must accept the inspected price before collection is completed.',
                   style: TextStyle(color: context.colors.muted, fontSize: 12),
                 ),
               ],
@@ -724,6 +758,58 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       ],
     ),
   );
+
+  List<Widget> _screenBasis() {
+    final answer = _answers['screen'];
+    final prediction = _photoResult?.prediction;
+    if (answer == null || answer == 'not_working') return const [];
+    final choices = switch (prediction) {
+      'cracked' when answer != 'cracked' => ['cracked'],
+      // Absence of visible cracks cannot distinguish scratches from flawless glass.
+      'no_obvious_crack' when answer == 'cracked' => [
+        'flawless',
+        'minor_scratches',
+        'heavy_scratches',
+      ],
+      _ => <String>[],
+    };
+    if (choices.isEmpty) return const [];
+    return [
+      const SizedBox(height: 14),
+      Text(
+        'Screen condition for pricing',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Keep your questionnaire answer or confirm a photo-based change after checking the glass in person.',
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final choice in <String?>[null, ...choices])
+            ChoiceChip(
+              label: Text(
+                choice == null
+                    ? 'Questionnaire · ${inspectionConditionName(answer)}'
+                    : 'Photo · ${inspectionConditionName(choice)}',
+              ),
+              selected: _photoScreen == choice,
+              onSelected: (_) {
+                if (_photoScreen == choice) return;
+                setState(() {
+                  _photoScreen = choice;
+                  _photoResolution.clear();
+                  _clearEstimate();
+                });
+              },
+            ),
+        ],
+      ),
+    ];
+  }
 
   Widget _batteryChoices() => _select('Battery condition', 'battery', const [
     ('Healthy', 'healthy'),
@@ -763,9 +849,10 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                     field.didChange(value);
                     if (key == 'screen' && _answers[key] != value) {
                       _photoResolution.clear();
+                      _photoScreen = null;
                     }
                     _answers[key] = value;
-                    _schedulePreview();
+                    _invalidateEstimate();
                   },
                 ),
             ],
@@ -801,7 +888,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
             Text(_previewError!, style: TextStyle(color: context.colors.red)),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: _schedulePreview,
+              onPressed: _readyToEstimate ? _estimate : null,
               icon: const Icon(AppIcons.refresh),
               label: const Text('Retry suggested price'),
             ),
@@ -821,7 +908,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     }
     return const SurfaceCard(
       child: Text(
-        'Complete all condition checks to calculate the suggested buyback price.',
+        'Complete the device checks and add a screen photo, then tap Estimate buyback price.',
       ),
     );
   }

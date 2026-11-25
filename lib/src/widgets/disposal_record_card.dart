@@ -424,13 +424,13 @@ class _ItemIcon extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(11),
     decoration: BoxDecoration(
-      color: context.colors.greenSoft,
+      color: context.accentSoft,
       borderRadius: BorderRadius.circular(AppRadii.sm),
     ),
     child: Icon(
       smartBinItemIcon(record.itemType),
       size: 23,
-      color: context.colors.greenDeep,
+      color: context.accentDeep,
     ),
   );
 }

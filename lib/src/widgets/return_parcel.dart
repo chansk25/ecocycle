@@ -59,7 +59,7 @@ class ReturnParcelDetails extends StatelessWidget {
           const SizedBox(height: 6),
           if (r.shipBy != null && r.returnSentAt == null)
             Text(
-              'Post by ${formatDayTime(r.shipBy!)}',
+              'Post by ${formatMalaysiaDayTime(r.shipBy!)}',
               style: TextStyle(
                 color: context.colors.ink,
                 fontWeight: FontWeight.w700,
@@ -114,7 +114,7 @@ class ReturnParcelDetails extends StatelessWidget {
               ),
             ),
           ),
-          Text('Posted · ${formatDayTime(r.returnSentAt!)}'),
+          Text('Posted · ${formatMalaysiaDayTime(r.returnSentAt!)}'),
           if (r.shippingProofPath != null)
             Align(
               alignment: Alignment.centerLeft,
@@ -126,10 +126,12 @@ class ReturnParcelDetails extends StatelessWidget {
             ),
         ],
         if (r.receivedAt != null)
-          Text('Received by EcoCycle · ${formatDayTime(r.receivedAt!)}'),
+          Text(
+            'Received by EcoCycle · ${formatMalaysiaDayTime(r.receivedAt!)}',
+          ),
         if (r.inspectedAt != null) ...[
           Text(
-            '${r.inspectionPassed == true ? 'Inspection passed' : 'Inspection needs follow-up'} · ${formatDayTime(r.inspectedAt!)}',
+            '${r.inspectionPassed == true ? 'Inspection passed' : 'Inspection needs follow-up'} · ${formatMalaysiaDayTime(r.inspectedAt!)}',
           ),
           if (r.inspectionNote != null) Text(r.inspectionNote!),
         ],

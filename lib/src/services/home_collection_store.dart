@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:http/http.dart' as http;
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -100,7 +102,7 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
     if (_loadingJobs case final pending?) return pending;
     final version = _jobsVersion;
     late final Future<List<CollectionJob>> request;
-    request = _loadJobs()
+    request = _loadJobsWithRetry()
         .then(
           (jobs) => version == _jobsVersion ? Future.value(jobs) : loadJobs(),
         )
@@ -115,6 +117,23 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
     await _client.rpc(name, params: params);
     _jobsVersion++;
     _loadingJobs = null;
+  }
+
+  Future<List<CollectionJob>> _loadJobsWithRetry() async {
+    final user = _userId;
+    try {
+      return await _loadJobs();
+    } catch (error) {
+      final temporary =
+          error is TimeoutException ||
+          error is http.ClientException ||
+          (error is PostgrestException &&
+              const {'502', '503', '504'}.contains(error.code));
+      if (role != CollectionRole.collector || !temporary) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (_client.auth.currentUser?.id != user) rethrow;
+      return _loadJobs();
+    }
   }
 
   Future<List<CollectionJob>> _loadJobs() async {

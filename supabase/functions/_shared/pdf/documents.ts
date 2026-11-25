@@ -44,7 +44,12 @@ export async function buybackReceiptPdf(
   if (r.transferred_at) {
     pdf.field("Transferred at", malaysiaTime(r.transferred_at));
   }
-  pdf.note("About this receipt", String(r.statement));
+  if (r.method === "cash") {
+    pdf.field("Customer confirmation", r.received_at ? malaysiaTime(r.received_at) : "Awaiting confirmation when generated");
+  }
+  pdf.note("About this receipt", r.method === "cash"
+    ? "The collector recorded a cash handover. The customer confirms receipt separately in Activity."
+    : String(r.statement));
   pdf.paragraph(
     "View this payment in EcoCycle > Activity. Confirm receipt only after receiving the money.",
   );
@@ -92,5 +97,44 @@ export async function certificatePdf(
   pdf.paragraph(
     "The matching certificate is available in EcoCycle > Activity > View wipe certificate.",
   );
+  return pdf.save();
+}
+
+export type MarketplaceReceipt = {
+  orderId: string;
+  paymentId: string;
+  paidAt: string;
+  paymentReference: string;
+  paid: number;
+  discount: number;
+  items: { name: string; quantity: number; subtotal: number }[];
+  refund?: { amount: number; reference: string; at: string };
+};
+
+export async function marketplaceReceiptPdf(r: MarketplaceReceipt) {
+  const rm = (n: number) => "RM " + n.toFixed(2);
+  const pdf = await EcoDocument.create("Marketplace receipt",
+    "RC-" + r.paymentId.slice(0, 8).toUpperCase(), r.items.map(i => i.name));
+  pdf.hero(r.refund ? "Amount refunded" : "Amount paid",
+    rm(r.refund?.amount ?? r.paid), r.refund ? "REFUNDED" : "PAID");
+  pdf.section("Order details");
+  pdf.field("Order", "ORD-" + r.orderId.slice(0,8).toUpperCase());
+  pdf.field("Paid at", malaysiaTime(r.paidAt));
+  pdf.field("Payment reference", r.paymentReference);
+  pdf.gap();
+  pdf.section("Purchased items");
+  for (const item of r.items) pdf.field("Qty " + item.quantity, item.name + "  /  " + rm(item.subtotal));
+  pdf.gap();
+  pdf.section("Payment summary");
+  pdf.field("Items subtotal", rm(r.items.reduce((sum, item) => sum + item.subtotal, 0)));
+  if (r.discount > 0) pdf.field("Voucher discount", "− " + rm(r.discount));
+  pdf.field("Amount paid", rm(r.paid));
+  if (r.refund) {
+    pdf.field("Amount refunded", rm(r.refund.amount));
+    pdf.field("Net paid", rm((Math.round(r.paid*100)-Math.round(r.refund.amount*100))/100));
+    pdf.field("Refund reference", r.refund.reference);
+    pdf.field("Refunded at", malaysiaTime(r.refund.at));
+  }
+  pdf.paragraph("View the latest receipt in EcoCycle > My orders > Details & receipt.");
   return pdf.save();
 }
