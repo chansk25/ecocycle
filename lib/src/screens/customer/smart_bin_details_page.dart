@@ -5,6 +5,7 @@ import '../../services/smart_bin_distance.dart';
 import 'smart_bin_navigation_page.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/smart_bin_status.dart';
 
 class SmartBinDetailsPage extends StatefulWidget {
@@ -12,7 +13,7 @@ class SmartBinDetailsPage extends StatefulWidget {
     super.key,
     required this.bin,
     this.navigationBuilder,
-    this.reloadBin,
+    required this.reloadBin,
     this.onDispose,
     this.distanceKm,
     this.distanceMessage = 'Route unavailable',
@@ -20,7 +21,7 @@ class SmartBinDetailsPage extends StatefulWidget {
   });
 
   final SmartBinRecord bin;
-  final Future<SmartBinRecord?> Function()? reloadBin;
+  final Future<SmartBinRecord?> Function() reloadBin;
   final Widget Function(SmartBinRecord)? navigationBuilder;
   final VoidCallback? onDispose;
   final double? distanceKm;
@@ -34,9 +35,12 @@ class SmartBinDetailsPage extends StatefulWidget {
 class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
   late SmartBinRecord _bin = widget.bin;
   bool _removed = false;
+  bool _refreshing = false;
   Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
     try {
-      final bin = await widget.reloadBin!();
+      final bin = await widget.reloadBin();
       if (!mounted) return;
       setState(() {
         _error = null;
@@ -56,6 +60,8 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
           () => _error = 'Could not refresh this Smart Bin. Please try again.',
         );
       }
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
     }
   }
 
@@ -121,9 +127,30 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
   Widget build(BuildContext context) {
     final validCoordinates = validMapCoordinates(_bin.latitude, _bin.longitude);
     return Scaffold(
-      appBar: AppBar(title: const Text('Smart Bin details')),
+      appBar: AppBar(
+        title: const Text('Smart Bin details'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Tooltip(
+              message: 'Refresh Smart Bin',
+              child: TextButton.icon(
+                key: const ValueKey('bin-details-refresh'),
+                onPressed: _refreshing ? null : _refresh,
+                icon: _refreshing
+                    ? const AppLoadingIndicator(
+                        size: 20,
+                        semanticsLabel: 'Refreshing Smart Bin',
+                      )
+                    : const Icon(Icons.refresh, size: 20),
+                label: const Text('Refresh'),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: AppPage(
-        onRefresh: widget.reloadBin == null ? null : _refresh,
+        onRefresh: _refresh,
         maxWidth: 560,
         children: [
           if (_removed) ...[

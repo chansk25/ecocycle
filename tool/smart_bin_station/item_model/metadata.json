@@ -25,7 +25,7 @@
   "neighbor_weight": 0,
   "classifier_sha256": "22679fe807da9e82f5d0fddccedbbe7557731ff85485e488e57df4b955020d0c",
   "minimum_probability": {
-    "computer_mouse": 0.85,
+    "computer_mouse": 0.8,
     "phone_charger": 0.8
   },
   "minimum_semantic": {

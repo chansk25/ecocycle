@@ -734,6 +734,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
                 child: RewardTransactionCard(
                   transaction: row,
                   store: widget.store,
+                  showAdminDetails: true,
                 ),
               ),
             if (loading) const AppLoadingIndicator(),

@@ -1,4 +1,3 @@
-import '../../widgets/history_preview.dart';
 import '../../widgets/motion.dart';
 import 'dart:async';
 
@@ -37,6 +36,7 @@ class SmartBinHomePage extends StatefulWidget {
     this.refreshAccount,
     this.onOpenBin,
     this.onViewNearbyBins,
+    this.onViewDisposalHistory,
     this.active = true,
     this.disposalStore,
     this.rewardStore,
@@ -49,6 +49,7 @@ class SmartBinHomePage extends StatefulWidget {
   final ValueChanged<int> onNavigate;
   final ValueChanged<String>? onOpenBin;
   final VoidCallback? onViewNearbyBins;
+  final VoidCallback? onViewDisposalHistory;
   final Future<AccountDetails> account;
   final RefreshCallback? refreshAccount;
   final bool active;
@@ -172,6 +173,10 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
     _syncActive();
   }
 
+  List<SmartBinDisposal> get _recentFirst =>
+      List<SmartBinDisposal>.of(_disposals?.records ?? [])
+        ..sort((a, b) => b.disposedAt.compareTo(a.disposedAt));
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -203,12 +208,8 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                 ? <DisposalBin>[]
                 : List<DisposalBin>.of(_disposals?.bins ?? [])
             ..sort((a, b) => a.binCode.compareTo(b.binCode));
-      final records =
-          owner == null
-                ? <SmartBinDisposal>[]
-                : List<SmartBinDisposal>.of(_disposals?.records ?? [])
-            ..sort((a, b) => b.disposedAt.compareTo(a.disposedAt));
-      final loading = _disposals?.loading == true || _rewards?.loading == true;
+      final records = owner == null ? <SmartBinDisposal>[] : _recentFirst;
+      const previewCount = 3;
       return AppPage(
         onRefresh: _refresh,
         children: [
@@ -246,7 +247,7 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
             title: 'Recycle at a\nSmart Bin',
             subtitle: 'Choose a nearby bin and show your personal QR code.',
             icon: AppIcons.qrScan,
-            color: AppColors.blue,
+            color: AppColors.green,
             badge: 'Smart Bin',
           ),
           const SizedBox(height: 16),
@@ -254,13 +255,6 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
             builder: (context, constraints) {
               final start = FilledButton.icon(
                 onPressed: () => widget.onNavigate(2),
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.colors.blue,
-                  foregroundColor:
-                      Theme.of(context).brightness == Brightness.dark
-                      ? context.colors.bg
-                      : Colors.white,
-                ),
                 icon: const Icon(AppIcons.qrScan),
                 label: Text(
                   owner != null &&
@@ -295,107 +289,203 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
           ),
           const SizedBox(height: 20),
           SurfaceCard(
+            color: context.colors.greenSoft,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Available points',
-                        style: TextStyle(
-                          color: context.colors.muted,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final viewWallet = TextButton(
+                      onPressed: () => widget.onNavigate(3),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        maximumSize: const Size(170, double.infinity),
+                        alignment: Alignment.center,
+                        foregroundColor: context.colors.greenDeep,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(child: Text('View wallet')),
+                          SizedBox(width: 4),
+                          Icon(AppIcons.chevronRight, size: 18),
+                        ],
+                      ),
+                    );
+                    final balance = Container(
+                      key: const ValueKey('home-available-points-panel'),
+                      decoration: BoxDecoration(
+                        color: context.colors.rewardBalance,
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                        border: Border.all(
+                          color: context.colors.amber.withValues(alpha: .30),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Refresh home',
-                      onPressed: loading ? null : _refresh,
-                      icon: loading
-                          ? const AppLoadingIndicator(size: 18)
-                          : const Icon(Icons.refresh, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: wallet != null
-                          ? FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: ValueReveal(
-                                key: ValueKey(wallet.totalPoints),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                AppIcons.wallet,
+                                size: 15,
+                                color: context.colors.greenDeep,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
                                 child: Text(
-                                  '${wallet.totalPoints} points',
-                                  key: const ValueKey('home-reward-points'),
+                                  'Available points',
                                   style: TextStyle(
-                                    color: context.colors.green,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w800,
+                                    color: context.colors.greenDeep,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (wallet == null && _rewards?.loading == true)
+                                const AppLoadingIndicator(size: 18),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          if (wallet != null)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: context.colors.panel,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.sm,
+                                ),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: ValueReveal(
+                                  key: ValueKey(wallet.totalPoints),
+                                  child: Text.rich(
+                                    key: const ValueKey('home-reward-points'),
+                                    TextSpan(
+                                      text: '${wallet.totalPoints}',
+                                      children: const [
+                                        TextSpan(
+                                          text: ' points',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 0,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    style: TextStyle(
+                                      color: context.colors.greenDeep,
+                                      fontSize: 40,
+                                      height: 1.1,
+                                      letterSpacing: -1.4,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
                               ),
                             )
-                          : _rewards?.loading == true
-                          ? Text(
-                              'Loading points\u2026',
-                              style: TextStyle(color: context.colors.muted),
-                            )
-                          : const Text('Points unavailable'),
-                    ),
-                    const SizedBox(width: 12),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 128),
-                      child: FilledButton(
-                        key: const ValueKey('home-redeem-rewards'),
-                        onPressed: wallet == null ? null : _openRedemption,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          textStyle: const TextStyle(
-                            fontFamily: 'Roboto',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        child: const Text(
-                          'Redeem rewards',
-                          textAlign: TextAlign.center,
+                          else if (_rewards?.loading == true)
+                            const Text('Loading points…')
+                          else
+                            const Text('Points unavailable'),
+                          viewWallet,
+                        ],
+                      ),
+                    );
+                    final redeem = FilledButton(
+                      key: const ValueKey('home-redeem-rewards'),
+                      onPressed: wallet == null ? null : _openRedemption,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        maximumSize: const Size(185, double.infinity),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
                         ),
                       ),
-                    ),
-                  ],
+                      child: const Text(
+                        'Redeem rewards',
+                        textAlign: TextAlign.center,
+                      ),
+                    );
+                    final redemption = ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 185),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          redeem,
+                          const SizedBox(height: 6),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 136),
+                            child: Text(
+                              'Turn your points into a voucher and save on your next order.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: context.colors.muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (constraints.maxWidth < 255 ||
+                        MediaQuery.textScalerOf(context).scale(15) > 17) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          balance,
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: redemption,
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: balance),
+                        const SizedBox(width: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: redemption,
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 if (_rewards?.error != null && wallet != null) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   const Text(
                     'Could not refresh points. Showing the last loaded balance.',
                     style: TextStyle(fontSize: 12),
                   ),
                 ],
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => widget.onNavigate(3),
-                    child: const Text('View wallet'),
-                  ),
-                ),
               ],
             ),
           ),
           const SizedBox(height: 16),
           SectionTitle(
             title: 'Nearby Smart Bins',
-            action: TextButton(
-              onPressed: widget.onViewNearbyBins ?? () => widget.onNavigate(1),
-              child: const Text('View bins'),
+            action: Flexible(
+              child: TextButton(
+                onPressed:
+                    widget.onViewNearbyBins ?? () => widget.onNavigate(1),
+                child: const Text('View all bins', textAlign: TextAlign.center),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -433,26 +523,23 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                           : 'Disposal history is unavailable.',
                     ),
             )
-          else
-            HistoryPreview(
-              key: ValueKey(owner),
-              items: records,
-              spacing: 10,
-              itemBuilder: (record) => DisposalHistoryCard(
+          else ...[
+            for (final record in records.take(previewCount)) ...[
+              DisposalHistoryCard(
                 key: ValueKey('home-disposal-${record.disposalId}'),
                 record: record,
                 recordedAt: _date(record.disposedAt),
                 onTap: () => _openRecord(record),
               ),
-              moreButton: _disposals?.hasMore == true
-                  ? OutlinedButton(
-                      onPressed: _disposals!.loading
-                          ? null
-                          : _disposals!.loadMore,
-                      child: const Text('Load older disposals'),
-                    )
-                  : null,
-            ),
+              const SizedBox(height: 10),
+            ],
+            if (records.length > previewCount || _disposals?.hasMore == true)
+              TextButton(
+                onPressed:
+                    widget.onViewDisposalHistory ?? () => widget.onNavigate(2),
+                child: const Text('View more'),
+              ),
+          ],
         ],
       );
     },
@@ -622,7 +709,7 @@ class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
         child: Text(
           _roads.loading
               ? 'Calculating driving distances from your saved home address...'
-              : 'Road routes are unavailable. View bins to browse all locations.',
+              : 'Road routes are unavailable. Select View all bins to browse locations.',
         ),
       );
     }
@@ -630,7 +717,7 @@ class _RoadNearbyBinsState extends State<_RoadNearbyBins> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Nearest bins by driving distance from your saved home address.',
+          'Explore Smart Bins near you.',
           style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         const SizedBox(height: 10),
@@ -681,6 +768,7 @@ class _HomeBinCard extends StatelessWidget {
       button: true,
       child: SmartBinLocationCard(
         bin: record,
+        compact: true,
         showDistance: true,
         distanceKm: distanceKm,
         onTap: onTap,

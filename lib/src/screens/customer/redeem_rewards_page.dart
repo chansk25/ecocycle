@@ -222,46 +222,12 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
                   for (final offer in offers)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: OutlinedButton(
+                      child: _VoucherOption(
+                        offer: offer,
+                        selected: selected == offer.offerId,
                         onPressed: busy || loading || !offer.inStock
                             ? null
                             : () => setState(() => selected = offer.offerId),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: selected == offer.offerId
-                              ? context.colors.greenSoft
-                              : null,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Row(
-                            children: [
-                              Icon(
-                                selected == offer.offerId
-                                    ? Icons.radio_button_checked
-                                    : Icons.radio_button_off,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(offer.title)),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text('${offer.customerPointsCost} pts'),
-                                  if (offer.pointsSaved > 0)
-                                    Text(
-                                      '${offer.pointsCost} pts',
-                                      style: TextStyle(
-                                        decoration: TextDecoration.lineThrough,
-                                        fontSize: 12,
-                                        color: context.colors.muted,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
                       ),
                     ),
                   if (moreOffers)
@@ -332,6 +298,92 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
             ),
         ],
       ],
+    );
+  }
+}
+
+class _VoucherOption extends StatelessWidget {
+  const _VoucherOption({
+    required this.offer,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final RewardOffer offer;
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final accent = onPressed == null ? colors.muted : colors.greenDeep;
+    final outline = Color.lerp(colors.line, colors.green, .22)!;
+    return Semantics(
+      selected: selected,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: selected ? colors.greenSoft : colors.panel,
+          foregroundColor: colors.ink,
+          side: BorderSide(
+            color: selected ? colors.green : outline,
+            width: selected ? 1.5 : 1,
+          ),
+          padding: const EdgeInsets.all(12),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: selected ? colors.panel : colors.greenSoft,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+              ),
+              child: Icon(
+                selected ? Icons.check : Icons.confirmation_number_outlined,
+                color: accent,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(offer.title)),
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 104),
+              child: Container(
+                padding: const EdgeInsetsDirectional.only(start: 10),
+                decoration: BoxDecoration(
+                  border: BorderDirectional(start: BorderSide(color: outline)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${offer.customerPointsCost} pts',
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (offer.pointsSaved > 0)
+                      Text(
+                        '${offer.pointsCost} pts',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          decoration: TextDecoration.lineThrough,
+                          fontSize: 12,
+                          color: colors.muted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -139,6 +139,7 @@ export async function stationScenarios({db,q,scalar,rpc,actor,rejects,test,root,
     assert.equal((await s.claim()).command,null);
   });
   await actor(); await db.exec(aiSql);
+  await db.exec(await readFile(new URL('supabase/smart_bin_recognition_threshold_20261125.sql',root),'utf8'));
   const deployedModel=JSON.parse(await readFile(new URL('tool/smart_bin_station/item_model/metadata.json',root),'utf8'));
   const {computer_mouse:mouseFloor,phone_charger:chargerFloor}=deployedModel.minimum_probability;
   const mouse={model_version:deployedModel.version,label:'computer_mouse',confidence:1};

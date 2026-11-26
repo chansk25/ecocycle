@@ -29,6 +29,7 @@ void main() {
       final events = StreamController<List<Map<String, dynamic>>>();
       var serverRows = [binRow(DateTime.now())];
       final values = <List<Map<String, dynamic>>>[];
+      final errors = <Object>[];
       var reads = 0;
       final subscription = reconcileSmartBinDirectory(
         events.stream,
@@ -37,10 +38,12 @@ void main() {
           return serverRows;
         },
         interval: const Duration(seconds: 30),
-      ).listen(values.add);
-      events.add(serverRows);
+      ).listen(values.add, onError: errors.add);
+      events.addError(StateError('Live connection unavailable'));
       await tester.pump();
+      expect(reads, 1);
       expect(values.last, hasLength(1));
+      expect(errors, isEmpty);
       serverRows = [];
       await tester.pump(const Duration(seconds: 30));
       expect(values.last, isEmpty);

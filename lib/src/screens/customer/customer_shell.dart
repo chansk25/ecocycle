@@ -83,6 +83,7 @@ class _CustomerShellState extends State<CustomerShell> {
   int _homeVisits = 0;
   String? _disposalBinId;
   int _disposalRequestVersion = 0;
+  int _disposalHistoryRequestVersion = 0;
   String? _mapBinId;
   int _mapRequestVersion = 0;
   bool _mapNearby = false;
@@ -292,6 +293,7 @@ class _CustomerShellState extends State<CustomerShell> {
         onNavigate: _setIndex,
         onOpenBin: _showBinOnMap,
         onViewNearbyBins: _showNearbyBins,
+        onViewDisposalHistory: _showDisposalHistory,
         account: _account,
         active: index == 0,
         disposalStore: widget.disposalStore,
@@ -312,6 +314,7 @@ class _CustomerShellState extends State<CustomerShell> {
         store: widget.disposalStore,
         requestedBinId: _disposalBinId,
         requestVersion: _disposalRequestVersion,
+        historyRequestVersion: _disposalHistoryRequestVersion,
         onViewRewards: () => _setIndex(3),
       ),
       RewardsPage(active: index == 3, store: widget.rewardStore),
@@ -344,6 +347,11 @@ class _CustomerShellState extends State<CustomerShell> {
       _disposalRequestVersion++;
       index = 2;
     });
+  }
+
+  void _showDisposalHistory() {
+    _disposalHistoryRequestVersion++;
+    _setIndex(2);
   }
 
   void _showBinOnMap(String binId) {
@@ -396,7 +404,6 @@ class _CustomerShellState extends State<CustomerShell> {
 
   @override
   Widget build(BuildContext context) {
-    final color = isHomeCollection ? AppColors.green : AppColors.blue;
     final hideNavigation =
         isHomeCollection && index == 1 && _marketDetailVisible;
     return PopScope<void>(
@@ -456,7 +463,6 @@ class _CustomerShellState extends State<CustomerShell> {
                   selectedIndex: index,
                   onSelected: _setIndex,
                   items: destinations,
-                  activeColor: color,
                   centerHint: isHomeCollection
                       ? 'Book home pickup'
                       : 'Open disposal QR',
@@ -754,69 +760,25 @@ class _SmartBinsPageState extends State<SmartBinsPage> {
     return AppPage(
       onRefresh: _refresh.refresh,
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
-          decoration: BoxDecoration(
-            gradient: AppGradients.brand,
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Find a Smart Bin',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 27,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.7,
-                      ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: _refresh,
-                    builder: (context, _) => IconButton(
-                      tooltip: _refresh.refreshing
-                          ? 'Refreshing Smart Bins'
-                          : 'Refresh Smart Bins',
-                      onPressed: _refresh.refreshing ? null : _refresh.refresh,
-                      icon: _refresh.refreshing
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: AppLoadingIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                                semanticsLabel: 'Refreshing Smart Bins',
-                              ),
-                            )
-                          : const Icon(Icons.refresh, color: Colors.white),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              const Text(
-                'A better place for your old electronics.',
-                style: TextStyle(color: Colors.white, fontSize: 12),
-              ),
-            ],
+        ScreenTitle(
+          title: 'Find a Smart Bin',
+          subtitle: 'Search for a bin, then choose a map pin or result.',
+          trailing: ListenableBuilder(
+            listenable: _refresh,
+            builder: (context, _) => IconButton(
+              tooltip: _refresh.refreshing
+                  ? 'Refreshing Smart Bins'
+                  : 'Refresh Smart Bins',
+              onPressed: _refresh.refreshing ? null : _refresh.refresh,
+              icon: _refresh.refreshing
+                  ? const AppLoadingIndicator(
+                      semanticsLabel: 'Refreshing Smart Bins',
+                    )
+                  : const Icon(Icons.refresh),
+            ),
           ),
         ),
-        const SizedBox(height: 22),
-        const Text(
-          'Explore locations',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Search a bin, then choose a map pin or result.',
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         _explorer(),
       ],
     );

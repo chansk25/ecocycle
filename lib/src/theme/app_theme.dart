@@ -141,6 +141,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get blueSoft => values['blueSoft']!;
   Color get amber => values['amber']!;
   Color get amberSoft => values['amberSoft']!;
+  Color get rewardBalance => values['rewardBalance']!;
   Color get red => values['red']!;
   Color get redSoft => values['redSoft']!;
   Color get purple => values['purple']!;
@@ -162,6 +163,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     'blueSoft': Color(0xFFE7F0FD),
     'amber': Color(0xFF875800),
     'amberSoft': Color(0xFFFFF0CE),
+    'rewardBalance': Color(0xFFFFF7E8),
     'red': Color(0xFFB43D48),
     'redSoft': Color(0xFFFCEAEC),
     'purple': Color(0xFF6944B4),
@@ -184,6 +186,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     'blueSoft': Color(0xFF20364E),
     'amber': Color(0xFFF4CB79),
     'amberSoft': Color(0xFF44351B),
+    'rewardBalance': Color(0xFF3F4D44),
     'red': Color(0xFFFFABB2),
     'redSoft': Color(0xFF48292F),
     'purple': Color(0xFFC8B2FF),

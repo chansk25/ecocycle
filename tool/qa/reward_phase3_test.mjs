@@ -312,15 +312,23 @@ try {
     await q('select public.admin_publish_reward_offer($1,true)',[o]);
     await actor(ids.a);return o;
   }
+  await db.exec(await readFile(new URL('supabase/reward_history_voucher_title_20261125.sql',root),'utf8'));
   await test('voucher redemption atomically deducts once, retains request identity, creates real entitlement',async()=>{
     const offer=await fundedOffer();
     const redeem=()=>scalar('select public.redeem_reward_offer($1,$2)',[offer,'voucher-request']);
     const id=await redeem(); assert.equal(await redeem(),id);
     const vouchers=await scalar('select public.get_my_reward_vouchers()');assert.equal(vouchers.length,1);assert.equal(vouchers[0].redemption_id,id);
+    const historyRows=(await history(aa)).rows;
+    const voucherRow=historyRows.find(row=>row.source_id===id);
+    assert.equal(voucherRow.voucher_title,offerData.title);
+    assert.equal(voucherRow.points,-500);
+    assert.ok(!('reason' in voucherRow));
+    assert.ok(historyRows.filter(row=>row.source_id!==id).every(row=>!('voucher_title' in row)));
     await actor();assert.equal(await balance(),1500);
     assert.equal(await scalar('select redeemed_count from public.reward_offer where offer_id=$1',[offer]),1);
     assert.equal(await scalar("select count(*)::int from public.reward_transaction where transaction_type='redeem'"),1);
     await actor(ids.b);await rejects(()=>redeem(),/Conflicting/);
+    await rejects(()=>history(aa),/Reward account access denied/);
     assert.deepEqual(await scalar('select public.get_my_reward_vouchers()'),[]);
   });
   await test('voucher insufficient balance, stock, anonymous/direct writes fail without side effects',async()=>{

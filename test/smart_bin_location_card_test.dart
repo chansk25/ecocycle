@@ -211,6 +211,7 @@ void main() {
                   onPressed: () => showSmartBinMapDetails(
                     context,
                     record,
+                    reloadBin: () async => record,
                     distanceKm: status == 'normal' ? 1.6 : null,
                   ),
                   child: const Text('Open bin'),

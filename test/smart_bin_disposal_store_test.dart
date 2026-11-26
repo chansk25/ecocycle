@@ -15,8 +15,9 @@ class Fixture {
   final now = DateTime.now().toUtc();
   final requests = <http.Request>[];
   String? missing;
-  String? issuedCategory = 'phone_charger';
+  String? issuedCategory;
   Map<String, dynamic>? record;
+  List<Map<String, dynamic>> rewardRows = [];
   Map<String, dynamic> stationResponse = {
     'ok': true,
     'stage': 'ready',
@@ -75,12 +76,16 @@ class Fixture {
           body = [sessionRow(now)];
         case 'my_smart_bin_tray_recoveries':
           body = [];
+        case 'my_smart_bin_disposal_points':
+          body = rewardRows;
+          break;
         case 'disposal_record':
           if (pendingHistory != null) await pendingHistory!.future;
           body = [record ?? disposalRow(now)];
         case 'create_smart_bin_qr_session':
           body = {
             ...sessionRow(now, category: issuedCategory)..remove('customer_id'),
+            'auto_detect_item': issuedCategory == null,
             'server_time': now.toIso8601String(),
             'qr_payload': qrPayload,
           };
@@ -123,13 +128,37 @@ void main() {
   });
 
   test(
+    'history distinguishes zero ledger points, reversals and missing data',
+    () async {
+      await fixture.signIn();
+      final id = disposalRow(fixture.now)['disposal_id'];
+      fixture.rewardRows = [
+        {'disposal_id': id, 'awarded_points': 20, 'reversed_points': 5},
+      ];
+      final awarded = (await store.load()).records.single;
+      expect(
+        (awarded.rewardPointsAwarded, awarded.rewardPointsReversed),
+        (20, 5),
+      );
+      fixture.rewardRows = [
+        {'disposal_id': id, 'awarded_points': 0, 'reversed_points': 0},
+      ];
+      final zero = (await store.load()).records.single;
+      expect(zero.rewardPointsAwarded, 0);
+      fixture.missing = 'my_smart_bin_disposal_points';
+      final unavailable = (await store.load()).records.single;
+      expect(unavailable.rewardPointsAwarded, isNull);
+    },
+  );
+
+  test(
     'all reads and RPCs require authentication before network access',
     () async {
       for (final call in <Future<Object?> Function()>[
         store.bins,
         store.acceptedItems,
         store.load,
-        () => store.create(binCode, DisposalItemCategory.charger),
+        () => store.create(binCode),
         () => store.cancel(sessionId),
         () => store.detail(disposalId),
         () => store.stationState(sessionId, includePhoto: true),
@@ -373,13 +402,13 @@ void main() {
   );
 
   test(
-    'creation binds the chosen category and bin to the QR and cancellation uses its session ID',
+    'creation binds the bin to an automatic QR and cancellation uses its session ID',
     () async {
       await fixture.signIn();
-      final qr = await store.create(binCode, DisposalItemCategory.charger);
+      final qr = await store.create(binCode);
       expect(qr.payload, qrPayload);
       expect(qr.session.customerId, customerId);
-      expect(qr.session.declaredCategory, DisposalItemCategory.charger);
+      expect(qr.session.declaredCategory, isNull);
       await store.cancel(sessionId);
       final rpc = fixture.requests
           .where((r) => r.url.path.contains('/rpc/'))
@@ -387,7 +416,7 @@ void main() {
       expect(rpc.length, 2);
       expect(jsonDecode(rpc[0].body), {
         'p_bin_code': binCode,
-        'p_declared_category': 'phone_charger',
+        'p_declared_category': null,
       });
       expect(jsonDecode(rpc[1].body), {'p_qr_session_id': sessionId});
       expect(
@@ -399,16 +428,19 @@ void main() {
     },
   );
 
-  test('an unbound or mismatched QR response cannot be displayed', () async {
-    await fixture.signIn();
-    for (final category in [null, 'computer_mouse']) {
-      fixture.issuedCategory = category;
-      await expectLater(
-        store.create(binCode, DisposalItemCategory.charger),
-        throwsA(isA<DisposalException>()),
-      );
-    }
-  });
+  test(
+    'a QR response with a declared item cannot be displayed as automatic',
+    () async {
+      await fixture.signIn();
+      for (final category in ['phone_charger', 'computer_mouse']) {
+        fixture.issuedCategory = category;
+        await expectLater(
+          store.create(binCode),
+          throwsA(isA<DisposalException>()),
+        );
+      }
+    },
+  );
 
   test(
     'all merged bin and location attributes are read without a join',
@@ -432,7 +464,7 @@ void main() {
       await fixture.signIn();
       fixture.missing = 'create_smart_bin_qr_session';
       try {
-        await store.create(binCode, DisposalItemCategory.charger);
+        await store.create(binCode);
         fail('Must not invent a QR');
       } catch (error) {
         expect(disposalErrorMessage(error), contains('not available yet'));

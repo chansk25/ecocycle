@@ -29,7 +29,7 @@ void main() {
     ),
     (
       'marketplace_order',
-      'Marketplace',
+      'Marketplace purchase',
       'original-purchase',
       'Points reversed',
     ),
@@ -58,6 +58,50 @@ void main() {
       expect(find.text(sourceLabel), findsOneWidget);
     });
   }
+  testWidgets('marketplace reward shows the purchase in history and details', (
+    tester,
+  ) async {
+    final transaction = RewardTransaction.fromMap({
+      ...transactionRow(3, source: 'marketplace_order'),
+      'marketplace_items': ['Xiaomi Pad 6', 'USB adapter × 2'],
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RewardTransactionCard(transaction: transaction, store: store),
+        ),
+      ),
+    );
+    expect(find.textContaining('Xiaomi Pad 6 +1 more · '), findsOneWidget);
+    await tester.tap(find.text('Marketplace purchase'));
+    await tester.pumpAndSettle();
+    expect(find.text('Items purchased'), findsOneWidget);
+    expect(find.text('Xiaomi Pad 6\nUSB adapter × 2'), findsOneWidget);
+  });
+  testWidgets(
+    'voucher redemption identifies the voucher and the points spent',
+    (tester) async {
+      final transaction = RewardTransaction.fromMap({
+        ...transactionRow(3, source: 'reward_redemption'),
+        'transaction_type': 'redeem',
+        'points': -10,
+        'voucher_title': 'RM5 Marketplace voucher',
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RewardTransactionCard(transaction: transaction, store: store),
+          ),
+        ),
+      );
+      expect(find.textContaining('RM5 Marketplace voucher · '), findsOneWidget);
+      expect(find.text('-10'), findsOneWidget);
+      await tester.tap(find.text('Voucher redemption'));
+      await tester.pumpAndSettle();
+      expect(find.text('Voucher'), findsOneWidget);
+      expect(find.text('RM5 Marketplace voucher'), findsOneWidget);
+    },
+  );
   Future<void> open(
     WidgetTester tester, {
     bool admin = false,
@@ -382,7 +426,12 @@ void main() {
   testWidgets('history details use real movement, date and resulting balance', (
     tester,
   ) async {
-    store.transactions = [RewardTransaction.fromMap(transactionRow(3))];
+    store.transactions = [
+      RewardTransaction.fromMap({
+        ...transactionRow(3),
+        'disposal_item_type': 'computer_mouse',
+      }),
+    ];
     await open(tester);
     await tester.scrollUntilVisible(
       find.byType(RewardTransactionCard).hitTestable(),
@@ -390,10 +439,15 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    expect(find.text('Smart Bin disposal'), findsOneWidget);
+    expect(find.textContaining('Computer mouse · '), findsOneWidget);
     await tester.tap(find.byType(RewardTransactionCard));
     await tester.pumpAndSettle();
     expect(find.text('30 points'), findsOneWidget);
-    expect(find.text('transaction-3'), findsOneWidget);
+    expect(find.text('Item disposed'), findsOneWidget);
+    expect(find.text('transaction-3'), findsNothing);
+    expect(find.text('Disposal ID'), findsNothing);
+    expect(find.text('Type'), findsNothing);
     store.switchAccount(null);
     await tester.pumpAndSettle();
     expect(find.text('transaction-3'), findsNothing);
@@ -540,7 +594,7 @@ void main() {
       expect(find.text('200 or more qualifying earned points'), findsOneWidget);
       expect(
         find.textContaining(
-          'Opening balances and manual balance adjustments do not count',
+          'Verified eligible activity earnings count towards your level.',
         ),
         findsOneWidget,
       );

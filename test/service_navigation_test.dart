@@ -9,6 +9,7 @@ import 'package:ecocycle/src/screens/customer/profile_page.dart';
 import 'package:ecocycle/src/widgets/smart_bin_explorer.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
+import 'package:ecocycle/src/screens/customer/dispose_page.dart';
 import 'package:ecocycle/src/screens/customer/my_orders_page.dart';
 import 'package:ecocycle/src/screens/customer/profile_edit_screens.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
@@ -324,38 +325,90 @@ void main() {
     },
   );
 
-  testWidgets('Home View bins opens the Bins tab with a fresh Nearby request', (
+  testWidgets('Home View more opens and expands history in the Dispose tab', (
     tester,
   ) async {
-    final disposals = disposal.MemoryDisposalStore(DateTime.now().toUtc())
-      ..userId = 'user';
+    final now = DateTime.now().toUtc();
+    final store = disposal.MemoryDisposalStore(now)
+      ..userId = 'user'
+      ..records = List.generate(
+        4,
+        (i) => SmartBinDisposal.fromMap({
+          ...disposal.disposalRow(now.subtract(Duration(days: i))),
+          'disposal_id': 'history-$i',
+        }),
+      );
     final rewards = reward.MemoryRewardStore()..userId = 'user';
-    addTearDown(disposals.close);
+    addTearDown(store.close);
     addTearDown(rewards.close);
     await _openService(
       tester,
       subsystem: Subsystem.smartBin,
-      disposalStore: disposals,
+      disposalStore: store,
       rewardStore: rewards,
     );
-    for (var version = 1; version <= 2; version++) {
-      await tester.scrollUntilVisible(find.text('View bins'), 180);
+    final more = find.text('View more');
+    final heading = find.text('Disposal history');
+    for (var visit = 0; visit < 2; visit++) {
+      await tester.scrollUntilVisible(more, 180);
       await _settle(tester);
-      await tester.tap(find.text('View bins'));
+      await tester.tap(more);
       await _settle(tester);
-      expect(find.byType(SmartBinsPage).hitTestable(), findsOneWidget);
-      final explorer = tester.widget<SmartBinExplorer>(
-        find.byType(SmartBinExplorer),
+      expect(find.byType(DisposePage).hitTestable(), findsOneWidget);
+      expect(
+        Theme.of(tester.element(find.byType(DisposePage))).colorScheme.primary,
+        AppColors.green,
       );
-      expect(explorer.nearbyRequested, isTrue);
-      expect(explorer.requestedBinId, isNull);
-      expect(explorer.requestVersion, version);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(heading.hitTestable(), findsOneWidget);
+      final older = find.byKey(const ValueKey('history-3'));
+      await tester.scrollUntilVisible(older.hitTestable(), 180);
+      await _settle(tester);
+      expect(older.hitTestable(), findsOneWidget);
       await _systemBack(tester);
     }
-    expect(disposals.createCount, 0);
+    expect(store.createCount, 0);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Home View all bins opens the Bins tab with a fresh Nearby request',
+    (tester) async {
+      final disposals = disposal.MemoryDisposalStore(DateTime.now().toUtc())
+        ..userId = 'user';
+      final rewards = reward.MemoryRewardStore()..userId = 'user';
+      addTearDown(disposals.close);
+      addTearDown(rewards.close);
+      await _openService(
+        tester,
+        subsystem: Subsystem.smartBin,
+        disposalStore: disposals,
+        rewardStore: rewards,
+      );
+      for (var version = 1; version <= 2; version++) {
+        await tester.scrollUntilVisible(find.text('View all bins'), 180);
+        await _settle(tester);
+        await tester.tap(find.text('View all bins'));
+        await _settle(tester);
+        expect(find.byType(SmartBinsPage).hitTestable(), findsOneWidget);
+        expect(
+          Theme.of(
+            tester.element(find.byType(SmartBinExplorer)),
+          ).colorScheme.primary,
+          AppColors.green,
+        );
+        final explorer = tester.widget<SmartBinExplorer>(
+          find.byType(SmartBinExplorer),
+        );
+        expect(explorer.nearbyRequested, isTrue);
+        expect(explorer.requestedBinId, isNull);
+        expect(explorer.requestVersion, version);
+        expect(find.byType(AlertDialog), findsNothing);
+        await _systemBack(tester);
+      }
+      expect(disposals.createCount, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Home nearby cards request the Bins map without replacing disposal state',
@@ -428,6 +481,10 @@ void main() {
       await _settle(tester);
       expect(find.byType(RewardsPage).hitTestable(), findsOneWidget);
       expect(find.text('Reward Wallet').hitTestable(), findsOneWidget);
+      expect(
+        Theme.of(tester.element(find.byType(RewardsPage))).colorScheme.primary,
+        AppColors.green,
+      );
       expect(
         find.textContaining('Reward earning and redemption are coming soon'),
         findsNothing,
@@ -579,6 +636,10 @@ void main() {
       final auth = await _openService(tester, market: FakeMarketplaceStore());
       await tester.tap(find.text('Me'));
       await _settle(tester);
+      expect(
+        Theme.of(tester.element(find.byType(ProfilePage))).colorScheme.primary,
+        AppColors.green,
+      );
       await tester.tap(find.byKey(const Key('profile-orders')));
       await _settle(tester);
       expect(find.byType(MyOrdersPage), findsOneWidget);

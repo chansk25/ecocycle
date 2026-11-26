@@ -41,6 +41,14 @@ class RewardTransaction {
       rewardAccountId = m['reward_account_id'] as String,
       sourceType = m['source_type'] as String,
       sourceId = m['source_id'] as String?,
+      disposalItemType = m['disposal_item_type'] as String?,
+      voucherTitle = m['voucher_title'] as String?,
+      _marketplaceItems = switch (m['marketplace_items']) {
+        final List items => List<String>.unmodifiable(
+          items.whereType<String>(),
+        ),
+        _ => null,
+      },
       points = m['points'] as int,
       transactionType = m['transaction_type'] as String,
       createdAt = DateTime.parse(m['created_at'] as String),
@@ -59,6 +67,10 @@ class RewardTransaction {
       transactionType,
       idempotencyKey;
   final String? sourceId, ruleId, reversesTransactionId, actorUserId, reason;
+  final String? disposalItemType;
+  final String? voucherTitle;
+  final List<String>? _marketplaceItems;
+  List<String> get marketplaceItems => _marketplaceItems ?? const <String>[];
   final int points, balanceAfter;
   String get activityLabel {
     if (reversesTransactionId != null) return 'Points reversed';
@@ -138,9 +150,9 @@ class RewardPage<T> {
 String rewardSourceLabel(String source) => switch (source) {
   'smart_bin_disposal' => 'Smart Bin disposal',
   'home_collection' => 'Home Collection',
-  'marketplace_order' => 'Marketplace',
+  'marketplace_order' => 'Marketplace purchase',
   'legacy_opening_balance' => 'Opening balance',
-  'reward_redemption' => 'Redemption',
+  'reward_redemption' => 'Voucher redemption',
   'admin_adjustment' => 'Adjustment',
   _ => 'Reward activity',
 };

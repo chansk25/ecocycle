@@ -24,6 +24,7 @@ class FakeAPI:
         self.mouse_receipt = {"ok": True}
         self.fail_next_result = False
         self.verify_response_lost = False
+        self.declared_category = "computer_mouse"
 
     def post(self, action, **fields):
         self.log.append((action, fields))
@@ -31,7 +32,7 @@ class FakeAPI:
             if self.verify_response_lost:
                 raise Unavailable()
             return {"ok": True, "code": "verified", "actuate": True,
-                    "declared_category": "computer_mouse",
+                    "declared_category": self.declared_category,
                     "qr_session_id": fields["qr_payload"].split(":")[3],
                     "evidence_deadline": utc_iso(time.time() + 300)}
         if action == "station_claim":
@@ -123,6 +124,20 @@ class StationTests(unittest.TestCase):
         self.queue("capture")
         self.station.step()
         self.station.step()
+
+    def test_automatic_tray_uses_the_claimed_category_and_the_local_capture(self):
+        self.api.declared_category = None
+        self.station.step()
+        self.recognizer.predict_jpeg.return_value["label"] = "phone_charger"
+        self.capture_and_report()
+        for category in (None, "computer_mouse"):
+            self.assertIsNone(self.journal.capture_proof(self.sid, self.last_capture, category))
+        self.queue("open_tray")["detected_category"] = "phone_charger"
+        self.station.step()
+        self.station.step()
+        self.assertEqual(self.board.commands, ["t", "b"])
+        self.assertEqual(self.api.log[-1][0], "station_result")
+        self.assertTrue(self.api.log[-1][1]["success"])
 
     def test_flow(self):
         self.station.step()

@@ -159,6 +159,7 @@ class SupabaseRewardStore implements RewardStore, MarketplacePurchaseDemoStore {
     DateTime? from,
     DateTime? to,
   }) async {
+    final owner = userId;
     final data =
         await _rpc('get_reward_history', {
               'p_account_id': accountId,
@@ -171,7 +172,103 @@ class SupabaseRewardStore implements RewardStore, MarketplacePurchaseDemoStore {
               'p_limit': 20,
             })
             as Map;
-    return _page(data['rows'] as List, RewardTransaction.fromMap);
+    final rows = data['rows'] as List;
+    final visible = rows
+        .take(20)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+    final disposalIds = {
+      for (final row in visible)
+        if (row['source_type'] == 'smart_bin_disposal' &&
+            row['source_id'] is String)
+          row['source_id'] as String,
+    };
+    final orderIds = {
+      for (final row in visible)
+        if (row['source_type'] == 'marketplace_order' &&
+            row['source_id'] is String)
+          row['source_id'] as String,
+    };
+    final (items, purchases) = await (
+      _disposalItems(disposalIds),
+      _marketplaceItems(orderIds),
+    ).wait;
+    if (owner == null || userId != owner) {
+      throw const RewardException('Your account changed. Please reload.');
+    }
+    return RewardPage([
+      for (final row in visible)
+        RewardTransaction.fromMap({
+          ...row,
+          if (row['source_type'] == 'smart_bin_disposal')
+            'disposal_item_type': items[row['source_id']],
+          if (row['source_type'] == 'marketplace_order')
+            'marketplace_items': purchases[row['source_id']],
+        }),
+    ], rows.length > 20);
+  }
+
+  Future<Map<String, String>> _disposalItems(Set<String> disposalIds) async {
+    final items = <String, String>{};
+    if (disposalIds.isNotEmpty) {
+      try {
+        // The disposal table's existing RLS protects access to these item types.
+        final disposals = await client
+            .from('disposal_record')
+            .select('disposal_id,item_type')
+            .inFilter('disposal_id', disposalIds.toList())
+            .timeout(const Duration(seconds: 4));
+        for (final row in disposals) {
+          if (row case {
+            'disposal_id': final String id,
+            'item_type': final String item,
+          }) {
+            if (disposalIds.contains(id)) items[id] = item;
+          }
+        }
+      } catch (_) {
+        // The ledger remains readable if an item cannot be looked up.
+      }
+    }
+    return items;
+  }
+
+  Future<Map<String, List<String>>> _marketplaceItems(
+    Set<String> orderIds,
+  ) async {
+    if (orderIds.isEmpty) return {};
+    final purchases = <String, List<String>>{};
+    try {
+      // Historical names come from the purchase snapshot. Older orders may
+      // only have the listing name. Existing order-item RLS scopes both reads.
+      final rows = await client
+          .from('order_item')
+          .select(
+            'order_id,quantity,product_snapshot,marketplace_product(product_name)',
+          )
+          .inFilter('order_id', orderIds.toList())
+          .order('order_item_id')
+          .timeout(const Duration(seconds: 4));
+      for (final row in rows) {
+        final id = row['order_id'];
+        if (id is! String || !orderIds.contains(id)) continue;
+        final snapshotName = (row['product_snapshot'] as Map?)?['product_name'];
+        final listingName =
+            (row['marketplace_product'] as Map?)?['product_name'];
+        final name = snapshotName is String && snapshotName.trim().isNotEmpty
+            ? snapshotName.trim()
+            : listingName is String && listingName.trim().isNotEmpty
+            ? listingName.trim()
+            : 'Marketplace item';
+        final quantity = row['quantity'];
+        (purchases[id] ??= []).add(
+          quantity is int && quantity > 1 ? '$name × $quantity' : name,
+        );
+      }
+    } catch (_) {
+      // Reward movements remain readable even if order details are unavailable.
+    }
+    return purchases;
   }
 
   @override

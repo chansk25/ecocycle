@@ -14,6 +14,7 @@ class RewardHttpFixture {
   final requests = <http.Request>[];
   Completer<void>? pending;
   String? missing;
+  List<Map<String, dynamic>>? historyRows;
   String get token {
     String part(Object value) =>
         base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
@@ -58,7 +59,25 @@ class RewardHttpFixture {
           if (pending != null) await pending!.future;
           body = walletRow();
         case 'get_reward_history':
-          body = {'rows': List.generate(21, transactionRow)};
+          body = {'rows': historyRows ?? List.generate(21, transactionRow)};
+        case 'order_item':
+          body = [
+            {
+              'order_id': 'activity-3',
+              'quantity': 1,
+              'product_snapshot': {'product_name': 'Xiaomi Pad 6'},
+              'marketplace_product': {'product_name': 'Renamed listing'},
+            },
+            {
+              'order_id': 'activity-3',
+              'quantity': 2,
+              'marketplace_product': {'product_name': 'USB adapter'},
+            },
+          ];
+        case 'disposal_record':
+          body = [
+            {'disposal_id': 'activity-0', 'item_type': 'computer_mouse'},
+          ];
         case 'admin_search_reward_accounts':
           body = [walletRow()];
         case 'admin_list_reward_rules':
@@ -259,13 +278,63 @@ void main() {
       expect(page.rows.length, 20);
       expect(page.hasMore, true);
       expect(page.rows.first.calculationBreakdown, isNull);
-      final params = jsonDecode(fixture.requests.last.body) as Map;
+      final request = fixture.requests.singleWhere(
+        (r) => r.url.path.endsWith('/get_reward_history'),
+      );
+      final params = jsonDecode(request.body) as Map;
       expect(params['p_account_id'], 'wallet-a');
       expect(params['p_before_id'], 'transaction-40');
       expect(params['p_limit'], 20);
       expect(params['p_source'], 'home_collection');
       expect(params['p_type'], 'earn');
       expect(params['p_from'], '2026-01-01T00:00:00.000Z');
+    },
+  );
+  test(
+    'history attaches item names only to matching disposals on the visible page',
+    () async {
+      await fixture.signIn();
+      final page = await store.history('wallet-a');
+      expect(page.rows.first.disposalItemType, 'computer_mouse');
+      expect(page.rows[1].disposalItemType, isNull);
+      final lookup = fixture.requests.singleWhere(
+        (r) => r.url.path.endsWith('/disposal_record'),
+      );
+      expect(lookup.url.queryParameters['select'], 'disposal_id,item_type');
+      expect(
+        lookup.url.queryParameters['disposal_id'],
+        contains('activity-19'),
+      );
+      expect(
+        lookup.url.queryParameters['disposal_id'],
+        isNot(contains('activity-20')),
+      );
+      fixture.missing = 'disposal_record';
+      final fallback = await store.history('wallet-a');
+      expect(fallback.rows.first.disposalItemType, isNull);
+      expect(fallback.rows.first.points, page.rows.first.points);
+    },
+  );
+  test(
+    'marketplace rewards display purchased names from their own order',
+    () async {
+      await fixture.signIn();
+      fixture.historyRows = [
+        transactionRow(3, source: 'marketplace_order'),
+        transactionRow(4, source: 'marketplace_order'),
+        transactionRow(0),
+      ];
+      final page = await store.history('wallet-a');
+      expect(page.rows[0].marketplaceItems, [
+        'Xiaomi Pad 6',
+        'USB adapter × 2',
+      ]);
+      expect(page.rows[1].marketplaceItems, isEmpty);
+      expect(page.rows[2].disposalItemType, 'computer_mouse');
+      fixture.missing = 'order_item';
+      final fallback = await store.history('wallet-a');
+      expect(fallback.rows[0].marketplaceItems, isEmpty);
+      expect(fallback.rows[0].points, page.rows[0].points);
     },
   );
   test('late response after sign-out is rejected', () async {

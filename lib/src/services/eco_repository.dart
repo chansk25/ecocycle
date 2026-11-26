@@ -105,11 +105,12 @@ Stream<List<Map<String, dynamic>>> reconcileSmartBinDirectory(
 
   output = StreamController(
     onListen: () {
+      unawaited(refresh());
       subscription = events.listen(
         (_) => unawaited(refresh()),
-        onError: (Object error, StackTrace stack) {
-          if (!cancelled) output.addError(error, stack);
-        },
+        // Live updates trigger extra reads. The direct reads report failures
+        // and continue on the timer if the live connection drops.
+        onError: (Object _, StackTrace _) {},
       );
       timer = Timer.periodic(interval, (_) => unawaited(refresh()));
     },

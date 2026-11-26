@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/smart_bin_disposal_data.dart';
 import '../services/smart_bin_disposal_store.dart';
+import '../theme/app_theme.dart';
 import 'disposal_record_card.dart';
 
 class SmartBinStationPanel extends StatefulWidget {
@@ -95,10 +96,11 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
 
   void _apply(DisposalStationState result) {
     if (result.stage.isReceipt &&
-        (widget.declaredCategory !=
-                (result.stage.isMouseReceipt
-                    ? DisposalItemCategory.mouse
-                    : DisposalItemCategory.charger) ||
+        ((widget.declaredCategory != null &&
+                widget.declaredCategory !=
+                    (result.stage.isMouseReceipt
+                        ? DisposalItemCategory.mouse
+                        : DisposalItemCategory.charger)) ||
             (widget.recordId != null &&
                 widget.recordId != result.disposalId))) {
       throw const FormatException('Receipt does not match this disposal');
@@ -125,7 +127,8 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         result.stage == StationStage.itemMatched &&
             (_captureId == null ||
                 _detected == null ||
-                _detected != widget.declaredCategory)
+                (widget.declaredCategory != null &&
+                    _detected != widget.declaredCategory))
         ? StationStage.itemUncertain
         : result.stage;
     // A reopened compartment can contain a different item. Only a result
@@ -343,16 +346,24 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
             ? 'The bin could not complete the scan. Check the door and keep your hands clear before retrying.'
             : 'The camera could not take the photo. You can try again.',
       StationStage.itemMatched =>
-        'The photo matches your selection. You can open the tray.',
+        _detected == null
+            ? 'Tap Deposit item to complete your disposal.'
+            : '${_detected!.label} recognized. Tap Deposit item to complete your disposal.',
       StationStage.itemMismatch =>
-        'The camera identified ${_detected?.label.toLowerCase() ?? "a different item"}. Retake the photo or adjust the item.',
+        'The camera identified ${_detected?.label.toLowerCase() ?? "a different item"}. Place the item you selected in the centre of the tray, then scan again.',
       StationStage.itemUncertain =>
-        'The item could not be confirmed. Centre one item on the tray and retake the photo.',
+        widget.declaredCategory == null
+            ? (_intakeEnabled
+                  ? 'Open the door and check the tray. Place one supported item in the centre, then close the door and scan again.'
+                  : 'Place one supported item in the centre of the tray, then tap Retake photo.')
+            : _intakeEnabled
+            ? 'Open the door and check the tray. If it’s empty, place the item you selected on it. If there’s a different item, replace it with the one you selected. If the correct item is already there, centre it. Then close the door and scan again.'
+            : 'Check the tray. If it’s empty, place the item you selected on it. If there’s a different item, replace it with the one you selected. If the correct item is already there, centre it. Then tap Retake photo.',
       StationStage.categoryMissing =>
-        'This QR has no selected item. When this session ends, choose a category and generate a new QR.',
-      StationStage.trayRequested => 'Tray request sent. Waiting for the bin…',
+        'When this session ends, generate a new QR to use automatic recognition.',
+      StationStage.trayRequested => 'Deposit requested. Waiting for the bin…',
       StationStage.trayOpening =>
-        widget.declaredCategory == DisposalItemCategory.mouse
+        (widget.declaredCategory ?? _detected) == DisposalItemCategory.mouse
             ? 'The bin is tipping the tray. Please wait until it returns and the bin reports your disposal.'
             : 'The bin is operating the tray…',
       StationStage.trayOpened => 'The station completed the tray command.',
@@ -378,8 +389,20 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         'Attempt ended. You can generate a new QR when the bin is available.',
       StationStage.trayFailed =>
         'The station could not confirm the tray movement. Check the tray at the bin.',
-      StationStage.expired => 'This session has ended.',
+      StationStage.expired =>
+        'Unsuccessful disposal attempt. The time to complete this deposit ran out.',
     };
+    final recognitionTitle = switch (stage) {
+      StationStage.itemMatched => 'Item recognized',
+      StationStage.itemMismatch => 'Item doesn’t match your selection',
+      StationStage.itemUncertain => 'No supported item recognized',
+      StationStage.captureFailed => 'Scan couldn’t finish',
+      _ => null,
+    };
+    final recognized = stage == StationStage.itemMatched;
+    final statusColor = recognized
+        ? context.colors.green
+        : Theme.of(context).colorScheme.error;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -388,7 +411,49 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 6),
-        Semantics(liveRegion: true, child: Text(_error ?? stageText)),
+        Semantics(
+          liveRegion: true,
+          child: recognitionTitle != null && _error == null
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          recognized
+                              ? Icons.check_circle_outline
+                              : Icons.error_outline,
+                          color: statusColor,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                recognitionTitle,
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(stageText),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : Text(_error ?? stageText),
+        ),
         if (_error != null)
           Align(
             alignment: Alignment.centerLeft,
@@ -431,7 +496,7 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
                   FilledButton.icon(
                     onPressed: _canAct ? () => _request('open_tray') : null,
                     icon: const Icon(Icons.move_to_inbox_outlined),
-                    label: const Text('Open tray'),
+                    label: const Text('Deposit item'),
                   ),
                 ],
               ],

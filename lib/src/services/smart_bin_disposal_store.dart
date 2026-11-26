@@ -10,7 +10,7 @@ abstract class SmartBinDisposalStore {
   Future<List<DisposalBin>> bins();
   Future<List<String>> acceptedItems();
   Future<DisposalSnapshot> load({int limit = 30});
-  Future<IssuedDisposalQr> create(String binId, DisposalItemCategory category);
+  Future<IssuedDisposalQr> create(String binId);
   Future<void> cancel(String sessionId);
   Future<SmartBinDisposal?> detail(String disposalId);
   Future<DisposalStationState> requestMouseRecheck(String disposalId);
@@ -67,6 +67,50 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
     return row['customer_id'] as String;
   }
 
+  Future<List<SmartBinDisposal>> _withPoints(
+    List<Map<String, dynamic>> records,
+    String owner,
+  ) async {
+    final points = <String, Map<String, dynamic>>{};
+    for (var start = 0; start < records.length; start += 100) {
+      try {
+        final rows = await _client
+            .rpc<List<dynamic>>(
+              'my_smart_bin_disposal_points',
+              params: {
+                'p_disposal_ids': records
+                    .skip(start)
+                    .take(100)
+                    .map((row) => row['disposal_id'])
+                    .toList(),
+              },
+            )
+            .timeout(const Duration(seconds: 5));
+        for (final row in rows) {
+          if (row case {
+            'disposal_id': final String id,
+            'awarded_points': final num earned,
+            'reversed_points': final num reversed,
+          }) {
+            points[id] = {
+              'awarded_points': earned,
+              'reversed_points': reversed,
+            };
+          }
+        }
+      } catch (_) {
+        // History remains available if the points lookup cannot be completed.
+        break;
+      }
+      _checkUser(owner);
+    }
+    _checkUser(owner);
+    return [
+      for (final row in records)
+        SmartBinDisposal.fromMap({...row, ...?points[row['disposal_id']]}),
+    ];
+  }
+
   @override
   Future<List<DisposalBin>> bins() async {
     final owner = _requireUser();
@@ -115,12 +159,13 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
       'my_smart_bin_tray_recoveries',
     );
     _checkUser(owner);
+    final history = await _withPoints(records.take(limit).toList(), owner);
     return DisposalSnapshot(
       customerId: customer,
       session: sessions.isEmpty
           ? null
           : DisposalQrSession.fromMap(sessions.single),
-      records: records.take(limit).map(SmartBinDisposal.fromMap).toList(),
+      records: history,
       hasMore: records.length > limit,
       recoveries: recoveries
           .map((row) => TrayRecovery.fromMap(row as Map<String, dynamic>))
@@ -129,16 +174,13 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
   }
 
   @override
-  Future<IssuedDisposalQr> create(
-    String binId,
-    DisposalItemCategory category,
-  ) async {
+  Future<IssuedDisposalQr> create(String binId) async {
     final owner = _requireUser();
     final customer = await _customer(owner);
     final result = Map<String, dynamic>.from(
       await _client.rpc(
             'create_smart_bin_qr_session',
-            params: {'p_bin_code': binId, 'p_declared_category': category.code},
+            params: {'p_bin_code': binId, 'p_declared_category': null},
           )
           as Map,
     );
@@ -149,7 +191,8 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
     });
     final payload = result['qr_payload'] as String;
     if (session.binCode != binId ||
-        session.declaredCategory != category ||
+        result['auto_detect_item'] != true ||
+        session.declaredCategory != null ||
         session.sessionStatus != 'active' ||
         !RegExp(
           '^ecocycle:disposal:v1:${session.qrSessionId}:[0-9a-f]{64}\$',
@@ -186,7 +229,7 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
         .eq('disposal_id', disposalId)
         .maybeSingle();
     _checkUser(owner);
-    return row == null ? null : SmartBinDisposal.fromMap(row);
+    return row == null ? null : (await _withPoints([row], owner)).single;
   }
 
   @override

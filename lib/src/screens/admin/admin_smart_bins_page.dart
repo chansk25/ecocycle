@@ -10,6 +10,7 @@ import '../../models/smart_bin_disposal_data.dart';
 import '../../models/smart_bin_admin_disposal.dart';
 import '../../services/smart_bin_admin_controller.dart';
 import '../../services/smart_bin_admin_store.dart';
+import '../../services/smart_bin_device_store.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_notice.dart';
@@ -18,6 +19,7 @@ import '../../widgets/disposal_record_card.dart' show disposalItemTitle;
 import '../../widgets/admin_mouse_review.dart';
 import 'admin_smart_bin_editor.dart';
 import 'admin_smart_bin_removal_dialog.dart';
+import 'admin_bin_device_dialog.dart';
 import '../customer/smart_bin_demo_page.dart';
 
 class AdminSmartBinsPage extends StatelessWidget {
@@ -25,15 +27,18 @@ class AdminSmartBinsPage extends StatelessWidget {
     super.key,
     this.store,
     this.clearanceStore,
+    this.deviceStore,
     this.initialSearch = '',
   });
   final ClearanceStore? clearanceStore;
+  final SmartBinDeviceStore? deviceStore;
   final String initialSearch;
   final SmartBinAdminStore? store;
   @override
   Widget build(BuildContext context) => _AdminSmartBinWorkspace(
     store: store,
     clearanceStore: clearanceStore,
+    deviceStore: deviceStore,
     section: SmartBinAdminSection.bins,
     initialSearch: initialSearch,
   );
@@ -59,12 +64,14 @@ class _AdminSmartBinWorkspace extends StatefulWidget {
   const _AdminSmartBinWorkspace({
     required this.section,
     this.clearanceStore,
+    this.deviceStore,
     this.store,
     this.initialSearch = '',
   });
   final String initialSearch;
   final SmartBinAdminSection section;
   final ClearanceStore? clearanceStore;
+  final SmartBinDeviceStore? deviceStore;
   final SmartBinAdminStore? store;
   @override
   State<_AdminSmartBinWorkspace> createState() =>
@@ -284,6 +291,31 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
         },
       ),
     );
+  }
+
+  Future<void> _manageDevice(DisposalBin bin) async {
+    final owner = data.owner;
+    final saved = await showAdminBinDeviceDialog(
+      context,
+      widget.deviceStore ??
+          SupabaseSmartBinDeviceStore(Supabase.instance.client),
+      code: bin.binCode,
+      name: bin.location.locationName,
+    );
+    if (saved == true &&
+        mounted &&
+        owner == data.owner &&
+        owner == data.store.userId) {
+      await data.refresh();
+      if (mounted && owner == data.owner && owner == data.store.userId) {
+        await AppNotice.show(
+          context,
+          'Device assigned. Restart the station, check its new readings, then enable the destination bin.',
+          title: 'Device assigned',
+          kind: NoticeKind.success,
+        );
+      }
+    }
   }
 
   Future<void> _changeBin(DisposalBin bin, AdminBinAction action) async {
@@ -840,11 +872,17 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                   icon: const Icon(Icons.edit_outlined),
                 ),
                 if (data.lifecycleAvailable)
-                  PopupMenuButton<AdminBinAction>(
+                  PopupMenuButton<Object>(
                     tooltip: 'Bin actions',
                     enabled: !data.accessDenied && data.owner != null,
-                    onSelected: (action) => _changeBin(record, action),
+                    onSelected: (action) => action == 'device'
+                        ? _manageDevice(record)
+                        : _changeBin(record, action as AdminBinAction),
                     itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'device',
+                        child: Text('Manage device'),
+                      ),
                       const PopupMenuItem(
                         value: AdminBinAction.archive,
                         child: Text('Archive bin'),

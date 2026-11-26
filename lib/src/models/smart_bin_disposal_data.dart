@@ -1,6 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+String disposalItemTypeTitle(String itemType) => switch (itemType) {
+  'usb_cable' => 'USB cable',
+  'wired_earphones' => 'Wired earphones',
+  'phone_charger' => 'Phone charger',
+  'computer_mouse' => 'Computer mouse',
+  'unclassified' => 'Awaiting item recognition',
+  _ => itemType.replaceAll('_', ' '),
+};
+
 enum DisposalItemCategory {
   mouse('computer_mouse', 'Computer mouse'),
   charger('phone_charger', 'Phone charger');
@@ -47,6 +56,9 @@ class DisposalQrSession {
       return usableAt(now) ? 'Waiting for bin scan' : 'QR expired';
     }
     if (sessionStatus == 'used') {
+      if (failureReason == 'no_disposal_event') {
+        return 'Unsuccessful disposal attempt';
+      }
       if (failureReason == 'tray_not_received_ended') return 'Attempt ended';
       if (failureReason == 'device_aborted') return 'Session closed by bin';
       if (closedAt != null) return 'QR used · session closed';
@@ -76,6 +88,8 @@ class SmartBinDisposal {
           'tray_result_review',
       recordedByDeviceId = row['recorded_by_device_id'] as String?,
       deviceEventId = row['device_event_id'] as String?,
+      rewardPointsAwarded = (row['awarded_points'] as num?)?.toInt(),
+      rewardPointsReversed = (row['reversed_points'] as num?)?.toInt(),
       verifiedAt = _date(row['verified_at']),
       isDemo = row['is_demo'] as bool? ?? false;
 
@@ -84,6 +98,7 @@ class SmartBinDisposal {
   final DateTime disposedAt;
   final String? recordedByDeviceId, deviceEventId;
   final DateTime? verifiedAt;
+  final int? rewardPointsAwarded, rewardPointsReversed;
   final bool isDemo, submittedForReview;
 
   bool get hardwareMouse =>

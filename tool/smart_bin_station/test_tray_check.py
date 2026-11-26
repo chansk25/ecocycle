@@ -48,6 +48,30 @@ class EmptyTrayTests(unittest.TestCase):
         covered[95:211, 140:268] = (96, 134, 171)
         self.assertNotEqual(self.check.classify(self.before_photo, jpeg_base64(covered)), "empty")
 
+    def test_focus_item_retains_the_foreground_at_each_side(self):
+        for center in ((83, 150), (317, 150), (200, 70), (200, 230)):
+            with self.subTest(center=center):
+                frame = self.surface.copy()
+                cv2.ellipse(frame, center, (22, 29), 0, 0, 360, (43, 43, 43), -1)
+                crop = self.check.focus_item(decode(jpeg_base64(frame)))
+                self.assertIsNotNone(crop)
+                self.assertLess(crop.shape[0] * crop.shape[1], 0.25 * frame.shape[0] * frame.shape[1])
+                y, x = np.where(crop[:, :, 0] < 65)
+                self.assertGreater(len(x), 1600)
+                self.assertGreater(x.min(), 0)
+                self.assertGreater(y.min(), 0)
+                self.assertLess(x.max(), crop.shape[1] - 1)
+                self.assertLess(y.max(), crop.shape[0] - 1)
+
+    def test_focus_item_skips_empty_multiple_and_clipped_objects(self):
+        self.assertIsNone(self.check.focus_item(decode(self.empty_photo)))
+        multiple = self.before.copy()
+        cv2.ellipse(multiple, (305, 170), (17, 22), 0, 0, 360, (43, 43, 43), -1)
+        self.assertIsNone(self.check.focus_item(decode(jpeg_base64(multiple))))
+        clipped = self.surface.copy()
+        cv2.ellipse(clipped, (31, 160), (15, 22), 0, 0, 360, (43, 43, 43), -1)
+        self.assertIsNone(self.check.focus_item(decode(jpeg_base64(clipped))))
+
     def test_reviewed_desk_reference_remains_local_and_does_not_open_a_camera(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "saved.npz"

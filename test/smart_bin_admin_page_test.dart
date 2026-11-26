@@ -324,12 +324,15 @@ void main() {
         DisposalQrSession.fromMap({
           ...sessionRow(store.now, status: 'used'),
           'is_demo': true,
+          'closed_at': store.now.toIso8601String(),
+          'failure_reason': 'no_disposal_event',
         }),
       ];
       await tester.tap(find.text('QR activity'));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.text('Demo'), findsOneWidget);
+      expect(find.text('Unsuccessful disposal attempt'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

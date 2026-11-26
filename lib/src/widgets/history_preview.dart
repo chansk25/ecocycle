@@ -8,12 +8,14 @@ class HistoryPreview<T> extends StatefulWidget {
     required this.itemBuilder,
     this.spacing = 0,
     this.moreButton,
+    this.initiallyExpanded = false,
   });
 
   final List<T> items;
   final Widget Function(T item) itemBuilder;
   final double spacing;
   final Widget? moreButton;
+  final bool initiallyExpanded;
 
   @override
   State<HistoryPreview<T>> createState() => _HistoryPreviewState<T>();
@@ -22,7 +24,7 @@ class HistoryPreview<T> extends StatefulWidget {
 class _HistoryPreviewState<T> extends State<HistoryPreview<T>>
     with AutomaticKeepAliveClientMixin {
   static const previewCount = 3;
-  bool _expanded = false;
+  late bool _expanded = widget.initiallyExpanded;
 
   @override
   bool get wantKeepAlive => _expanded;

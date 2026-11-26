@@ -131,6 +131,31 @@ class TrayCheck:
                 return None
         return mask[self.area]
 
+    def focus_item(self, image):
+        """Crop one isolated foreground item from the original camera frame."""
+        mask = self.compare(image)
+        if mask is None:
+            return None
+        regions = [row for row in components(mask)
+                   if row[cv2.CC_STAT_AREA] >= max(24, mask.size * 0.001)]
+        if len(regions) != 1:
+            return None
+        x, y, w, h, size = map(int, regions[0])
+        if (size < max(80, mask.size * 0.003) or x == 0 or y == 0 or
+                x + w == mask.shape[1] or y + h == mask.shape[0]):
+            return None
+
+        frame_height, frame_width = image.shape[:2]
+        ref_height, ref_width = self.reference.shape[:2]
+        row_slice, col_slice = self.area
+        left = (col_slice.start + x) * frame_width / ref_width
+        top = (row_slice.start + y) * frame_height / ref_height
+        width = w * frame_width / ref_width
+        height = h * frame_height / ref_height
+        padding = max(12, round(max(width, height) * 0.30))
+        return image[max(0, int(top) - padding):min(frame_height, int(np.ceil(top + height)) + padding),
+                     max(0, int(left) - padding):min(frame_width, int(np.ceil(left + width)) + padding)]
+
     @staticmethod
     def looks_clear(mask):
         if mask is None or mask.mean() > 0.002:

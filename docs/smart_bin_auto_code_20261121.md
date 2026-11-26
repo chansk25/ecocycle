@@ -1,6 +1,6 @@
 # Automatic Smart Bin codes and directory layout
 
-Status: local implementation; live SQL awaits separate owner approval.
+Status: installed on live Supabase with owner approval on 25 November 2026.
 
 ## Admin workflow
 
@@ -92,7 +92,5 @@ was attempted and the proposed installation does not change that function.
 Proposed migration SHA256:
 `5FF5690B0FAB7FA5AC43A8DDF7F7940E0460E1B1993C27BE6FFAB5C1879B65D4`.
 
-The migration is **not yet applied to shared Supabase**. No Edge Function
-deployment, Git commit or push is part of this update. The new registration
-form reports a clear unavailable message until the SQL is separately approved
-and installed; it does not fall back to manually supplying codes.
+The owner approved this exact file. The live installation succeeded and all
+nine read-only verification checks passed. Installation did not create a bin.

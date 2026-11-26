@@ -126,4 +126,25 @@ export async function disposalScenarios({db,q,scalar,rpc,actor,rejects,test,root
     assert.ok(Object.values(result).every(v=>v===true));
   });
   assert.equal(await functions(),beforeFunctions);
+  await db.exec(await readFile(new URL('supabase/smart_bin_customer_disposal_points_20261125.sql',root),'utf8'));
+  await test('customer points disclose only owned rows and distinguish credits, zero and reversals',async()=>{
+    const id=await record({item:'usb_cable',status:'accepted'}),entry=await earn(id);
+    const zero=await record({item:'phone_charger',status:'accepted'});
+    const otherUser=randomUUID();
+    await q('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[otherUser,otherUser+'@example.test']);
+    const otherCid=await scalar('select customer_id from public.customer where user_id=$1',[otherUser]);
+    const other=await record({customerId:otherCid});
+    const points=()=>q('select * from public.my_smart_bin_disposal_points($1::uuid[]) order by disposal_id',[[id,zero,other,id]]);
+    await actor(customer);
+    let rows=await points();
+    assert.deepEqual(rows.map(r=>r.disposal_id).sort(),[id,zero].sort());
+    assert.equal(Number(rows.find(r=>r.disposal_id===id).awarded_points),25);
+    assert.equal(Number(rows.find(r=>r.disposal_id===zero).awarded_points),0);
+    await actor();await scalar('select reward_private.reverse_movement($1,$2,$3)',[entry,randomUUID(),'Local reversal fixture']);
+    const after=await snapshot();await actor(customer);rows=await points();
+    assert.equal(Number(rows.find(r=>r.disposal_id===id).reversed_points),25);
+    await actor();assert.equal(await snapshot(),after);
+    await actor(collector);await rejects(points,/active customer/);
+    await actor(null,'anon');await rejects(points,/permission denied/);
+  });
 }

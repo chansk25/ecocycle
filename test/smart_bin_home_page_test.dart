@@ -1,7 +1,8 @@
 import 'package:ecocycle/src/services/smart_bin_road_distances.dart';
 import 'support/road_distance_fixtures.dart';
 import 'dart:async';
-import 'package:ecocycle/src/widgets/app_widgets.dart' show SurfaceCard;
+import 'package:ecocycle/src/widgets/app_widgets.dart'
+    show StatusBadge, SurfaceCard;
 
 import 'package:ecocycle/src/models/reward_data.dart';
 import 'package:ecocycle/src/models/account_data.dart';
@@ -130,6 +131,18 @@ void main() {
     }
   }
 
+  Future<void> pullToRefresh(WidgetTester tester) async {
+    final list = find.byType(ListView).first;
+    final scrollable = find
+        .descendant(of: list, matching: find.byType(Scrollable))
+        .first;
+    tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+    await tester.pump();
+    await tester.drag(list, Offset(0, tester.getSize(list).height * .45));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+
   Future<void> tap(
     WidgetTester tester,
     Finder finder, {
@@ -195,10 +208,10 @@ void main() {
   });
 
   testWidgets(
-    'View bins requests nearby browsing rather than selecting a bin',
+    'View all bins requests nearby browsing rather than selecting a bin',
     (tester) async {
       await open(tester);
-      await tap(tester, find.text('View bins'));
+      await tap(tester, find.text('View all bins'));
       expect(nearbyViews, 1);
       expect(openedBin, isNull);
       expect(destinations, isEmpty);
@@ -250,35 +263,53 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Redeem rewards is beside actual zero points, opens catalogue and refreshes Home on return',
-    (tester) async {
-      rewards.account = RewardAccount.fromMap(walletRow(points: 0));
-      await open(tester);
-      final points = find.byKey(const ValueKey('home-reward-points'));
-      final redeem = find.byKey(const ValueKey('home-redeem-rewards'));
-      expect(find.text('0 points'), findsOneWidget);
-      expect(
-        tester.getTopLeft(redeem).dx,
-        greaterThan(tester.getTopRight(points).dx),
-      );
-      expect(
-        tester.getCenter(redeem).dy,
-        closeTo(tester.getCenter(points).dy, 1),
-      );
-      expect(tester.widget<FilledButton>(redeem).onPressed, isNotNull);
-      await tap(tester, redeem);
-      expect(find.byType(RedeemRewardsPage), findsOneWidget);
-      expect(find.text('RM5 Marketplace voucher'), findsOneWidget);
-      expect(vouchers.redemptions, 0);
-      rewards.account = RewardAccount.fromMap(walletRow(points: 250));
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('250 points'), findsOneWidget);
-      expect(vouchers.redemptions, 0);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('Wallet is below the balance, with redemption on the right', (
+    tester,
+  ) async {
+    rewards.account = RewardAccount.fromMap(walletRow(points: 0));
+    await open(tester);
+    final points = find.byKey(const ValueKey('home-reward-points'));
+    final redeem = find.byKey(const ValueKey('home-redeem-rewards'));
+    final wallet = find.widgetWithText(TextButton, 'View wallet');
+    final panel = find.byKey(const ValueKey('home-available-points-panel'));
+    expect(find.descendant(of: panel, matching: wallet), findsOneWidget);
+    final walletContent = find.descendant(
+      of: wallet,
+      matching: find.byType(Row),
+    );
+    expect(
+      tester.getCenter(walletContent).dx,
+      closeTo(tester.getCenter(panel).dx, .01),
+    );
+    expect(find.text('0 points'), findsOneWidget);
+    expect(find.byTooltip('Refresh home'), findsNothing);
+    final voucherNote = find.text(
+      'Turn your points into a voucher and save on your next order.',
+    );
+    expect(
+      tester.getBottomLeft(redeem).dy,
+      lessThan(tester.getTopLeft(voucherNote).dy),
+    );
+    expect(
+      tester.getTopLeft(wallet).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(points).dy),
+    );
+    expect(
+      tester.getTopLeft(redeem).dx,
+      greaterThan(tester.getTopRight(wallet).dx),
+    );
+    expect(tester.widget<FilledButton>(redeem).onPressed, isNotNull);
+    await tap(tester, redeem);
+    expect(find.byType(RedeemRewardsPage), findsOneWidget);
+    expect(find.text('RM5 Marketplace voucher'), findsOneWidget);
+    expect(vouchers.redemptions, 0);
+    rewards.account = RewardAccount.fromMap(walletRow(points: 250));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('250 points'), findsOneWidget);
+    expect(vouchers.redemptions, 0);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Home shows three nearest bins by real distance, including nearby unavailable bins',
@@ -333,13 +364,41 @@ void main() {
       await tester.scrollUntilVisible(find.text('Unavailable'), 160);
       await tester.pumpAndSettle();
       expect(find.text('Unavailable'), findsOneWidget);
-      await tap(
-        tester,
-        find.descendant(
-          of: find.byKey(const ValueKey('home-nearby-bin-MM-002')),
-          matching: find.byType(SmartBinLocationCard),
-        ),
+      final unavailableBadge = tester.getRect(find.text('Unavailable'));
+      final unavailableDistance = tester.getRect(find.text('0.1 km away'));
+      expect(unavailableDistance.top, greaterThan(unavailableBadge.bottom));
+      final middleCard = find.byKey(const ValueKey('home-nearby-bin-MM-002'));
+      Finder inMiddleCard(Finder finder) =>
+          find.descendant(of: middleCard, matching: finder);
+      final addressBounds = tester.getRect(
+        inMiddleCard(find.text('18 Jalan Maju')),
       );
+      final distanceBounds = tester.getRect(find.text('1.1 km away'));
+      final nameBounds = tester.getRect(find.text('Hall middle'));
+      final statusBounds = tester.getRect(
+        inMiddleCard(find.byType(StatusBadge)),
+      );
+      final fillBounds = tester.getRect(inMiddleCard(find.text('Fill level')));
+      final meterBounds = tester.getRect(
+        inMiddleCard(find.byType(LinearProgressIndicator)),
+      );
+      final chevronBounds = tester.getRect(
+        inMiddleCard(find.byIcon(Icons.chevron_right)),
+      );
+      expect(nameBounds.left, addressBounds.left);
+      expect(chevronBounds.left, greaterThan(nameBounds.right));
+      expect(chevronBounds.center.dy, closeTo(nameBounds.center.dy, 0.01));
+      expect(distanceBounds.left, greaterThan(fillBounds.right));
+      expect(distanceBounds.center.dy, closeTo(fillBounds.center.dy, 0.01));
+      expect(statusBounds.left, greaterThan(addressBounds.right));
+      expect(statusBounds.center.dy, closeTo(addressBounds.center.dy, 0.01));
+      expect(distanceBounds.right, statusBounds.right);
+      expect(fillBounds.left, addressBounds.left);
+      expect(fillBounds.top, greaterThan(addressBounds.bottom));
+      expect(meterBounds.top, greaterThan(fillBounds.bottom));
+      expect(meterBounds.left, fillBounds.left);
+      expect(meterBounds.right, statusBounds.right);
+      await tap(tester, inMiddleCard(find.byType(SmartBinLocationCard)));
       expect(find.byType(SmartBinDetailsPage), findsNothing);
       expect(openedBin, 'MM-002');
       expect(disposals.createCount, 0);
@@ -425,42 +484,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'recent activity shows only newest three and opens authenticated details',
-    (tester) async {
-      disposals.records = List.generate(
-        4,
-        (i) => SmartBinDisposal.fromMap({
-          ...disposalRow(now.subtract(Duration(days: i))),
-          'disposal_id': 'record-$i',
-        }),
-      ).reversed.toList();
-      await open(tester);
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('home-disposal-record-0')),
-        180,
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('home-disposal-record-0')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('home-disposal-record-2')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('home-disposal-record-3')),
-        findsNothing,
-      );
-      await tap(tester, find.byKey(const ValueKey('home-disposal-record-0')));
-      expect(find.byType(DisposalDetailPage), findsOneWidget);
-      await tap(tester, find.text('Reference details'));
-      expect(find.text('record-0'), findsOneWidget);
-      expect(disposals.createCount, 0);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('recent activity previews three and requests disposal history', (
+    tester,
+  ) async {
+    disposals.records = List.generate(
+      4,
+      (i) => SmartBinDisposal.fromMap({
+        ...disposalRow(now.subtract(Duration(days: i))),
+        'disposal_id': 'record-$i',
+        'item_type': 'computer_mouse',
+        'disposal_status': 'accepted',
+        'awarded_points': 100,
+        'reversed_points': 0,
+      }),
+    ).reversed.toList();
+    await open(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('home-disposal-record-0')),
+      180,
+    );
+    await tester.pumpAndSettle();
+    final newest = find.byKey(const ValueKey('home-disposal-record-0'));
+    Offset centerInCard(Finder finder) =>
+        tester.getCenter(find.descendant(of: newest, matching: finder));
+    expect(
+      centerInCard(find.byIcon(Icons.chevron_right)).dy,
+      closeTo(centerInCard(find.text('Computer mouse')).dy, .01),
+    );
+    expect(
+      centerInCard(find.text('+100 points')).dy,
+      closeTo(centerInCard(find.text(binCode)).dy, .01),
+    );
+    expect(
+      centerInCard(find.byType(StatusBadge)).dy,
+      closeTo(centerInCard(find.byIcon(Icons.schedule_outlined)).dy, .01),
+    );
+    expect(
+      find.byKey(const ValueKey('home-disposal-record-0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('home-disposal-record-2')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('home-disposal-record-3')), findsNothing);
+    await tap(tester, find.text('View more'));
+    expect(destinations, [2]);
+    expect(find.byKey(const ValueKey('home-disposal-record-3')), findsNothing);
+    await tap(tester, find.byKey(const ValueKey('home-disposal-record-0')));
+    expect(find.byType(DisposalDetailPage), findsOneWidget);
+    await tap(tester, find.text('Reference details'));
+    expect(find.text('record-0'), findsOneWidget);
+    expect(disposals.createCount, 0);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'failed reads never become a fake zero balance or empty successful history',
@@ -487,7 +564,8 @@ void main() {
       expect(find.text('Disposal history is unavailable.'), findsOneWidget);
       rewards.failure = null;
       disposals.loadError = null;
-      await tap(tester, find.byTooltip('Refresh home'), delta: -180);
+      await pullToRefresh(tester);
+      await tester.pumpAndSettle();
       expect(find.text('137 points'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('No disposal records yet.'),
@@ -504,9 +582,11 @@ void main() {
   ) async {
     rewards.pending = Completer<RewardAccount>();
     await open(tester, settle: false);
-    final refresh = find.byTooltip('Refresh home');
     final card = find
-        .ancestor(of: refresh, matching: find.byType(SurfaceCard))
+        .ancestor(
+          of: find.text('Available points'),
+          matching: find.byType(SurfaceCard),
+        )
         .first;
     final spinner = find.descendant(
       of: card,
@@ -531,8 +611,7 @@ void main() {
       await open(tester);
       disposals.loading = Completer<DisposalSnapshot>();
       rewards.pending = Completer<RewardAccount>();
-      await tester.tap(find.byTooltip('Refresh home'));
-      await tester.pump();
+      await pullToRefresh(tester);
       expect(find.text('137 points'), findsOneWidget);
       expect(find.byKey(ValueKey('home-disposal-$disposalId')), findsOneWidget);
       rewards.pending!.complete(RewardAccount.fromMap(walletRow(points: 250)));
@@ -596,9 +675,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Unavailable'), findsOneWidget);
       expect(find.text('40%'), findsNothing);
-      expect(find.text('Fill reading unavailable'), findsOneWidget);
+      expect(find.text('Fill level'), findsNothing);
+      expect(find.text('Fill reading unavailable'), findsNothing);
       disposals.items = [];
-      await tap(tester, find.byTooltip('Refresh home'), delta: -180);
+      await pullToRefresh(tester);
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('No Smart Bins registered yet.'),
         160,
@@ -622,6 +703,17 @@ void main() {
         dark: true,
         scale: 1.5,
         name: 'Alice Long Customer Name',
+      );
+      final redeem = find.byKey(const ValueKey('home-redeem-rewards'));
+      final wallet = find.widgetWithText(TextButton, 'View wallet');
+      await tester.scrollUntilVisible(wallet, 160);
+      expect(
+        tester.getTopLeft(redeem).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(wallet).dy),
+      );
+      expect(
+        tester.getCenter(redeem).dx,
+        greaterThan(tester.getCenter(wallet).dx),
       );
       final sharedCard = find.byType(SmartBinLocationCard);
       await tap(tester, sharedCard);

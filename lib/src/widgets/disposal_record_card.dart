@@ -5,13 +5,8 @@ import '../services/smart_bin_disposal_store.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
 
-String disposalItemTitle(SmartBinDisposal record) => switch (record.itemType) {
-  'usb_cable' => 'USB cable',
-  'wired_earphones' => 'Wired earphones',
-  'phone_charger' => 'Phone charger',
-  'computer_mouse' => 'Computer mouse',
-  _ => record.itemLabel,
-};
+String disposalItemTitle(SmartBinDisposal record) =>
+    disposalItemTypeTitle(record.itemType);
 
 Color disposalStatusColor(SmartBinDisposal record) =>
     switch (record.disposalStatus) {
@@ -20,6 +15,16 @@ Color disposalStatusColor(SmartBinDisposal record) =>
       'pending' => AppColors.amber,
       _ => AppColors.blue,
     };
+
+String _rewardPointsLabel(SmartBinDisposal record) {
+  final awarded = record.rewardPointsAwarded;
+  final reversed = record.rewardPointsReversed;
+  if (awarded == null || reversed == null) return 'Points unavailable';
+  if (reversed > 0) return '${awarded - reversed} points ($reversed reversed)';
+  if (awarded > 0) return '+$awarded ${awarded == 1 ? 'point' : 'points'}';
+  if (record.disposalStatus == 'pending') return 'Points pending verification';
+  return 'No points awarded';
+}
 
 class DisposalDemoLabel extends StatelessWidget {
   const DisposalDemoLabel({super.key});
@@ -50,69 +55,100 @@ class DisposalHistoryCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => SurfaceCard(
-    padding: const EdgeInsets.all(18),
-    onTap: onTap,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            _ItemIcon(record: record),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    disposalItemTitle(record),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final detailStyle = TextStyle(fontSize: 12, color: colors.muted);
+    final hasPoints =
+        (record.rewardPointsAwarded ?? 0) > (record.rewardPointsReversed ?? 0);
+    return SurfaceCard(
+      padding: const EdgeInsets.all(18),
+      onTap: onTap,
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _ItemIcon(record: record),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            disposalItemTitle(record),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.chevron_right,
+                          color: colors.muted,
+                          size: 22,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    record.binCode,
-                    style: TextStyle(fontSize: 12, color: context.colors.muted),
-                  ),
-                ],
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Text(record.binCode, style: detailStyle),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 3,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 12),
+                            child: Text(
+                              _rewardPointsLabel(record),
+                              textAlign: TextAlign.end,
+                              style: detailStyle.copyWith(
+                                color: hasPoints ? colors.green : colors.muted,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Icon(Icons.chevron_right, color: context.colors.muted, size: 22),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (record.isDemo) const DisposalDemoLabel(),
-            StatusBadge(record.statusLabel, color: disposalStatusColor(record)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Icon(
-              Icons.schedule_outlined,
-              size: 15,
-              color: context.colors.muted,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                recordedAt,
-                style: TextStyle(fontSize: 12, color: context.colors.muted),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(Icons.schedule_outlined, size: 15, color: colors.muted),
+              const SizedBox(width: 6),
+              Expanded(flex: 5, child: Text(recordedAt, style: detailStyle)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 4,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    StatusBadge(
+                      record.statusLabel,
+                      color: disposalStatusColor(record),
+                    ),
+                    if (record.isDemo) const DisposalDemoLabel(),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class StationDisposalReceipt extends StatelessWidget {
@@ -131,7 +167,7 @@ class StationDisposalReceipt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rewarded = result.stage == StationStage.mouseRewarded;
+    final rewarded = (result.points ?? 0) > 0;
     final approvedCharger = result.stage == StationStage.reviewApproved;
     final rejected =
         result.stage == StationStage.mouseRejected ||
@@ -140,8 +176,6 @@ class StationDisposalReceipt extends StatelessWidget {
         ? (result.reviewNote?.trim().isNotEmpty == true
               ? result.reviewNote!
               : 'The administrator declined this disposal. No points were added.')
-        : approvedCharger
-        ? 'An administrator approved your charger disposal. No points are awarded for this item.'
         : rewarded
         ? switch (result.creditedBasis) {
             'admin_review' =>
@@ -152,6 +186,8 @@ class StationDisposalReceipt extends StatelessWidget {
               'Disposal complete. The bin confirmed the tray was empty and your points are in Rewards.',
             _ => 'Disposal complete. Your points are in Rewards.',
           }
+        : approvedCharger
+        ? 'An administrator approved your charger disposal. No points were added for this disposal.'
         : switch (result.pendingReason) {
             'tray_result_missing' =>
               'Your item photo has been sent to an administrator to review the missing tray result.',
@@ -304,10 +340,8 @@ class DisposalRecordDetails extends StatelessWidget {
     final tone = context.colors.tone(disposalStatusColor(record));
     final message = switch (record.disposalStatus) {
       'rejected' => 'This item was not accepted. No points were awarded.',
-      'accepted' =>
-        'This item was accepted. View Rewards for the points recorded in your wallet.',
-      'reviewed' =>
-        'This disposal has been reviewed. View Rewards for any points recorded.',
+      'accepted' => 'This item was accepted.',
+      'reviewed' => 'This disposal has been reviewed.',
       _ =>
         record.hardwareMouse
             ? 'Your mouse disposal is waiting for confirmation.'
@@ -347,6 +381,8 @@ class DisposalRecordDetails extends StatelessWidget {
           ),
           Divider(height: 32, color: context.colors.lineSoft),
           InfoRow(label: 'Smart Bin code', value: record.binCode),
+          const SizedBox(height: 16),
+          InfoRow(label: 'Reward points', value: _rewardPointsLabel(record)),
           const SizedBox(height: 16),
           InfoRow(label: 'Recorded', value: recordedAt),
           if (verifiedAt != null) ...[

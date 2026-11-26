@@ -1,5 +1,115 @@
 # Project 1 section 4.2.2 data contract
 
+## Automatic Smart Bin item recognition · applied 25 November 2026
+
+`smart_bin_auto_item_detection_20261125.sql` keeps the QR session, disposal,
+AI recognition and reward transaction fields in section 4.2.2. The added
+`qr_code_session.auto_detect_item` boolean distinguishes new automatic QR codes
+from legacy QR codes. The existing `declared_category` column keeps the previous
+customer selection for legacy QR codes. For an automatic QR, the server fills
+that column once from the latest validated capture when the deposit is queued.
+The disposal still stores the accepted type in `disposal_record.item_type`.
+Live verification matched all five installed function definitions to the tested
+migration and confirmed the new QR field.
+
+## Voucher titles in Reward History — applied 25 November 2026
+
+The existing reward transaction and redemption attributes are retained. The
+read-only reward history joins an authorised transaction to its own redemption
+and offer version to return the existing voucher title. Dart maps the optional
+projection to `RewardTransaction.voucherTitle`. No stored attributes or reward
+effects are added, and existing history filters and access rules are retained.
+Live verification confirmed the account ownership check and three linked redemptions.
+
+## Purchased items in Reward History — 25 November 2026
+
+The existing order-item and reward transaction attributes are retained. The
+reward history uses the original order item quantity and existing product
+snapshot name where available, with the listing name as a legacy fallback.
+`RewardTransaction.marketplaceItems` is a display projection, not a stored
+attribute. Existing order-item read policies and database objects are reused.
+
+## Disposed item in Reward History — 25 November 2026
+
+The existing disposal and reward transaction attributes remain intact. Reward
+History reads the existing disposal item type through the disposal table's row
+policies and maps it to optional `RewardTransaction.disposalItemType` for display.
+This derived value adds no database attribute and requires no SQL deployment.
+
+## Customer disposal reward display — applied 25 November 2026
+
+The original section 4.2.2 disposal, reward account and transaction mappings
+are retained. Customer history reads two derived ledger totals, awarded and
+reversed points, through a customer-owned read function. The Dart projection
+maps them to `rewardPointsAwarded` and `rewardPointsReversed`. Missing data is
+distinct from zero points. There are no added attributes, columns or awards.
+The owner approved the read function. Live verification confirmed its owner
+filter and that only the authenticated database role can execute it.
+
+## Disposal deadlines and hardware inspection — applied 25 November 2026
+
+The existing QR session, door/tray command, disposal and reward mappings remain
+intact. The disposal deadline and individual command expiries govern late result
+handling. The existing scheduled expiry records unsuccessful attempts using
+existing closure fields. Missing command results stay unknown in hardware history.
+An admin inspection confirmation is transient input. Existing transfer audit
+details can include the inspected timeout command IDs. No tables or columns are
+added and installation changes no existing business rows.
+The owner approved installation. Live read-only checks confirmed the deadline
+guards, the inspection-aware transfer function and the active expiry schedule.
+
+## Smart Bin session expiry schedule — applied 25 November 2026
+
+Checked the existing section 4.2.2 QR session and disposal mappings. The approved
+database job calls the existing `expire_smart_bin_sessions()` every minute, using
+the existing expiry, closure and failure fields. A consumed QR closed with
+`no_disposal_event` displays as an unsuccessful disposal attempt. There are no
+new business attributes, entity mappings, disposal rows or point awards. The
+existing missing-deposit notification can run when the job closes a session.
+
+## Immediate device reassignment — applied 25 November 2026
+
+The reassignment follow-up replaces the two-minute timer with an explicit stop
+confirmation passed to the admin function. The confirmation is temporary input,
+not a new stored attribute. Existing Smart Bin, QR, disposal and audit mappings,
+plus the controls for unfinished operations and assignment conflicts, stay intact.
+The owner approved the follow-up. Read-only checks confirmed the timer was removed
+and the station was still assigned to `SB-ABC-003` after installation.
+
+## Admin device reassignment — applied 25 November 2026
+
+Rechecked the original Smart Bin/location, QR/disposal and audit attributes in
+Project 1 section 4.2.2 against the existing mappings below. No original entity,
+field, mapping, table or column changes. The new admin projections reuse existing
+device `device_id`, `label`, `bin_code`, `last_seen_at`, existing intake capability
+and directory fields. Search, pagination and confirmation are transient UI state.
+
+`smart_bin_private.device.bin_code` denotes current assignment. A confirmed
+transfer updates that assignment, clears its last-contact/latest reading context
+while retaining its sequence, moves intake capability, marks both bins Unavailable
+and records old/new assignment in the existing audit log. Historical QR, disposal,
+collection and boot rows retain their original bin/device IDs. Credentials, point
+balances and demo exceptions are not transferred or exposed. There are no new
+persisted attributes. Two narrowly scoped admin RPCs enforce this operation;
+installation itself changed no records. The owner approved live installation,
+and read-only checks verified both functions and the existing station assignment.
+See [scope, workflow and validation](../docs/smart_bin_device_assignment_20261125.md).
+
+## Smart Bin deletion dependencies — applied 25 November 2026
+
+Checked the extracted Project 1 section 4.2.2 Smart Bin, QR/disposal and reward
+attributes against their existing mappings below. The approved correction only
+replaces `admin_delete_smart_bin(text,jsonb)`; no original attribute, entity,
+mapping, stored field, table, column or grant changes. Installation alters no
+existing records. A later admin-confirmed deletion of an unused bin may clean up
+only its existing notification checkpoint and clearance/intake configuration rows.
+Disposal, QR, device and collection history remain protected. No new persisted
+attribute, business record, balance change or Edge Function is introduced.
+See [scope and validation](../docs/smart_bin_delete_dependencies_20261125.md).
+The owner separately approved the exact SQL file. Installation and read-only
+postchecks confirmed the reviewed body and unchanged execution grants; no bin
+deletion was performed. The selected bin and checkpoint remain present.
+
 ## Live navigation route progress — 24 November 2026
 
 `RoadGuidance.remainingSeconds`, `travelledPoints` and `remainingPoints` are
@@ -240,7 +350,7 @@ installed-body/permission/trigger checks passed. Before/after complete-row
 fingerprints confirmed unchanged rules, wallets, ledger entries, disposals,
 voucher offers and customer vouchers. No other migration was applied.
 
-## Automatic bin codes — local proposal, 21 November 2026
+## Automatic bin codes — applied 25 November 2026
 
 Rechecked section 4.2.2 `smart_bin.bin_code` (VARCHAR(50), unique, required) and
 the approved flattened directory mapping. All nine current public Smart Bin
@@ -249,7 +359,7 @@ renamed or reformatted. No public column, reward field or location attribute
 is added. Add bin omits the code input and obtains a permanent `SB-0001`-style code at Save; Edit keeps
 the existing code read-only. Location/date/status filtering is unchanged.
 
-`smart_bin_auto_code_20261121.sql` proposes one protected registration RPC and
+`smart_bin_auto_code_20261121.sql` installs one protected registration RPC and
 two private operational objects, reported here for the owner's review:
 
 | Object / attribute | Type | Purpose |
@@ -449,6 +559,14 @@ the evidence and result. Customer history uses the existing disposal record.
 The wallet uses one existing Smart Bin earn transaction keyed by disposal ID.
 The customer's station snapshot adds the recorded points, disposal ID and
 pending reason. No public table attributes change.
+
+## Phone charger disposal rewards · 25 November 2026
+
+`smart_bin_charger_rewards_20261125.sql` uses the existing Smart Bin disposal,
+recognition, reward rule, account and reward transaction attributes. A newly
+accepted physical charger disposal with a confirmed tray cycle can earn points
+from the active `phone_charger` rule. The existing ledger links the award to the
+disposal ID. Historical receipts and the administrator review path are unchanged.
 
 ## Physical phone charger disposal history · 24 November 2026
 

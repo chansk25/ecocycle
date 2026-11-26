@@ -252,13 +252,15 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     }
     _updateRoads();
     if (!_hasPickupPoint && _sort.isDistance) _sort = _Sort.defaultOrder;
-    if (old.requestedBinId != widget.requestedBinId ||
+    final newRequest =
+        old.requestedBinId != widget.requestedBinId ||
         old.requestVersion != widget.requestVersion ||
-        old.nearbyRequested != widget.nearbyRequested) {
+        old.nearbyRequested != widget.nearbyRequested;
+    if (newRequest) {
       _pendingBinId = widget.requestedBinId;
       _pendingNearby = widget.nearbyRequested;
     }
-    _consumeMapRequest();
+    _consumeMapRequest(newRequest: newRequest);
   }
 
   @override
@@ -473,17 +475,18 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
     _queueCamera();
   }
 
-  void _consumeMapRequest() {
+  void _consumeMapRequest({bool newRequest = false}) {
     if (_pendingNearby) {
-      // The profile map pin may arrive after the tab-navigation request.
-      if (!_hasPickupPoint) return;
+      final canSortByDistance = _hasPickupPoint;
+      // Reset filters on entry even if the profile pin arrives later.
+      if (!canSortByDistance && !newRequest) return;
       setState(() {
-        _pendingNearby = false;
+        _pendingNearby = !canSortByDistance;
         _pendingBinId = null;
         _search.clear();
         _query = '';
         _filter = _Filter.all;
-        _sort = _Sort.distanceNearest;
+        _sort = canSortByDistance ? _Sort.distanceNearest : _Sort.defaultOrder;
         _selectedId = null;
         _limit = 10;
         _focusVersion++;
@@ -703,17 +706,12 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                   : 'No matching bins on the map.',
             ),
           ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
         const Text(
           'Smart Bin locations',
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Search and filters update both the map and this list.',
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         TextField(
           controller: _search,
           decoration: InputDecoration(
@@ -729,7 +727,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           ),
           onChanged: _changeSearch,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -770,24 +768,31 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             ),
           ],
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: _showFillLevelGuide,
-            icon: const Icon(Icons.info_outline, size: 18),
-            label: const Text('Fill-level guide'),
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (_error == null || _bins.isNotEmpty)
+              Expanded(
+                child: Text(
+                  'Showing ${matches.take(_limit).length} of ${matches.length} bins',
+                  style: TextStyle(color: context.colors.muted, fontSize: 12),
+                ),
+              ),
+            Flexible(
+              child: TextButton.icon(
+                onPressed: _showFillLevelGuide,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                icon: const Icon(Icons.info_outline, size: 16),
+                label: const Text('Fill-level guide', textAlign: TextAlign.end),
+              ),
+            ),
+          ],
         ),
-        Text(
-          widget.pickupPoint == null
-              ? 'Save a map location in your profile home address to see distances.'
-              : 'Driving distances from your saved home address.',
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 8),
-        if (_error == null || _bins.isNotEmpty)
+        if (widget.pickupPoint == null)
           Text(
-            'Showing ${matches.take(_limit).length} of ${matches.length} bins',
+            'Save a map location in your profile home address to see distances.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         if (matches.isEmpty && _bins.isNotEmpty)
@@ -795,7 +800,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             onPressed: () => _clear(all: true),
             child: const Text('Clear search and filters'),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
         for (final bin in matches.take(_limit))
           Padding(
             key: ValueKey('bin-result-${bin.id}'),
@@ -816,6 +821,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                 child: SmartBinLocationCard(
                   onTap: () => _select(bin, scrollToMap: true),
                   bin: bin,
+                  compact: true,
                   showDistance: true,
                   distanceKm: _roads.values[bin.id],
                   distanceMessage: !_hasPickupPoint

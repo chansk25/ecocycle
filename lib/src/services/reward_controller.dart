@@ -94,6 +94,28 @@ class RewardController extends ChangeNotifier {
       );
       final showNewActivity =
           preservePages && (newActivityAvailable || historyChanged);
+      final itemDetailsChanged =
+          !preservePages &&
+          !listEquals(
+            transactions
+                .map(
+                  (t) => (
+                    t.disposalItemType,
+                    t.marketplaceItems.join('\n'),
+                    t.voucherTitle,
+                  ),
+                )
+                .toList(),
+            history.rows
+                .map(
+                  (t) => (
+                    t.disposalItemType,
+                    t.marketplaceItems.join('\n'),
+                    t.voucherTitle,
+                  ),
+                )
+                .toList(),
+          );
       final changed =
           !listEquals(account?.pendingPurchases, wallet.pendingPurchases) ||
           account?.totalPoints != wallet.totalPoints ||
@@ -102,6 +124,7 @@ class RewardController extends ChangeNotifier {
           account?.tierLevel != wallet.tierLevel ||
           account?.updatedAt != wallet.updatedAt ||
           error != null ||
+          itemDetailsChanged ||
           showNewActivity != newActivityAvailable ||
           (!preservePages && (historyChanged || hasMore != history.hasMore));
       account = wallet;

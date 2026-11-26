@@ -76,6 +76,10 @@ void main() {
           (i) => SmartBinDisposal.fromMap({
             ...disposalRow(store.time.subtract(Duration(minutes: i))),
             'disposal_id': 'record-$i',
+            'item_type': i == 0 ? 'usb_cable' : 'phone_charger',
+            'disposal_status': 'accepted',
+            'awarded_points': i == 0 ? 20 : 0,
+            'reversed_points': 0,
           }),
         );
         await open(
@@ -90,6 +94,8 @@ void main() {
         );
         final cards = find.byType(DisposalHistoryCard);
         expect(cards, findsNWidgets(3));
+        expect(find.text('+20 points'), findsOneWidget);
+        expect(find.text('No points awarded'), findsWidgets);
         expect(find.byKey(const ValueKey('record-2')), findsOneWidget);
         expect(find.byKey(const ValueKey('record-3')), findsNothing);
         for (final label in ['View all', 'Show less']) {
@@ -107,18 +113,6 @@ void main() {
     );
   }
 
-  Future<void> chooseItem(
-    WidgetTester tester,
-    DisposalItemCategory category,
-  ) async {
-    final chip = find.widgetWithText(ChoiceChip, category.label);
-    if (chip.evaluate().isEmpty) await tester.scrollUntilVisible(chip, 180);
-    await Scrollable.ensureVisible(tester.element(chip), alignment: .5);
-    await tester.pumpAndSettle();
-    await tester.tap(chip);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> selectBin(WidgetTester tester) async {
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
@@ -126,12 +120,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> selectAndCreate(
-    WidgetTester tester, {
-    DisposalItemCategory category = DisposalItemCategory.mouse,
-  }) async {
+  Future<void> selectAndCreate(WidgetTester tester) async {
     await selectBin(tester);
-    await chooseItem(tester, category);
     await tester.scrollUntilVisible(
       find.text('Generate QR').hitTestable(),
       160,
@@ -289,14 +279,14 @@ void main() {
   }
 
   testWidgets(
-    'green door opens once, rescans after adjustment and ties tray to current photo',
+    'automatic scan recognizes an item and ties the tray to the current photo',
     (tester) async {
       tester.view.physicalSize = const Size(720, 2200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       store.session = DisposalQrSession.fromMap(
-        sessionRow(store.time, status: 'used'),
+        sessionRow(store.time, status: 'used', category: null),
       );
       store.station = const DisposalStationState(
         StationStage.intakeOpening,
@@ -331,24 +321,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(adjust), findsNothing);
       await report(StationStage.itemUncertain, captureId: 'one');
+      expect(find.text('No supported item recognized'), findsOneWidget);
+      expect(
+        find.textContaining('Place one supported item in the centre'),
+        findsOneWidget,
+      );
+      expect(find.text(adjust), findsOneWidget);
+      expect(find.text('Deposit item'), findsNothing);
       expect(find.text('Retake photo'), findsOneWidget);
       await tester.tap(find.text('Retake photo'));
       await tester.pumpAndSettle();
       await report(StationStage.itemMatched, captureId: 'two', matched: true);
-      expect(find.text('Open tray'), findsOneWidget);
+      expect(find.text('Item recognized'), findsOneWidget);
+      expect(find.textContaining('Computer mouse recognized'), findsOneWidget);
+      expect(find.text('Deposit item'), findsOneWidget);
       await tester.tap(find.text(adjust));
       await tester.pumpAndSettle();
       expect(
         find.bySemanticsLabel('Item photographed on the bin tray'),
         findsNothing,
       );
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       await report(StationStage.intakeOpen);
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       await tester.tap(find.text('Close door & scan'));
       await tester.pumpAndSettle();
       await report(StationStage.itemMatched, captureId: 'three', matched: true);
-      await tester.tap(find.text('Open tray'));
+      await tester.tap(find.text('Deposit item'));
       await tester.pumpAndSettle();
       expect(store.stationActions.map((a) => a.kind), [
         'capture',
@@ -410,7 +409,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.text('End this attempt'), findsOneWidget);
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       store.station = const DisposalStationState(
         StationStage.intakeEnded,
         intakeEnabled: true,
@@ -451,7 +450,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Close door & scan'), findsNothing);
     expect(find.text('Retake photo'), findsNothing);
-    expect(find.text('Open tray'), findsNothing);
+    expect(find.text('Deposit item'), findsNothing);
     expect(find.text('End this attempt'), findsOneWidget);
     expect(store.stationActions.map((a) => a.kind), ['open_intake']);
     await tester.pumpWidget(const SizedBox());
@@ -474,7 +473,7 @@ void main() {
       store.events.add(null);
       await tester.pumpAndSettle();
       const capture = 'Take item photo';
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       final pending = store.pendingStationAction =
           Completer<DisposalStationState>();
       await tester.tap(find.text(capture));
@@ -504,7 +503,8 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.textContaining('identified phone charger'), findsOneWidget);
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Item doesn’t match your selection'), findsOneWidget);
+      expect(find.text('Deposit item'), findsNothing);
       await tester.tap(find.text('Retake photo'));
       await tester.pumpAndSettle();
       expect(
@@ -518,7 +518,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       expect(find.text('Retake photo'), findsOneWidget);
       // A later capture from another client can arrive while this screen is
       // polling without photo bytes. The old preview must not enable the tray.
@@ -530,7 +530,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(
@@ -539,7 +539,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       expect(store.stationReads.last.photo, isFalse);
-      await tester.tap(find.text('Open tray'));
+      await tester.tap(find.text('Deposit item'));
       await tester.pumpAndSettle();
       expect(store.stationActions.map((a) => a.kind), [
         'capture',
@@ -547,7 +547,7 @@ void main() {
         'open_tray',
       ]);
       expect(store.stationActions.map((a) => a.request).toSet(), hasLength(3));
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       store.station = DisposalStationState(
         StationStage.trayOpened,
         photo: photo,
@@ -562,7 +562,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.text('Dispose another item'), findsOneWidget);
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -600,7 +600,7 @@ void main() {
       expect(find.text('+100 points'), findsOneWidget);
       expect(find.textContaining('tray completed its cycle'), findsOneWidget);
       expect(find.textContaining('confirmed the tray was empty'), findsNothing);
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       expect(store.stationReads.last.photo, isFalse);
       final receiptReadCount = store.stationReads.length;
       await tester.pumpWidget(const SizedBox());
@@ -912,7 +912,7 @@ void main() {
       expect(find.text('Pending confirmation'), findsOneWidget);
       expect(find.textContaining('still saw an object'), findsOneWidget);
       expect(find.textContaining('+100'), findsNothing);
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       expect(store.stationActions, isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1029,7 +1029,7 @@ void main() {
       await tester.scrollUntilVisible(button.hitTestable(), 120);
       await tester.pumpAndSettle();
       expect(find.text('End this attempt'), findsNothing);
-      expect(find.text('Open tray'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(store.submittedReviews, [sessionId]);
@@ -1064,8 +1064,8 @@ void main() {
       );
       await open(tester);
       final tile = find.text('Tray result missing');
-      await tester.scrollUntilVisible(tile, 180);
-      await tester.ensureVisible(tile);
+      await tester.scrollUntilVisible(tile.hitTestable(), 180);
+      await tester.pumpAndSettle();
       await tester.tap(tile);
       await tester.pumpAndSettle();
       final button = find.text('Submit for admin review');
@@ -1202,9 +1202,9 @@ void main() {
               find.widgetWithText(FilledButton, 'Generate QR'),
             )
             .onPressed,
-        isNull,
+        isNotNull,
       );
-      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      expect(find.byType(ChoiceChip), findsNothing);
       expect(store.records, isEmpty);
       expect(find.byType(QrCodeView), findsNothing);
       expect(tester.takeException(), isNull);
@@ -1239,64 +1239,52 @@ void main() {
   );
 
   testWidgets(
-    'a customer can change the draft, but the issued QR keeps the chosen item',
+    'an automatic QR requires only a bin and can be cancelled after reopening',
     (tester) async {
       await open(tester, requestedBinId: binCode);
-      await chooseItem(tester, DisposalItemCategory.mouse);
-      await chooseItem(tester, DisposalItemCategory.charger);
       final generate = find.widgetWithText(FilledButton, 'Generate QR');
-      await tester.ensureVisible(generate);
+      await tester.scrollUntilVisible(generate.hitTestable(), 160);
       await tester.pumpAndSettle();
       await tester.tap(generate);
       await tester.pumpAndSettle();
-      expect(store.issuedCategories, [DisposalItemCategory.charger]);
-      expect(find.text('Item for this QR: Phone charger'), findsOneWidget);
+      expect(store.createCount, 1);
+      expect(store.session?.declaredCategory, isNull);
       expect(find.byType(ChoiceChip), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await open(tester);
-      await tester.scrollUntilVisible(
-        find.text('Item for this QR: Phone charger'),
-        160,
-      );
-      expect(find.text('Item for this QR: Phone charger'), findsOneWidget);
+      expect(store.session?.declaredCategory, isNull);
       expect(find.byType(ChoiceChip), findsNothing);
       expect(find.byType(QrCodeView), findsNothing);
       final cancel = find.widgetWithText(OutlinedButton, 'Cancel QR');
-      await tester.ensureVisible(cancel);
+      await tester.scrollUntilVisible(cancel.hitTestable(), 160);
       await tester.pumpAndSettle();
       await tester.tap(cancel);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Confirm cancellation'));
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(generate).onPressed, isNull);
-      await chooseItem(tester, DisposalItemCategory.mouse);
-      expect(tester.widget<FilledButton>(generate).onPressed, isNotNull);
-      expect(store.issuedCategories, [DisposalItemCategory.charger]);
+      expect(store.cancelCount, 1);
+      expect(store.createCount, 1);
     },
   );
 
-  testWidgets(
-    'an older QR without a category needs a choice to issue its replacement',
-    (tester) async {
-      store.session = DisposalQrSession.fromMap(
-        sessionRow(store.time, category: null),
-      );
-      await open(tester);
-      final refresh = find.widgetWithText(FilledButton, 'Refresh QR');
-      await tester.scrollUntilVisible(refresh, 160);
-      expect(tester.widget<FilledButton>(refresh).onPressed, isNull);
-      expect(find.text('Item for replacement QR'), findsOneWidget);
-      await chooseItem(tester, DisposalItemCategory.charger);
-      await tester.ensureVisible(refresh);
-      await tester.pumpAndSettle();
-      await tester.tap(refresh);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Confirm refresh'));
-      await tester.pumpAndSettle();
-      expect(store.issuedCategories, [DisposalItemCategory.charger]);
-      expect(find.text('Item for this QR: Phone charger'), findsOneWidget);
-    },
-  );
+  testWidgets('a QR can be refreshed without choosing an item', (tester) async {
+    store.session = DisposalQrSession.fromMap(
+      sessionRow(store.time, category: null),
+    );
+    await open(tester);
+    final refresh = find.widgetWithText(FilledButton, 'Refresh QR');
+    await tester.scrollUntilVisible(refresh, 160);
+    expect(tester.widget<FilledButton>(refresh).onPressed, isNotNull);
+    expect(find.byType(ChoiceChip), findsNothing);
+    await tester.ensureVisible(refresh);
+    await tester.pumpAndSettle();
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm refresh'));
+    await tester.pumpAndSettle();
+    expect(store.createCount, 1);
+    expect(store.session?.declaredCategory, isNull);
+  });
 
   testWidgets('disposal guidance actions share the selector leading edge', (
     tester,
@@ -1468,10 +1456,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.createCount, 2);
       expect(store.cancelCount, 0);
-      expect(store.issuedCategories, [
-        DisposalItemCategory.mouse,
-        DisposalItemCategory.mouse,
-      ]);
     },
   );
   testWidgets('QR confirmation cannot act on a changed session', (
@@ -1703,6 +1687,9 @@ void main() {
   testWidgets(
     'pending history opens authenticated details and clears on logout',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 900);
+      addTearDown(tester.view.reset);
       store.session = DisposalQrSession.fromMap(
         sessionRow(store.time, status: 'used'),
       );
@@ -1767,7 +1754,6 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
         await tester.pumpAndSettle();
-        await chooseItem(tester, DisposalItemCategory.mouse);
         await tester.scrollUntilVisible(
           find.text('Generate QR').hitTestable(),
           150,

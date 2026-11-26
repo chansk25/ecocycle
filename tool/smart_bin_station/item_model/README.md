@@ -27,11 +27,23 @@ between real and catalogue sources. No installed-tray photos were available
 for calibration. The softmax confidence is an operating score, not an
 empirically guaranteed probability.
 
+The current station configuration requires a score of at least 0.80 for both
+classes. The image-to-text cosine floors are 0.24 for mice and 0.26 for chargers.
+
+With an installed empty-tray calibration, a full-frame result below the
+acceptance gates can trigger one focused retry. The full frame must already
+favor a supported class with a score of at least 0.50. The station uses the
+empty reference to locate one isolated object and crops the original JPEG
+pixels with padding. The crop must independently pass the existing score and
+cosine gates for the same class. The original photo stays attached to the
+disposal, and this retry does not change the post-return empty-tray check.
+Validate the installed camera with items at the center and all four sides,
+plus empty and unsupported-item frames, before relying on field accuracy.
+
 ## Evaluation before independent field testing
 
-The frozen rule requires a mouse score of at least 0.85 or a charger score
-of at least 0.80. The image-to-text cosine floors are 0.24 and 0.26
-respectively. The selected combination uses 75% supervised logits and 25%
+The evaluation below used a mouse score floor of 0.85 and a charger score floor
+of 0.80. The selected combination uses 75% supervised logits and 25%
 scaled semantic logits. The model does not need to retain training-image
 embeddings for inference.
 

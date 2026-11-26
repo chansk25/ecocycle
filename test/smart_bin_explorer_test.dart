@@ -325,10 +325,13 @@ void main() {
   );
 
   testWidgets(
-    'View bins waits for a valid profile pin without inventing distances',
+    'View all bins clears filters before a profile pin is available',
     (tester) async {
       Stream<List<SmartBinRecord>> source() => updates.stream;
       final bins = [bin(1), bin(3), bin(5)];
+      await open(tester, bins, source: source);
+      await search(tester, 'hall 1');
+      expect(shown(tester), ['1']);
       await open(
         tester,
         bins,
@@ -685,6 +688,11 @@ void main() {
     (tester) async {
       await open(tester, [bin(1), bin(2), bin(3)]);
       expect(find.text('View on map'), findsNothing);
+      final listCard = find.descendant(
+        of: find.byKey(const ValueKey('bin-result-2')),
+        matching: find.byType(SmartBinLocationCard),
+      );
+      expect(tester.widget<SmartBinLocationCard>(listCard).compact, isTrue);
       await tap(tester, find.byKey(const ValueKey('bin-result-2')));
       centredOn(tester, bin(2));
       expect(map(tester).selectedPinIndex, 1);

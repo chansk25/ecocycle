@@ -8,6 +8,7 @@ import 'order_detail_page.dart';
 import '../../services/marketplace_store.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/reward_data.dart';
+import '../../models/smart_bin_disposal_data.dart' show disposalItemTypeTitle;
 import '../../services/reward_controller.dart';
 import '../../services/reward_store.dart';
 import '../../services/reward_voucher_store.dart';
@@ -365,13 +366,43 @@ class RewardTransactionCard extends StatelessWidget {
     required this.transaction,
     required this.store,
     this.compact = false,
+    this.showAdminDetails = false,
   });
   final bool compact;
+  final bool showAdminDetails;
   final RewardTransaction transaction;
   final RewardStore store;
   @override
   Widget build(BuildContext context) {
     final t = transaction;
+    final source = rewardSourceLabel(t.sourceType);
+    final itemType = t.disposalItemType?.trim();
+    final item =
+        !showAdminDetails &&
+            t.sourceType == 'smart_bin_disposal' &&
+            itemType != null &&
+            itemType.isNotEmpty &&
+            itemType != 'unclassified'
+        ? disposalItemTypeTitle(itemType)
+        : null;
+    final marketplaceOrder =
+        !showAdminDetails && t.sourceType == 'marketplace_order';
+    final purchaseItems = marketplaceOrder
+        ? t.marketplaceItems
+        : const <String>[];
+    final purchaseRef = marketplaceOrder && t.sourceId != null
+        ? orderRef(t.sourceId!)
+        : null;
+    final purchaseSummary = switch (purchaseItems.length) {
+      0 => purchaseRef,
+      1 => purchaseItems.first,
+      final count => '${purchaseItems.first} +${count - 1} more',
+    };
+    final title = t.activityLabel;
+    final voucherTitle =
+        !showAdminDetails && t.sourceType == 'reward_redemption'
+        ? t.voucherTitle
+        : null;
     final owner = store.userId;
     void openTransaction() {
       showEcoDialog<void>(
@@ -388,11 +419,19 @@ class RewardTransactionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(t.activityLabel),
-                  if (t.activityLabel != rewardSourceLabel(t.sourceType))
+                  if (t.activityLabel != source)
+                    InfoRow(label: 'Source', value: source),
+                  if (item != null)
+                    InfoRow(label: 'Item disposed', value: item),
+                  if (purchaseItems.isNotEmpty)
                     InfoRow(
-                      label: 'Source',
-                      value: rewardSourceLabel(t.sourceType),
+                      label: 'Items purchased',
+                      value: purchaseItems.join('\n'),
                     ),
+                  if (purchaseRef != null)
+                    InfoRow(label: 'Order', value: purchaseRef),
+                  if (voucherTitle != null)
+                    InfoRow(label: 'Voucher', value: voucherTitle),
                   const SizedBox(height: 12),
                   InfoRow(
                     label: 'Points',
@@ -402,25 +441,27 @@ class RewardTransactionCard extends StatelessWidget {
                     label: 'Balance afterwards',
                     value: '${t.balanceAfter} points',
                   ),
-                  InfoRow(label: 'Type', value: t.transactionType),
                   InfoRow(label: 'Recorded', value: formatDayTime(t.createdAt)),
-                  const SizedBox(height: 12),
-                  InfoRow(
-                    label: 'Reference',
-                    value: t.rewardTransactionId,
-                    selectable: true,
-                  ),
-                  if (t.sourceType == 'smart_bin_disposal' &&
-                      t.sourceId != null)
+                  if (showAdminDetails) ...[
+                    InfoRow(label: 'Type', value: t.transactionType),
+                    const SizedBox(height: 12),
                     InfoRow(
-                      label: 'Disposal ID',
-                      value: t.sourceId!,
+                      label: 'Reference',
+                      value: t.rewardTransactionId,
                       selectable: true,
                     ),
-                  if (t.reversesTransactionId != null)
-                    const Text(
-                      'This transaction reverses an earlier movement.',
-                    ),
+                    if (t.sourceType == 'smart_bin_disposal' &&
+                        t.sourceId != null)
+                      InfoRow(
+                        label: 'Disposal ID',
+                        value: t.sourceId!,
+                        selectable: true,
+                      ),
+                    if (t.reversesTransactionId != null)
+                      const Text(
+                        'This transaction reverses an earlier movement.',
+                      ),
+                  ],
                   if (t.reason != null)
                     InfoRow(label: 'Reason', value: t.reason!),
                 ],
@@ -448,14 +489,13 @@ class RewardTransactionCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                t.activityLabel,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
               Text(
                 [
-                  if (t.activityLabel != rewardSourceLabel(t.sourceType))
-                    rewardSourceLabel(t.sourceType),
+                  if (title != source) source,
+                  if (item != null) item,
+                  if (purchaseSummary != null) purchaseSummary,
+                  if (voucherTitle != null) voucherTitle,
                   formatDayTime(t.createdAt),
                 ].join(' · '),
                 style: TextStyle(color: context.colors.muted, fontSize: 12),
@@ -556,7 +596,7 @@ class _WalletSummary extends StatelessWidget {
     final initials = words.map((w) => w.substring(0, 1).toUpperCase()).join();
     final earnedExplanation = account.lifetimeEarnedPoints == null
         ? 'This total is not available from the reward service yet.'
-        : 'Lifetime verified earnings, after reversals. Redeeming points does not reduce this total. Opening balances and adjustments are excluded.';
+        : 'Lifetime verified earnings, after reversals. Redeeming points does not reduce this total.';
     final balance = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -569,7 +609,7 @@ class _WalletSummary extends StatelessWidget {
             fontSize: 30,
             height: 1.1,
             fontWeight: FontWeight.w800,
-            color: context.colors.green,
+            color: context.colors.greenDeep,
           ),
         ),
       ),
@@ -677,9 +717,11 @@ class _WalletSummary extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: context.colors.field,
+              color: context.colors.greenSoft,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: context.colors.lineSoft),
+              border: Border.all(
+                color: context.colors.green.withValues(alpha: .30),
+              ),
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -689,7 +731,7 @@ class _WalletSummary extends StatelessWidget {
                     Text(
                       'Available points',
                       style: TextStyle(
-                        color: context.colors.muted,
+                        color: context.colors.greenDeep,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
@@ -697,7 +739,19 @@ class _WalletSummary extends StatelessWidget {
                     const SizedBox(height: 5),
                     Row(
                       children: [
-                        Expanded(child: balance),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.colors.panel,
+                              borderRadius: BorderRadius.circular(AppRadii.sm),
+                            ),
+                            child: balance,
+                          ),
+                        ),
                         const SizedBox(width: 12),
                         ConstrainedBox(
                           constraints: BoxConstraints(
@@ -841,7 +895,6 @@ class _TierDetailsDialog extends StatelessWidget {
             const SizedBox(height: 6),
             const Text(
               'Verified eligible activity earnings count towards your level. '
-              'Opening balances and manual balance adjustments do not count. '
               'Earn through accepted Smart Bin disposals and eligible Marketplace purchases. '
               'Purchase points become available after the seven-day return window.',
             ),

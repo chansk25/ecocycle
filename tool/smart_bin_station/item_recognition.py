@@ -44,7 +44,7 @@ class ClipFeatures:
         )
 
     def extract(self, bgr):
-        # Retain items at the edge of the tray. Reflected borders avoid a hard
+        # Retain items at the edge of the tray. Replicated borders avoid a hard
         # black frame on the 4:3 webcam. No bounding boxes or QR are needed.
         h, w = bgr.shape[:2]
         scale = 224 / max(h, w)
@@ -99,7 +99,7 @@ def neighbor_scores(features, head):
 
 
 class ItemRecognizer:
-    def __init__(self, directory=MODEL_DIR):
+    def __init__(self, directory=MODEL_DIR, *, focus_item=None):
         directory = Path(directory)
         m = json.loads((directory / "metadata.json").read_text(encoding="utf8"))
         if m["version"] != VERSION or tuple(m["labels"]) != LABELS:
@@ -110,6 +110,7 @@ class ItemRecognizer:
         with np.load(path, allow_pickle=False) as data:
             self.head = {key: data[key] for key in data.files}
         self.metadata = m
+        self.focus_item = focus_item
 
     def predict_jpeg(self, photo_bytes):
         if (
@@ -124,6 +125,22 @@ class ItemRecognizer:
         result = {"model_version": VERSION, "label": "unknown", "confidence": 0.0}
         if min(bgr.shape[:2]) < 64 or cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).std() < 7:
             return result
+        idx, confidence, accepted = self._score(bgr)
+        if idx is None:
+            return result
+        label = LABELS[idx]
+        result["confidence"] = confidence
+        if accepted:
+            result["label"] = label
+        elif idx < 2 and confidence >= 0.5 and self.focus_item is not None:
+            focused = self.focus_item(bgr)
+            if focused is not None:
+                second_idx, second_confidence, second_accepted = self._score(focused)
+                if second_accepted and second_idx == idx:
+                    result.update(label=label, confidence=second_confidence)
+        return result
+
+    def _score(self, bgr):
         f = self.features.extract(bgr)
         h = self.head
         semantic = semantic_scores(f, h["texts"], h["concept_labels"])
@@ -134,14 +151,12 @@ class ItemRecognizer:
             scores += beta * 45 * neighbor_scores(f, h)
         p = probabilities(scores)
         if not np.isfinite(p).all():
-            return result
+            return None, 0.0, False
         idx = int(p.argmax())
         label = LABELS[idx]
-        result["confidence"] = float(p[idx])
-        if (
+        accepted = (
             idx < 2
             and p[idx] >= self.metadata["minimum_probability"][label]
             and semantic[idx] >= self.metadata["minimum_semantic"][label]
-        ):
-            result["label"] = label
-        return result
+        )
+        return idx, float(p[idx]), accepted

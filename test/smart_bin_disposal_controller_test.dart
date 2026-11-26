@@ -27,7 +27,6 @@ void main() {
     controller.start();
     await tester.pump();
     controller.selectBin(binCode);
-    controller.selectCategory(DisposalItemCategory.mouse);
   }
 
   testWidgets(
@@ -102,8 +101,6 @@ void main() {
         expect(controller.canCancel, false);
         expect(store.createCount, 0);
         controller.selectBin(binCode);
-        expect(controller.canCreate, false);
-        controller.selectCategory(DisposalItemCategory.mouse);
         expect(controller.canCreate, true);
       },
     );
@@ -483,7 +480,9 @@ void main() {
       final initialSeconds = controller.countdown.value;
       clock = clock.add(const Duration(seconds: 10));
       // Simulate freshly decoded metadata, not identical model objects.
-      store.session = DisposalQrSession.fromMap(sessionRow(store.time));
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, category: null),
+      );
       await tester.pump(const Duration(seconds: 10));
       expect(controller.countdown.value, lessThan(initialSeconds));
       expect(controller.qrPayload, qrPayload);

@@ -140,7 +140,7 @@ Future<void> showSmartBinMapDetails(
   double? distanceKm,
   String distanceMessage = 'Route unavailable',
   Future<double?>? distanceFuture,
-  Future<SmartBinRecord?> Function()? reloadBin,
+  required Future<SmartBinRecord?> Function() reloadBin,
 }) => Navigator.of(context).push<void>(
   StaffAppearance.route<void>(
     context,
@@ -420,17 +420,136 @@ class SmartBinLocationCard extends StatelessWidget {
     required this.bin,
     this.distanceKm,
     this.showDistance = false,
+    this.compact = false,
     this.distanceMessage = 'Distance unavailable',
     this.onTap,
   });
   final SmartBinRecord bin;
   final double? distanceKm;
   final bool showDistance;
+  final bool compact;
   final String distanceMessage;
   final VoidCallback? onTap;
 
+  Widget _buildCompact(BuildContext context) {
+    final colors = context.colors;
+    final status = smartBinStatusLabel(bin.status);
+    final showFillLevel = status != 'Unavailable';
+    final address = bin.address.trim();
+    final detail = TextStyle(color: colors.muted, fontSize: 12);
+    final distance = Text(
+      distanceKm == null
+          ? distanceMessage
+          : '${formatSmartBinDistance(distanceKm!)} away',
+      textAlign: TextAlign.end,
+      style: detail.copyWith(fontWeight: FontWeight.w700),
+    );
+    return SurfaceCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: colors.greenSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.location_on_outlined,
+              size: 20,
+              color: colors.greenDeep,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        bin.locationName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (onTap != null) ...[
+                      const SizedBox(width: 8),
+                      Icon(Icons.chevron_right, size: 18, color: colors.muted),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: detail,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: StatusBadge(status, color: bin.color),
+                      ),
+                    ),
+                  ],
+                ),
+                if (showFillLevel) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Row(
+                          children: [
+                            Flexible(child: Text('Fill level', style: detail)),
+                            const SizedBox(width: 6),
+                            Text(
+                              '${bin.fillLevel}%',
+                              style: detail.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: colors.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (showDistance) ...[
+                        const SizedBox(width: 8),
+                        Expanded(flex: 2, child: distance),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  FillMeter(value: bin.fillRatio, color: bin.color, height: 5),
+                ] else if (showDistance) ...[
+                  const SizedBox(height: 12),
+                  distance,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (compact) return _buildCompact(context);
     const titleStyle = TextStyle(
       fontSize: 17,
       height: 1.3,

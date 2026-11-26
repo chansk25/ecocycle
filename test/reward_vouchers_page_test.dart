@@ -106,7 +106,22 @@ void main() {
         }),
       ];
       await open(tester, points: 285, tier: 'silver', earned: 500);
+      expect(find.byIcon(Icons.confirmation_number_outlined), findsOneWidget);
       await choose(tester);
+      final selectedOffer = tester.widget<OutlinedButton>(
+        find.ancestor(
+          of: find.text('RM5 Marketplace voucher'),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(
+        selectedOffer.style?.backgroundColor?.resolve({}),
+        AppPalette.light.greenSoft,
+      );
+      expect(
+        selectedOffer.style?.side?.resolve({})?.color,
+        AppPalette.light.green,
+      );
       expect(find.text('285 pts'), findsOneWidget);
       expect(find.text('300 pts'), findsOneWidget);
       expect(

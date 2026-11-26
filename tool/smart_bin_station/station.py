@@ -184,7 +184,7 @@ class Journal:
                        (success, photo, json.dumps(recognition, allow_nan=False) if recognition else None,
                         drop_outcome, cycle_confirmed, cid))
 
-    def capture_proof(self, sid, capture_id):
+    def capture_proof(self, sid, capture_id, detected_category=None):
         with self.connect() as db:
             # A tray command must name the most recent capture this worker saw in this session.
             row = db.execute("""SELECT c.id,c.phase,c.success,c.recognition,c.photo,s.declared_category
@@ -197,9 +197,11 @@ class Journal:
             return None
         result = json.loads(row["recognition"])
         label = result.get("label")
+        expected = row["declared_category"] or detected_category
         if (result.get("model_version") == "bin_item_v2" and
-                label in ("computer_mouse", "phone_charger") and label == row["declared_category"]):
-            return row
+                label in ("computer_mouse", "phone_charger") and label == expected and
+                (detected_category is None or label == detected_category)):
+            return dict(row, detected_category=label)
         return None
 
     def matched_capture(self, sid, capture_id):
@@ -400,9 +402,9 @@ class Station:
                 session = self.store.session(sid)
                 keep_light = bool(recognition and session and
                                   recognition["label"] in ("computer_mouse", "phone_charger") and
-                                  recognition["label"] == session["declared_category"])
+                                  session["declared_category"] in (None, recognition["label"]))
             else:
-                proof = self.store.capture_proof(sid, job.get("capture_id"))
+                proof = self.store.capture_proof(sid, job.get("capture_id"), job.get("detected_category"))
                 if proof is None:
                     raise HardwareError("Tray command has no matching local capture")
                 if not self.board.intake_closed_for(proof["id"]):
@@ -413,7 +415,7 @@ class Station:
                     raise HardwareError("Insufficient time for tray tip, five-second hold and home")
                 # Commit recovery intent BEFORE sending the physical command. A lost response
                 # or process crash can repeat a home request, never the tip request.
-                is_mouse = proof["declared_category"] == "computer_mouse"
+                is_mouse = proof["detected_category"] == "computer_mouse"
                 self.store.arm_tray(cid, proof["id"] if is_mouse else None)
                 if is_mouse:
                     drop_outcome = "uncertain"
@@ -880,13 +882,6 @@ def run(cfg, mode, store):
         preview_file = stop_file.with_name(stop_file.name + ".preview") if stop_file else None
         cams = Cameras(cfg["front"], cfg["inner"], stop, QR, preview_file=preview_file)
         threads.append(worker(cams.scan))
-        recognizer = None
-        try:
-            from item_recognition import ItemRecognizer
-            recognizer = ItemRecognizer()
-            LOG.info("Tray item recognition ready")
-        except Exception as exc:
-            LOG.error("Tray item recognition unavailable (%s); check model installation", type(exc).__name__)
         from tray_check import TrayCheck, reference_path
         tray_check = None
         try:
@@ -895,6 +890,14 @@ def run(cfg, mode, store):
         except (OSError, ValueError, KeyError) as exc:
             LOG.warning("Mouse photo verification requires empty-tray calibration (%s)",
                         type(exc).__name__)
+        recognizer = None
+        try:
+            from item_recognition import ItemRecognizer
+            focus_item = tray_check.focus_item if tray_check and tray_check.site == "installed" else None
+            recognizer = ItemRecognizer(focus_item=focus_item)
+            LOG.info("Tray item recognition ready%s", " with focused retry" if focus_item else "")
+        except Exception as exc:
+            LOG.error("Tray item recognition unavailable (%s); check model installation", type(exc).__name__)
         station = Station(store, api, board, cams, stop, stopping=stopping,
                           recognizer=recognizer, tray_check=tray_check)
         clearance = Clearance(store, api, board, stopping)

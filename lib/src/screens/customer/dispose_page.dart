@@ -29,12 +29,14 @@ class DisposePage extends StatefulWidget {
     this.store,
     this.requestedBinId,
     this.requestVersion = 0,
+    this.historyRequestVersion = 0,
     this.onViewRewards,
   });
   final bool active;
   final SmartBinDisposalStore? store;
   final String? requestedBinId;
   final int requestVersion;
+  final int historyRequestVersion;
   final VoidCallback? onViewRewards;
 
   @override
@@ -45,6 +47,7 @@ class _DisposePageState extends State<DisposePage>
     with WidgetsBindingObserver, RouteAware {
   SmartBinDisposalController? _controller;
   final _scroll = ScrollController(keepScrollOffset: false);
+  final _historyHeading = GlobalKey();
   RouteObserver<PageRoute<dynamic>>? _routeObserver;
   PageRoute<dynamic>? _route;
   bool _foreground = true;
@@ -125,6 +128,28 @@ class _DisposePageState extends State<DisposePage>
       _controller?.requestBin(widget.requestedBinId);
     }
     _syncActivity();
+    if (oldWidget.historyRequestVersion != widget.historyRequestVersion) {
+      final request = widget.historyRequestVersion;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _showHistory(request),
+      );
+    }
+  }
+
+  void _showHistory(int request) {
+    if (!mounted || !widget.active || request != widget.historyRequestVersion) {
+      return;
+    }
+    if (_historyHeading.currentContext case final heading?) {
+      Scrollable.ensureVisible(heading, alignment: .03);
+    } else if (_controller != null &&
+        _scroll.hasClients &&
+        _scroll.offset > 0) {
+      _scroll.jumpTo(0);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _showHistory(request),
+      );
+    }
   }
 
   @override
@@ -253,7 +278,6 @@ class _DisposePageState extends State<DisposePage>
     if (session == null) return;
     final owner = controller.store.userId;
     final selected = controller.selectedBinId;
-    final category = controller.selectedCategory;
     bool available() =>
         mounted &&
         widget.active &&
@@ -262,7 +286,6 @@ class _DisposePageState extends State<DisposePage>
         controller.store.userId == owner &&
         controller.currentSession?.qrSessionId == session.qrSessionId &&
         controller.selectedBinId == selected &&
-        (!replace || controller.selectedCategory == category) &&
         (replace
             ? controller.canCreate && session.usableAt(controller.now)
             : controller.canCancel);
@@ -276,9 +299,7 @@ class _DisposePageState extends State<DisposePage>
         context: context,
         title: replace ? 'Refresh QR code?' : 'Cancel QR code?',
         target: bin?.location.locationName ?? session.binCode,
-        subtitle: replace && category != null
-            ? '${session.binCode} · ${category.label}'
-            : session.binCode,
+        subtitle: session.binCode,
         message: replace
             ? 'The current QR code will stop working. Generate a new code?'
             : 'This QR code will stop working. You can generate another when needed.',
@@ -332,7 +353,8 @@ class _DisposePageState extends State<DisposePage>
             session.verifiedDeviceId != null &&
             (current == null ||
                 (current.hasStationItem &&
-                    session.declaredCategory?.code == current.itemType)) &&
+                    (session.declaredCategory == null ||
+                        session.declaredCategory?.code == current.itemType))) &&
             (controller.selectedBinId == null ||
                 controller.selectedBinId == session.binCode);
         final generationFailed =
@@ -351,9 +373,8 @@ class _DisposePageState extends State<DisposePage>
             : session?.usableAt(controller.now) == true
             ? 1
             : 0;
-        return AppPage(
-          onRefresh: controller.refresh,
-          scrollController: _scroll,
+        final workflow = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (completion == null)
               DisposalPageHeader(
@@ -599,7 +620,7 @@ class _DisposePageState extends State<DisposePage>
                             ? 'A QR scan authorizes the bin. A separate deposit event creates your record.'
                             : generationFailed
                             ? 'No QR was issued. Check the message below before trying again.'
-                            : 'Choose the item you are dropping off. Your QR code will be linked to this item and bin.',
+                            : 'Generate a QR, then scan it at the bin. The bin camera will identify your item.',
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -619,34 +640,6 @@ class _DisposePageState extends State<DisposePage>
                           'Status above is from the last successful read.',
                         ),
                       const SizedBox(height: 12),
-                    ],
-                    if (!controller.categoryLocked) ...[
-                      Text(
-                        session?.usableAt(controller.now) == true
-                            ? 'Item for replacement QR'
-                            : 'What are you dropping off?',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 6,
-                        children: [
-                          for (final category in DisposalItemCategory.values)
-                            ChoiceChip(
-                              label: Text(category.label),
-                              avatar: Icon(
-                                smartBinItemIcon(category.code),
-                                size: 18,
-                              ),
-                              selected: controller.selectedCategory == category,
-                              onSelected: controller.busy
-                                  ? null
-                                  : (_) => controller.selectCategory(category),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
                     ],
                     if (controller.actionError != null) ...[
                       const SizedBox(height: 10),
@@ -751,10 +744,18 @@ class _DisposePageState extends State<DisposePage>
               ),
               const SizedBox(height: 14),
             ],
-            const Text(
+            Text(
               'Disposal history',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              key: _historyHeading,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
+          ],
+        );
+        return AppPage(
+          onRefresh: controller.refresh,
+          scrollController: _scroll,
+          children: [
+            workflow,
             const SizedBox(height: 12),
             if (controller.records.isEmpty && !controller.loading)
               SurfaceCard(
@@ -787,7 +788,11 @@ class _DisposePageState extends State<DisposePage>
                 ),
               ),
             HistoryPreview(
-              key: ValueKey(controller.store.userId),
+              key: ValueKey((
+                controller.store.userId,
+                widget.historyRequestVersion,
+              )),
+              initiallyExpanded: widget.historyRequestVersion > 0,
               items: controller.records,
               spacing: 10,
               itemBuilder: (record) => DisposalHistoryCard(
@@ -824,7 +829,7 @@ class _CompletedDisposal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rewarded = result.stage == StationStage.mouseRewarded;
+    final rewarded = (result.points ?? 0) > 0;
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1147,6 +1152,8 @@ Object? _detailData(SmartBinDisposal? record) => record == null
         record.disposalStatus,
         record.disposedAt,
         record.verifiedAt,
+        record.rewardPointsAwarded,
+        record.rewardPointsReversed,
       );
 
 String _date(DateTime value) {

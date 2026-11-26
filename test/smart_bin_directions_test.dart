@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ecocycle/src/screens/customer/smart_bin_details_page.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/screens/customer/smart_bin_navigation_page.dart';
@@ -24,6 +26,106 @@ const record = SmartBinRecord(
 );
 
 void main() {
+  testWidgets(
+    'details refresh keeps loaded data while waiting and updates the selected bin',
+    (t) async {
+      final pending = Completer<SmartBinRecord?>();
+      var reads = 0;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: SmartBinDetailsPage(
+            bin: record,
+            reloadBin: () {
+              reads++;
+              return pending.future;
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('20%'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextButton, 'Refresh').hitTestable(),
+        findsOneWidget,
+      );
+      await t.tap(find.byTooltip('Refresh Smart Bin'));
+      await t.pump();
+      expect(reads, 1);
+      expect(find.text('20%'), findsOneWidget);
+      expect(
+        t
+            .widget<TextButton>(
+              find.byKey(const ValueKey('bin-details-refresh')),
+            )
+            .onPressed,
+        isNull,
+      );
+      final page = t.widget<SmartBinDetailsPage>(
+        find.byType(SmartBinDetailsPage),
+      );
+      pending.complete(
+        SmartBinRecord(
+          id: record.id,
+          binCode: record.binCode,
+          name: record.name,
+          locationName: 'Updated collection point',
+          address: record.address,
+          latitude: record.latitude,
+          longitude: record.longitude,
+          fillLevel: 65,
+          status: 'normal',
+          sensorBattery: record.sensorBattery,
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('65%'), findsOneWidget);
+      expect(find.text('Updated collection point'), findsOneWidget);
+      expect(
+        t
+            .widget<TextButton>(
+              find.byKey(const ValueKey('bin-details-refresh')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(page.bin.id, record.id);
+    },
+  );
+
+  testWidgets('failed details refresh retains the last bin and allows retry', (
+    t,
+  ) async {
+    var reads = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: SmartBinDetailsPage(
+          bin: record,
+          reloadBin: () async {
+            if (++reads == 1) throw StateError('offline');
+            return record;
+          },
+        ),
+      ),
+    );
+    await t.tap(find.byTooltip('Refresh Smart Bin'));
+    await t.pumpAndSettle();
+    expect(find.text('20%'), findsOneWidget);
+    expect(
+      find.text('Could not refresh this Smart Bin. Please try again.'),
+      findsOneWidget,
+    );
+    await t.tap(find.byTooltip('Refresh Smart Bin'));
+    await t.pumpAndSettle();
+    expect(reads, 2);
+    expect(
+      find.text('Could not refresh this Smart Bin. Please try again.'),
+      findsNothing,
+    );
+    expect(find.text('Campus collection point'), findsOneWidget);
+  });
+
   Future<void> open(
     WidgetTester tester,
     NavigationGps gps,
@@ -38,6 +140,7 @@ void main() {
               onPressed: () => showSmartBinMapDetails(
                 context,
                 record,
+                reloadBin: () async => record,
                 navigationBuilder: (bin) => SmartBinNavigationPage(
                   bin: bin,
                   positionSource: gps,

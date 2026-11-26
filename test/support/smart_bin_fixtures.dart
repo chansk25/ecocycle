@@ -70,7 +70,6 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   final endedAttempts = <String>[];
   final submittedReviews = <String>[];
   int createCount = 0, cancelCount = 0, loads = 0, lastLimit = 0;
-  final issuedCategories = <DisposalItemCategory>[];
   bool hasMore = false;
   List<String> acceptedItemTypes = [
     'usb_cable',
@@ -231,17 +230,11 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   }
 
   @override
-  Future<IssuedDisposalQr> create(
-    String bin,
-    DisposalItemCategory category,
-  ) async {
+  Future<IssuedDisposalQr> create(String bin) async {
     createCount++;
-    issuedCategories.add(category);
     if (createError != null) throw createError!;
     if (creation != null) return creation!.future;
-    session = DisposalQrSession.fromMap(
-      sessionRow(time, category: category.code),
-    );
+    session = DisposalQrSession.fromMap(sessionRow(time, category: null));
     return IssuedDisposalQr(
       session: session!,
       payload: qrPayload,
