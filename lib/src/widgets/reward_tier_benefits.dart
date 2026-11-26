@@ -104,6 +104,7 @@ class _RewardTierBenefitsDetailsState extends State<RewardTierBenefitsDetails> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Level benefits could not be loaded.'),
+            const SizedBox(height: 12),
             TextButton(
               onPressed: () =>
                   setState(() => request = widget.store.tierBenefits()),

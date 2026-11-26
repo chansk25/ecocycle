@@ -345,6 +345,7 @@ class _SmartBinRealtimeListState extends State<SmartBinRealtimeList>
                           'No bins match your search or filter.',
                           textAlign: TextAlign.center,
                         ),
+                        const SizedBox(height: 12),
                         TextButton(
                           onPressed: _resetFilters,
                           child: const Text('Clear search and filters'),

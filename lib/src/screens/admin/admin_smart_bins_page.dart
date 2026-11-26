@@ -642,6 +642,7 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
+                  const SizedBox(height: 12),
                   TextButton(
                     onPressed: data.showLoading ? null : () => data.refresh(),
                     child: const Text('Try again'),

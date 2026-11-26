@@ -22,6 +22,23 @@ void main() {
         confidence: .91,
       );
   test(
+    'scratch pricing retains questionnaire severity and display failure',
+    () {
+      final check = result('scratches');
+      for (final (answer, grade, consistency) in [
+        ('flawless', 'minor_scratches', 'possible_mismatch'),
+        ('minor_scratches', 'minor_scratches', 'consistent'),
+        ('heavy_scratches', 'heavy_scratches', 'consistent'),
+        ('cracked', 'heavy_scratches', 'possible_mismatch'),
+        ('not_working', 'not_working', 'not_applicable'),
+      ]) {
+        expect(check.screenForPricing(answer), grade);
+        expect(check.consistencyWith(answer), consistency);
+        expect(result('inconclusive').screenForPricing(answer), answer);
+      }
+    },
+  );
+  test(
     'Comparison is limited to visible cracking, not other condition facts',
     () {
       expect(result('cracked').consistencyWith('cracked'), 'consistent');

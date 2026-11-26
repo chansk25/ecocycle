@@ -137,6 +137,7 @@ class _MarketplacePageState extends State<_AccountMarket>
   void refreshVisibleOrders() {
     if (page.active && _showOrders) _loadOrders(sync: false);
   }
+
   bool _ordersLoading = false;
   bool _busy = false;
   bool _checkingPayment = false;
@@ -1921,12 +1922,14 @@ class _MarketEmpty extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(color: context.colors.muted),
           ),
-          if (onRetry != null)
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
             TextButton.icon(
               onPressed: onRetry,
               icon: Icon(actionIcon),
               label: Text(actionLabel),
             ),
+          ],
         ],
       ),
     ),

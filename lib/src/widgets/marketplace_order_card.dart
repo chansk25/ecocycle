@@ -166,6 +166,7 @@ class _CustomerOrderListState extends State<CustomerOrderList> {
         child: Column(
           children: [
             Text(error),
+            const SizedBox(height: 12),
             TextButton.icon(
               onPressed: widget.onRetry,
               icon: const Icon(AppIcons.refresh),
@@ -212,11 +213,13 @@ class _CustomerOrderListState extends State<CustomerOrderList> {
                       ? 'No paid orders yet.'
                       : 'No orders in this view.',
                 ),
-                if (widget.orders.isEmpty && widget.onBrowse != null)
+                if (widget.orders.isEmpty && widget.onBrowse != null) ...[
+                  const SizedBox(height: 12),
                   TextButton(
                     onPressed: widget.onBrowse,
                     child: const Text('Browse devices'),
                   ),
+                ],
               ],
             ),
           ),

@@ -1,4 +1,12 @@
-# Screen crack pilot
+# Android screen photo checks
+
+Customer appraisals and collector inspections select `surface_phone` for Smartphone and `surface_tablet` for Tablet. Each TFLite file has a matching JSON label order, confidence thresholds and SHA-256. Both are experimental MobileNetV2 models. The two heads use device-weighted training. Tablet scratch supervision comes from phone/source examples. The training manifest is in `surface_training_attribution.json`.
+
+The pilot reports scratches as one visual class. Light and heavy grades come from the questionnaire. A scratch prediction maps flawless to light and cracked to heavy, retaining a declared scratch severity or a non-working display. The original and priced answers are saved separately. Glare and uncertain results retain the questionnaire grade. A flawless prediction is disabled. These models have no independent scratch holdout for either device.
+
+## Phone crack fallback
+
+When the new phone model has an uncertain score, the Android app can still issue a positive result from the existing crack detector. This fallback runs only on phones. It preserves the original model version on any result it supplies.
 
 Academic, noncommercial experimental model. This is an actual MobileNetV2
 transfer-learning model, not a rule or mock result. Only validation-thresholded

@@ -55,7 +55,12 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   ScreenPhotoResult? _photoResult;
   String? _category;
   String? _photoScreen;
-  String? get _effectiveScreen => _photoScreen ?? _answers['screen'];
+  String? get _effectiveScreen {
+    final answer = _answers['screen'];
+    if (answer == null) return null;
+    return _photoScreen ?? _photoResult?.screenForPricing(answer) ?? answer;
+  }
+
   bool get _readyToEstimate =>
       _answers.length == 8 &&
       _issuesAnswered &&
@@ -763,6 +768,15 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     final answer = _answers['screen'];
     final prediction = _photoResult?.prediction;
     if (answer == null || answer == 'not_working') return const [];
+    if (prediction == 'scratches') {
+      return [
+        const SizedBox(height: 12),
+        Text(
+          'Grade used for pricing: ${inspectionConditionName(_effectiveScreen!)}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+      ];
+    }
     final choices = switch (prediction) {
       'cracked' when answer != 'cracked' => ['cracked'],
       // Absence of visible cracks cannot distinguish scratches from flawless glass.

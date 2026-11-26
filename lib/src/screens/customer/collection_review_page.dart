@@ -203,6 +203,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                 child: Column(
                   children: [
                     Text(inspectionErrorMessage(snapshot.error!)),
+                    const SizedBox(height: 12),
                     TextButton.icon(
                       onPressed: _refresh,
                       icon: const Icon(AppIcons.refresh),

@@ -647,6 +647,7 @@ class _BinClearancePageState extends State<BinClearancePage>
               return Column(
                 children: [
                   Text(friendlyErrorMessage(snap.error!)),
+                  const SizedBox(height: 12),
                   TextButton(
                     onPressed: refresh,
                     child: const Text('Try again'),
@@ -764,6 +765,7 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
               return Column(
                 children: [
                   Text(friendlyErrorMessage(snap.error!)),
+                  const SizedBox(height: 12),
                   TextButton(
                     onPressed: () => load(day),
                     child: const Text('Retry'),

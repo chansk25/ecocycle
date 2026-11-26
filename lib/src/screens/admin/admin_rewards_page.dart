@@ -445,6 +445,7 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(walletError!, style: TextStyle(color: context.colors.red)),
+              const SizedBox(height: 12),
               TextButton(
                 onPressed: walletLoading
                     ? null

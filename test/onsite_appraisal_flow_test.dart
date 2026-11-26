@@ -34,8 +34,9 @@ const onsiteAnswers = <String, dynamic>{
 class PriceInspectionStore implements OnsiteCollectionStore {
   final submissions = <OnsiteInspectionSubmission>[];
   int previews = 0, staffReads = 0, customerReads = 0;
+  String deviceCategory = 'Smartphone';
   @override
-  Future<String> inspectionCategory(String taskId) async => 'Smartphone';
+  Future<String> inspectionCategory(String taskId) async => deviceCategory;
   String? previewError;
   Future<InspectionPricePreview> Function(Map<String, dynamic>)? onPreview;
   InspectionPricePreview price(Map<String, dynamic> answers) =>
@@ -106,6 +107,7 @@ class PriceInspectionStore implements OnsiteCollectionStore {
 }
 
 class InspectionAnalyzer implements ScreenPhotoAnalyzer {
+  String? receivedCategory;
   String prediction = 'cracked';
   int calls = 0;
   @override
@@ -113,6 +115,7 @@ class InspectionAnalyzer implements ScreenPhotoAnalyzer {
     Uint8List jpeg, {
     required String category,
   }) async {
+    receivedCategory = category;
     calls++;
     return ScreenPhotoResult(
       prediction: prediction,
@@ -345,6 +348,32 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'tablet inspection forwards booked device category and prices scratches',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = PriceInspectionStore()..deviceCategory = 'Tablet';
+      final analyzer = InspectionAnalyzer()..prediction = 'scratches';
+      await mountInspection(tester, store, analyzer: analyzer);
+      await fillInspection(tester);
+      await inspectionTap(tester, find.text('Add screen photo'));
+      expect(analyzer.receivedCategory, 'Tablet');
+      expect(
+        find.text('Grade used for pricing: Light scratches'),
+        findsOneWidget,
+      );
+      await inspectionTap(tester, find.text('Estimate buyback price'));
+      await inspectionTap(tester, find.text('Send offer to customer'));
+      await inspectionTap(tester, find.text('Send offer'));
+      final submitted = store.submissions.single;
+      expect(submitted.imageCheck!.declaredScreen, 'flawless');
+      expect(submitted.imageCheck!.confirmedScreen, 'minor_scratches');
+      expect(submitted.answers.screenCondition, 'minor_scratches');
+      expect(submitted.report, contains('Screen: Light scratches'));
+    },
+  );
+
   testWidgets(
     'collector submits questionnaire findings without additional notes',
     (tester) async {

@@ -330,6 +330,31 @@ void main() {
   );
 
   testWidgets(
+    'scratch estimate records the declared and confirmed grades separately',
+    (tester) async {
+      final store = PhotoFlowStore();
+      await preparePhotoQuestionnaire(
+        tester,
+        store: store,
+        analyzer: TestOnlyPhotoAnalyzer(prediction: 'scratches'),
+        choosePhoto: () async => original,
+      );
+      await checkPhoto(tester);
+      await rewindQuestionnaire(tester);
+      await page.tapAfterScroll(tester, screenChip('Cracked'));
+      await page.tapSubmit(tester);
+      expect(find.text('Screen grade for this estimate'), findsOneWidget);
+      await tester.tap(find.text('Use Heavy scratches'));
+      await tester.pumpAndSettle();
+      final quote = store.previews.single;
+      expect(quote.answers.screenCondition, 'heavy_scratches');
+      expect(quote.imageCheck?.declaredScreenCondition, 'cracked');
+      expect(quote.imageCheck?.confirmedScreenCondition, 'heavy_scratches');
+      expect(quote.imageCheck?.userDecision, 'changed_answer');
+    },
+  );
+
+  testWidgets(
     'mismatch stays advisory; Keep preserves answer and saves only on Continue',
     (tester) async {
       final store = PhotoFlowStore();

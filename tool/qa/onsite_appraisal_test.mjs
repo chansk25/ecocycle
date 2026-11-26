@@ -22,9 +22,9 @@ async function rejects(fn,pattern) {await db.exec('savepoint denial');let error;
 const ids=Object.fromEntries(['customer','otherCustomer','collector','otherCollector','admin'].map(k=>[k,randomUUID()]));
 const answers={unlocked:true,screen_condition:'flawless',body_condition:'flawless',battery:'healthy',biometric_ok:true,core_functions_ok:true,cameras_ok:true,issues:[],data_removal:'customer_removed'};
 let reference, customer, collector;
-async function fixture({legacy=false,verified=true,status='arrived'}={}) {
+async function fixture({legacy=false,verified=true,status='arrived',referenceId=reference}={}) {
   await actor(ids.customer);
-  const appraisal=await rpc('create_customer_appraisal_v2',{p_reference_id:reference,p_unlocked:true,p_screen_condition:'flawless',p_body_condition:'flawless',p_battery:'healthy',p_biometric_ok:true,p_core_functions_ok:true,p_cameras_ok:true,p_issues:[]});
+  const appraisal=await rpc('create_customer_appraisal_v2',{p_reference_id:referenceId,p_unlocked:true,p_screen_condition:'flawless',p_body_condition:'flawless',p_battery:'healthy',p_biometric_ok:true,p_core_functions_ok:true,p_cameras_ok:true,p_issues:[]});
   await actor();
   const item=await scalar('select item_id from price_appraisal where appraisal_id=$1',[appraisal]);
   if(legacy) await q('update price_appraisal set pricing_snapshot=null where appraisal_id=$1',[appraisal]);
@@ -71,6 +71,9 @@ try {
   await db.exec(await readFile(new URL('supabase/collector_accounts_buyback_20261117.sql',root),'utf8'));
   const cashMigration=await readFile(new URL('supabase/collection_cash_handover_20261125.sql',root),'utf8');
   await db.exec(cashMigration); await db.exec(cashMigration);
+  const scratchesMigration = await readFile(new URL('supabase/screen_scratches_20261126.sql', root), 'utf8');
+  await db.exec(scratchesMigration);
+  await db.exec(scratchesMigration);
   const after=await q("select table_name,column_name,data_type from information_schema.columns where table_schema='public'");
   for(const col of columns) assert.ok(after.some(x=>JSON.stringify(x)===JSON.stringify(col)));
   console.log('PASS migration applies twice with all latest modules; every existing column retained');passed++;
@@ -116,6 +119,36 @@ try {
     await rejects(()=>rpc('create_measured_battery_appraisal',{...params,p_battery_health_pct:101}),/percentage/);
     await rejects(()=>rpc('create_measured_battery_appraisal',{...params,p_reference_id:android,p_battery_health_pct:95}),/iPhone or iPad/);
     await actor(ids.collector);await rejects(()=>rpc('create_measured_battery_appraisal',{...params,p_battery_health_pct:95}),/customer/);
+  });
+  await test('customer scratch evidence and price store the mapped grade together', async () => {
+    const path = ids.customer + '/' + randomUUID() + '.jpg';
+    await q("insert into storage.objects(bucket_id,name) values('ecocycle-appraisals',$1)", [path]);
+    await actor(ids.customer);
+    const check = {prediction:'scratches', model_version:'fixture_surface', image_sha256:'ab'.repeat(32),
+      reason:'Fixture photo', declared_screen_condition:'cracked', confirmed_screen_condition:'heavy_scratches',
+      consistency_status:'possible_mismatch', user_decision:'changed_answer'};
+    const args = {p_reference_id:reference,p_unlocked:true,p_screen_condition:'heavy_scratches',p_body_condition:'flawless',
+      p_battery:'healthy',p_biometric_ok:true,p_core_functions_ok:true,p_cameras_ok:true,p_issues:[],p_image_path:path,p_image_check:check};
+    const save = 'create_customer_appraisal_with_image_check';
+    await rejects(() => rpc(save, {...args,p_screen_condition:'cracked',p_image_check:{...check,confirmed_screen_condition:'cracked'}}), /scratch assessment/);
+    const id = await rpc(save, args);
+    const row = await one('select declared_screen_condition, confirmed_screen_condition from appraisal_image_check where appraisal_id=$1',[id]);
+    assert.deepEqual(row, {declared_screen_condition:'cracked',confirmed_screen_condition:'heavy_scratches'});
+    assert.equal(await scalar("select condition_answers->>'screen_condition' from price_appraisal where appraisal_id=$1",[id]), 'heavy_scratches');
+  });
+  await test('booked tablet category and scratch grade reach the assigned collector', async () => {
+    const tabletRef = await scalar("select reference_id from appraisal_price_reference where category='Tablet' and active limit 1");
+    assert.ok(tabletRef);
+    const f = await fixture({referenceId:tabletRef});
+    assert.equal(await rpc('collector_inspection_category',{p_pickup_task_id:f.task}), 'Tablet');
+    const a = {...answers,screen_condition:'minor_scratches'};
+    const args = await submission(f,{a,check:image(a,{prediction:'scratches', declared_screen_condition:'flawless'})});
+    const save = 'collector_submit_inspection_v2';
+    await rejects(() => rpc(save,{...args,p_image_check:{...args.p_image_check,declared_screen_condition:'cracked'}}), /match the current screen answer/);
+    await rpc(save,args);
+    await actor();
+    const row = await one('select prediction,declared_screen_condition,confirmed_screen_condition,consistency_status from inspection_image_check where pickup_task_id=$1',[f.task]);
+    assert.deepEqual(row,{prediction:'scratches',declared_screen_condition:'flawless',confirmed_screen_condition:'minor_scratches',consistency_status:'consistent'});
   });
   await test('new quotes snapshot all rules; preview is read-only and agrees with customer estimate',async()=>{
     const f=await fixture();const p=await preview(f);assert.equal(+p.recommended_price,1000);assert.equal(p.pricing_snapshot.source,'original_estimate');

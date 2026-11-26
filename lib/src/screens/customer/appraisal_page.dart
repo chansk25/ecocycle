@@ -592,6 +592,31 @@ class _AppraisalPageState extends State<AppraisalPage> {
     final result = _photoResult;
     final screen = _answers['screen']!;
     if (result == null) return 'not_needed';
+    if (result.prediction == 'scratches') {
+      final grade = result.screenForPricing(screen);
+      if (grade == screen) return 'not_needed';
+      return showEcoDialog<String>(
+        context: context,
+        builder: (dialogContext) => EcoDialog(
+          title: const Text('Screen grade for this estimate'),
+          scrollable: true,
+          content: Text(
+            'Your answer: ${_screenLabel(screen)}. The photo indicates scratches. '
+            'The estimate will use ${_screenLabel(grade)}.',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, 'changed_answer'),
+              child: Text('Use ${_screenLabel(grade)}'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Edit answers or retake'),
+            ),
+          ],
+        ),
+      );
+    }
     final consistency = result.consistencyWith(screen);
     final changed =
         _originalScreenAnswer != null && _originalScreenAnswer != screen;
@@ -690,11 +715,13 @@ class _AppraisalPageState extends State<AppraisalPage> {
       _message = null;
     });
     try {
+      final declared = _answers['screen']!;
+      final confirmed = _photoResult?.screenForPricing(declared) ?? declared;
       final submission = AppraisalSubmission(
         device: device,
         answers: AppraisalAnswers(
           unlocked: _answers['unlocked'] == 'yes',
-          screenCondition: _answers['screen']!,
+          screenCondition: confirmed,
           bodyCondition: _answers['body']!,
           battery: _answers['battery']!,
           batteryHealthPct: int.tryParse(_batteryHealth.text),
@@ -708,9 +735,10 @@ class _AppraisalPageState extends State<AppraisalPage> {
             ? null
             : AppraisalImageCheck(
                 result: _photoResult!,
-                declaredScreenCondition:
-                    _originalScreenAnswer ?? _answers['screen']!,
-                confirmedScreenCondition: _answers['screen']!,
+                declaredScreenCondition: _photoResult!.prediction == 'scratches'
+                    ? declared
+                    : (_originalScreenAnswer ?? declared),
+                confirmedScreenCondition: confirmed,
                 userDecision: photoDecision,
               ),
       );
@@ -1259,7 +1287,8 @@ class _AppraisalPageState extends State<AppraisalPage> {
     const SizedBox(height: 28),
     const _SectionHeader(
       title: 'Screen photo check',
-      subtitle: 'Optional. Compare visible cracks with your screen answer.',
+      subtitle:
+          'Optional. Compare visible scratches and cracks with your screen answer.',
     ),
     const AppraisalPhotoGuide(),
     const SizedBox(height: 10),
@@ -1325,7 +1354,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         title: const Text(
-          'This photo shows the full front screen of this phone.',
+          'This photo shows the full front screen of this device.',
         ),
         value: _frontPhotoConfirmed,
         onChanged: _submitting || _analyzingPhoto
@@ -1366,7 +1395,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
               if (result.confidence != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'Experimental check · visible cracks only',
+                  'Experimental check · visible screen damage',
                   style: TextStyle(fontSize: 12, color: context.colors.muted),
                 ),
               ],
@@ -1378,15 +1407,21 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   'Your answer: ${_screenLabel(screen)}',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                Text(switch (result.consistencyWith(screen)) {
-                  'consistent' =>
-                    'The photo and answer appear consistent for obvious cracks.',
-                  'possible_mismatch' =>
-                    'Possible mismatch. Review the screen answer or retake the photo.',
-                  'not_applicable' =>
-                    'A photo cannot verify display or touch functionality.',
-                  _ => 'Your answers will be used for a provisional estimate.',
-                }),
+                if (result.prediction == 'scratches' && screen != 'not_working')
+                  Text(
+                    'Grade used for pricing: ${_screenLabel(result.screenForPricing(screen))}',
+                  )
+                else
+                  Text(switch (result.consistencyWith(screen)) {
+                    'consistent' =>
+                      'The photo and answer appear consistent for obvious cracks.',
+                    'possible_mismatch' =>
+                      'Possible mismatch. Review the screen answer or retake the photo.',
+                    'not_applicable' =>
+                      'A photo cannot verify display or touch functionality.',
+                    _ =>
+                      'Your answers will be used for a provisional estimate.',
+                  }),
               ],
             ],
           ),

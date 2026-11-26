@@ -241,6 +241,7 @@ String _label(Object? value) => switch (value) {
   'heavy_scratches' => 'Heavy scratches',
   'cracked' => 'Cracked',
   'not_working' => 'Not working',
+  'scratches' => 'Visible scratches',
   'no_obvious_crack' => 'No obvious crack',
   'inconclusive' => 'Inconclusive',
   'consistent' => 'Consistent',

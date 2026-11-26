@@ -126,6 +126,7 @@ class _CollectorBadgesPageState extends State<CollectorBadgesPage> {
               return Column(
                 children: [
                   Text(friendlyErrorMessage(snapshot.error!)),
+                  const SizedBox(height: 12),
                   TextButton(
                     onPressed: () =>
                         setState(() => collectors = widget.store.collectors()),

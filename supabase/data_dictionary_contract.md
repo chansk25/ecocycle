@@ -1272,7 +1272,7 @@ New entity **Inspection_Image_Check** (`public.inspection_image_check`):
 | check_id | uuid, PK, generated | Evidence record ID. |
 | pickup_task_id | uuid, NOT NULL, UNIQUE, FK pickup_inspection.pickup_task_id | One saved check for the submitted inspection. |
 | photo_path | text, NOT NULL | Object path in private ecocycle-pickup-proofs; set from validated uploaded proof. |
-| prediction | text, NOT NULL, enum check | cracked, no_obvious_crack or inconclusive. |
+| prediction | text, NOT NULL, enum check | cracked, scratches, no_obvious_crack or inconclusive. For scratches, the confirmed grade maps flawless to minor_scratches and cracked to heavy_scratches. Other declared grades are retained. |
 | confidence | double precision, nullable, 0–1 | Model score; not measured accuracy. |
 | model_version | text, NOT NULL, trimmed 1–100 characters | Client-reported model identifier, or unavailable. |
 | image_sha256 | text, NOT NULL, 64 lowercase hex characters | Client hash of exact submitted JPEG; SQL does not inspect pixels. |
@@ -2323,7 +2323,7 @@ Deleting an appraisal cascades to its check. No historical rows are backfilled.
 | `check_id` | UUID PK, NOT NULL, default `gen_random_uuid()` | Server-generated evidence identifier. |
 | `appraisal_id` | UUID NOT NULL UNIQUE FK `price_appraisal.appraisal_id`, ON DELETE CASCADE | Appraisal returned by the original save RPC. |
 | `photo_path` | text NOT NULL | Private `ecocycle-appraisals` object path taken only from `p_image_path`; original RPC validates the caller's path and Storage object. |
-| `prediction` | text NOT NULL | Client-reported `cracked`, `no_obvious_crack` or `inconclusive`; not server-verified inference. |
+| `prediction` | text NOT NULL | Client-reported `cracked`, `scratches`, `no_obvious_crack` or `inconclusive`; not server-verified inference. |
 | `confidence` | double precision, nullable, 0-1 inclusive | Client-reported model confidence; omitted or JSON-null input becomes SQL NULL. |
 | `model_version` | text NOT NULL, 1-100 characters, not blank after trimming spaces | Client-reported on-device model version; not verified or allowlisted by the server. |
 | `image_sha256` | text NOT NULL, exactly 64 ASCII hex characters (either case) | Client-claimed SHA-256 of the actual uploaded JPEG bytes, not the original/pre-conversion image or path. Server checks format only, not the bytes or model execution. |
@@ -2378,7 +2378,7 @@ this save RPC only when the customer taps **Continue**; the SQL endpoint cannot
 attest a UI tap. There is no separate evidence-create/update RPC. The server
 does not infer consistency, verify the hash/model or price from the prediction,
 confidence, status or reason. A changed customer answer is priced solely through
-the existing `p_screen_condition` path.
+the existing `p_screen_condition` path. For a scratches prediction, both save functions validate the confirmed grade against the declared grade using the same mapping.
 
 RLS permits SELECT only for the active customer owner, active admins and the
 active Collector assigned through Appraisal -> Item -> Booking -> Pickup_Task

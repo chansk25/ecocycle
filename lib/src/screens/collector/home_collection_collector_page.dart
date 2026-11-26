@@ -1765,6 +1765,7 @@ class _HomeCollectionCollectorPageState
           if (job.taskStatus == 'awaiting_customer')
             SurfaceCard(
               child: Column(
+                spacing: 12,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -2067,117 +2068,129 @@ class _CollectorJobCard extends StatelessWidget {
               if (job.payout case final payout?)
                 InfoRow(label: 'Payout', value: payoutSummary(payout)),
               const SizedBox(height: 14),
-              if (startsOn != null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: null,
-                    icon: const Icon(AppIcons.lockTimer),
-                    label: Text('Starts on $startsOn'),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'You can start the journey on the pickup date.',
-                  style: TextStyle(color: context.colors.muted, fontSize: 12),
-                ),
-                if (onDemoStart != null)
-                  TextButton(
-                    onPressed: busy ? null : onDemoStart,
-                    child: const Text('Demo: start today'),
-                  ),
-              ] else if (onNavigate != null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: busy ? null : onNavigate,
-                    icon: const Icon(AppIcons.navigation),
-                    label: Text(
-                      job.taskStatus == 'assigned'
-                          ? 'Start journey & navigate'
-                          : 'Navigate to pickup',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  if (startsOn != null) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: null,
+                        icon: const Icon(AppIcons.lockTimer),
+                        label: Text('Starts on $startsOn'),
+                      ),
                     ),
-                  ),
-                ),
-              ] else if (job.isActive && onAdvance != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: busy ? null : onAdvance,
-                    icon: Icon(
-                      job.taskStatus == 'arrived'
-                          ? AppIcons.checklist
-                          : job.taskStatus == 'en_route'
-                          ? AppIcons.mapPin
-                          : AppIcons.navigation,
+                    Text(
+                      'You can start the journey on the pickup date.',
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
+                      ),
                     ),
-                    label: Text(switch (job.taskStatus) {
-                      'assigned' => 'Start journey',
-                      'en_route' => 'Mark arrival',
-                      _ => 'Inspect and send offer',
-                    }),
-                  ),
-                ),
-              if (job.taskStatus == 'awaiting_customer')
-                Text(
-                  job.inspectionStatus == 'accepted'
-                      ? (job.payout?.paid == true
-                            ? 'Cash recorded. Waiting for the customer to confirm receipt.'
-                            : 'Price accepted. Hand the cash to the customer and record payment below.')
-                      : 'Inspection sent. Do not take the device until the customer accepts.',
-                  style: TextStyle(color: context.colors.muted, fontSize: 12),
-                ),
-              if (job.taskStatus == 'exception_review')
-                Text(
-                  'Visit exception reported. Awaiting customer response or admin review.',
-                  style: TextStyle(color: context.colors.muted, fontSize: 12),
-                ),
-              if (onReportException != null) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: busy ? null : onReportException,
-                    icon: const Icon(AppIcons.report),
-                    label: const Text('Unable to inspect'),
-                  ),
-                ),
-              ],
-              if (onToggleSharing != null) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: busy ? null : onToggleSharing,
-                    icon: Icon(sharing ? AppIcons.pause : AppIcons.broadcast),
-                    label: Text(
-                      sharing ? 'Pause live location' : 'Share live location',
+                    if (onDemoStart != null)
+                      TextButton(
+                        onPressed: busy ? null : onDemoStart,
+                        child: const Text('Demo: start today'),
+                      ),
+                  ] else if (onNavigate != null) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: busy ? null : onNavigate,
+                        icon: const Icon(AppIcons.navigation),
+                        label: Text(
+                          job.taskStatus == 'assigned'
+                              ? 'Start journey & navigate'
+                              : 'Navigate to pickup',
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-              if (onMarkCashPaid != null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: busy ? null : onMarkCashPaid,
-                    icon: const Icon(AppIcons.wallet),
-                    label: Text(
-                      'Mark cash paid · ${formatRm(job.payout?.amount ?? 0)}',
+                  ] else if (job.isActive && onAdvance != null)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: busy ? null : onAdvance,
+                        icon: Icon(
+                          job.taskStatus == 'arrived'
+                              ? AppIcons.checklist
+                              : job.taskStatus == 'en_route'
+                              ? AppIcons.mapPin
+                              : AppIcons.navigation,
+                        ),
+                        label: Text(switch (job.taskStatus) {
+                          'assigned' => 'Start journey',
+                          'en_route' => 'Mark arrival',
+                          _ => 'Inspect and send offer',
+                        }),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (onViewProof != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: onViewProof,
-                    icon: const Icon(AppIcons.image),
-                    label: const Text('View proof'),
-                  ),
-                ),
+                  if (job.taskStatus == 'awaiting_customer')
+                    Text(
+                      job.inspectionStatus == 'accepted'
+                          ? (job.payout?.paid == true
+                                ? 'Cash recorded. Waiting for the customer to confirm receipt.'
+                                : 'Price accepted. Hand the cash to the customer and record payment below.')
+                          : 'Inspection sent. Do not take the device until the customer accepts.',
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  if (job.taskStatus == 'exception_review')
+                    Text(
+                      'Visit exception reported. Awaiting customer response or admin review.',
+                      style: TextStyle(
+                        color: context.colors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  if (onReportException != null)
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: busy ? null : onReportException,
+                        icon: const Icon(AppIcons.report),
+                        label: const Text('Unable to inspect'),
+                      ),
+                    ),
+                  if (onToggleSharing != null)
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: busy ? null : onToggleSharing,
+                        icon: Icon(
+                          sharing ? AppIcons.pause : AppIcons.broadcast,
+                        ),
+                        label: Text(
+                          sharing
+                              ? 'Pause live location'
+                              : 'Share live location',
+                        ),
+                      ),
+                    ),
+                  if (onMarkCashPaid != null)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: busy ? null : onMarkCashPaid,
+                        icon: const Icon(AppIcons.wallet),
+                        label: Text(
+                          'Mark cash paid · ${formatRm(job.payout?.amount ?? 0)}',
+                        ),
+                      ),
+                    ),
+                  if (onViewProof != null)
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: onViewProof,
+                        icon: const Icon(AppIcons.image),
+                        label: const Text('View proof'),
+                      ),
+                    ),
+                ],
+              ),
               AppraisalEvidenceButton(itemId: job.itemId),
             ],
           ),

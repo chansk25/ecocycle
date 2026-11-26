@@ -1,4 +1,4 @@
-/// Advisory, client-reported image evidence. Never an input to pricing rules.
+/// Client-reported photo evidence; prices are calculated from the confirmed grade.
 class ScreenPhotoResult {
   const ScreenPhotoResult({
     required this.prediction,
@@ -14,10 +14,24 @@ class ScreenPhotoResult {
   final String reason;
   final double? confidence;
 
+  String screenForPricing(String declared) {
+    if (prediction != 'scratches') return declared;
+    return switch (declared) {
+      'flawless' => 'minor_scratches',
+      'cracked' => 'heavy_scratches',
+      _ => declared,
+    };
+  }
+
   String consistencyWith(String screen) {
     if (prediction == 'inconclusive') return 'inconclusive';
     // A photo cannot establish whether the display/touch electronics work.
     if (screen == 'not_working') return 'not_applicable';
+    if (prediction == 'scratches') {
+      return screen == 'minor_scratches' || screen == 'heavy_scratches'
+          ? 'consistent'
+          : 'possible_mismatch';
+    }
     final declaredCracked = screen == 'cracked';
     return declaredCracked == (prediction == 'cracked')
         ? 'consistent'
@@ -36,6 +50,7 @@ String photoCheckTitle(Object? prediction, Object? version, Object? reason) {
     return 'AI check unavailable';
   }
   return switch (prediction) {
+    'scratches' => 'Visible screen scratches',
     'cracked' => 'Possible visible screen cracks',
     'no_obvious_crack' => 'No obvious crack detected',
     _ => 'Photo check inconclusive',

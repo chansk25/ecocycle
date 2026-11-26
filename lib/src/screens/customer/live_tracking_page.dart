@@ -119,6 +119,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
             Icon(AppIcons.locationOff, color: context.colors.muted),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
             TextButton.icon(
               onPressed: _refresh,
               icon: const Icon(AppIcons.refresh),
