@@ -116,7 +116,7 @@ class _CheckoutReviewPanelState extends State<CheckoutReviewPanel> {
                         SelectableText(row['checkout_id'] as String),
                         const SizedBox(height: 6),
                         Text(
-                          formatDayTime(
+                          formatMalaysiaDayTime(
                             DateTime.parse(
                               row['created_at'] as String,
                             ).toLocal(),

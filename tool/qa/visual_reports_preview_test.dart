@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:ecocycle/src/models/admin_data.dart';
 // Production widgets with explicitly fictional fixtures. Output stays outside Git.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -11,6 +13,19 @@ import '../../test/admin_smart_bin_reports_test.dart' as bins;
 import 'preview_support.dart';
 import 'package:ecocycle/src/services/operational_report_section.dart';
 
+class _SnapshotReportStore extends bins.ReportAdminStore {
+  _SnapshotReportStore(this.snapshot);
+  final Map<String, dynamic> snapshot;
+  @override
+  Future<ReportSummary> reportSummary(
+    DateTime from,
+    DateTime to, {
+    bool includeDemo = false,
+  }) async => ReportSummary.fromMap(
+    snapshot[includeDemo ? 'combined' : 'live'] as Map<String, dynamic>,
+  );
+}
+
 void main() {
   testWidgets(
     'render visual report and export printable sample outside the repository',
@@ -19,6 +34,22 @@ void main() {
       await t.runAsync(loadPreviewFonts);
       await t.runAsync(() => Directory(root).create(recursive: true));
       final docs = core.FakeDocuments();
+      final snapshotFile =
+          Platform.environment['ECOCYCLE_QA_MARKET_REPORT_SNAPSHOT'];
+      final snapshot = snapshotFile == null
+          ? null
+          : jsonDecode(File(snapshotFile).readAsStringSync())
+                as Map<String, dynamic>;
+      final day = snapshot == null
+          ? DateTime(2026, 11, 22)
+          : DateTime.parse(snapshot['as_of'] as String);
+      String stamp(DateTime value) =>
+          value.toIso8601String().substring(0, 10).replaceAll('-', '');
+      final expectedPeriod =
+          '${stamp(day.subtract(const Duration(days: 29)))}-${stamp(day)}';
+      final store = snapshot == null
+          ? bins.ReportAdminStore()
+          : _SnapshotReportStore(snapshot);
       for (final entry in [
         ('desktop', AppTheme.light, 1280.0, 1100.0),
         ('mobile-dark', AppTheme.dark, 390.0, 1000.0),
@@ -34,9 +65,9 @@ void main() {
               theme: entry.$2,
               home: Scaffold(
                 body: AdminReportsPage(
-                  store: bins.ReportAdminStore(),
+                  store: store,
                   documents: docs,
-                  today: DateTime(2026, 11, 22),
+                  today: day,
                 ),
               ),
             ),
@@ -54,6 +85,13 @@ void main() {
           shot.dispose();
         });
         await capture('overview');
+        final toggle = find.text('Include Sandbox payments');
+        await Scrollable.ensureVisible(t.element(toggle));
+        await t.tap(toggle);
+        await t.pumpAndSettle();
+        await capture('with-sandbox');
+        await t.tap(toggle);
+        await t.pumpAndSettle();
         if (entry.$1 == 'desktop') {
           await t.tap(find.byKey(const Key('download-visual-report')));
           await t.pumpAndSettle();
@@ -65,7 +103,7 @@ void main() {
           );
         }
         for (final section in {
-          'What happened to pickup bookings?': 'bookings',
+          'Status of bookings created in period': 'bookings',
           'Payments and refunds': 'payments',
           'Collection payments': 'service',
           'Disposal outcomes': 'disposals',
@@ -102,7 +140,7 @@ void main() {
             await t.pumpAndSettle();
             expect(
               docs.fileName,
-              'reports/ecocycle_${part.slug}_20261024-20261122.pdf',
+              'reports/ecocycle_${part.slug}_$expectedPeriod.pdf',
             );
             expect(docs.mimeType, 'application/pdf');
             await t.runAsync(

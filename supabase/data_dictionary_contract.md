@@ -110,6 +110,10 @@ The owner separately approved the exact SQL file. Installation and read-only
 postchecks confirmed the reviewed body and unchanged execution grants; no bin
 deletion was performed. The selected bin and checkpoint remain present.
 
+## Marketplace reports and emailed receipts — 26 November 2026
+
+The marketplace scope is derived from the existing Checkout Stripe session identifier. The order CSV adds two derived export columns, `payment_source` and `report_scope`. Unverified historical sources are excluded in both scopes. The admin RPCs `admin_scoped_report_summary` and `admin_scoped_order_rows` use the original Order, Payment and Return attributes. Receipts use the stored order items and confirmed payment/refund records. No table attributes are added.
+
 ## Live navigation route progress — 24 November 2026
 
 `RoadGuidance.remainingSeconds`, `travelledPoints` and `remainingPoints` are
@@ -127,6 +131,12 @@ stored attribute, persistence mapping, table, column, RPC or business record.
 Every original section 4.2.2 attribute and existing mapping is retained. The
 standalone demo needs no authentication or Supabase connection. Windows link
 registration and the external preview build are laptop-only presentation setup.
+
+## Cash handover and collector estimate — 25 November 2026
+
+Section 4.2.2 retains all existing attributes. Cash offer acceptance fixes the price and leaves the booking and task at `awaiting_customer`. The assigned collector records cash handed over in `buyback_payout.paid_at`. The customer's existing payout acknowledgement sets `received_at` and completes the booking and task atomically. New ratings on accepted cash visits require that acknowledgement. Completed historical visits keep their recorded completion times. Transfer and declined-visit handling retain the existing rules.
+
+The inspection review returns the existing payout method and status plus a derived receipt flag. The collector reads the device's existing category before the photo check. The physical questionnaire screen answer and the screen condition confirmed for pricing map to the existing inspection image check's declared and confirmed conditions. No additional persistent attributes.
 
 ## Payment review and wallet pending purchases — proposed 24 November 2026
 
@@ -1379,7 +1389,7 @@ New entity **Inspection_Image_Check** (`public.inspection_image_check`):
 | check_id | uuid, PK, generated | Evidence record ID. |
 | pickup_task_id | uuid, NOT NULL, UNIQUE, FK pickup_inspection.pickup_task_id | One saved check for the submitted inspection. |
 | photo_path | text, NOT NULL | Object path in private ecocycle-pickup-proofs; set from validated uploaded proof. |
-| prediction | text, NOT NULL, enum check | cracked, no_obvious_crack or inconclusive. |
+| prediction | text, NOT NULL, enum check | cracked, scratches, no_obvious_crack or inconclusive. For scratches, the confirmed grade maps flawless to minor_scratches and cracked to heavy_scratches. Other declared grades are retained. |
 | confidence | double precision, nullable, 0–1 | Model score; not measured accuracy. |
 | model_version | text, NOT NULL, trimmed 1–100 characters | Client-reported model identifier, or unavailable. |
 | image_sha256 | text, NOT NULL, 64 lowercase hex characters | Client hash of exact submitted JPEG; SQL does not inspect pixels. |
@@ -2430,7 +2440,7 @@ Deleting an appraisal cascades to its check. No historical rows are backfilled.
 | `check_id` | UUID PK, NOT NULL, default `gen_random_uuid()` | Server-generated evidence identifier. |
 | `appraisal_id` | UUID NOT NULL UNIQUE FK `price_appraisal.appraisal_id`, ON DELETE CASCADE | Appraisal returned by the original save RPC. |
 | `photo_path` | text NOT NULL | Private `ecocycle-appraisals` object path taken only from `p_image_path`; original RPC validates the caller's path and Storage object. |
-| `prediction` | text NOT NULL | Client-reported `cracked`, `no_obvious_crack` or `inconclusive`; not server-verified inference. |
+| `prediction` | text NOT NULL | Client-reported `cracked`, `scratches`, `no_obvious_crack` or `inconclusive`; not server-verified inference. |
 | `confidence` | double precision, nullable, 0-1 inclusive | Client-reported model confidence; omitted or JSON-null input becomes SQL NULL. |
 | `model_version` | text NOT NULL, 1-100 characters, not blank after trimming spaces | Client-reported on-device model version; not verified or allowlisted by the server. |
 | `image_sha256` | text NOT NULL, exactly 64 ASCII hex characters (either case) | Client-claimed SHA-256 of the actual uploaded JPEG bytes, not the original/pre-conversion image or path. Server checks format only, not the bytes or model execution. |
@@ -2485,7 +2495,7 @@ this save RPC only when the customer taps **Continue**; the SQL endpoint cannot
 attest a UI tap. There is no separate evidence-create/update RPC. The server
 does not infer consistency, verify the hash/model or price from the prediction,
 confidence, status or reason. A changed customer answer is priced solely through
-the existing `p_screen_condition` path.
+the existing `p_screen_condition` path. For a scratches prediction, both save functions validate the confirmed grade against the declared grade using the same mapping.
 
 RLS permits SELECT only for the active customer owner, active admins and the
 active Collector assigned through Appraisal -> Item -> Booking -> Pickup_Task

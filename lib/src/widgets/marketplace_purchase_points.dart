@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/marketplace_purchase_points.dart';
-import '../models/service_flow_data.dart' show formatDayTime;
+import '../models/service_flow_data.dart' show formatMalaysiaDayTime;
 import '../services/reward_store.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
@@ -92,7 +92,7 @@ class _MarketplacePurchasePointsCardState
         target: '${value.points} purchase points',
         subtitle: 'Demo purchase',
         message:
-            'This demo credits ${value.points} points to your normal Rewards wallet now and ends the return window for this order. Its recorded delivery date stays unchanged.',
+            'This demo credits ${value.points} point${value.points == 1 ? '' : 's'} to your normal Rewards wallet now and ends the return window for this order. Its recorded delivery date stays unchanged.',
         confirmLabel: 'Confirm skip',
         canConfirm: () => current(version, user, order),
         changes: confirmationChanges,
@@ -114,7 +114,7 @@ class _MarketplacePurchasePointsCardState
       notifySkipped(result, version, user, order);
       await AppNotice.show(
         context,
-        '${result.points} points were added to your Rewards wallet.',
+        '${result.points} point${result.points == 1 ? ' was' : 's were'} added to your Rewards wallet.',
         title: 'Points credited successfully!',
         kind: NoticeKind.success,
       );
@@ -208,10 +208,11 @@ class _MarketplacePurchasePointsCardState
         final value = snapshot.data;
         if (value == null) return const SizedBox.shrink();
         final title = switch (value.state) {
-          'credited' => '${value.points} points earned',
+          'credited' =>
+            '${value.points} point${value.points == 1 ? '' : 's'} earned',
           'cancelled' => 'Purchase points cancelled',
           'no_points' => 'No purchase points',
-          _ => '${value.points} points pending',
+          _ => '${value.points} point${value.points == 1 ? '' : 's'} pending',
         };
         final message = switch (value.state) {
           'credited' => 'Added to your Rewards wallet.',
@@ -222,7 +223,7 @@ class _MarketplacePurchasePointsCardState
           _ when value.eligibleAt == null =>
             'Points become available after delivery and the seven-day return window.',
           _ =>
-            'Available after ${formatDayTime(value.eligibleAt!.toLocal())}, once any return or refund is resolved.',
+            'Available after ${formatMalaysiaDayTime(value.eligibleAt!.toLocal())}, once any return or refund is resolved.',
         };
         return Padding(
           padding: const EdgeInsets.only(bottom: 14),

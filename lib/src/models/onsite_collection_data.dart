@@ -1,3 +1,4 @@
+import 'service_flow_data.dart';
 import 'dart:typed_data';
 
 import 'appraisal_data.dart';
@@ -71,6 +72,9 @@ class CollectionReview {
     this.priceReviewStatus = 'not_required',
     this.quoteVersion = 1,
     this.priceReviewNote,
+    this.payoutMethod,
+    this.payoutStatus,
+    this.cashReceived = false,
   });
 
   final String bookingId;
@@ -98,6 +102,10 @@ class CollectionReview {
   final String priceReviewStatus;
   final int quoteVersion;
   final String? priceReviewNote;
+  final String? payoutMethod, payoutStatus;
+  final bool cashReceived;
+  bool get awaitingCashReceipt =>
+      offerStatus == 'accepted' && payoutMethod == 'cash' && !cashReceived;
   bool get awaitingPriceApproval =>
       offerStatus == 'pending_admin' || offerStatus == 'revision_required';
 
@@ -105,7 +113,7 @@ class CollectionReview {
       CollectionReview(
         bookingId: row['booking_id'] as String,
         bookingStatus: row['booking_status'] as String,
-        deviceName: row['device_name'] as String? ?? 'Device',
+        deviceName: savedDeviceTitle(row['device_name'] as String?),
         collectorName: row['collector_name'] as String?,
         estimatedPrice: (row['estimated_price'] as num?)?.toDouble(),
         conditionAnswers: Map<String, dynamic>.from(
@@ -116,6 +124,9 @@ class CollectionReview {
         proposedPrice: (row['proposed_price'] as num).toDouble(),
         proofImageUrl: row['proof_image_url'] as String? ?? '',
         offerStatus: row['offer_status'] as String,
+        payoutMethod: row['payout_method'] as String?,
+        payoutStatus: row['payout_status'] as String?,
+        cashReceived: row['cash_received'] == true,
         priceReviewStatus:
             row['price_review_status'] as String? ?? 'not_required',
         quoteVersion: (row['quote_version'] as num?)?.toInt() ?? 1,

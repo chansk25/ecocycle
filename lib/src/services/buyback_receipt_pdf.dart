@@ -7,7 +7,7 @@ List<(String, String)> buybackReceiptLines(Map<String, dynamic> r) => [
   ('Receipt', '${r['receipt_number']}'),
   ('Booking', bookingRef('${r['booking_id']}')),
   ('Customer', '${r['customer_name']}'),
-  ('Device', '${r['device_name']}'),
+  ('Device', savedDeviceTitle(r['device_name'] as String?)),
   ('Accepted final amount', formatRm((r['amount'] as num).toDouble())),
   (
     'Payment method',
@@ -18,9 +18,12 @@ List<(String, String)> buybackReceiptLines(Map<String, dynamic> r) => [
   if (r['account_masked'] != null)
     ('Account / DuitNow ID', '${r['account_masked']}'),
   ('Transaction reference', '${r['reference']}'),
-  ('Recorded at', formatDayTime(DateTime.parse('${r['paid_at']}'))),
+  ('Recorded at', formatMalaysiaDayTime(DateTime.parse('${r['paid_at']}'))),
   if (r['transferred_at'] != null)
-    ('Transferred at', formatDayTime(DateTime.parse('${r['transferred_at']}'))),
+    (
+      'Transferred at',
+      formatMalaysiaDayTime(DateTime.parse('${r['transferred_at']}')),
+    ),
 ];
 
 Future<Uint8List> buildBuybackReceiptPdf(Map<String, dynamic> receipt) async {
@@ -69,7 +72,23 @@ Future<Uint8List> buildBuybackReceiptPdf(Map<String, dynamic> receipt) async {
               pdfMalaysiaTime(DateTime.parse('${receipt['transferred_at']}')),
             ),
         ]),
-        EcoPdf.note('About this receipt', '${receipt['statement']}'),
+        if (receipt['method'] == 'cash')
+          EcoPdf.fields([
+            (
+              'Customer confirmation',
+              receipt['received_at'] == null
+                  ? 'Awaiting confirmation when generated'
+                  : pdfMalaysiaTime(
+                      DateTime.parse(receipt['received_at'] as String),
+                    ),
+            ),
+          ]),
+        EcoPdf.note(
+          'About this receipt',
+          receipt['method'] == 'cash'
+              ? 'The collector recorded a cash handover. The customer confirms receipt separately in Activity.'
+              : '${receipt['statement']}',
+        ),
         pw.Text(
           'View this payment in EcoCycle > Activity. Confirm receipt only after receiving the money.',
           style: const pw.TextStyle(fontSize: 9, color: EcoPdf.muted),

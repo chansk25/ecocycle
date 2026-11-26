@@ -191,6 +191,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     'redSoft': Color(0xFF48292F),
     'purple': Color(0xFFC8B2FF),
   });
+
   Color tone(Color color) {
     if (color == AppColors.green) return green;
     if (color == AppColors.greenDeep) return greenDeep;
@@ -218,6 +219,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
 }
 
 extension EcoThemeContext on BuildContext {
+  Color get accent => Theme.of(this).colorScheme.primary;
+  Color get accentSoft => Theme.of(this).colorScheme.primaryContainer;
+  Color get accentDeep => Theme.of(this).colorScheme.onPrimaryContainer;
+  Color get headingColor =>
+      Theme.of(this).appBarTheme.titleTextStyle?.color ?? colors.ink;
+
   AppPalette get colors =>
       Theme.of(this).extension<AppPalette>() ??
       (Theme.of(this).brightness == Brightness.dark
@@ -229,19 +236,25 @@ class AppTheme {
   const AppTheme._();
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
-  static ThemeData _build(Brightness brightness) {
+  static final smartBinLight = _build(Brightness.light, smartBin: true);
+  static final smartBinDark = _build(Brightness.dark, smartBin: true);
+  static ThemeData _build(Brightness brightness, {bool smartBin = false}) {
     final dark = brightness == Brightness.dark;
     final p = dark ? AppPalette.dark : AppPalette.light;
+    final accent = p.green;
+    final accentDeep = p.greenDeep;
+    final accentSoft = p.greenSoft;
+    final heading = p.ink;
     final onAction = dark ? const Color(0xFF072D20) : Colors.white;
     final scheme =
         ColorScheme.fromSeed(
           seedColor: AppColors.green,
           brightness: brightness,
         ).copyWith(
-          primary: p.green,
+          primary: accent,
           onPrimary: onAction,
-          primaryContainer: p.greenSoft,
-          onPrimaryContainer: p.greenDeep,
+          primaryContainer: accentSoft,
+          onPrimaryContainer: accentDeep,
           secondary: p.blue,
           onSecondary: dark ? const Color(0xFF09233D) : Colors.white,
           secondaryContainer: p.blueSoft,
@@ -287,7 +300,7 @@ class AppTheme {
             labelMedium: base.textTheme.labelMedium?.copyWith(height: 1.35),
             labelSmall: base.textTheme.labelSmall?.copyWith(height: 1.35),
           )
-          .apply(bodyColor: p.ink, displayColor: p.ink),
+          .apply(bodyColor: p.ink, displayColor: heading),
       iconTheme: IconThemeData(color: p.ink),
       disabledColor: p.muted.withValues(alpha: .65),
       splashFactory: InkSparkle.splashFactory,
@@ -310,7 +323,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
           fontFamily: 'Roboto',
-          color: p.ink,
+          color: heading,
           fontSize: 18,
           fontWeight: FontWeight.w800,
         ),
@@ -319,12 +332,12 @@ class AppTheme {
         height: 72,
         backgroundColor: p.panel,
         elevation: 0,
-        indicatorColor: p.greenSoft,
+        indicatorColor: accentSoft,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontFamily: 'Roboto',
             fontSize: 11,
-            color: states.contains(WidgetState.selected) ? p.green : p.muted,
+            color: states.contains(WidgetState.selected) ? accent : p.muted,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -353,7 +366,7 @@ class AppTheme {
         ),
         border: _border(p.line),
         enabledBorder: _border(p.line),
-        focusedBorder: _border(p.green, 1.8),
+        focusedBorder: _border(accent, 1.8),
         errorBorder: _border(p.red),
         focusedErrorBorder: _border(p.red, 1.8),
         alignLabelWithHint: true,
@@ -388,13 +401,13 @@ class AppTheme {
         errorMaxLines: 4,
         helperMaxLines: 4,
         prefixIconColor: WidgetStateColor.resolveWith(
-          (states) => states.contains(WidgetState.focused) ? p.green : p.muted,
+          (states) => states.contains(WidgetState.focused) ? accent : p.muted,
         ),
       ),
       textSelectionTheme: TextSelectionThemeData(
-        cursorColor: p.green,
-        selectionColor: p.green.withValues(alpha: .24),
-        selectionHandleColor: p.green,
+        cursorColor: accent,
+        selectionColor: accent.withValues(alpha: .24),
+        selectionHandleColor: accent,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
@@ -404,7 +417,7 @@ class AppTheme {
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) =>
-                states.contains(WidgetState.disabled) ? p.lineSoft : p.green,
+                states.contains(WidgetState.disabled) ? p.lineSoft : accent,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) =>
@@ -427,7 +440,7 @@ class AppTheme {
           minimumSize: const Size.fromHeight(50),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           backgroundColor: Colors.transparent,
-          foregroundColor: p.ink,
+          foregroundColor: smartBin ? accent : p.ink,
           side: BorderSide(color: p.line),
           shape: shape,
           textStyle: const TextStyle(
@@ -439,7 +452,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: p.green,
+          foregroundColor: accent,
           textStyle: const TextStyle(
             fontFamily: 'Roboto',
             fontSize: 14,
@@ -453,17 +466,17 @@ class AppTheme {
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: p.panel,
-        foregroundColor: p.green,
+        foregroundColor: accent,
         elevation: 2,
         shape: shape,
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? p.greenSoft : p.panel,
+            (s) => s.contains(WidgetState.selected) ? accentSoft : p.panel,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? p.greenDeep : p.ink,
+            (s) => s.contains(WidgetState.selected) ? accentDeep : p.ink,
           ),
           side: WidgetStatePropertyAll(BorderSide(color: p.line)),
           shape: WidgetStatePropertyAll(shape),
@@ -471,14 +484,14 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: p.panel,
-        selectedColor: p.greenSoft,
+        selectedColor: accentSoft,
         side: BorderSide(color: p.lineSoft),
         labelStyle: TextStyle(
           fontFamily: 'Roboto',
           color: p.ink,
           fontWeight: FontWeight.w600,
         ),
-        checkmarkColor: p.greenDeep,
+        checkmarkColor: accentDeep,
         shape: const StadiumBorder(),
       ),
       listTileTheme: ListTileThemeData(
@@ -500,7 +513,7 @@ class AppTheme {
         collapsedTextColor: p.ink,
         textColor: p.ink,
         collapsedIconColor: p.muted,
-        iconColor: p.green,
+        iconColor: accent,
         tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         childrenPadding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
       ),
@@ -556,7 +569,7 @@ class AppTheme {
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: p.green,
+        color: accent,
         linearTrackColor: p.lineSoft,
       ),
     );

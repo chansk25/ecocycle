@@ -67,7 +67,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     return waitForPageRead(_review!);
   }
 
-  Future<void> _respond({required bool accept}) async {
+  Future<void> _respond(CollectionReview review, {required bool accept}) async {
     String? reason;
     if (accept) {
       final confirm = await showEcoDialog<bool>(
@@ -78,9 +78,11 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             child: const Text('Review again'),
           ),
           title: const Text('Accept final buyback offer?'),
-          content: const Text(
-            'Confirm only after checking the inspection report, price and '
-            'device handover with the collector. This records the final price.',
+          content: Text(
+            review.payoutMethod == 'cash'
+                ? 'Accept this price so the collector can pay you in cash. You will confirm completion after you receive it.'
+                : 'Confirm only after checking the inspection report, price and '
+                      'device handover with the collector. This records the final price.',
           ),
           actions: [
             FilledButton(
@@ -107,6 +109,26 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               : 'Offer declined. No device handover was recorded.',
         );
       }
+    } catch (error) {
+      _showError(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirmCash(CollectionReview review) async {
+    if (_busy ||
+        !await confirmCashHandover(
+          context,
+          'RM ${review.proposedPrice.toStringAsFixed(2)}',
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await store.confirmCashReceived(widget.bookingId);
+      if (mounted) await _refresh();
     } catch (error) {
       _showError(error);
     } finally {
@@ -181,6 +203,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
                 child: Column(
                   children: [
                     Text(inspectionErrorMessage(snapshot.error!)),
+                    const SizedBox(height: 12),
                     TextButton.icon(
                       onPressed: _refresh,
                       icon: const Icon(AppIcons.refresh),
@@ -243,15 +266,18 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
         const SizedBox(height: 15),
         if (review.offerStatus == 'accepted') ...[
           OutlinedButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => BuybackPaymentPage(
-                  bookingId: widget.bookingId,
-                  readOnly: widget.staffView,
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => BuybackPaymentPage(
+                    bookingId: widget.bookingId,
+                    readOnly: widget.staffView,
+                  ),
                 ),
-              ),
-            ),
+              );
+              if (mounted) await _refresh();
+            },
             icon: const Icon(Icons.receipt_long_outlined),
             label: const Text('Payment progress & receipt'),
           ),
@@ -405,32 +431,61 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
         ],
         if (pending && !widget.staffView) ...[
           Text(
-            'The estimate was indicative. Only accept after agreeing to the '
-            'inspected price and physical handover. Declining does not record a sale.',
+            review.payoutMethod == 'cash'
+                ? 'Check the inspected price first. After the collector pays you, confirm receipt to complete the collection.'
+                : 'The estimate was indicative. Only accept after agreeing to the '
+                      'inspected price and physical handover. Declining does not record a sale.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: _busy ? null : () => _respond(accept: true),
+              onPressed: _busy ? null : () => _respond(review, accept: true),
               icon: const Icon(AppIcons.checkCircle),
-              label: const Text('Confirm collection at this price'),
+              label: Text(
+                review.payoutMethod == 'cash'
+                    ? 'Accept cash offer'
+                    : 'Confirm collection at this price',
+              ),
             ),
           ),
           const SizedBox(height: 7),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: _busy ? null : () => _respond(accept: false),
+              onPressed: _busy ? null : () => _respond(review, accept: false),
               icon: const Icon(AppIcons.close),
               label: const Text('Decline offer'),
             ),
           ),
+        ] else if (review.awaitingCashReceipt &&
+            !widget.staffView &&
+            review.processRating == null) ...[
+          Text(
+            review.payoutStatus == 'paid'
+                ? 'Your collector has recorded the cash payment. Count the cash before confirming.'
+                : 'Your price is accepted. Wait for the collector to hand you the cash and record payment.',
+          ),
+          const SizedBox(height: 12),
+          if (review.payoutStatus == 'paid')
+            FilledButton.icon(
+              onPressed: _busy ? null : () => _confirmCash(review),
+              icon: const Icon(Icons.payments_outlined),
+              label: const Text('Cash received · Complete collection'),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _refresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh payment status'),
+            ),
         ] else if (const {
               'accepted',
               'declined',
             }.contains(review.offerStatus) &&
+            (review.bookingStatus == 'completed' ||
+                review.offerStatus == 'declined') &&
             review.processRating == null &&
             !widget.staffView) ...[
           const Text(

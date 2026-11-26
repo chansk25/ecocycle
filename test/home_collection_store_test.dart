@@ -9,6 +9,7 @@ import 'package:ecocycle/src/models/pickup_tracking_data.dart';
 import 'package:latlong2/latlong.dart';
 
 class _Fixture {
+  int temporaryFailures = 0;
   final requests = <http.Request>[];
   static const userId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   static const bookingId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -45,6 +46,10 @@ class _Fixture {
           },
         };
       } else if (path.endsWith('/home_collection_jobs')) {
+        if (temporaryFailures > 0) {
+          temporaryFailures--;
+          throw http.ClientException('Connection interrupted');
+        }
         body = [
           {
             'booking_id': bookingId,
@@ -94,6 +99,25 @@ class _Fixture {
 }
 
 void main() {
+  test(
+    'collector job reads recover from one transient connection failure',
+    () async {
+      final fixture = _Fixture()..temporaryFailures = 1;
+      addTearDown(fixture.client.dispose);
+      await fixture.signIn();
+      final store = SupabaseHomeCollectionStore(
+        fixture.client,
+        CollectionRole.collector,
+      );
+      expect((await store.loadJobs()).single.bookingId, _Fixture.bookingId);
+      expect(
+        fixture.requests.where(
+          (r) => r.url.path.endsWith('/home_collection_jobs'),
+        ),
+        hasLength(2),
+      );
+    },
+  );
   test('wipe actions send only the booking ID to the guarded RPCs', () async {
     final fixture = _Fixture();
     addTearDown(fixture.client.dispose);

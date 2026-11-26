@@ -39,7 +39,7 @@ class SmartBinAcceptedItems extends StatelessWidget {
                 avatar: Icon(
                   _itemDisplay[item]?.$2 ?? Icons.devices_other,
                   size: 17,
-                  color: context.colors.green,
+                  color: context.accent,
                 ),
                 label: Text(
                   _itemDisplay[item]?.$1 ?? item.replaceAll('_', ' '),

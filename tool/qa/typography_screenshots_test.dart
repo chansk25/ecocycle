@@ -10,7 +10,7 @@ import 'package:ecocycle/src/models/marketplace_data.dart';
 import 'package:ecocycle/src/models/pickup_exception_data.dart';
 import 'package:ecocycle/src/models/service_flow_data.dart';
 import 'package:ecocycle/src/screens/admin/home_collection_admin_page.dart';
-import 'package:ecocycle/src/screens/collector/home_collection_collector_page.dart';
+import 'package:ecocycle/src/screens/collector/handover_verification_page.dart';
 import 'package:ecocycle/src/screens/customer/booking_confirmation_page.dart';
 import 'package:ecocycle/src/screens/customer/marketplace_page.dart';
 import 'package:ecocycle/src/screens/customer/pickup_exception_page.dart';
@@ -163,7 +163,7 @@ void main() {
       );
       await tester.runAsync(
         () => precacheImage(
-            AssetImage(tablet.imageAsset),
+          AssetImage(tablet.imageAsset),
           tester.element(find.byType(MarketplacePage)),
         ),
       );
@@ -222,12 +222,11 @@ void main() {
 
       await mount(
         tester,
-        HomeCollectionCollectorPage(
-          view: 2,
+        HandoverVerificationPage(
+          job: collection.jobWithStatus('arrived'),
           store: collection.FakeCollectionStore(
-            collection.jobWithStatus('assigned'),
+            collection.jobWithStatus('arrived'),
           ),
-          trackingStore: collection.FakeTrackingStore(),
         ),
         mode,
       );

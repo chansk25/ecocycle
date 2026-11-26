@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_collection_test.dart' as collection;
+import 'onsite_appraisal_flow_test.dart' as fixture;
 
 class TypographyReviewStore implements OnsiteCollectionStore {
   int submissions = 0;
@@ -87,15 +88,26 @@ void main() {
           tester.view.physicalSize = const Size(360, 900);
           addTearDown(tester.view.resetDevicePixelRatio);
           addTearDown(tester.view.resetPhysicalSize);
-          final store = TypographyReviewStore();
+          final store = fixture.PriceInspectionStore();
           await tester.pumpWidget(
             typographyApp(
-              typographyInspection(store),
+              OnsiteInspectionPage(
+                job: collection.jobWithStatus('arrived'),
+                store: store,
+                chooseProof: () async => fixture.onsitePhoto,
+                photoAnalyzer: fixture.InspectionAnalyzer(),
+              ),
               dark: dark,
               scale: scale,
             ),
           );
           await tester.pumpAndSettle();
+          await fixture.fillInspection(tester);
+          await fixture.inspectionTap(tester, find.text('Add screen photo'));
+          await fixture.inspectionTap(
+            tester,
+            find.text('Estimate buyback price'),
+          );
           final report = find.byKey(const Key('inspection-report'));
           final price = find.byKey(const Key('inspection-price'));
           await tester.ensureVisible(report);
@@ -128,7 +140,7 @@ void main() {
             find.text('Enter an amount above RM 0, with up to 2 decimals.'),
             findsNothing,
           );
-          expect(store.submissions, 0);
+          expect(store.submissions, isEmpty);
           expect(tester.takeException(), isNull);
         },
       );

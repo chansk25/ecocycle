@@ -3,7 +3,9 @@ import 'service_flow_data.dart';
 class BuybackPayment {
   const BuybackPayment(this.data);
   final Map<String, dynamic> data;
-  String text(String key) => data[key]?.toString() ?? '';
+  String text(String key) => key == 'device_name'
+      ? savedDeviceTitle(data[key]?.toString())
+      : data[key]?.toString() ?? '';
   String get bookingId => text('booking_id');
   String get status => text('status');
   bool get paid => status == 'paid';
@@ -16,7 +18,10 @@ class BuybackPayment {
   String get methodLabel =>
       PayoutMethod.fromDb(text('method'))?.label ?? text('method');
   Map<String, dynamic>? get receipt => data['receipt'] is Map
-      ? Map<String, dynamic>.from(data['receipt'] as Map)
+      ? {
+          ...Map<String, dynamic>.from(data['receipt'] as Map),
+          'received_at': data['received_at'],
+        }
       : null;
   List<Map<String, dynamic>> get events => (data['events'] as List? ?? [])
       .map((e) => Map<String, dynamic>.from(e as Map))

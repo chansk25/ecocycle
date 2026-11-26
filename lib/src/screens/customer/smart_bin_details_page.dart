@@ -210,7 +210,7 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
                           children: [
                             Icon(
                               Icons.location_on_outlined,
-                              color: context.colors.green,
+                              color: context.accent,
                               size: 22,
                             ),
                             const SizedBox(width: 10),
@@ -361,7 +361,7 @@ class _BinIdentity extends StatelessWidget {
                     Icon(
                       Icons.near_me_outlined,
                       size: 16,
-                      color: context.colors.green,
+                      color: context.accent,
                     ),
                     const SizedBox(width: 6),
                     Expanded(

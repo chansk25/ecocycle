@@ -1,5 +1,6 @@
 import 'buyback_accounts_test.dart' as payment_qa;
 import 'support/notice_helpers.dart';
+import 'support/schedule_fixture.dart';
 import 'dart:async';
 import 'package:ecocycle/src/models/collector_schedule.dart';
 import 'dart:typed_data';
@@ -544,18 +545,19 @@ void main() {
     final position = FakePositionSource();
     final tracking = FakeTrackingStore();
     addTearDown(position.updatesController.close);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: HomeCollectionCollectorPage(
-            view: 0,
-            store: store,
-            trackingStore: tracking,
-            positionSource: position,
-          ),
+    final schedule = MemoryScheduleStore()..onlySelf = true;
+    Widget view(int index) => MaterialApp(
+      home: Scaffold(
+        body: HomeCollectionCollectorPage(
+          view: index,
+          store: store,
+          trackingStore: tracking,
+          positionSource: position,
+          scheduleStore: schedule,
         ),
       ),
     );
+    await tester.pumpWidget(view(0));
     await tester.pumpAndSettle();
     await Scrollable.ensureVisible(
       tester.element(find.text('Start journey')),
@@ -566,6 +568,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tracking.samples, hasLength(1));
 
+    await dismissNotice(tester);
+    await tester.pumpWidget(view(2));
+    await tester.pumpAndSettle();
+    expect(find.text('My schedule'), findsOneWidget);
+    expect(tracking.paused, isEmpty);
     final start = DateTime.now();
     for (var i = 1; i <= 5; i++) {
       position.updatesController.add(
@@ -580,7 +587,12 @@ void main() {
     // Samples between uploads wait in the queue instead of being skipped.
     expect(tracking.samples, hasLength(1));
 
-    await tester.ensureVisible(find.text('Pause live location'));
+    await tester.pumpWidget(view(0));
+    await tester.pumpAndSettle();
+    final pause = find.text('Pause live location');
+    await Scrollable.ensureVisible(tester.element(pause), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(pause.hitTestable(), findsOneWidget);
     await tapAfterNotice(tester, find.text('Pause live location'));
     await tester.pumpAndSettle();
     expect(tracking.samples, hasLength(6));
@@ -828,13 +840,14 @@ void main() {
             theme: dark ? AppTheme.dark : AppTheme.light,
             home: CollectorShell(
               collectionStore: FakeCollectionStore(jobWithStatus('assigned')),
+              scheduleStore: MemoryScheduleStore()..onlySelf = true,
             ),
           ),
         );
         await tester.pumpAndSettle();
         final nav = find.byType(EcoBottomNav);
         final tabs = find.descendant(of: nav, matching: find.byType(InkWell));
-        expect(tabs, findsNWidgets(5));
+        expect(tabs, findsNWidgets(4));
         for (final button in tester.widgetList<InkWell>(tabs)) {
           expect(
             button.overlayColor?.resolve({WidgetState.pressed}),
@@ -856,21 +869,21 @@ void main() {
         expect(pillColor(1), Colors.transparent);
         final routeLabel = find.descendant(
           of: nav,
-          matching: find.text('Route'),
+          matching: find.text('Schedule'),
         );
         final touch = await tester.startGesture(tester.getCenter(routeLabel));
         await tester.pump(const Duration(milliseconds: 200));
         expect(pillColor(1), green);
         await touch.up();
         await tester.pumpAndSettle();
-        expect(find.text('Scheduled stops'), findsOneWidget);
+        expect(find.text('My schedule'), findsOneWidget);
         expect(pillColor(1), green);
         expect(pillColor(0), Colors.transparent);
       },
     );
   }
 
-  testWidgets('collector navigation opens the five designed work views', (
+  testWidgets('collector navigation opens four tabs with route under Tasks', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -881,16 +894,24 @@ void main() {
     });
     final store = FakeCollectionStore(jobWithStatus('assigned'));
     await tester.pumpWidget(
-      MaterialApp(home: CollectorShell(collectionStore: store)),
+      MaterialApp(
+        home: CollectorShell(
+          collectionStore: store,
+          scheduleStore: MemoryScheduleStore()..onlySelf = true,
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('My tasks'), findsOneWidget);
-    await tapAfterNotice(tester, find.text('Route').first);
+    await tapAfterNotice(tester, find.text('View route'));
     await tester.pumpAndSettle();
     expect(find.text('Scheduled stops'), findsOneWidget);
-    await tapAfterNotice(tester, find.text('Verify').first);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Checklist'), findsOneWidget);
+    expect(find.text('My tasks'), findsOneWidget);
+    await tapAfterNotice(tester, find.text('Schedule'));
+    await tester.pumpAndSettle();
+    expect(find.text('My schedule'), findsOneWidget);
     await tapAfterNotice(tester, find.text('History').first);
     await tester.pumpAndSettle();
     expect(find.text('Pickup history'), findsOneWidget);
@@ -985,7 +1006,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: HomeCollectionCollectorPage(
-            view: 2,
+            view: 0,
             store: store,
             trackingStore: FakeTrackingStore(),
             positionSource: FakePositionSource(),
@@ -994,11 +1015,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final check = find.byKey(const Key('start-device-check'));
-    await tester.ensureVisible(check);
-    expect(tester.widget<FilledButton>(check).onPressed, isNull);
-    expect(find.text('Pending'), findsWidgets);
-
+    final verify = find.widgetWithText(FilledButton, 'Verify handover');
+    expect(find.text('Start inspection'), findsNothing);
+    await tester.ensureVisible(verify);
+    await tapAfterNotice(tester, verify);
+    await tester.pumpAndSettle();
+    expect(find.text('Pickup verification'), findsOneWidget);
     await enterAfterNotice(
       tester,
       find.byKey(const Key('handover-code-field')),
@@ -1027,11 +1049,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.calls, contains('verify:482913:sn12345'));
     expect(find.byKey(const Key('verify-handover')), findsNothing);
-    expect(find.text('Yes'), findsOneWidget);
-    expect(find.text('SN12345'), findsOneWidget);
-    expect(find.text('Given'), findsOneWidget);
-    await tester.ensureVisible(check);
-    expect(tester.widget<FilledButton>(check).onPressed, isNotNull);
+    expect(find.text('Pickup verification'), findsNothing);
+    expect(find.text('Start inspection'), findsOneWidget);
+    expect(find.text('Verify handover'), findsNothing);
   });
 
   testWidgets('collector records a cash payout after the offer is accepted', (

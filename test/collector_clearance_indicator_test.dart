@@ -156,7 +156,7 @@ void main() {
         expect(dot, findsOneWidget);
         // A released or reassigned job is absent from the collector-scoped RPC.
         clearances.states = [];
-        await t.tap(find.text('Route'));
+        await t.tap(find.text('View route'));
         await t.pumpAndSettle();
         expect(dot, findsNothing);
         clearances.startAnytime = true;

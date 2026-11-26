@@ -145,6 +145,7 @@ class EcoBottomNav extends StatelessWidget {
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
+    this.updatedTabs = const {},
     this.activeColor = AppColors.green,
   });
 
@@ -152,6 +153,7 @@ class EcoBottomNav extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final Color activeColor;
+  final Set<int> updatedTabs;
 
   @override
   Widget build(BuildContext context) {
@@ -175,6 +177,8 @@ class EcoBottomNav extends StatelessWidget {
                 item: items[index],
                 active: selectedIndex == index,
                 activeColor: activeColor,
+                hasUpdate:
+                    updatedTabs.contains(index) && index != selectedIndex,
                 onTap: () => onSelected(index),
               ),
             );
@@ -649,7 +653,7 @@ class StaffTaskHeading extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SoftIcon(icon: icon, color: context.colors.green, size: 40),
+      SoftIcon(icon: icon, color: context.accent, size: 40),
       const SizedBox(width: 12),
       Expanded(
         child: Column(
@@ -1069,7 +1073,7 @@ class ScreenTitle extends StatelessWidget {
     final heading = Text(
       title,
       style: TextStyle(
-        color: context.colors.ink,
+        color: context.headingColor,
         fontSize: 28,
         fontWeight: FontWeight.w900,
         height: 1.18,
@@ -1210,7 +1214,7 @@ class SectionTitle extends StatelessWidget {
           child: Text(
             title,
             style: TextStyle(
-              color: context.colors.ink,
+              color: context.headingColor,
               fontSize: 18,
               fontWeight: FontWeight.w900,
               letterSpacing: -0.2,
@@ -1461,7 +1465,7 @@ class AmountRow extends StatelessWidget {
           value,
           textAlign: TextAlign.end,
           style: TextStyle(
-            color: emphasized ? context.colors.green : context.colors.ink,
+            color: emphasized ? context.accent : context.colors.ink,
             fontSize: emphasized ? 22 : 14,
             fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
             height: 1.35,

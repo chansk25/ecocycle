@@ -444,7 +444,7 @@ class HandoverVerificationPage extends StatelessWidget {
         HandoverVerificationPanel(
           job: job,
           store: store,
-          onVerified: (_) => Navigator.of(context).pop(true),
+          onVerified: (result) => Navigator.of(context).pop(result),
         ),
         const SizedBox(height: 14),
         HandoverChecklist(job: job),

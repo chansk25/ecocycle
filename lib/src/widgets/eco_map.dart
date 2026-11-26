@@ -74,7 +74,7 @@ class EcoMap extends StatelessWidget {
                   Polyline(
                     points: route,
                     strokeWidth: 4,
-                    color: AppColors.green,
+                    color: context.accent,
                   ),
                 ],
               ),
@@ -129,12 +129,10 @@ class EcoMap extends StatelessWidget {
             },
             child: Container(
               decoration: BoxDecoration(
-                color: selected
-                    ? context.colors.greenSoft
-                    : context.colors.panel,
+                color: selected ? context.accentSoft : context.colors.panel,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? context.colors.green : pin.color,
+                  color: selected ? context.accent : pin.color,
                   width: selected ? 3 : 2,
                 ),
                 boxShadow: [

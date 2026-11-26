@@ -104,9 +104,9 @@ Widget detailPage(
       store: store ?? collection.FakeCollectionStore(detailJob('pending')),
     ),
   ),
-  'collector' || 'handover' => Scaffold(
+  'collector' => Scaffold(
     body: HomeCollectionCollectorPage(
-      view: page == 'handover' ? 2 : 0,
+      view: 0,
       store:
           store ??
           collection.FakeCollectionStore(detailJob(status ?? 'assigned')),
@@ -195,7 +195,6 @@ void main() {
       ('activity', 'awaiting_customer', 'Review offer'),
       ('collector', 'exception_review', 'Visit exception'),
       ('collector', 'awaiting_customer', 'Awaiting customer'),
-      ('handover', 'awaiting_customer', 'Awaiting customer'),
     ]) {
       testWidgets('long status $page $status dark=$dark', (tester) async {
         tester.view.devicePixelRatio = 1;
@@ -235,9 +234,7 @@ void main() {
         expect(badgeRect.right, lessThanOrEqualTo(cardRect.right));
         final title = find.descendant(
           of: card,
-          matching: find.text(
-            page == 'handover' ? 'Current handover' : 'Apple iPhone 16 128GB',
-          ),
+          matching: find.text('Apple iPhone 16 128GB'),
         );
         final titleRect = tester.getRect(title);
         expect(titleRect.width, greaterThan(100));

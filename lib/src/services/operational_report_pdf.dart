@@ -50,8 +50,8 @@ _Breakdown _breakdown(
         ..sort((a, b) => b.value.compareTo(a.value));
       return _Breakdown(
         [
-          ('Bookings created', '${s.bookings}'),
-          ('Visits completed in period', '${s.collectionsCompleted}'),
+          ('Bookings created in period', '${s.bookings}'),
+          ('Pickups completed by completion date', '${s.collectionsCompleted}'),
         ],
         [
           for (final e in statuses)
@@ -107,9 +107,7 @@ _Breakdown _breakdown(
           ('Disposal records', '${reportCount(d, 'total')}'),
           (
             'Acceptance among decided records',
-            decided == 0
-                ? 'Not available'
-                : '${(100 * accepted / decided).toStringAsFixed(0)}%',
+            decided == 0 ? 'Not available' : reportPercent(accepted, decided),
           ),
         ],
         counts(d, const {
@@ -229,6 +227,7 @@ const _plum = PdfColor.fromInt(0xff704b73);
 /// its own data source, even when the other subsystem is unavailable.
 Future<Uint8List> buildOperationalReportPdf({
   OperationalReportSection? section,
+  bool includeDemo = false,
   required ReportSummary? collection,
   required SmartBinReportSummary? smartBins,
   required DateTime from,
@@ -341,6 +340,14 @@ Future<Uint8List> buildOperationalReportPdf({
                 ),
                 pw.SizedBox(height: 6),
                 pw.Text(sheetTitle, style: _type(23, _pine, bold: true)),
+                if (sheet.contains(_Section.payments) ||
+                    sheet.contains(_Section.service))
+                  pw.Text(
+                    includeDemo
+                        ? 'Marketplace scope: Live and Sandbox'
+                        : 'Marketplace scope: Verified live transactions only',
+                    style: _type(9, EcoPdf.muted),
+                  ),
               ],
             ),
           ),

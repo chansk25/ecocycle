@@ -88,53 +88,47 @@ class MarketplaceDetail extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              LayoutBuilder(
-                builder: (context, box) {
-                  final wide =
-                      box.maxWidth / specs.length >=
-                      MediaQuery.textScalerOf(context).scale(96);
-                  final width = wide
-                      ? (box.maxWidth - 8 * (specs.length - 1)) / specs.length
-                      : box.maxWidth;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (icon, label, value) in specs)
-                        Container(
-                          width: width,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: colors.panel,
-                            border: Border.all(color: colors.lineSoft),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(icon, size: 18, color: colors.green),
-                              const SizedBox(height: 8),
-                              Text(
-                                label,
-                                style: theme.labelSmall?.copyWith(
+              SurfaceCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < specs.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        child: Row(
+                          children: [
+                            Icon(specs[i].$1, size: 18, color: colors.green),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                specs[i].$2,
+                                style: theme.bodyMedium?.copyWith(
                                   color: colors.muted,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                value,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                specs[i].$3,
+                                textAlign: TextAlign.end,
                                 style: theme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
+                      ),
                     ],
-                  );
-                },
+                  ],
+                ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
               Text(
                 'Condition & inspection',
                 style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
@@ -163,7 +157,7 @@ class MarketplaceDetail extends StatelessWidget {
               if (product.listedAt != null) ...[
                 const SizedBox(height: 14),
                 Text(
-                  'Listed ${formatDay(product.listedAt!)}',
+                  'Listed ${formatDay(malaysiaClock(product.listedAt!))}',
                   style: theme.bodySmall?.copyWith(color: colors.muted),
                 ),
               ],
@@ -202,12 +196,12 @@ class MarketplaceDetail extends StatelessWidget {
                       )
                     else if (priceNotice != null && !unavailable)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
+                        padding: const EdgeInsets.only(bottom: 10),
                         child: Text(priceNotice!, style: theme.bodySmall),
                       ),
                     if (unavailable) ...[
                       const Text('This device is no longer available.'),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 12),
                       OutlinedButton(
                         onPressed: onBack,
                         child: const Text('Back to market'),
@@ -220,7 +214,7 @@ class MarketplaceDetail extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(
@@ -411,7 +405,7 @@ class _GalleryState extends State<_Gallery> {
                       icon: const Icon(Icons.zoom_out_map, size: 19),
                     ),
                   ),
-                if (hasPhoto)
+                if (count > 1)
                   Positioned(
                     bottom: 8,
                     right: 10,

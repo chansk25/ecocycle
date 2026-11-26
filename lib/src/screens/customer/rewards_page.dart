@@ -482,7 +482,7 @@ class RewardTransactionCard extends StatelessWidget {
       children: [
         Icon(
           t.points > 0 ? Icons.add_circle_outline : Icons.remove_circle_outline,
-          color: context.colors.green,
+          color: context.accent,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -587,7 +587,7 @@ class _WalletSummary extends StatelessWidget {
               : const Color(0xFF8C630C))
         : tier == 'silver'
         ? context.colors.muted
-        : context.colors.green;
+        : context.accent;
     final words = account.displayName
         .trim()
         .split(RegExp(r'\s+'))
@@ -638,11 +638,11 @@ class _WalletSummary extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 22,
-                backgroundColor: context.colors.greenSoft,
+                backgroundColor: context.accentSoft,
                 child: Text(
                   initials.isEmpty ? '?' : initials,
                   style: TextStyle(
-                    color: context.colors.green,
+                    color: context.accent,
                     fontWeight: FontWeight.w800,
                     fontSize: 15,
                   ),

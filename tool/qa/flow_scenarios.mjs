@@ -394,6 +394,16 @@ export async function runFlows({ db, q, one, actor, rpc, test, rejects }) {
     const period={p_from:new Date().toISOString().slice(0,10),p_to:tomorrow};
     const summary=await rpc('admin_report_summary',period);
     assert.ok(summary);
+    const report = (include) => rpc('admin_scoped_report_summary',{...period,p_include_demo:include});
+    const orders = (include) => rpc('admin_scoped_order_rows',{...period,p_include_demo:include});
+    const live = await report(false), combined = await report(true);
+    assert.equal(live.revenue,0);
+    assert.ok(combined.revenue>live.revenue);
+    assert.ok(combined.refunds_amount>0);
+    assert.equal(live.refunds_count,0);
+    assert.equal((await orders(false)).length,0);
+    assert.ok((await orders(true)).every(row => row.payment_source==='Sandbox' && row.report_scope==='Live and Sandbox'));
+    assert.ok((await orders(true)).length>0);
     for(const kind of ['bookings','orders','payouts']) assert.ok(await rpc('admin_report_rows',{...period,p_kind:kind}));
     assert.ok((await q('select * from audit_log')).length>5);
     assert.ok(await rpc('admin_security_overview'));

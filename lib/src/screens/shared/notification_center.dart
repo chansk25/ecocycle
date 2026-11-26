@@ -451,7 +451,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                             : '$unread new',
                         color: !known || unread == 0
                             ? context.colors.muted
-                            : AppColors.green,
+                            : context.accent,
                       );
                       return ScreenTitle(
                         title: 'Notification Center',
@@ -673,7 +673,7 @@ class _NotificationCard extends StatelessWidget {
                               actionLabel!,
                               style: Theme.of(context).textTheme.labelLarge
                                   ?.copyWith(
-                                    color: context.colors.green,
+                                    color: context.accent,
                                     fontWeight: FontWeight.w700,
                                   ),
                             ),
@@ -682,7 +682,7 @@ class _NotificationCard extends StatelessWidget {
                           Icon(
                             Icons.chevron_right,
                             size: 18,
-                            color: context.colors.green,
+                            color: context.accent,
                           ),
                         ],
                       ),
@@ -727,7 +727,7 @@ class _NoticeState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 34),
     child: Column(
       children: [
-        SoftIcon(icon: icon, color: AppColors.green, size: 64),
+        SoftIcon(icon: icon, color: context.accent, size: 64),
         const SizedBox(height: 12),
         Text(
           title,

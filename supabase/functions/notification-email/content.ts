@@ -1,11 +1,14 @@
-export { certificatePdf, buybackReceiptPdf } from "../_shared/pdf/documents.ts";
+export { certificatePdf, buybackReceiptPdf, marketplaceReceiptPdf } from "../_shared/pdf/documents.ts";
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-export function emailContent(subject: string, message: string) {
-  const footer = "Open EcoCycle to view the latest booking, order or certificate details. This mailbox does not process cancellations or refunds.";
+export function emailContent(subject: string, message: string, relatedType?: string, receiptAttached = false) {
+  const attachmentNote = receiptAttached ? "Your PDF receipt is attached. " : "";
+  const footer = relatedType === "order"
+    ? attachmentNote + "Find your receipt in EcoCycle: My orders → Details & receipt → View receipt. It shows the amount paid, any refund and the net payment."
+    : "Open EcoCycle to view the latest booking, order or certificate details. This mailbox does not process cancellations or refunds.";
   return {
     subject: subject.replace(/[\r\n]/g, " ").slice(0, 160),
     text: `${message}\n\n${footer}`,
@@ -21,4 +24,9 @@ export function classifyMailError(error: unknown): "failed" | "delivery_unknown"
   if (["EAUTH", "EDNS", "ECONNECTION"].includes(e.code ?? "")) return "failed";
   if (["CONN", "EHLO", "HELO", "AUTH", "AUTH PLAIN", "AUTH LOGIN", "MAIL FROM", "RCPT TO"].includes(e.command ?? "")) return "failed";
   return "delivery_unknown";
+}
+
+// A return can generate several updates. Only its terminal refund event owns a receipt.
+export function refundIdForReceipt(dedupe: string | null) {
+  return /^return_update:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):refunded(?::copy:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/i.exec(dedupe ?? "")?.[1];
 }

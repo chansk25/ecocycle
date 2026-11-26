@@ -1,11 +1,11 @@
 {
-    "name": "ecocycle",
-    "short_name": "ecocycle",
+    "name": "EcoCycle",
+    "short_name": "EcoCycle",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F1F7F4",
+    "theme_color": "#007C54",
+    "description": "EcoCycle smart e-waste collection, marketplace and rewards.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

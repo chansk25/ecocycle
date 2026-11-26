@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
@@ -104,12 +105,12 @@ class _PickupMapPickerState extends State<PickupMapPicker> {
       }
       if (permission == LocationPermission.deniedForever) {
         throw const _LocationPickerException(
-          'Location access is blocked. Enable it in app settings.',
+          kIsWeb ? 'Open this site’s permissions in your browser, allow Location, then try again.' : 'Location access is blocked. Enable it in app settings.',
         );
       }
       if (permission == LocationPermission.denied) {
         throw const _LocationPickerException(
-          'Allow location access to use your current position.',
+          kIsWeb ? 'Open this site’s permissions in your browser, allow Location, then try again.' : 'Allow location access to use your current position.',
         );
       }
       final position = await Geolocator.getCurrentPosition(

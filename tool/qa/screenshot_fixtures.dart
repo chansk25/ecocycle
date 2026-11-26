@@ -45,7 +45,9 @@ AppraisalRecord makeQuote({DateTime? appraisedAt, String id = 'quote-1'}) =>
 final quote = makeQuote();
 
 class ShotAccountStore implements AccountStore {
-  final details = AccountDetails(
+  ShotAccountStore({this.points = 0});
+  final int points;
+  late final details = AccountDetails(
     user: UserAccountData(
       userId: 'user-1',
       fullName: 'Alice',
@@ -55,7 +57,7 @@ class ShotAccountStore implements AccountStore {
       userType: 'customer',
       status: 'active',
       createdAt: DateTime.utc(2026, 10, 1),
-      rewardPoints: 0,
+      rewardPoints: points,
     ),
     customer: CustomerAccountData(
       customerId: 'customer-1',

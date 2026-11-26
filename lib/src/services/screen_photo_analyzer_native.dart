@@ -32,26 +32,31 @@ class _MobileScreenPhotoAnalyzer implements ScreenPhotoAnalyzer {
         'The estimate will use your answers.',
       );
     }
-    if (category != 'Smartphone') {
+    final asset = screenPhotoModelAsset(category);
+    if (asset == null) {
       return unavailable(
-        'This model has only been evaluated on phones. '
-        'Tablet condition will use your answers.',
+        'This device category has no screen model. Your answers will be used.',
       );
     }
     try {
-      final metadata =
-          jsonDecode(
-                await rootBundle.loadString(
-                  'assets/models/screen_damage_metadata.json',
-                ),
-              )
-              as Map<String, dynamic>;
-      final model = await rootBundle.load('assets/models/screen_damage.tflite');
-      return await compute(_inferPhoto, (
-        jpeg,
-        model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes),
-        metadata,
-      ));
+      final surface = await _runModel(jpeg, asset, '$asset.json');
+      // The earlier phone crack detector can resolve an uncertain surface score.
+      // Quality and glare rejections carry no score and never enter this fallback.
+      if (category.trim().toLowerCase() == 'smartphone' &&
+          surface.prediction == 'inconclusive' &&
+          surface.confidence != null) {
+        try {
+          final crack = await _runModel(
+            jpeg,
+            'assets/models/screen_damage',
+            'assets/models/screen_damage_metadata.json',
+          );
+          if (crack.prediction == 'cracked') return crack;
+        } catch (_) {
+          return surface;
+        }
+      }
+      return surface;
     } catch (_) {
       return unavailable(
         'The photo check could not finish. Retake the photo or '
@@ -59,6 +64,22 @@ class _MobileScreenPhotoAnalyzer implements ScreenPhotoAnalyzer {
       );
     }
   }
+}
+
+Future<ScreenPhotoResult> _runModel(
+  Uint8List jpeg,
+  String asset,
+  String metadataPath,
+) async {
+  final metadata =
+      jsonDecode(await rootBundle.loadString(metadataPath))
+          as Map<String, dynamic>;
+  final model = await rootBundle.load('$asset.tflite');
+  return compute(_inferPhoto, (
+    jpeg,
+    model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes),
+    metadata,
+  ));
 }
 
 // Decoding and inference stay off the UI isolate. The interpreter is owned and
@@ -152,7 +173,8 @@ ScreenPhotoResult _inferPhoto(
         score.isFinite ? score : null,
       );
     }
-    if (prediction == 'cracked' && hasScreenGlare(sized)) {
+    if ((prediction == 'cracked' || prediction == 'scratches') &&
+        hasScreenGlare(sized)) {
       return result(
         'inconclusive',
         'A bright reflection obscures the screen. Scratches and cracks can look alike. '
@@ -161,7 +183,9 @@ ScreenPhotoResult _inferPhoto(
     }
     return result(
       prediction,
-      prediction == 'cracked'
+      prediction == 'scratches'
+          ? 'The photo shows possible scratches. The questionnaire determines the scratch grade.'
+          : prediction == 'cracked'
           ? 'Lines in the photo may be cracks, scratches or marks on a screen protector. '
                 'Check the glass before choosing your answer.'
           : 'No obvious crack was detected in this photo. This does not confirm '

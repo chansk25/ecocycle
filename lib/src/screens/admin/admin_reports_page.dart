@@ -49,6 +49,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   Future<List<AuditEntry>>? _audit;
   String _auditFilter = 'all';
   String? _busyExport;
+  bool _includeDemo = false;
   String _view = 'reports';
   String _auditSearch = '';
   final _auditSearchController = TextEditingController();
@@ -92,7 +93,11 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
     // A section can be off-screen or on another tab when its request fails.
     // Attach an error listener immediately; FutureBuilder and export still
     // receive the original result (including its error) when they await it.
-    _summary = _store.reportSummary(_period.start, _period.end)..ignore();
+    _summary = _store.reportSummary(
+      _period.start,
+      _period.end,
+      includeDemo: _includeDemo,
+    )..ignore();
     _smartBinSummary = _store.smartBinReportSummary(_period.start, _period.end)
       ..ignore();
   }
@@ -115,6 +120,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
       context: context,
       firstDate: DateTime(_today.year - 3),
       lastDate: _today,
+      currentDate: _today,
       initialDateRange: _period,
     );
     if (picked == null || !mounted) return;
@@ -143,7 +149,12 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   }
 
   Future<String?> _csv(String kind, DateTimeRange selected) async {
-    final rows = await _store.reportRows(kind, selected.start, selected.end);
+    final rows = await _store.reportRows(
+      kind,
+      selected.start,
+      selected.end,
+      includeDemo: _includeDemo,
+    );
     if (rows.isEmpty) {
       if (mounted) {
         _message(
@@ -200,6 +211,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   Future<void> _downloadReport([OperationalReportSection? section]) async {
     if (_busyExport != null) return;
     final selected = _period,
+        includeDemo = _includeDemo,
         summary = _summary!,
         smart = _smartBinSummary!,
         owner = _store.currentUserId;
@@ -217,6 +229,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
       if (!mounted || _store.currentUserId != owner) return;
       final bytes = await buildOperationalReportPdf(
         section: section,
+        includeDemo: includeDemo,
         collection: collection,
         smartBins: bins,
         from: selected.start,
@@ -347,6 +360,22 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                       ),
                     ),
                 ],
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Include Sandbox payments'),
+                subtitle: Text(
+                  _includeDemo
+                      ? 'Marketplace totals and order exports include live and Sandbox transactions.'
+                      : 'Marketplace totals and order exports use verified live transactions only.',
+                ),
+                value: _includeDemo,
+                onChanged: _busyExport != null
+                    ? null
+                    : (value) => setState(() {
+                        _includeDemo = value;
+                        _loadPeriod();
+                      }),
               ),
               const SizedBox(height: 12),
               Wrap(

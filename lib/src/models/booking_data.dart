@@ -17,6 +17,7 @@ class BookingAppointment {
     this.finalPrice,
     this.pickupPoint,
     this.inspectionStatus,
+    this.hasFeedback = false,
     this.exceptionStatus,
     this.exceptionReason,
     this.rebookedBookingId,
@@ -40,6 +41,22 @@ class BookingAppointment {
   final double? finalPrice;
   final LatLng? pickupPoint;
   final String? inspectionStatus;
+  final bool hasFeedback;
+
+  String get inspectionReviewLabel {
+    if (hasFeedback) return 'View inspection & rating';
+    final completed =
+        bookingStatus == 'completed' && inspectionStatus == 'accepted';
+    final cashOutstanding =
+        payout?.method == PayoutMethod.cash &&
+        (payout?.paid != true || payout?.receivedAt == null);
+    if ((completed && !cashOutstanding) ||
+        (bookingStatus == 'cancelled' && inspectionStatus == 'declined')) {
+      return 'View inspection and rate';
+    }
+    return 'View inspection';
+  }
+
   final String? exceptionStatus;
   final String? exceptionReason;
   final String? rebookedBookingId;
@@ -66,6 +83,7 @@ class BookingAppointment {
     Map<String, dynamic>? item,
     Map<String, dynamic>? appraisal,
     Map<String, dynamic>? inspection,
+    bool hasFeedback = false,
     Map<String, dynamic>? pickupException,
     Map<String, dynamic>? payout,
     Map<String, dynamic>? wipeConsent,
@@ -82,9 +100,14 @@ class BookingAppointment {
     createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
     deviceName: item == null
         ? null
-        : '${item['brand']} ${item['model']} ${item['capacity']}',
+        : deviceDisplayName(
+            item['brand'] as String?,
+            item['model'] as String?,
+            item['capacity'] as String?,
+          ),
     estimatedPrice: (appraisal?['estimated_price'] as num?)?.toDouble(),
     finalPrice: (appraisal?['final_price'] as num?)?.toDouble(),
+    hasFeedback: hasFeedback,
     inspectionStatus: inspection?['offer_status'] as String?,
     exceptionStatus: pickupException?['case_status'] as String?,
     exceptionReason: pickupException?['reason_code'] as String?,

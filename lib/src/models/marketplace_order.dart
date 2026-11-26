@@ -1,3 +1,4 @@
+import 'service_flow_data.dart';
 import 'marketplace_data.dart';
 
 String paymentMethodLabel(String method) => switch (method) {
@@ -470,7 +471,7 @@ class RefurbishmentCandidate {
   factory RefurbishmentCandidate.fromMap(Map<String, dynamic> row) =>
       RefurbishmentCandidate(
         itemId: row['item_id'] as String,
-        deviceName: row['device_name'] as String,
+        deviceName: savedDeviceTitle(row['device_name'] as String?),
         conditionBefore: row['condition_before'] as String,
       );
 }

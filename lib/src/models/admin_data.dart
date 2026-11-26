@@ -2,6 +2,8 @@
 /// security overview (admin_operations_setup.sql).
 library;
 
+import 'service_flow_data.dart';
+
 import 'smart_bin_report_data.dart';
 
 DateTime? _date(Object? value) =>
@@ -167,7 +169,7 @@ class PriceReference {
   final bool active;
   final DateTime? sourceMonth;
 
-  String get name => '$brand $model $capacity'.trim();
+  String get name => deviceDisplayName(brand, model, capacity);
 }
 
 class ReportSummary {
@@ -273,6 +275,8 @@ const reportColumns = <String, List<String>>{
     'tracking_no',
     'refund_status',
     'refund_amount',
+    'payment_source',
+    'report_scope',
   ],
   'payouts': [
     'reference',

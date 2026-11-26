@@ -20,6 +20,7 @@ import '../../services/smart_bin_distance.dart';
 import '../../services/smart_bin_road_distances.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/customer_theme_observer.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/motion.dart';
@@ -88,6 +89,7 @@ class _CustomerShellState extends State<CustomerShell> {
   int _mapRequestVersion = 0;
   bool _mapNearby = false;
   late Future<AccountDetails> _account;
+  final _marketObserver = RouteObserver<PageRoute<dynamic>>();
   final _marketNavigator = GlobalKey<NavigatorState>();
   bool _marketHandlesBack = false;
   bool _marketDetailVisible = false;
@@ -245,6 +247,7 @@ class _CustomerShellState extends State<CustomerShell> {
           },
           child: Navigator(
             key: _marketNavigator,
+            observers: [_marketObserver],
             pages: [
               MaterialPage<void>(
                 child: MarketplacePage(
@@ -330,6 +333,17 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void _setIndex(int value) {
+    if (!isHomeCollection && (index == 4 || value == 4)) {
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        final observers = Navigator.of(
+          context,
+        ).widget.observers.whereType<CustomerThemeObserver>();
+        for (final observer in observers) {
+          observer.selectTab(route, useBlue: value != 4);
+        }
+      }
+    }
     _navUpdates.visit(value);
     setState(() {
       index = value;
@@ -798,52 +812,84 @@ class _HowItWorks extends StatelessWidget {
   Widget build(BuildContext context) {
     return SurfaceCard(
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < _steps.length; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: EdgeInsets.only(top: 14),
-                child: Icon(
-                  AppIcons.chevronRight,
-                  color: context.colors.line,
-                  size: 18,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Give each step a full line when three columns would break up words.
+          final stack =
+              box.maxWidth <
+              MediaQuery.textScalerOf(context).scale(90) * 3 + 36;
+          Widget step(int index) {
+            final (icon, title, description) = _steps[index];
+            final symbol = SoftIcon(
+              icon: icon,
+              color: AppColors.green,
+              size: 40,
+            );
+            final copy = Column(
+              crossAxisAlignment: stack
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                Text(
+                  '${index + 1}. $title',
+                  textAlign: stack ? TextAlign.start : TextAlign.center,
+                  style: TextStyle(
+                    color: context.colors.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
-            Expanded(
-              child: Column(
-                children: [
-                  SoftIcon(
-                    icon: _steps[i].$1,
-                    color: AppColors.green,
-                    size: 44,
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  textAlign: stack ? TextAlign.start : TextAlign.center,
+                  style: TextStyle(
+                    color: context.colors.muted,
+                    fontSize: 12,
+                    height: 1.3,
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${i + 1}. ${_steps[i].$2}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: context.colors.ink,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _steps[i].$3,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: context.colors.muted,
-                      fontSize: 11,
-                      height: 1.25,
-                    ),
-                  ),
+                ),
+              ],
+            );
+            return stack
+                ? Row(
+                    children: [
+                      symbol,
+                      const SizedBox(width: 12),
+                      Expanded(child: copy),
+                    ],
+                  )
+                : Column(children: [symbol, const SizedBox(height: 8), copy]);
+          }
+
+          if (stack) {
+            return Column(
+              children: [
+                for (var i = 0; i < _steps.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  step(i),
                 ],
-              ),
-            ),
-          ],
-        ],
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < _steps.length; i++) ...[
+                if (i > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 11),
+                    child: Icon(
+                      AppIcons.chevronRight,
+                      color: context.colors.line,
+                      size: 18,
+                    ),
+                  ),
+                Expanded(child: step(i)),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

@@ -1388,11 +1388,13 @@ class _AdminOrderCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '${formatDayTime(order.createdAt)} · '
+            '${formatMalaysiaDayTime(order.createdAt)} · '
             '${order.paymentStatus == null
                 ? 'Unknown payment'
                 : order.paymentStatus == 'paid'
                 ? 'Paid'
+                : order.paymentStatus == 'refunded'
+                ? 'Refunded'
                 : order.paymentStatus!}',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
@@ -1429,10 +1431,18 @@ class _AdminOrderCard extends StatelessWidget {
                       order.trackingNo ?? 'Tracking pending',
                       key: ValueKey('tracking-${order.orderId}'),
                     ),
-                  ] else
+                  ] else if (order.completedAt != null ||
+                      order.shippedAt != null)
+                    const Text('Carrier details not recorded')
+                  else if (order.status == 'refunded' ||
+                      order.status == 'cancelled')
+                    const Text('No shipment recorded')
+                  else
                     const Text('Awaiting shipment'),
                   if (order.customerReceivedAt case final time?)
-                    Text('Customer confirmed receipt · ${formatDayTime(time)}'),
+                    Text(
+                      'Customer confirmed receipt · ${formatMalaysiaDayTime(time)}',
+                    ),
                 ],
               );
               if (constraints.maxWidth < 580) {
@@ -1457,7 +1467,7 @@ class _AdminOrderCard extends StatelessWidget {
               child: Text(
                 order.readyToShip
                     ? 'Awaiting dispatch · ${DateTime.now().difference(order.createdAt).inDays.clamp(0, 9999)} days'
-                    : 'In transit since ${formatDayTime(order.shippedAt ?? order.createdAt)}',
+                    : 'In transit since ${formatMalaysiaDayTime(order.shippedAt ?? order.createdAt)}',
                 style: TextStyle(color: context.colors.muted),
               ),
             ),
@@ -1476,6 +1486,40 @@ class _AdminOrderCard extends StatelessWidget {
                     '${item.productName} × ${item.quantity} · ${formatRm(item.subtotal)}',
                   ),
                 ),
+              const Divider(),
+              InfoRow(
+                label: 'Product subtotal',
+                value: formatRm(
+                  order.subtotalCents == null
+                      ? order.totalAmount + order.discountCents / 100
+                      : order.subtotalCents! / 100,
+                ),
+              ),
+              InfoRow(
+                label: 'Voucher discount',
+                value: formatRm(order.discountCents / 100),
+              ),
+              InfoRow(
+                label: 'Amount paid',
+                value:
+                    order.paymentStatus == 'paid' ||
+                        order.paymentStatus == 'refunded'
+                    ? formatRm(order.payment!.amount)
+                    : 'Payment unconfirmed',
+              ),
+              if (order.refundedAmount case final amount?) ...[
+                InfoRow(label: 'Refunded', value: formatRm(amount)),
+                InfoRow(label: 'Net paid', value: formatRm(order.netPaid)),
+                if (order.discountCents > 0)
+                  InfoRow(
+                    label: 'Voucher after refund',
+                    value: switch (order.refundVoucherOutcome) {
+                      'restored' => 'Returned to My vouchers at refund',
+                      'expired' => 'Expired before refund',
+                      _ => 'Outcome not recorded',
+                    },
+                  ),
+              ],
               if (order.transactionRef != null)
                 SelectableText('Stripe: ${order.transactionRef}'),
             ],
@@ -1677,7 +1721,7 @@ class _RequestPanel extends StatelessWidget {
           SelectableText(request.details),
           const SizedBox(height: 4),
           Text(
-            'Requested ${formatDayTime(request.requestedAt)}'
+            'Requested ${formatMalaysiaDayTime(request.requestedAt)}'
             '${request.adminNote == null ? '' : ' · Note: ${request.adminNote}'}',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
@@ -1685,7 +1729,7 @@ class _RequestPanel extends StatelessWidget {
             Text(
               '${formatRm(request.refundAmount ?? 0)} refunded · '
               'ref ${request.refundRef}'
-              '${request.refundedAt == null ? '' : ' · ${formatDayTime(request.refundedAt!)}'}',
+              '${request.refundedAt == null ? '' : ' · ${formatMalaysiaDayTime(request.refundedAt!)}'}',
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           if (request.refundState != 'none')

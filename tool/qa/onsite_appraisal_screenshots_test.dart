@@ -66,6 +66,8 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
+      await show(t, find.text('Send offer to customer'));
+      await snap(t, '$mode-offer-before-estimate');
       await fixture.fillInspection(t);
       await show(t, find.byKey(const ValueKey('inspection-field-screen')));
       await snap(t, '$mode-inspection-choices');
@@ -73,6 +75,10 @@ void main() {
       await snap(t, '$mode-inspection-summary');
       await fixture.inspectionSelect(t, 'battery', 'Weak');
       await t.pumpAndSettle();
+      await fixture.inspectionTap(t, find.text('Add screen photo'));
+      await show(t, find.text('Screen condition for pricing'));
+      await snap(t, '$mode-estimate-action');
+      await fixture.inspectionTap(t, find.text('Estimate buyback price'));
       await fixture.inspectionTap(t, find.text('Price explanation'));
       await show(t, find.text('Rule-based suggested price'));
       await snap(t, '$mode-30-onsite-recommendation');
@@ -84,7 +90,6 @@ void main() {
       await t.pumpAndSettle();
       await show(t, find.byKey(const Key('inspection-report')));
       await snap(t, '$mode-31-onsite-adjustment');
-      await fixture.inspectionTap(t, find.text('Add screen photo'));
       await show(t, find.text('On-site photo check'));
       await snap(t, '$mode-32-onsite-photo-mismatch');
       await t.enterText(

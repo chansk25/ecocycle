@@ -18,23 +18,31 @@ class AuthFlowException implements Exception {
 
 enum SessionRestoreFailure { connection, expired, access, service }
 
+bool _accessTokenRejected(Object error) =>
+    error is AuthInvalidJwtException ||
+    error is AuthException &&
+        (error.code == 'bad_jwt' ||
+            error.code == 'invalid_jwt' ||
+            (error.statusCode == '401' &&
+                error.code == null &&
+                error is! AuthRetryableFetchException)) ||
+    error is PostgrestException &&
+        const {'PGRST301', 'PGRST303'}.contains(error.code);
+
 SessionRestoreFailure sessionRestoreFailure(Object error) {
   if (error is AuthFlowException ||
       error is AuthException && error.code == 'user_banned') {
     return SessionRestoreFailure.access;
   }
   if (error is AuthSessionMissingException ||
-      error is AuthInvalidJwtException ||
       error is AuthException &&
-          (error.statusCode == '401' ||
-              const {
-                'session_expired',
-                'session_not_found',
-                'refresh_token_not_found',
-                'refresh_token_already_used',
-                'bad_jwt',
-              }.contains(error.code)) ||
-      error is PostgrestException && error.code == 'PGRST301') {
+          const {
+            'session_expired',
+            'session_not_found',
+            'refresh_token_not_found',
+            'refresh_token_already_used',
+            'session_missing',
+          }.contains(error.code)) {
     return SessionRestoreFailure.expired;
   }
   if (error is TimeoutException ||
@@ -123,7 +131,7 @@ class SupabaseAuthService implements AuthService {
   final DateTime Function() _now;
 
   /// The saved session is checked against its idle window once per app start.
-  bool _launchChecked = false;
+  Future<bool>? _launchPolicy;
   String? _sessionNotice;
 
   @override
@@ -159,11 +167,7 @@ class SupabaseAuthService implements AuthService {
     return true;
   }
 
-  Future<bool> _applyLaunchPolicy() async {
-    if (_launchChecked) return false;
-    _launchChecked = true;
-    return _signOutIfIdle();
-  }
+  Future<bool> _applyLaunchPolicy() => _launchPolicy ??= _signOutIfIdle();
 
   Future<void> _touch({String? role}) async {
     try {
@@ -176,7 +180,8 @@ class SupabaseAuthService implements AuthService {
   @override
   Future<bool> recordAppActivity() async {
     if (_client.auth.currentSession == null) return false;
-    if (!_launchChecked) return _applyLaunchPolicy();
+    if (_launchPolicy == null) return _applyLaunchPolicy();
+    if (await _launchPolicy!) return true;
     if (await _signOutIfIdle()) return true;
     await _touch();
     return false;
@@ -184,13 +189,38 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<UserProfile?> currentProfile() async {
-    if (_client.auth.currentSession == null) {
-      _launchChecked = true;
+    if (_client.auth.currentSession == null || await _applyLaunchPolicy()) {
       return null;
     }
-    if (await _applyLaunchPolicy()) return null;
-    final user = (await _client.auth.getUser()).user;
-    if (user == null) return null;
+    // Cold start restores cached tokens before the SDK's background refresh
+    // finishes. getSession joins that refresh; getUser alone uses the old JWT.
+    final auth = _client.auth;
+    final session = await auth.getSession();
+    if (session == null || auth.currentUser?.id != session.user.id) return null;
+    try {
+      return await _readProfile(session);
+    } catch (error) {
+      // The server clock can reject a token that still looks valid locally.
+      // Reuse a concurrent rotation, or refresh once and revalidate the user.
+      if (!_accessTokenRejected(error)) rethrow;
+      final current = auth.currentSession;
+      if (current == null || current.user.id != session.user.id) return null;
+      if (current.accessToken == session.accessToken) {
+        await auth.refreshSession();
+      }
+      final renewed = auth.currentSession;
+      if (renewed == null || renewed.user.id != session.user.id) return null;
+      return _readProfile(renewed);
+    }
+  }
+
+  Future<UserProfile?> _readProfile(Session session) async {
+    final user = (await _client.auth.getUser(session.accessToken)).user;
+    if (user == null ||
+        user.id != session.user.id ||
+        _client.auth.currentUser?.id != user.id) {
+      return null;
+    }
     const columns = 'id,email,display_name,role,reward_points,status';
     var consentTracked = true;
     Map<String, dynamic>? row;
@@ -212,6 +242,7 @@ class SupabaseAuthService implements AuthService {
           .eq('id', user.id)
           .maybeSingle();
     }
+    if (_client.auth.currentUser?.id != user.id) return null;
     if (row == null) {
       throw const AuthFlowException(
         'Account setup is incomplete. Please contact EcoCycle support.',
@@ -257,7 +288,7 @@ class SupabaseAuthService implements AuthService {
   }
 
   Future<void> _startSession(String email) async {
-    _launchChecked = true;
+    _launchPolicy = Future.value(false);
     _sessionNotice = null;
     try {
       await _prefs.startSession(email: email, now: _now());

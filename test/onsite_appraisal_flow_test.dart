@@ -34,6 +34,9 @@ const onsiteAnswers = <String, dynamic>{
 class PriceInspectionStore implements OnsiteCollectionStore {
   final submissions = <OnsiteInspectionSubmission>[];
   int previews = 0, staffReads = 0, customerReads = 0;
+  String deviceCategory = 'Smartphone';
+  @override
+  Future<String> inspectionCategory(String taskId) async => deviceCategory;
   String? previewError;
   Future<InspectionPricePreview> Function(Map<String, dynamic>)? onPreview;
   InspectionPricePreview price(Map<String, dynamic> answers) =>
@@ -104,6 +107,7 @@ class PriceInspectionStore implements OnsiteCollectionStore {
 }
 
 class InspectionAnalyzer implements ScreenPhotoAnalyzer {
+  String? receivedCategory;
   String prediction = 'cracked';
   int calls = 0;
   @override
@@ -111,6 +115,7 @@ class InspectionAnalyzer implements ScreenPhotoAnalyzer {
     Uint8List jpeg, {
     required String category,
   }) async {
+    receivedCategory = category;
     calls++;
     return ScreenPhotoResult(
       prediction: prediction,
@@ -206,6 +211,57 @@ Future<void> mountInspection(
 }
 
 void main() {
+  testWidgets(
+    'collector refresh failure after adjusting the offer preserves draft and blocks submission',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = PriceInspectionStore();
+      await mountInspection(tester, store);
+      await fillInspection(tester);
+      await inspectionTap(tester, find.text('Add screen photo'));
+      await inspectionTap(tester, find.text('Estimate buyback price'));
+      final price = find.byKey(const Key('inspection-price'));
+      final reason = find.byKey(const Key('inspection-adjustment-reason'));
+      await tester.enterText(price, '900');
+      await tester.pumpAndSettle();
+      await tester.enterText(reason, 'Speaker repair confirmed at collection.');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(reason).controller!.text,
+        contains('Speaker'),
+      );
+      final indicator = find.byType(RefreshIndicator);
+      expect(indicator, findsOneWidget);
+      store.previewError = 'Network unavailable';
+      tester.state<RefreshIndicatorState>(indicator).show();
+      await tester.pumpAndSettle();
+      expect(store.previews, 2);
+      expect(tester.widget<TextFormField>(price).controller!.text, '900');
+      expect(
+        tester.widget<TextFormField>(reason).controller!.text,
+        contains('Speaker'),
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Send offer to customer'),
+            )
+            .onPressed,
+        isNull,
+      );
+      store.previewError = null;
+      await inspectionTap(tester, find.text('Retry suggested price'));
+      expect(tester.widget<TextFormField>(price).controller!.text, '900');
+      expect(
+        tester.widget<TextFormField>(reason).controller!.text,
+        contains('Speaker'),
+      );
+      await inspectionTap(tester, find.text('Use suggested price'));
+      expect(tester.widget<TextFormField>(price).controller!.text, '1000.00');
+    },
+  );
+
   testWidgets('Android inspection shows qualitative condition only', (
     tester,
   ) async {
@@ -231,6 +287,10 @@ void main() {
       final store = PriceInspectionStore();
       await mountInspection(tester, store);
       await fillInspection(tester);
+      expect(store.previews, 0);
+      await inspectionTap(tester, find.text('Add screen photo'));
+      expect(store.previews, 0);
+      await inspectionTap(tester, find.text('Estimate buyback price'));
       expect(store.previews, 1);
       expect(
         tester
@@ -249,7 +309,6 @@ void main() {
         find.byKey(const Key('inspection-adjustment-reason')),
         findsOneWidget,
       );
-      await inspectionTap(tester, find.text('Add screen photo'));
       expect(find.text('Possible visible screen cracks'), findsOneWidget);
       await inspectionTap(tester, find.text('Send offer to customer'));
       expect(store.submissions, isEmpty);
@@ -290,6 +349,32 @@ void main() {
     },
   );
   testWidgets(
+    'tablet inspection forwards booked device category and prices scratches',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = PriceInspectionStore()..deviceCategory = 'Tablet';
+      final analyzer = InspectionAnalyzer()..prediction = 'scratches';
+      await mountInspection(tester, store, analyzer: analyzer);
+      await fillInspection(tester);
+      await inspectionTap(tester, find.text('Add screen photo'));
+      expect(analyzer.receivedCategory, 'Tablet');
+      expect(
+        find.text('Grade used for pricing: Light scratches'),
+        findsOneWidget,
+      );
+      await inspectionTap(tester, find.text('Estimate buyback price'));
+      await inspectionTap(tester, find.text('Send offer to customer'));
+      await inspectionTap(tester, find.text('Send offer'));
+      final submitted = store.submissions.single;
+      expect(submitted.imageCheck!.declaredScreen, 'flawless');
+      expect(submitted.imageCheck!.confirmedScreen, 'minor_scratches');
+      expect(submitted.answers.screenCondition, 'minor_scratches');
+      expect(submitted.report, contains('Screen: Light scratches'));
+    },
+  );
+
+  testWidgets(
     'collector submits questionnaire findings without additional notes',
     (tester) async {
       addTearDown(tester.view.resetPhysicalSize);
@@ -297,12 +382,15 @@ void main() {
       final store = PriceInspectionStore();
       await mountInspection(tester, store);
       await fillInspection(tester);
-      await inspectionSelect(tester, 'screen', 'Cracked');
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
       await inspectionTap(tester, find.text('Add screen photo'));
+      await inspectionTap(tester, find.text('Photo · Cracked'));
+      expect(store.previews, 0);
+      await inspectionTap(tester, find.text('Estimate buyback price'));
       await inspectionTap(tester, find.text('Send offer to customer'));
       await inspectionTap(tester, find.text('Send offer'));
+      expect(store.submissions.single.imageCheck!.declaredScreen, 'flawless');
+      expect(store.submissions.single.imageCheck!.confirmedScreen, 'cracked');
+      expect(store.submissions.single.answers.screenCondition, 'cracked');
       final report = store.submissions.single.report;
       expect(report, contains('Screen: Cracked'));
       expect(report, isNot(contains('Collector notes:')));
@@ -326,13 +414,16 @@ void main() {
       tester.widget<TextFormField>(notes).controller!.text,
       'Checked at the doorstep.',
     );
+    await inspectionTap(tester, find.text('Add screen photo'));
     final slow = Completer<InspectionPricePreview>();
     store.onPreview = (a) async =>
         a['battery'] == 'weak' ? slow.future : store.price(a);
     await inspectionSelect(tester, 'battery', 'Weak');
+    await inspectionTap(tester, find.text('Estimate buyback price'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     await inspectionSelect(tester, 'battery', 'Healthy');
+    await inspectionTap(tester, find.text('Estimate buyback price'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     slow.complete(store.price({...onsiteAnswers, 'battery': 'weak'}));
@@ -393,6 +484,33 @@ void main() {
     },
   );
   testWidgets(
+    'no visible crack requires collector to choose the physical grade and re-estimate',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = PriceInspectionStore();
+      await mountInspection(
+        tester,
+        store,
+        analyzer: InspectionAnalyzer()..prediction = 'no_obvious_crack',
+      );
+      await fillInspection(tester);
+      await inspectionSelect(tester, 'screen', 'Cracked');
+      await inspectionTap(tester, find.text('Add screen photo'));
+      await inspectionTap(tester, find.text('Photo · Light scratches'));
+      await inspectionTap(tester, find.text('Estimate buyback price'));
+      final price = find.byKey(const Key('inspection-price'));
+      await tester.enterText(price, '930');
+      await inspectionTap(tester, find.text('Questionnaire · Cracked'));
+      expect(tester.widget<TextFormField>(price).controller!.text, isEmpty);
+      expect(store.previews, 1);
+      await inspectionTap(tester, find.text('Estimate buyback price'));
+      expect(store.previews, 2);
+      expect(tester.widget<TextFormField>(price).controller!.text, '1000.00');
+    },
+  );
+
+  testWidgets(
     'failed pricing cannot submit and can retry without losing answers',
     (tester) async {
       addTearDown(tester.view.resetPhysicalSize);
@@ -401,6 +519,8 @@ void main() {
         ..previewError = 'Connection interrupted. Try again.';
       await mountInspection(tester, store);
       await fillInspection(tester);
+      await inspectionTap(tester, find.text('Add screen photo'));
+      await inspectionTap(tester, find.text('Estimate buyback price'));
       expect(find.text('Connection interrupted. Try again.'), findsOneWidget);
       await inspectionTap(tester, find.text('Send offer to customer'));
       expect(store.submissions, isEmpty);

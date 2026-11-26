@@ -30,9 +30,9 @@ class AdminCollectionMarketReport extends StatelessWidget {
         const SizedBox(height: 16),
         ReportColumns(
           left: ReportMetric(
-            label: 'Collections completed',
+            label: 'Pickups completed in period',
             value: '${s.collectionsCompleted}',
-            note: 'Visits completed during the selected period.',
+            note: 'By completion date, including pickups booked earlier.',
           ),
           right: ReportMetric(
             label: 'Customer payments received',
@@ -50,7 +50,7 @@ class AdminCollectionMarketReport extends StatelessWidget {
             child: ReportDistribution(
               center: s.bookings == 0
                   ? '—'
-                  : '${((s.bookingsByStatus['completed'] ?? 0) / s.bookings * 100).toStringAsFixed(0)}%',
+                  : reportPercent(s.bookingsByStatus['completed'] ?? 0, s.bookings),
               caption: 'completed bookings',
               rows: [
                 for (final e in bookings)

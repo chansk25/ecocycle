@@ -110,9 +110,7 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
             Icon(
               route == null ? AppIcons.route : AppIcons.routeSolid,
               size: 17,
-              color: route == null
-                  ? context.colors.muted
-                  : context.colors.green,
+              color: route == null ? context.colors.muted : context.accent,
             ),
             const SizedBox(width: 6),
             Expanded(

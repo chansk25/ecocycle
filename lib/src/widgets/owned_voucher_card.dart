@@ -40,7 +40,7 @@ class OwnedVoucherCard extends StatelessWidget {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: context.colors.greenSoft,
+                  color: context.accentSoft,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                 ),
                 child: Row(
@@ -49,7 +49,7 @@ class OwnedVoucherCard extends StatelessWidget {
                     Icon(
                       Icons.local_offer_outlined,
                       size: 21,
-                      color: context.colors.greenDeep,
+                      color: context.accentDeep,
                     ),
                     const SizedBox(width: 9),
                     Text(
@@ -57,7 +57,7 @@ class OwnedVoucherCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 23,
                         fontWeight: FontWeight.w800,
-                        color: context.colors.greenDeep,
+                        color: context.accentDeep,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -66,7 +66,7 @@ class OwnedVoucherCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: context.colors.greenDeep,
+                        color: context.accentDeep,
                       ),
                     ),
                   ],
@@ -89,7 +89,7 @@ class OwnedVoucherCard extends StatelessWidget {
           const SizedBox(height: 9),
           _VoucherLine(
             icon: Icons.schedule_outlined,
-            text: 'Expires ${formatDayTime(voucher.expiresAt)}',
+            text: 'Expires ${formatMalaysiaDayTime(voucher.expiresAt)}',
           ),
           if (voucher.usable) ...[
             Divider(height: 28, color: context.colors.lineSoft),

@@ -1,3 +1,4 @@
+import '../services/report_insights.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
@@ -65,7 +66,7 @@ class ReportDistribution extends StatelessWidget {
                     ),
                     if (total > 0)
                       Text(
-                        '${(math.max(0, row.value.toDouble()) / total * 100).toStringAsFixed(0)}%',
+                        reportPercent(math.max(0, row.value.toDouble()), total),
                         style: TextStyle(
                           fontSize: 12,
                           color: context.colors.muted,
@@ -503,7 +504,7 @@ class ReportSourceSplit extends StatelessWidget {
               : rows
                     .map(
                       (row) =>
-                          '${row.label}: ${(row.value / total * 100).toStringAsFixed(0)}%',
+                          '${row.label}: ${reportPercent(row.value, total)}',
                     )
                     .join(' · '),
           style: TextStyle(

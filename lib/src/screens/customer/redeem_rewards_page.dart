@@ -200,7 +200,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
-                      color: context.colors.green,
+                      color: context.accent,
                     ),
                   ),
                   const Text('Available to redeem'),
@@ -244,7 +244,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
                         child: Text(
                           '${selection.benefitQuote!.tierLabel} benefit: ${selection.pointsSaved} fewer points (${selection.benefitQuote!.discountPercent}%).',
                           style: TextStyle(
-                            color: context.colors.green,
+                            color: context.accent,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

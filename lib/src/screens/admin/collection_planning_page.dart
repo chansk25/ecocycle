@@ -486,6 +486,7 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
                         : () async {
                             final date = await showDatePicker(
                               context: context,
+                              currentDate: today,
                               initialDate: effectiveFrom,
                               firstDate: DateTime(2020),
                               lastDate: today.add(const Duration(days: 365)),
@@ -514,6 +515,7 @@ class _CollectionPlanningPageState extends State<CollectionPlanningPage> {
                         : () async {
                             final date = await showDatePicker(
                               context: context,
+                              currentDate: today,
                               initialDate:
                                   effectiveTo ??
                                   (effectiveFrom.isAfter(

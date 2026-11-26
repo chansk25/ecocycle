@@ -110,7 +110,7 @@ class AppearanceSettings extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.contrast, color: context.colors.green),
+                Icon(Icons.contrast, color: context.accent),
                 const SizedBox(width: 10),
                 Text(
                   'Appearance',

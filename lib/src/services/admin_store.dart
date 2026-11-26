@@ -19,7 +19,11 @@ abstract class AdminStore {
   Future<List<PriceReference>> searchCatalog(String query);
   Future<void> updatePriceReference(int referenceId, double price, bool active);
 
-  Future<ReportSummary> reportSummary(DateTime from, DateTime to);
+  Future<ReportSummary> reportSummary(
+    DateTime from,
+    DateTime to, {
+    bool includeDemo = false,
+  });
   Future<SmartBinReportSummary> smartBinReportSummary(
     DateTime from,
     DateTime to,
@@ -27,8 +31,9 @@ abstract class AdminStore {
   Future<List<Map<String, dynamic>>> reportRows(
     String kind,
     DateTime from,
-    DateTime to,
-  );
+    DateTime to, {
+    bool includeDemo = false,
+  });
   Future<List<AuditEntry>> loadAudit();
 
   Future<SecurityOverview> securityOverview();
@@ -196,12 +201,20 @@ class SupabaseAdminStore implements AdminStore {
   }
 
   @override
-  Future<ReportSummary> reportSummary(DateTime from, DateTime to) async {
+  Future<ReportSummary> reportSummary(
+    DateTime from,
+    DateTime to, {
+    bool includeDemo = false,
+  }) async {
     _signedIn();
     final owner = currentUserId;
     final result = await _client.rpc(
-      'admin_report_summary',
-      params: {'p_from': _day(from), 'p_to': _day(to)},
+      'admin_scoped_report_summary',
+      params: {
+        'p_from': _day(from),
+        'p_to': _day(to),
+        'p_include_demo': includeDemo,
+      },
     );
     if (currentUserId != owner) {
       throw const AdminException('Your account changed. Please refresh.');
@@ -213,8 +226,9 @@ class SupabaseAdminStore implements AdminStore {
   Future<List<Map<String, dynamic>>> reportRows(
     String kind,
     DateTime from,
-    DateTime to,
-  ) async {
+    DateTime to, {
+    bool includeDemo = false,
+  }) async {
     _signedIn();
     if (smartBinReportKinds.containsKey(kind)) {
       final owner = currentUserId;
@@ -247,8 +261,13 @@ class SupabaseAdminStore implements AdminStore {
     }
     final owner = currentUserId;
     final result = await _client.rpc(
-      'admin_report_rows',
-      params: {'p_kind': kind, 'p_from': _day(from), 'p_to': _day(to)},
+      kind == 'orders' ? 'admin_scoped_order_rows' : 'admin_report_rows',
+      params: {
+        if (kind != 'orders') 'p_kind': kind,
+        if (kind == 'orders') 'p_include_demo': includeDemo,
+        'p_from': _day(from),
+        'p_to': _day(to),
+      },
     );
     if (currentUserId != owner) {
       throw const AdminException('Your account changed. Please refresh.');

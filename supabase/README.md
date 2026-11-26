@@ -1011,3 +1011,7 @@ and read-only staff review. Run `onsite_appraisal_20261116.sql` last and use the
 updated app. No additional Edge deployment or secret is required. The owner
 reported applying this SQL successfully; see the current QA report for the
 separate scope of hosted verification.
+
+## Screen scratches · 26 November 2026
+
+Run [screen_scratches_20261126.sql](screen_scratches_20261126.sql) after the appraisal and inspection price approval migrations, before releasing the matching Android app. It extends the two photo evidence prediction checks and validates the grade used for a scratches result. No Edge Function deployment is needed.

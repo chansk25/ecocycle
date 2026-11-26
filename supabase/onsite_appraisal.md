@@ -10,7 +10,7 @@ the old inspection submit RPC deliberately refuses submissions that omit the
 new reconciliation fields. No Edge Function, API key, new Storage bucket or
 new model download is needed. The owner reported successful execution on
 16 November; authenticated hosted verification is recorded separately in QA.
-Then apply `collection_price_approval_20261116.sql` LAST. Both files and the
+Then apply `collection_price_approval_20261116.sql`. For the November 26 app, apply `screen_scratches_20261126.sql` after the approval migration. Both files and the
 FYP Segamat schedule were applied to the hosted project on 16 November 2026.
 Do not rerun the older file by itself, as it would replace the approval-aware
 submit function. The FYP configuration uses `segamat_demo_service_20261116.sql`
@@ -61,10 +61,7 @@ and the existing `collector_planning_cron_20261110.sql`.
 - The photo model is advisory and client-reported. The client hashes the exact
   submitted JPEG; SQL validates metadata, ownership, object existence and
   answer consistency, but does not attest image pixels or run server inference.
-- The current model enables confident crack detection only. Its no-crack and
-  non-screen class thresholds are disabled pending validation; `inconclusive`
-  is normal. Android model execution is tested separately from synthetic UI/SQL
-  checks. Web/iOS/tablets may need physical-inspection confirmation instead.
+- On Android the booking category selects the phone or tablet model. A scratches result preserves light or heavy scratches, maps flawless to light and cracked to heavy, and preserves display failure. The quoted grade and the original answer are recorded separately. Web/iOS use the questionnaire. An uncertain result prompts a physical check. Tablet scratch performance awaits independent validation.
 - Numeric battery health is recorded as evidence. The selected battery condition
   controls pricing; numeric health does not apply another deduction.
 - The preview checksum prevents stale submissions; it is not an access token.

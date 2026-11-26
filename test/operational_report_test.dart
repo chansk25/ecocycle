@@ -219,7 +219,7 @@ void main() {
 
 class EmptyReportStore extends bins.ReportAdminStore {
   @override
-  Future<ReportSummary> reportSummary(DateTime from, DateTime to) async =>
+  Future<ReportSummary> reportSummary(DateTime from, DateTime to, {bool includeDemo = false}) async =>
       ReportSummary.fromMap({});
 
   @override

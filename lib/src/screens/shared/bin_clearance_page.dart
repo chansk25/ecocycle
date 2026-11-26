@@ -647,6 +647,7 @@ class _BinClearancePageState extends State<BinClearancePage>
               return Column(
                 children: [
                   Text(friendlyErrorMessage(snap.error!)),
+                  const SizedBox(height: 12),
                   TextButton(
                     onPressed: refresh,
                     child: const Text('Try again'),
@@ -729,6 +730,7 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
               final today = kualaLumpurToday();
               final date = await showDatePicker(
                 context: context,
+                currentDate: today,
                 firstDate: today,
                 lastDate: today.add(const Duration(days: 30)),
                 initialDate: day.isBefore(today) ? today : day,
@@ -763,6 +765,7 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
               return Column(
                 children: [
                   Text(friendlyErrorMessage(snap.error!)),
+                  const SizedBox(height: 12),
                   TextButton(
                     onPressed: () => load(day),
                     child: const Text('Retry'),

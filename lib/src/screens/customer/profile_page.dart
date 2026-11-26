@@ -285,7 +285,7 @@ class _ProfilePageState extends State<ProfilePage> {
           trailing: IconButton(
             tooltip: 'Refresh profile',
             onPressed: _refresh,
-            icon: Icon(AppIcons.refresh, color: context.colors.green),
+            icon: Icon(AppIcons.refresh, color: context.accent),
           ),
         ),
         const SizedBox(height: 18),
@@ -482,8 +482,8 @@ class _ProfileContent extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             color: Theme.of(context).brightness == Brightness.dark
-                ? context.colors.greenSoft
-                : AppColors.green,
+                ? context.accentSoft
+                : context.accent,
             borderRadius: BorderRadius.circular(AppRadii.md),
           ),
           child: Row(
@@ -511,15 +511,12 @@ class _ProfileContent extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: context.colors.panel,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.green,
-                            width: 1.5,
-                          ),
+                          border: Border.all(color: context.accent, width: 1.5),
                         ),
                         child: Icon(
                           AppIcons.camera,
                           size: 12,
-                          color: context.colors.green,
+                          color: context.accent,
                         ),
                       ),
                     ),
@@ -720,7 +717,7 @@ class _AccountShortcut extends StatelessWidget {
           children: [
             Row(
               children: [
-                SoftIcon(icon: icon, color: context.colors.green, size: 40),
+                SoftIcon(icon: icon, color: context.accent, size: 40),
                 const Spacer(),
                 Icon(
                   AppIcons.chevronRight,
@@ -738,7 +735,7 @@ class _AccountShortcut extends StatelessWidget {
             Text(
               value,
               style: TextStyle(
-                color: context.colors.green,
+                color: context.accent,
                 fontWeight: FontWeight.w700,
                 fontSize: 13,
               ),

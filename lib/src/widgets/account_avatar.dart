@@ -30,7 +30,7 @@ class AccountAvatar extends StatelessWidget {
       child: Text(
         initial,
         style: TextStyle(
-          color: light ? Colors.white : context.colors.green,
+          color: light ? Colors.white : context.accent,
           fontSize: size * 0.38,
           fontWeight: FontWeight.w800,
         ),
@@ -42,7 +42,7 @@ class AccountAvatar extends StatelessWidget {
       label:
           semanticLabel ?? (onTap == null ? 'Profile photo' : 'Open profile'),
       child: Material(
-        color: light ? Colors.white24 : context.colors.greenSoft,
+        color: light ? Colors.white24 : context.accentSoft,
         shape: const CircleBorder(),
         child: OverlayInkAction(
           onTap: onTap,

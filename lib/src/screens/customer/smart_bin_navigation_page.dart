@@ -543,7 +543,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
           Polyline(
             points: guidance.remainingPoints,
             strokeWidth: 6,
-            color: context.colors.green,
+            color: context.accent,
           ),
         ],
       ),
@@ -667,7 +667,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                   margin: const EdgeInsets.all(12),
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: context.colors.greenSoft,
+                    color: context.accentSoft,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
@@ -687,7 +687,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                               : next?.modifier?.contains('right') == true
                               ? Icons.turn_right
                               : Icons.navigation_outlined,
-                          color: context.colors.green,
+                          color: context.accent,
                         ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -768,7 +768,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                               child: Icon(
                                 Icons.location_on,
                                 size: 42,
-                                color: context.colors.green,
+                                color: context.accent,
                               ),
                             ),
                           ),

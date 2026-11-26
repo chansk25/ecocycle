@@ -24,7 +24,7 @@ class RewardTierBenefitCards extends StatelessWidget {
               children: [
                 Icon(
                   Icons.workspace_premium_outlined,
-                  color: context.colors.green,
+                  color: context.accent,
                   size: 21,
                 ),
                 const SizedBox(width: 8),
@@ -40,7 +40,7 @@ class RewardTierBenefitCards extends StatelessWidget {
                   ? 'Standard point cost'
                   : '${benefits.percentFor(tier)}% fewer points',
               style: TextStyle(
-                color: context.colors.green,
+                color: context.accent,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -104,6 +104,7 @@ class _RewardTierBenefitsDetailsState extends State<RewardTierBenefitsDetails> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Level benefits could not be loaded.'),
+            const SizedBox(height: 12),
             TextButton(
               onPressed: () =>
                   setState(() => request = widget.store.tierBenefits()),

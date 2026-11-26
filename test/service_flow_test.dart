@@ -280,6 +280,35 @@ class _RestoreAuth extends FakeAuthService {
 }
 
 void main() {
+  test(
+    'order timelines show the same Malaysia calendar day across time zones',
+    () {
+      for (final instant in [
+        '2026-11-24T16:34:00Z',
+        '2026-11-25T00:34:00+08:00',
+      ]) {
+        expect(
+          formatMalaysiaDayTime(DateTime.parse(instant)),
+          '25 Nov 2026, 00:34 MYT',
+        );
+      }
+    },
+  );
+  test('device titles include the catalog brand once', () {
+    expect(
+      deviceDisplayName('Honor', 'Honor 400 Pro', '256GB'),
+      'Honor 400 Pro 256GB',
+    );
+    expect(
+      deviceDisplayName('Apple', 'iPhone 13', '128GB'),
+      'Apple iPhone 13 128GB',
+    );
+    expect(
+      savedDeviceTitle('Honor HONOR 400 Pro 256GB'),
+      'Honor 400 Pro 256GB',
+    );
+  });
+
   testWidgets(
     'temporary restore failure gets one automatic retry and keeps the login',
     (t) async {
@@ -751,9 +780,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Order Detail'), findsOneWidget);
+    expect(find.text('Delivered'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('Grade A · 128GB · 6-month warranty'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Grade A · 128GB · 6-month warranty'), findsOneWidget);
     expect(find.text('Warranty until 12 Apr 2027'), findsOneWidget);
-    expect(find.text('Delivered'), findsWidgets);
 
     await _tap(tester, find.byKey(const Key('view-receipt')));
     expect(find.text('Payment Receipt'), findsOneWidget);

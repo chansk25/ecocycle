@@ -230,7 +230,7 @@ void main() {
   );
 
   testWidgets(
-    'validation identifies and scrolls to missing condition without losing entered findings',
+    'an incomplete inspection keeps the offer disabled and preserves entered findings',
     (t) async {
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
@@ -240,12 +240,13 @@ void main() {
         find.byKey(const Key('inspection-report')),
         'These inspection findings should remain after validation.',
       );
-      await inspection.inspectionTap(t, find.text('Send offer to customer'));
-      expect(find.text('Select account and activation locks.'), findsWidgets);
-      await dismissNotice(t);
-      await t.pumpAndSettle();
+      final submit = find.widgetWithText(
+        FilledButton,
+        'Send offer to customer',
+      );
+      expect(t.widget<FilledButton>(submit).onPressed, isNull);
       expect(
-        find.byKey(const ValueKey('inspection-field-unlocked')).hitTestable(),
+        find.textContaining('estimate the price to send an offer'),
         findsOneWidget,
       );
       expect(
@@ -266,6 +267,8 @@ void main() {
       addTearDown(t.view.resetDevicePixelRatio);
       await inspection.mountInspection(t, inspection.PriceInspectionStore());
       await inspection.fillInspection(t);
+      await inspection.inspectionTap(t, find.text('Add screen photo'));
+      await inspection.inspectionTap(t, find.text('Estimate buyback price'));
       await t.enterText(find.byKey(const Key('inspection-price')), '1100.01');
       await t.pumpAndSettle();
       expect(find.text('Submit for admin approval'), findsOneWidget);

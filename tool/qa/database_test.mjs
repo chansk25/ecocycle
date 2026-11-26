@@ -20,7 +20,7 @@ const migrations = [
   'collector_assignment_conflict.sql',
   'marketplace_payment_method_update.sql', 'reverse_geocoding_setup.sql',
   'service_flow_setup.sql', 'admin_operations_setup.sql',
-  'appraisal_answers_fix.sql',
+  'appraisal_answers_fix.sql', 'marketplace_report_scope_20261126.sql',
 ];
 async function test(name, fn) {
   try {

@@ -87,6 +87,28 @@ class _FakeOnsiteStore implements OnsiteCollectionStore {
   Future<void> submitInspection(OnsiteInspectionSubmission submission) async {}
 }
 
+class _CashHandoverStore extends _FakeOnsiteStore {
+  bool paid = false;
+  bool confirmed = false;
+  @override
+  Future<void> confirmCashReceived(String bookingId) async {
+    confirmed = true;
+  }
+
+  @override
+  Future<CollectionReview?> loadReview(String bookingId) async =>
+      CollectionReview.fromMap({
+        'booking_id': bookingId,
+        'booking_status': confirmed ? 'completed' : 'awaiting_customer',
+        'offer_status': 'accepted',
+        'payout_method': 'cash',
+        'payout_status': paid ? 'paid' : 'pending',
+        'proposed_price': 620,
+        'cash_received': confirmed,
+        'proof_image_url': 'demo://cash-test',
+      });
+}
+
 void main() {
   test('On-site report uses every guided estimate condition field', () {
     final draft = OnsiteInspectionSubmission(
@@ -162,6 +184,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'cash handover exposes ratings only after customer confirms received cash',
+    (tester) async {
+      final fake = _CashHandoverStore();
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CollectionReviewPage(bookingId: 'booking-1', store: fake),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Refresh payment status'), 250);
+      expect(find.text('Rate your visit'), findsNothing);
+      expect(find.text('Cash received · Complete collection'), findsNothing);
+      fake.paid = true;
+      await tester.tap(find.text('Refresh payment status'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rate your visit'), findsNothing);
+      await tester.ensureVisible(
+        find.text('Cash received · Complete collection'),
+      );
+      await tester.tap(find.text('Cash received · Complete collection'));
+      await tester.pumpAndSettle();
+      expect(fake.confirmed, false);
+      await tester.tap(find.text('I received the cash'));
+      await tester.pumpAndSettle();
+      expect(fake.confirmed, true);
+      expect(find.text('Rate your visit'), findsOneWidget);
+    },
+  );
   testWidgets('Customer can decline with a recorded reason without a sale', (
     tester,
   ) async {

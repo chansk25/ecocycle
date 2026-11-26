@@ -1,3 +1,4 @@
+import 'service_flow_data.dart';
 import 'package:latlong2/latlong.dart';
 
 class PickupContactAttempt {
@@ -74,7 +75,7 @@ class PickupExceptionCase {
         reportedAt: DateTime.parse(row['reported_at'] as String).toLocal(),
         caseStatus: row['case_status'] as String,
         pickupAddress: row['pickup_address'] as String,
-        deviceName: row['device_name'] as String,
+        deviceName: savedDeviceTitle(row['device_name'] as String?),
         contactAttempts: (row['contact_attempts'] as List? ?? const [])
             .map(
               (value) => PickupContactAttempt.fromMap(

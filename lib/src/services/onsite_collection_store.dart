@@ -23,6 +23,8 @@ String inspectionPriceReviewErrorMessage(Object error) =>
     : collectionErrorMessage(error);
 
 abstract class OnsiteCollectionStore {
+  Future<String> inspectionCategory(String taskId);
+  Future<void> confirmCashReceived(String bookingId);
   Future<InspectionPricePreview> previewInspection(
     String taskId,
     Map<String, dynamic> answers,
@@ -98,6 +100,28 @@ class SupabaseOnsiteCollectionStore
         'p_proposed_price': price,
         'p_reason': reason.trim(),
       },
+    );
+  }
+
+  @override
+  Future<String> inspectionCategory(String taskId) async {
+    final result = await _client.rpc(
+      'collector_inspection_category',
+      params: {'p_pickup_task_id': taskId},
+    );
+    if (result is! String) {
+      throw const CollectionException(
+        'Device category unavailable. Refresh the pickup and try again.',
+      );
+    }
+    return result;
+  }
+
+  @override
+  Future<void> confirmCashReceived(String bookingId) async {
+    await _client.rpc(
+      'customer_buyback_response',
+      params: {'p_booking_id': bookingId, 'p_action': 'received'},
     );
   }
 

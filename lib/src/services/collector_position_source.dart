@@ -24,12 +24,12 @@ class DeviceCollectorPositionSource implements CollectorPositionSource {
     }
     if (permission == LocationPermission.deniedForever) {
       throw const PositionSourceException(
-        'Location access is blocked. Enable it in app settings.',
+        kIsWeb ? 'Open this site’s permissions in your browser, allow Location, then try again.' : 'Location access is blocked. Enable it in app settings.',
       );
     }
     if (permission == LocationPermission.denied) {
       throw const PositionSourceException(
-        'Location permission is needed to begin a tracked pickup.',
+        kIsWeb ? 'Open this site’s permissions in your browser, allow Location, then try again.' : 'Location permission is needed to begin a tracked pickup.',
       );
     }
   }

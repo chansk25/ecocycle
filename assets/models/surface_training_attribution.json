@@ -1,0 +1,1362 @@
+[
+ {
+  "label": "no_obvious_crack",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "6396598ef7416e5a51426a7dd3af8887c79f598e497edbeb9faf6ab8028489a1"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "5de7dda94d2e382e32fcf6ca7ed4c003e6249a79dfd79c1ae881dd060af0086e"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "faa023e4386188bb8fd82811c1d8e97da9005fed1390ec3eb7f27396e75c77e4"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "d82f6c085efd2c60e2983ca94e0c3ff64da13da7c43bc927a992e9f8d89cdaab"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "045607efeb142cd6f0e1d6d1d439b519961069287a804217913d608735199089"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "6ba7158f30a34b81eb99d13d1a39886dc869bb6cf522d3f61091f64f66967016"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "a5ecf692e3d4ad1ca6f650295a708a0d286e2e77382c5d897b3723f15a73a1a6"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "c115e1fa297355a28b02d561960ab737e41f9cf4d44ecffa2bf2d1425ffa24ff"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "2ab0482253755b0e5b104493cd982d8c859db5637f381be37370fb82221aa6fa"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "d8cf30d5472621945fe8780800689ad45ee77c1fb8e871bf854c117721b9274a"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "0be527674337b937d24ba9665b4c324b7b47a052c3e29856ea0a5893c0270724"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "e1c2000013ad7c51309116bdae614ea29e7b60ca2437f739d7de933b5542213d"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "0c51929d9fae26c0294b6e6ac9bc277291434ddafce1ad042041ee53776d3d7d"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "b33605390707d99933c9c88ed09bdc56c165042eb94ea6c0f4f6bff933483261"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "e860cdb85ad3553b8c6e7b537a8f544ca8d5c6549a1f0c846d91677d0e42e1d0"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "b98e2a5f3f4646acb89524b2a827569b5bfbc476468a8394b0cc3248b488bc22"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "fbe7d9574aa48643d755b53785463250239bfe7dcc84d8d7e3c43d7ec2d6c79f"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "c285f1f05d931b7ffc1bf7f5f2806622c0bbed2a946b1357f3b2588ba872a783"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "6c16e1c8b24dcf983692498714b9470dd66736b8e4e4b0a4053e628aa51e5849"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "6f6517f2a750555e54030236f78dbccbbbc52fd379c579e76ff4e9dc177d0fb9"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "7e77a2b5520b2002d585844f3e9aaaea44286a06f5ffc755031ac7fadd481aaf"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "b0a3afe4ece58f32b80094305aea045b8b82188897186572118e1933cf771c81"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:axon_v1",
+  "author": "Axon Data",
+  "url": "https://www.kaggle.com/datasets/axondata/cracked-and-intact-smartphone-images-dataset",
+  "license": "CC-BY-NC-4.0",
+  "sha256": "b79e72a026b74c64343049dbfc0c5d57dbe52d85f511d6a9a2df3fdb10d19c78"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:commons_wm_102998053",
+  "author": "Doggo19292",
+  "url": "https://commons.wikimedia.org/wiki/File:Polaroid_Phone.jpg",
+  "license": "LicenseRef-Commons-public-domain",
+  "sha256": "1e67b856afb47ca73bdd88cd63ca1001a74255010669162b8204cf88fdda9373"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:commons_wm_106774095",
+  "author": "Ed6767",
+  "url": "https://commons.wikimedia.org/wiki/File:Cracked_iPhone.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "0ccc4cd51db3cba544dce2ec361ea54d2a18845940507a95cf20c40703d98138"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "v3:commons_wm_126475762",
+  "author": "Kalel Tonatiuh",
+  "url": "https://commons.wikimedia.org/wiki/File:Samsung_S3_Neo_Phone_Black_(Front).jpg",
+  "license": "CC-BY-SA-3.0",
+  "sha256": "a9ffca7ec8b428c85af928ff5139e36d59aa9508c4802289247611883db06794"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:commons_wm_130666225",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:Wiko_Sunny-8748.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "1b6c3ac78cdc4d2243f5bd55eb5d3c6a40eaf46d2d1ae638fc8ffbbf55160fc9"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:commons_wm_141688225",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:Huawei_Y6_(2019,_model_MRD-LX1)-49971.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "4eef81e2c46727041a6a5ecd9a4fecd465224ec2e292545b786141e890d0f273"
+ },
+ {
+  "label": "scratches",
+  "source": "v3:commons_wm_165622671",
+  "author": "Beamish4",
+  "url": "https://commons.wikimedia.org/wiki/File:Samsung_Avila_(Snow_White)_-_Front_(splash_screen).jpg",
+  "license": "LicenseRef-Commons-public-domain",
+  "sha256": "bd0829c5e21686194a2c69cb0f894c0d787e4ec2fa2a02e312d196ec50488859"
+ },
+ {
+  "label": "scratches",
+  "source": "v3:commons_wm_167959772",
+  "author": "Beamish4",
+  "url": "https://commons.wikimedia.org/wiki/File:Samsung_Avila_(Soft_Pink)_-_Front_(splash_screen).jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "f71e64c0bbc050027e9e4fc49b9b1bc0ca17e541bf68bcd5d4735fa810018f1f"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:commons_wm_175438449",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:Huawei_Mate_10_Lite-3831.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "944e131b8a9101042aae8775e9e268a9f49d045e1c50ceffc2d6bb5e786db028"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:commons_wm_18754984",
+  "author": "TraceyR",
+  "url": "https://commons.wikimedia.org/wiki/File:IPhone_showing_wear_and_tear.JPG",
+  "license": "CC-BY-3.0",
+  "sha256": "d7a6c3d9a61094ea19ddc57fb3e43ba3cea4717805c4b81cbb864e12e15d4fc0"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "v3:commons_wm_50295978",
+  "author": "Blubb342582",
+  "url": "https://commons.wikimedia.org/wiki/File:Smartphone_OnePlus_3,_Vorderseite,_Display_aus.jpg",
+  "license": "CC-BY-SA-3.0",
+  "sha256": "bc913a434a330643f872279d6b42d647ae1d16afa7f1a27a662d05105a2e1cf3"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:commons_wm_83654351",
+  "author": "Pieceofmetalwork",
+  "url": "https://commons.wikimedia.org/wiki/File:Broken_glass_screen_Huawei_P7.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "abc3d0d1e822410920be9efe5f40c5abaedea9e9ea024609da2503cc74b05cc8"
+ },
+ {
+  "label": "cracked",
+  "source": "v3:datacluster_cracked_v4",
+  "author": "DataCluster Labs, India",
+  "url": "https://www.kaggle.com/datasets/dataclusterlabs/cracked-screen-dataset",
+  "license": "CC0-1.0",
+  "sha256": "14776c960b0357a7d07fc7675fbeaaca6d4205c24a55bb6ec2563b62f3613f7f"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "158854205a146a0036a76aa163125a0bbd9d0c836b47002b0e2dd3a1a0fda69c"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "0d37fba0a5b3b2bb52c5dda734eb8d26c24205dbd843659b47c7586285dcdb06"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "612dd82401d37ab715361504b1585389af2393e8263b9d163a42551a9d16a10d"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "25c0732300026ba76b65929b0f6f56dfc5bb31d9fb048cc388cbdd6ee4b5b736"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "eb2dd7cfb867ad3252ca1db334a5089150f18db69444faba66bd37509ce508d2"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "bcbff357acb7b00c5b6609d154670ab475cf57302fdd7891329b2afd496450f5"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "ac0c1c073e4314b4bdbd14da4508d847cd94d1fe8704c24e6d6adbcd24b3cfa0"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "1b5660a1449104c824335b75b6199e4179ca2405aa58aa63cce3e4921d3dd1b5"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "f8d8cc694f22a60e951681042a5c3a7ea50bf8e6ea92592378df72bfdb053022"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "65057c44e1ba1aff29cc35beb379659e8c7d32a3e7be8d130ada0ed7eb2e66ff"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "229e5b0127d23e85fcafe3da1c48851bcb947b44837ab21f5c1e8a4dc3e3a0cb"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "1afbb97b3124b42f68ad242609f3a3329b6af900c7c45012d26c38c3bfc00e2a"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "398f52957941c6ebd274810d2423f5cd4904d74186715c1ec8c4e1c7fd2782e1"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "dab0b5d596f9118e52238e648bf66e6c28d54bfbb46ba795c9094ad7e0b21beb"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "f85fe7dc8bd6c15193e5bd20c84108fb730aba94da2729cc271e19876238d8de"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "051b66adf855eabf6f43cd123e113a21b644931110f3cecd1ffaebf3a5b20450"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "95d431324886ba2a60b40e1e7761d074a5b38cdfa15fdbf85b2a05ae14bd72a2"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "556e9e4f34202a4bb7bec0d7067966fa2bf5b4f92f634e7a40c8e8b51659d880"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "4b70f98fa58a3f6d53272c63ae84ec899d541ad07e8fc5b57c3f5e6f60020f9e"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "b4d1a744dc8e560600e5bf3ce6e0aec6cac7447a64fc622095859aaf929999b9"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "8a0c4312323944ea243ab1d3b0c717b91b8c4831c9ba9f6b34dce86548bbbad8"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "40963f21aacd47d88691b9f397f0df7acd7cb58ec436ea9ee5c412e65f456b6c"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "8420552763298f5bdc2dae3a5ea7d09b67dfff90ddfb58f5d761ce7e45392aa2"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "205e423ea28812f975c86a290973a934331c41c9d963325213a1937e10f78c37"
+ },
+ {
+  "label": "scratches",
+  "source": "MSD",
+  "author": "Jian Zhang et al.",
+  "url": "https://github.com/jianzhang96/MSD",
+  "license": "See upstream; research use",
+  "sha256": "e2b81eb252986273a72f5f328e3249c9db0f387c87ebab9e222f088f60477e09"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "a66caff0a32677ce496c2f42a1b58de39d4e015f615234039b4ed104c54d611c"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "a59af6c6c6050608112903a16bb4578a2bfb737acde98794cbdd8c75beff2222"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "d3638c1c203f6bd1b2f71c8fc5c4f5e9d14994ec25201505afed70646ae66e0f"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "d09baf8f9e1722adead7502d7c8bf57629234e4a227e1328598d6c55e45f71ee"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "33f879d25db11fda520209a6374bb132c4947f34f8c8e062ecda568e4bc31f49"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "8e76240ed1989f408fca71c6054398e7622406746f898f9e9b638f403954072f"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "0f23125549faaa9ec6f9537f75b90d6b37d49c5836d0af3f71bceaf7af3a3c43"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "ca6da49b375801d114bb1545322863b648749f188fc580588aea34a79fe66c0c"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "6ecb2cd0cf934759ce424d6e97d4a55f1c6959c8f9b789b5927935b34ff31272"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "cf9bf5c68dadce47b76daf8f2c36e9123a0e0f44abb6e6ff91c25d51e9bbca35"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "3a6709f09ca96ca6bc13c4d054eaf53237cd608c874788b35df6c87c19ccb838"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "0261c7a449e71fdc19128c70188aa2e7f0d76aa0c28ee24c168d7eaaac56c5a9"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "c6687dc19ebf74259a0293e15b71ecfd266906be9dc02c11af0b3a14cd9c457a"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "ba6bad91a6f0f504e2ab84b151d29a05ef6013b291a42be000ee81344183e740"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "a23116b5625715cb66d530434fd102d42ad8bed6a236ab4444ccd8eb5d72dc8d"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "c69a7006a07c8d9ac041fbb91b4f880ab8899b6dc898ce6e804602ed6c45347d"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "9065c10d095c544056251bb038f667fbd98757b50113c6b7eb5ea1d7b7e22a3a"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "fc7477c274b40b3ca7c3d8193202ae23dbbee31903efd8a6bc958dee5e1d03c9"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "d6033248a37fcf8f857eb0543894d25c3c4bc0b1b31638cf3f265ba3cc3058bf"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "44b379f103dcc4be873a692f4db9d4455cc82b34cd2e45d211e9dc8553f950a8"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "8a5feb03ac29df5676b3ad4f5ab5baffcd016b724ca401c1c7d878d6f2e50f29"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "51e8d234a16871ae4510647a4d9c35063a4c8847b6bb56deb141e3a8f978ae61"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "1828d459ed1515bc69cf63711e9bda7d9804b7054dea8faed677cf23be933905"
+ },
+ {
+  "label": "cracked",
+  "source": "Broken Interfaces",
+  "author": "Schaub et al.",
+  "url": "https://github.com/MHCI/broken-interfaces",
+  "license": "CC BY 4.0",
+  "sha256": "3cf7e31f6b8b775c1ade2a0926b576bfb298e900d2875f0ea1014bb038e30353"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "df7bd2cb43c873f8a31d4097d673e6345ffa1578a418e9a4806a28877ff0eba1"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "55ed1031d95a2c00c389f83e2ef19523e7ede6d56e0760a3726c25186f9c4a80"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "de45c3559943d1a8aa86bc27e815c2cf79d8a33666a53d80c0c4e749c2af7545"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "8fc08041f46b62cb3ca60d1443eb5bd6f3cdcb4ccf46344494454ac29932d5db"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "909093514028cd4643c4e3409d895638c3a1fd402b91da9092349bc7ffba8a7b"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "548bdd153cfd77cbeb2a94f0c7243eddeaf8152942b872911220465af61cbe91"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "4bdc31c84b8ccd46a5d0bf1d9815948722b366253491ae6cbacbde3fd9328c0f"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "7755201173ff33f4ced62664e83df0695808697c5942da40db4f637a84d3a776"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "d6408fea7c1a6d9779fbd58f410cc2c73c3ee73067b6dc06583e28cc14c7349e"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "77ab7b82b269adb0618798cceb3769e3cfb790e692ce1349dfdc7ba50a97ee32"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "a42207a98a36ee7c602cb9fd82e325aa8e003a0abc54cc29bfaa42e1db12c172"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "9dcd391c55ad887636bf84456a6bc794ba8f64ce7f88f7d8d709cc4d58de773c"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "50934f907d7fa1a9c1d8ca628c58ba78bf060472729dc4d5c19dd7277ffacb3a"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "1e651b2b606f17269cfdf23d778d8600500df0f2c7c2d3519038152dc9d90ae6"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "b7af48c802a10c9a0598cb1288a0ad4160b04c1d4a48db9bd91f7713b7ad8a78"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "4afcdff5cdea757c4a466eeec1736ae96133f833d3ea1d390f27151c7838e7a3"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "aebdecf38285edf460ead4fd667bc44b9b68fa272d95bcc215fc4726399c846e"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "feaa976b082b92955a785ea949777a50c0eb5ca1c165fd1ebafe35f950d77409"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "d5c9bfaebed3965eb107d9074616bc5cf94360f21ff5004960569af8e8c0e09f"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "fede9ca08dbfc633f3387907087a139680fbe34a6683ea641fbd833633cb8a3c"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "736031f925698b8d6dd10a463ae5ba8c528fd47c5c62b73e256838e83b296247"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "a13bd50ca9f62b01b76149ea4ec2d761e0f5c3b5ac14f63122840c2d85d181e3"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "bc096919a6504eedaad22d2729a369c1388d820befed7858d680826dc941ae2e"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "96160aa367108b4ce2e6b7c54ff34bce35f0e1434a4a1a9ce79dca20260d3241"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "ae2b293ab4cc275862d342ab1c2e62eff7bf2ab2e3af0dae6fcc387ced29e91e"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "7601cb5739ebb5b4a747178c3c5eab4b81968cbd18c2cddf456f83734d92904c"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "63f6eac85d53d850c2af338210ae0521c9afd40d7f7b57cdd13d3580c2c62ce1"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "b6603812ce173d6c69e81246758406f3750bf25b0af3affb696329a958c6f414"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "1cc814e83c2b7ea195bbc7c64249c2e544407d28f28bb105d3d8b937b8295824"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "774dc75772b157cebfb88752079abbbfcf5ab700d376c6b60904ce3a80efd76e"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "b388adc906a16cbcd073cc5b1f517aff1dd281a22484fbf165a2bec42d2af749"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "7921067b5eb6aed38739597851b08b09d7c119eb4ebfa77e1811d76166c2cb9f"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "987cd2069e19d437998d57f02778df61a8302b1445823f1754d472022209958a"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "3e1d37bc92629a05e59fce6f2c27b7835e08f0d28ad5596e63fad615beafb343"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "61f28b538b6676e77c886ff9728023a0b104df948370767d4049f222542f62d0"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "dd2a13cb03f6daa5f2da452804d8aeb8fc5ce691bffb85f90f9eef8ad2c37e22"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "9c2f4249c75b3ba6b1f78fdd8934067b9e9d190b6f8f09d83e6fb85c0039e303"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "244b3f57e6856808e0773de14c9dbdc9bccb91f70e2ed6953105d403d78cc581"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "235aa9dfd39c9b08dac6cc433077c394745489c6bb56d60285105aaca180993f"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "4cd50963732c77517232b3ae8815c427115cb13b712829974b72fc69e8c039b4"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "eee98e1b615568ed9c2fe7a4dd568de75484a04beab5aa7e0a649eea90b594a6"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "73d56c17245587172d98858e9e2dc36b29784e211802e7401598ac4c7104ab0f"
+ },
+ {
+  "label": "cracked",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "92289286ab2bdb6a6027b0d698633f91f635560ee0955b5a3e49e4c04ed2a593"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "Roboflow Refined-mobile-tablet",
+  "author": "demoworkspace-0gyhr",
+  "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+  "license": "CC BY 4.0",
+  "sha256": "e5067b902292f6e1c7c9b58f0743285bacbb0ac88b1babb58be968b884b66525"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "repair",
+  "author": "Dominik Schnabelrauch",
+  "url": "https://www.ifixit.com/Guide/iPad+Pro+10.5-Inch+Screen+Replacement/122139",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "fb461c7c31233bdb3b812a330c12a1ccc92ac16d69b1f2e71f6e31556ab4819f"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "repair",
+  "author": "iFixit contributor 315778",
+  "url": "https://www.ifixit.com/Device/Nexus 7",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "7893bf175ea28320d0b11df103df340f2c25e3174a60bb212222cfcec648aa8f"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "repair",
+  "author": "Andrew Bookholt",
+  "url": "https://www.ifixit.com/Guide/iPad+2+Wi-Fi+EMC+2415+Display+Data+Cable+Replacement/5474",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "b2e6044cbce396ccc480f433a6b77eeb523b9e081f3f7e26335839041f9a49d5"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "repair",
+  "author": "Evan Noronha",
+  "url": "https://www.ifixit.com/Guide/iPad+5+Wi-Fi+Front+Panel+Assembly+Replacement/88070",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "47b8a11dd18b2b14a9e888ad21d8e77a421c3a57185c962f3dbde5e290d378fe"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "repair",
+  "author": "Andrew Optimus Goldheart",
+  "url": "https://www.ifixit.com/Guide/iPad+Air+Wi-Fi+Front+Panel+Replacement/24495",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "42b3b6cfb9565d4fda10cc1621c09128e0fa02a099b2f7cf764d39bd09515a36"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "repair",
+  "author": "iFixit contributor 1407330",
+  "url": "https://www.ifixit.com/Device/Samsung Galaxy Tab A 8.0",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "f08a103ef4310be2ddbaaeb1ac9f3851e60fa0614ac7b3f72695bf7ef07a4003"
+ },
+ {
+  "label": "no_obvious_crack",
+  "source": "repair",
+  "author": "Evan Noronha",
+  "url": "https://www.ifixit.com/Guide/iPad+mini+4+Wi-Fi+Display+Assembly+Replacement/72229",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "1ed0f3167d27c0acf615afbf397fda391e80b5bf28b3bb150d06daf325d0e5b0"
+ },
+ {
+  "label": "cracked",
+  "source": "repair",
+  "author": "nickc75",
+  "url": "https://www.ifixit.com/Guide/Samsung+Galaxy+Tab+A+8.0+Digitizer+Replacement/61469",
+  "license": "CC BY-NC-SA 3.0",
+  "sha256": "5d8d48a076b2de5e8cb7719bb2397c272cd596261b8d7e3f7c36c9631dfad4a1"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_110909735",
+  "author": "Mister rf",
+  "url": "https://commons.wikimedia.org/wiki/File:Nordmende_Ultrasonic_Remote_Control_Unit_Assembly_for_Color_TV_Sets.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "1616a623e1b7bf0d5af53fdb781d47df229c8bbecf0f97d48d1e4d4a186f63b2"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_116064927",
+  "author": "This image is a work by Wikipedia and Wikimedia Commons user C.Suthorn. When reusing, credit me as described in the Licensing information below.  I would appreciate being notified (wikimail, talk page, email, Social Media) if you use my work outside Wikimedia.\nDo not copy this image illegally by ignoring the terms of the license below, as it is not in the public domain. If you would like special permission to use, license, or purchase the image please contact me to negotiate terms.\n\nMore of my work can be found in my personal gallery or at my Peertube channel.\n\n\n\n\nA prepared attribution especially for use in Social Media and Print (newspapers, flyers, books, murals, mousepads, mugs, posters, t-shirts) can be copied here",
+  "url": "https://commons.wikimedia.org/wiki/File:Xiaomi_Mi_A3,_Android_One,_Not_just_Blue,_Smartphone_1.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "9f7e0d0a1f81291e4e987d478899fdc75d59a00967ec059ed30a58c1473bd2d9"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_120885186",
+  "author": "Hajoon0102",
+  "url": "https://commons.wikimedia.org/wiki/File:Front_of_the_Samsung_Galaxy_Tab_S6_Lite.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "f20c13958b5643e5cb4e083125585845a309f88317a5406e903b8617bf90b208"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_121441525",
+  "author": "Donald Trung Quoc Don (Chữ Hán: 徵國單) - Wikimedia Commons - © CC BY-SA 4.0 International.(Want to use this image?)Original publication 📤: --Donald Trung 『徵國單』 (No Fake News 💬) (WikiProject Numismatics 💴) (Articles 📚) 08:55, 6 August 2022 (UTC)",
+  "url": "https://commons.wikimedia.org/wiki/File:Disinterest_smartphone_cover,_Winschoten_(2022)_02.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "326c9b2dee1d991e979ac310e8b63384db7e3992c9b14153a7a1fd2079db38a6"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_121441526",
+  "author": "Donald Trung Quoc Don (Chữ Hán: 徵國單) - Wikimedia Commons - © CC BY-SA 4.0 International.(Want to use this image?)Original publication 📤: --Donald Trung 『徵國單』 (No Fake News 💬) (WikiProject Numismatics 💴) (Articles 📚) 08:55, 6 August 2022 (UTC)",
+  "url": "https://commons.wikimedia.org/wiki/File:Disinterest_smartphone_cover,_Winschoten_(2022)_01.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "21a4598a473a5fae2ec9ae732f731d3b3ea8c19571b88971a6f55ca073b1a1b6"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_124442131",
+  "author": "DR17 Sagittarius Runaway",
+  "url": "https://commons.wikimedia.org/wiki/File:NTT_docomo_smartphone_Sony_Xperia_1_II_SO-51A_IMG_0137.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "080eb94e049e3353327fd3ea2bb7ad536d58420cd40e1fd79806c8b59bcb97ad"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_128747803",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:IPhone_4,_model_A1332-6489.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "5aeae250b215036a43cde6e8a5e77e4252285e61687b5d0ed4f55a174951d2d1"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_131445021",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:IPad_4,_model_A1458-0869.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "5348e377fc7ce843258c06cb3ddbec63c841d5352830878f5127d4a99247bd87"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_133946998",
+  "author": "Anil Öztas",
+  "url": "https://commons.wikimedia.org/wiki/File:Sony_RMT-DSLR1_--_2023_--_0010-6.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "03b402f5f743e7805c57882cdd1806027c8edfc955365e72480481bb1619d707"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_138655723",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:Sony_Xperia_Z3_Compact-40521.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "e68422e93b80c850a35503d44789fb322586ca0a4dcae6d20f10dcada6b352fc"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_155370024",
+  "author": "B777OP",
+  "url": "https://commons.wikimedia.org/wiki/File:Xiaomi_Mi_10S_back_picture.jpg",
+  "license": "CC-BY-4.0",
+  "sha256": "d2c6b0b4c7771dbd2b7241675963151ff528384eddbe0e2d86bad01f3ecf42e3"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_180165414",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:Yotopt_10.1--6468.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "01118235cb044221ae469b5c7892a570120618a40100b39cace1f490df2eafe2"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_187041154",
+  "author": "Dwxn",
+  "url": "https://commons.wikimedia.org/wiki/File:20260325_171435_Plac_targowy_Unitarg_ko%C5%82o_Hali_Targowej_w_Krakowie_07.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "156bd6a442f0bb0d00c2ef5d987e8f30b895333cdefb689e9819fca00a02a37d"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_191641818",
+  "author": "Mister rf",
+  "url": "https://commons.wikimedia.org/wiki/File:Sanyo_IR_remote_control_details_7.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "85c052d157dc0c0e294970f1f389d7810e11d1955c1ce5deee1ea5b8787ecd0a"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_197072358",
+  "author": "P1898",
+  "url": "https://commons.wikimedia.org/wiki/File:Xiaomi_17_2026-08-08_smartphone_back_side_01.jpg",
+  "license": "CC-BY-4.0",
+  "sha256": "163a2bea5fce0e858fcf35ec90bb01126c1fd1d7fdfc3d3326bd2359d4522595"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_197282359",
+  "author": "P1898",
+  "url": "https://commons.wikimedia.org/wiki/File:Back_Smartphone_The_realme_16_Pro_2026-08-11_Titan_battery_03.jpg",
+  "license": "CC-BY-4.0",
+  "sha256": "25944cf5e42ec7e407d4bd9f51a474135813a90a93a6f36e57cebfb95ab2badc"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_197287629",
+  "author": "P1898",
+  "url": "https://commons.wikimedia.org/wiki/File:Back_side_OPPO_Reno15_2026-08-10_smartphone_03.jpg",
+  "license": "CC-BY-4.0",
+  "sha256": "4bb78cd0b539e8635d64e46c454ead301fa888dca1da014b2554b6f3b7f2c1a6"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_31614800",
+  "author": "Ragesoss",
+  "url": "https://commons.wikimedia.org/wiki/File:Resin_snow_shovel_with_shattered_blade.jpg",
+  "license": "CC-BY-SA-3.0",
+  "sha256": "ff1d0c3b0b7e654f295c677fc72da221d9ae5af657e45cb6f57e03876effd9a8"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_50296053",
+  "author": "Blubb342582",
+  "url": "https://commons.wikimedia.org/wiki/File:Smartphone_OnePlus_3,_R%C3%BCckseite.jpg",
+  "license": "CC-BY-SA-3.0",
+  "sha256": "5e02469743179b43535a265d622d65d86d8a52aa3b01100723f228876099ff19"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_50296086",
+  "author": "Blubb342582",
+  "url": "https://commons.wikimedia.org/wiki/File:Smartphone_OnePlus_3,_Unterseite.jpg",
+  "license": "CC-BY-SA-3.0",
+  "sha256": "2c0ca6ccb4fbe66db663cd3c05e5a204f9a0ba71070328ee50af7203d4cebb86"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_50296139",
+  "author": "Blubb342582",
+  "url": "https://commons.wikimedia.org/wiki/File:Smartphone_OnePlus_3,_Seitenansicht.jpg",
+  "license": "CC-BY-SA-3.0",
+  "sha256": "18d8e4b6459731961a13b827cbe3a1a671736418284f0864a9f1f46059c59d6f"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_63895291",
+  "author": "MichalPL",
+  "url": "https://commons.wikimedia.org/wiki/File:IPhone_X_rear.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "38855c5dbfcc17efba2279d765dd8a156028b1f6a1ecb20a8ad6ac28d779d58a"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_64659677",
+  "author": "DJ5F-XDTB",
+  "url": "https://commons.wikimedia.org/wiki/File:NTT_docomo_smartphone_Xperia_Z4_SO-03G_DSC_0095.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "100258cc439980c08e3c76d03a85c60533158c92b1cd554a2a727f7fd7760930"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_67978822",
+  "author": "Santeri Viinamäki",
+  "url": "https://commons.wikimedia.org/wiki/File:Broken_mobile_phone_20180403.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "9e01655d044350e42bc3ede9144c558a1ffa16d8a8692ec45faeb2f6cfe86a21"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_76353835",
+  "author": "Donald Trung Quoc Don (Chữ Hán: 徵國單) - Wikimedia Commons.(Want to use this image?)",
+  "url": "https://commons.wikimedia.org/wiki/File:Blue_Maxxter_computer_mouse_(2019)_02.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "57385742b6c9c660d8d8f8673ad76a28c2e05a67ee736f8802732c0444472132"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_83834449",
+  "author": "DR17 Sagittarius Runaway",
+  "url": "https://commons.wikimedia.org/wiki/File:NTT_docomo_smartphone_Xperia_Z5_Premium_SO-03H_0020_edited_02.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "5b0968c40e0d7686369f3dfa50c1e287be29df4e5659c997bd688b63a1934db8"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_84928133",
+  "author": "Raimond Spekking",
+  "url": "https://commons.wikimedia.org/wiki/File:Nexus_4-2250.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "50294ad7ccb92ee3835a8d1ea2a4999fabc61064afa111f0f501fa88f22be349"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_90865468",
+  "author": "DR17 Sagittarius Runaway",
+  "url": "https://commons.wikimedia.org/wiki/File:NTT_docomo_smartphone_Sony_Xperia_XZ_Premium_SO-04J_DSC_0044_edited.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "942d044e289bdedd0d0e60c9957d6db2a42d4352670c307e057a6d3a8172dfe1"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_91307470",
+  "author": "Acabashi",
+  "url": "https://commons.wikimedia.org/wiki/File:Blackview_A60_Smartphone_Android_mobile_phone_back_face.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "edc1c9b16537369245fd6536a1a0bd542b3ddf891b353a3022392dfe50b1b05a"
+ },
+ {
+  "label": "not_screen",
+  "source": "commons_wm_91646758",
+  "author": "Dean M. Campos",
+  "url": "https://commons.wikimedia.org/wiki/File:Old_Computer_Mouse.jpg",
+  "license": "CC-BY-SA-4.0",
+  "sha256": "e62b56d23392cf160deb0e63e82045adb2068ed4e5c505ad4bb4d59dcfe13fdf"
+ },
+ {
+  "label": "not_screen",
+  "source": "datacluster_cracked_v4",
+  "author": "DataCluster Labs, India",
+  "url": "https://www.kaggle.com/datasets/dataclusterlabs/cracked-screen-dataset",
+  "license": "CC0-1.0",
+  "sha256": "4e1a9353890a9ccc37b54ad576c692d7aa2520b085f3062d47cd55a62f8d534a"
+ },
+ {
+  "label": "not_screen",
+  "source": "datacluster_cracked_v4",
+  "author": "DataCluster Labs, India",
+  "url": "https://www.kaggle.com/datasets/dataclusterlabs/cracked-screen-dataset",
+  "license": "CC0-1.0",
+  "sha256": "c977b9e7905ee39f704ac9b8f06579f39c6fb3f36199f8505f298b6022677d16"
+ },
+ {
+  "label": "not_screen",
+  "source": "datacluster_cracked_v4",
+  "author": "DataCluster Labs, India",
+  "url": "https://www.kaggle.com/datasets/dataclusterlabs/cracked-screen-dataset",
+  "license": "CC0-1.0",
+  "sha256": "9a04ee5edfe686bc5f05e1151410b527536165c272c80f8d1bd7c5f0c8384532"
+ },
+ {
+  "label": "not_screen",
+  "source": "datacluster_cracked_v4",
+  "author": "DataCluster Labs, India",
+  "url": "https://www.kaggle.com/datasets/dataclusterlabs/cracked-screen-dataset",
+  "license": "CC0-1.0",
+  "sha256": "edc4a66dbe826268cd69e811137c4ee38de7bfec4bdfeb5bac5313a90e3239c9"
+ }
+]

@@ -49,6 +49,40 @@ String formatDayTime(DateTime value) {
       '${local.minute.toString().padLeft(2, '0')}';
 }
 
+/// Malaysia civil time, for displaying an instant only.
+DateTime malaysiaClock(DateTime value) =>
+    value.toUtc().add(const Duration(hours: 8));
+
+String formatMalaysiaDayTime(DateTime value, {bool showZone = true}) {
+  final time = malaysiaClock(value);
+  return '${formatDay(time)}, ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}${showZone ? ' MYT' : ''}';
+}
+
+String deviceDisplayName(String? brand, String? model, String? capacity) {
+  final maker = (brand ?? '').trim();
+  final name = (model ?? '').trim();
+  final prefix = maker.toLowerCase();
+  final text = name.toLowerCase();
+  return [
+    if (maker.isNotEmpty && text != prefix && !text.startsWith('$prefix '))
+      maker,
+    if (name.isNotEmpty) name,
+    if (capacity?.trim().isNotEmpty == true) capacity!.trim(),
+  ].join(' ');
+}
+
+/// Older collection RPCs already joined catalog brand and model into one title.
+String savedDeviceTitle(String? value) {
+  final title = (value ?? 'Device').trim();
+  return title.replaceFirstMapped(
+    RegExp(
+      r'^([a-z][\w-]*(?:\s+[a-z][\w-]*){0,2})\s+\1(?=\s|$)',
+      caseSensitive: false,
+    ),
+    (match) => match[1]!,
+  );
+}
+
 String formatRm(double amount) {
   final fixed = amount.toStringAsFixed(2);
   final whole = fixed.substring(0, fixed.length - 3);
@@ -169,6 +203,7 @@ class BuybackPayout {
     this.bankName,
     this.payoutRef,
     this.paidAt,
+    this.receivedAt,
   });
 
   final PayoutMethod method;
@@ -179,6 +214,7 @@ class BuybackPayout {
   final String? bankName;
   final String? payoutRef;
   final DateTime? paidAt;
+  final DateTime? receivedAt;
 
   bool get paid => status == 'paid';
 
@@ -202,6 +238,7 @@ class BuybackPayout {
       bankName: row['bank_name'] as String?,
       payoutRef: row['payout_ref'] as String?,
       paidAt: _date(row['paid_at']),
+      receivedAt: _date(row['received_at']),
     );
   }
 }
@@ -237,12 +274,16 @@ class DataWipeConsent {
       ? 'in_progress'
       : 'waiting';
 
-  String statusLabel({required bool deviceCollected}) => switch (status) {
+  String statusLabel({required String bookingStatus}) => switch (status) {
     'issued' => 'Data wipe certificate issued',
+    _ when bookingStatus == 'rejected' && certificateRequested =>
+      'Certificate not issued · pickup declined',
+    _ when bookingStatus == 'cancelled' && certificateRequested =>
+      'Certificate not issued · pickup cancelled',
     'in_progress' => 'Data wipe in progress at facility',
     _ =>
       certificateRequested
-          ? deviceCollected
+          ? bookingStatus == 'completed'
                 ? 'Certificate requested · waiting for facility to start data wipe'
                 : 'Certificate requested · waiting for device'
           : 'Data wipe consent given',

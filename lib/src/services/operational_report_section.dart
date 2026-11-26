@@ -11,8 +11,8 @@ enum OperationalReportSection {
   bookings(
     ReportGroup.collection,
     'bookings',
-    'What happened to pickup bookings?',
-    'Current status of bookings created in the selected period.',
+    'Status of bookings created in period',
+    'By booking creation date. Status shows where those bookings stand now.',
   ),
   payments(
     ReportGroup.collection,

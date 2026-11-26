@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/collector_nav_updates.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/staff_interactions.dart';
 
@@ -32,6 +35,60 @@ class CollectorShell extends StatefulWidget {
 class _CollectorShellState extends State<CollectorShell> {
   int index = 0;
 
+  final updates = CollectorNavUpdates();
+  StreamSubscription<String?>? _accounts;
+  bool _routeOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindAccount();
+  }
+
+  void _bindAccount() {
+    _accounts?.cancel();
+    NotificationStore? store = widget.notificationStore;
+    if (store == null) {
+      try {
+        store = SupabaseNotificationStore(
+          Supabase.instance.client,
+          role: LoginRole.collector,
+        );
+      } catch (_) {
+        // Standalone previews can provide a collection store without an auth session.
+      }
+    }
+    if (store case NotificationAccountSource source) {
+      updates.bind(source.notificationUserId);
+      _accounts = source.notificationAccountChanges.listen((id) {
+        if (!mounted || id == updates.owner) return;
+        updates.bind(id);
+        _select(0);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(CollectorShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.notificationStore != widget.notificationStore) _bindAccount();
+  }
+
+  @override
+  void dispose() {
+    _accounts?.cancel();
+    updates.dispose();
+    super.dispose();
+  }
+
+  void _select(int next) {
+    updates.visit(next);
+    setState(() {
+      index = next;
+      _routeOpen = false;
+    });
+  }
+
   static const navItems = [
     EcoNavItem(
       icon: AppIcons.clipboard,
@@ -39,14 +96,9 @@ class _CollectorShellState extends State<CollectorShell> {
       label: 'Tasks',
     ),
     EcoNavItem(
-      icon: AppIcons.route,
-      activeIcon: AppIcons.routeSolid,
-      label: 'Route',
-    ),
-    EcoNavItem(
-      icon: AppIcons.shieldCheck,
-      activeIcon: AppIcons.shieldCheckSolid,
-      label: 'Verify',
+      icon: Icons.calendar_month_outlined,
+      activeIcon: Icons.calendar_month,
+      label: 'Schedule',
     ),
     EcoNavItem(
       icon: AppIcons.history,
@@ -61,26 +113,39 @@ class _CollectorShellState extends State<CollectorShell> {
   ];
 
   @override
-  Widget build(BuildContext context) => StaffAppearance(
-    child: Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: TabSwitchTransition(
-          index: index,
-          child: HomeCollectionCollectorPage(
-            view: index,
-            store: widget.collectionStore,
-            clearanceStore: widget.clearanceStore,
-            notificationStore: widget.notificationStore,
-            scheduleStore: widget.scheduleStore,
-            onOpenTasks: () => setState(() => index = 0),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_routeOpen,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _routeOpen) _select(0);
+    },
+    child: StaffAppearance(
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: TabSwitchTransition(
+            index: index,
+            child: HomeCollectionCollectorPage(
+              key: ValueKey(updates.owner),
+              view: _routeOpen ? 1 : const [0, 2, 3, 4][index],
+              navUpdates: updates,
+              onOpenRoute: () => setState(() => _routeOpen = true),
+              store: widget.collectionStore,
+              clearanceStore: widget.clearanceStore,
+              notificationStore: widget.notificationStore,
+              scheduleStore: widget.scheduleStore,
+              onOpenTasks: () => _select(0),
+            ),
           ),
         ),
-      ),
-      bottomNavigationBar: EcoBottomNav(
-        selectedIndex: index,
-        onSelected: (value) => setState(() => index = value),
-        items: navItems,
+        bottomNavigationBar: ValueListenableBuilder<Set<int>>(
+          valueListenable: updates,
+          builder: (_, dots, _) => EcoBottomNav(
+            updatedTabs: dots,
+            selectedIndex: index,
+            onSelected: _select,
+            items: navItems,
+          ),
+        ),
       ),
     ),
   );

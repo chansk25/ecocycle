@@ -372,13 +372,14 @@ class _DashboardScheduleState extends State<_DashboardSchedule> {
                   ),
                   if (job.bookingStatus == 'confirmed' &&
                       job.collectorId == null &&
-                      widget.onAssign != null)
+                      widget.onAssign != null) ...[
+                    const SizedBox(height: 12),
                     TextButton.icon(
                       onPressed: () => widget.onAssign!(job.bookingId),
                       icon: const Icon(AppIcons.userPlus, size: 16),
                       label: const Text('Assign collector'),
-                    )
-                  else if (job.collectorId != null)
+                    ),
+                  ] else if (job.collectorId != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(

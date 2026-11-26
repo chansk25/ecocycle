@@ -103,7 +103,7 @@ class AppraisalPhotoGuide extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _GuideDisclosure(
     title: 'Photo guidance',
-    subtitle: 'Front of phone · camera or gallery',
+    subtitle: 'Front of device · camera or gallery',
     initiallyExpanded: initiallyExpanded,
     children: const [
       _PhoneIllustration(
@@ -135,7 +135,7 @@ class AppraisalPhotoGuide extends StatelessWidget {
         title: 'Use camera or gallery',
         description:
             'Take a photo with the camera or choose one from your '
-            'gallery. If you are using the phone being appraised, photograph '
+            'gallery. If you are using the device being appraised, photograph '
             'it with another device and upload that photo from your gallery.',
       ),
       _SafeHandlingNote(photo: true),

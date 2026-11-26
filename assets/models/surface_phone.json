@@ -1,0 +1,16 @@
+{
+  "labels": [
+    "no_obvious_crack",
+    "scratches",
+    "cracked",
+    "not_screen"
+  ],
+  "thresholds": {
+    "no_obvious_crack": 1.01,
+    "scratches": 0.75,
+    "cracked": 0.65,
+    "not_screen": 1.01
+  },
+  "model_version": "screen_surface_v5_phone_20261126",
+  "model_sha256": "bd84bdec56c243e3e003e67eb8552a94e066c83aa0174cd02a84ed1ff525953f"
+}
