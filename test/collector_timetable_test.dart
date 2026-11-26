@@ -108,6 +108,37 @@ void main() {
     expect(opened, isTrue);
     expect(tester.takeException(), isNull);
   });
+  testWidgets(
+    'phone week opens the selected date and shows the correct work area',
+    (tester) async {
+      final store = MemoryScheduleStore()..onlySelf = true;
+      for (final row in store.rows) {
+        row['area_name'] = 'Segamat town & surroundings';
+        if (row['work_date'] == '2026-11-04' &&
+            row['time_slot'] == '11:00-13:00') {
+          row['area_name'] = 'Labis';
+          row['bin_code'] = 'SB-ABC-003';
+        }
+      }
+      await showSchedule(tester, store, admin: false);
+      expect(find.text('Tue, 3 Nov 2026'), findsOneWidget);
+      expect(find.text('Segamat town & surroundings'), findsOneWidget);
+      final reads = store.calls.length;
+      await tester.tap(find.text('Wed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wed, 4 Nov 2026'), findsOneWidget);
+      expect(find.text('BK-A18E2401'), findsNothing);
+      expect(find.text('Labis'), findsOneWidget);
+      expect(find.text('Bin clearance · SB-ABC-003'), findsOneWidget);
+      expect(store.calls.length, reads);
+      await tester.tap(find.text('Day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wed, 4 Nov 2026'), findsOneWidget);
+      expect(store.calls.last, 'load:2026-11-04:2026-11-04');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('date navigation stops at 30 days and picker remains valid', (
     tester,
   ) async {

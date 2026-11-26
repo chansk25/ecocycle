@@ -5,6 +5,7 @@ import '../../widgets/staff_interactions.dart';
 import 'bin_clearance_page.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/collector_schedule.dart';
+import '../../models/service_flow_data.dart' show formatDay;
 import '../admin/collection_planning_page.dart';
 import '../../services/collection_planning_store.dart';
 import '../../models/home_collection_data.dart';
@@ -224,54 +225,36 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
   @override
   Widget build(BuildContext context) => AppPage(
     onRefresh: widget.admin ? null : _reload,
-    maxWidth: widget.admin ? 1240 : 1380,
+    maxWidth: widget.admin ? 1240 : 960,
     padding: widget.admin
         ? const EdgeInsets.fromLTRB(26, 25, 26, 36)
         : const EdgeInsets.all(20),
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: widget.admin
-                ? const AdminHeader(
-                    title: 'Collector timetable',
-                    subtitle:
-                        'Plan working slots and protect every booked pickup.',
-                    owner: 'Schedule',
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'My schedule',
-                        style: TextStyle(
-                          fontSize: 27,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Working hours and assigned home collections.',
-                        style: TextStyle(color: context.colors.muted),
-                      ),
-                    ],
-                  ),
+      if (widget.admin)
+        Row(
+          children: [
+            const Expanded(
+              child: AdminHeader(
+                title: 'Collector timetable',
+                subtitle: 'Plan working slots and protect every booked pickup.',
+                owner: 'Schedule',
+              ),
+            ),
+            _refreshButton(),
+          ],
+        )
+      else
+        ScreenTitle(
+          title: 'My schedule',
+          subtitle: 'Home pickups and Smart Bin clearances.',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.collectorActions != null) widget.collectorActions!,
+              _refreshButton(),
+            ],
           ),
-          if (!widget.admin && widget.collectorActions != null)
-            widget.collectorActions!,
-          IconButton(
-            tooltip: 'Refresh timetable',
-            onPressed: _loading ? null : _reload,
-            icon: _loading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh),
-          ),
-        ],
-      ),
+        ),
       if (widget.viewSwitcher case final tabs?) ...[
         const SizedBox(height: 22),
         tabs,
@@ -283,39 +266,13 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         runSpacing: 10,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          IconButton(
-            tooltip: 'Previous',
-            onPressed: _loading || !_date.isAfter(_firstDate)
-                ? null
-                : () => _moveDate(_week ? -7 : -1),
-            icon: const Icon(Icons.chevron_left),
-          ),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: _loading ? null : _pickDate,
-            icon: const Icon(Icons.calendar_month),
-            label: Text(scheduleDate(_date)),
-          ),
-          IconButton(
-            tooltip: 'Next',
-            onPressed: _loading || !_date.isBefore(_lastDate)
-                ? null
-                : () => _moveDate(_week ? 7 : 1),
-            icon: const Icon(Icons.chevron_right),
-          ),
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Day')),
-              ButtonSegment(value: true, label: Text('Week')),
-            ],
-            selected: {_week},
-            onSelectionChanged: _loading
-                ? null
-                : (value) {
-                    setState(() => _week = value.single);
-                    _reload();
-                  },
-          ),
+          if (widget.admin) ...[
+            _dateControl(),
+            _modeControl(),
+          ] else ...[
+            SizedBox(width: double.infinity, child: _modeControl()),
+            _dateControl(),
+          ],
           if (widget.admin && _data != null)
             SizedBox(
               width: 220,
@@ -366,7 +323,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
       ],
       const SizedBox(height: 12),
       Text(
-        'Malaysia time · Each two-hour slot includes travel and onsite inspection.',
+        'Malaysia time · Each two-hour shift includes travel.',
         style: TextStyle(fontSize: 12, color: context.colors.muted),
       ),
       if (_loading)
@@ -397,13 +354,162 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
               'No collector profiles found. Assign the Collector role and complete Work details first.',
             ),
           ),
-        if (_week) ...[
+        if (_week && !widget.admin)
+          LayoutBuilder(
+            builder: (context, box) {
+              if (box.maxWidth >= 680) return _fullWeek();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _weekPicker(),
+                  const SizedBox(height: 12),
+                  _day(_date),
+                ],
+              );
+            },
+          )
+        else if (_week) ...[
           for (var i = 0; i < 7; i++) _day(_start.add(Duration(days: i))),
         ] else
           _day(_date),
       ],
     ],
   );
+
+  Widget _refreshButton() => IconButton(
+    tooltip: 'Refresh timetable',
+    onPressed: _loading ? null : _reload,
+    icon: _loading
+        ? const SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : const Icon(Icons.refresh),
+  );
+
+  Widget _modeControl() => SegmentedButton<bool>(
+    segments: const [
+      ButtonSegment(value: false, label: Text('Day')),
+      ButtonSegment(value: true, label: Text('Week')),
+    ],
+    selected: {_week},
+    onSelectionChanged: _loading
+        ? null
+        : (value) {
+            setState(() => _week = value.single);
+            _reload();
+          },
+  );
+
+  Widget _dateControl() {
+    final previous = IconButton(
+      tooltip: 'Previous',
+      onPressed: _loading || !_date.isAfter(_firstDate)
+          ? null
+          : () => _moveDate(_week ? -7 : -1),
+      icon: const Icon(Icons.chevron_left),
+    );
+    final next = IconButton(
+      tooltip: 'Next',
+      onPressed: _loading || !_date.isBefore(_lastDate)
+          ? null
+          : () => _moveDate(_week ? 7 : 1),
+      icon: const Icon(Icons.chevron_right),
+    );
+    final picker = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+      onPressed: _loading ? null : _pickDate,
+      icon: const Icon(Icons.calendar_month_outlined, size: 18),
+      label: Text(
+        widget.admin ? scheduleDate(_date) : formatDay(_date),
+        textAlign: TextAlign.center,
+      ),
+    );
+    if (widget.admin) {
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [previous, picker, next],
+      );
+    }
+    return Row(
+      children: [
+        previous,
+        Expanded(child: picker),
+        next,
+      ],
+    );
+  }
+
+  Widget _fullWeek() => Column(
+    children: [for (var i = 0; i < 7; i++) _day(_start.add(Duration(days: i)))],
+  );
+
+  Widget _weekPicker() => LayoutBuilder(
+    builder: (context, box) {
+      final minWidth = MediaQuery.textScalerOf(
+        context,
+      ).scale(42).clamp(44.0, 96.0);
+      final columns = box.maxWidth >= minWidth * 7 + 18 ? 7 : 4;
+      final width = (box.maxWidth - (columns - 1) * 3) / columns;
+      return Wrap(
+        spacing: 3,
+        runSpacing: 4,
+        children: [
+          for (var i = 0; i < 7; i++)
+            SizedBox(
+              width: width,
+              child: _dayButton(_start.add(Duration(days: i))),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _dayButton(DateTime day) {
+    final selected = DateUtils.isSameDay(day, _date);
+    final colors = context.colors;
+    return Semantics(
+      selected: selected,
+      child: Tooltip(
+        message: MaterialLocalizations.of(context).formatFullDate(day),
+        child: TextButton(
+          onPressed: day.isBefore(_firstDate) || day.isAfter(_lastDate)
+              ? null
+              : () => setState(() => _date = day),
+          style: TextButton.styleFrom(
+            backgroundColor: selected ? colors.greenSoft : colors.field,
+            foregroundColor: selected ? colors.green : colors.ink,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+              side: BorderSide(
+                color: selected ? colors.green : colors.lineSoft,
+              ),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _weekdays[day.weekday - 1],
+                style: const TextStyle(fontSize: 12),
+              ),
+              Text(
+                day.day.toString(),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
   Widget _day(DateTime date) => Padding(
     padding: const EdgeInsets.only(bottom: 18),
     child: SurfaceCard(
@@ -412,52 +518,16 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][date.weekday - 1]} · ${scheduleDate(date)}',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            '${_weekdays[date.weekday - 1]}, ${formatDay(date)}',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-          const SizedBox(height: 12),
           for (final person in _data!.collectors.where(
             (p) => _collector == null || p.collectorId == _collector,
-          )) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${person.name} · ${person.vehicleNo ?? 'No vehicle'}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                if (widget.admin)
-                  TextButton.icon(
-                    onPressed:
-                        _editable(date) && person.accountStatus == 'active'
-                        ? () => _edit(person, date)
-                        : null,
-                    icon: const Icon(Icons.edit_calendar, size: 18),
-                    label: const Text('Edit schedule'),
-                  ),
-              ],
-            ),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final count = constraints.maxWidth > 800
-                    ? 4
-                    : constraints.maxWidth > 470
-                    ? 2
-                    : 1;
-                final width = (constraints.maxWidth - (count - 1) * 10) / count;
-                return Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final slot in scheduleSlots)
-                      SizedBox(width: width, child: _slot(person, date, slot)),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 14),
-          ],
+          ))
+            _personSchedule(person, date),
           if (widget.admin) ...[
             const Text(
               'Service area capacity · all collectors',
@@ -491,8 +561,105 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
       ),
     ),
   );
-  Widget _slot(CollectorAccount person, DateTime date, String slot) {
-    final entry = _data!.entry(person.collectorId, date, slot);
+  Widget _personSchedule(CollectorAccount person, DateTime date) {
+    final entries = [
+      for (final slot in scheduleSlots)
+        _data!.entry(person.collectorId, date, slot),
+    ];
+    final areas = entries.nonNulls
+        .where((e) => e.working || e.tasks.isNotEmpty || e.binCode != null)
+        .map((e) => e.areaName?.trim())
+        .toSet();
+    final sharedArea = areas.length == 1 ? areas.single : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              _meta(
+                Icons.local_shipping_outlined,
+                "${person.name} · ${person.vehicleNo ?? 'No vehicle'}",
+              ),
+              if (widget.admin)
+                TextButton.icon(
+                  onPressed: _editable(date) && person.accountStatus == 'active'
+                      ? () => _edit(person, date)
+                      : null,
+                  icon: const Icon(Icons.edit_calendar, size: 18),
+                  label: const Text('Edit schedule'),
+                ),
+            ],
+          ),
+          if (sharedArea != null && sharedArea.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            _meta(Icons.place_outlined, sharedArea),
+          ],
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final columns = (box.maxWidth + 8) ~/ (224 * scale + 8);
+              final count = columns >= 4
+                  ? 4
+                  : columns >= 2
+                  ? 2
+                  : 1;
+              final width = (box.maxWidth - (count - 1) * 8) / count;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < scheduleSlots.length; i++)
+                    SizedBox(
+                      width: width,
+                      child: _slot(
+                        person,
+                        date,
+                        scheduleSlots[i],
+                        entries[i],
+                        sharedArea,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _meta(IconData icon, String text) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 16, color: context.colors.muted),
+      const SizedBox(width: 7),
+      Flexible(
+        child: Text(
+          text,
+          style: TextStyle(
+            color: context.colors.muted,
+            fontSize: 13,
+            height: 1.35,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _slot(
+    CollectorAccount person,
+    DateTime date,
+    String slot,
+    CollectorScheduleEntry? entry,
+    String? sharedArea,
+  ) {
     final task = entry?.tasks.firstOrNull;
     final working = entry?.working ?? false;
     final unavailable = person.accountStatus != 'active'
@@ -510,7 +677,7 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
         shiftHasEnded(date, slot, DateTime.now());
     final label =
         (entry?.binCode != null ? 'Bin clearance · ${entry!.binCode}' : null) ??
-        task?.label ??
+        (task == null ? null : 'Home pickup · ${task.label}') ??
         (entry == null
             ? 'Not scheduled'
             : ended
@@ -520,22 +687,30 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
                   (widget.admin ? 'Available to assign' : 'Working · no pickup')
             : 'Off duty');
     final hasBin = entry?.binCode != null;
+    final activeShift = working && !ended && unavailable == null;
+    final colors = context.colors;
     final color = hasBin
-        ? AppColors.blue
+        ? colors.blue
+        : task != null || activeShift
+        ? colors.green
+        : colors.muted;
+    final icon = hasBin
+        ? Icons.delete_outline
         : task != null
-        ? (task.status == 'completed' ? AppColors.green : AppColors.blue)
-        : working && !ended && unavailable == null
-        ? AppColors.green
-        : context.colors.muted;
+        ? Icons.local_shipping_outlined
+        : activeShift
+        ? Icons.event_available_outlined
+        : Icons.schedule_outlined;
+    final radius = BorderRadius.circular(AppRadii.md);
     return Material(
-      color: task != null || hasBin
-          ? context.colors.blueSoft
-          : working && !ended
-          ? context.colors.greenSoft
-          : context.colors.field,
-      borderRadius: BorderRadius.circular(12),
+      color: colors.field,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: colors.lineSoft),
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         onTap: entry?.binCode != null
             ? () => Navigator.push<void>(
                 context,
@@ -551,38 +726,55 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
             : task == null
             ? null
             : () => _task(task),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 104),
-          padding: const EdgeInsets.all(13),
-          child: Column(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(slot, style: const TextStyle(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  color: context.colors.tone(color),
-                  fontWeight: FontWeight.w700,
+              SoftIcon(icon: icon, color: color, size: 34),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      slot.replaceAll('-', ' – '),
+                      style: TextStyle(
+                        color: colors.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (ended && unavailable != null)
+                      Text(unavailable, style: TextStyle(color: colors.muted)),
+                    if (task != null) ...[
+                      const SizedBox(height: 4),
+                      Text(task.reference),
+                      Text(
+                        task.customerName,
+                        style: TextStyle(color: colors.muted),
+                      ),
+                    ],
+                    if (entry?.areaName case final area?
+                        when area.trim().isNotEmpty &&
+                            area.trim() != sharedArea) ...[
+                      const SizedBox(height: 4),
+                      _meta(Icons.place_outlined, area),
+                    ],
+                  ],
                 ),
               ),
-              if (ended && unavailable != null)
-                Text(
-                  unavailable,
-                  style: TextStyle(fontSize: 12, color: context.colors.muted),
-                ),
-              if (entry?.areaName != null) ...[
-                const SizedBox(height: 5),
-                Text(
-                  entry!.areaName!,
-                  style: TextStyle(fontSize: 12, color: context.colors.muted),
-                ),
-              ],
-              if (task != null) ...[
-                const SizedBox(height: 5),
-                Text(task.reference),
-                Text(task.customerName, overflow: TextOverflow.ellipsis),
-              ],
+              if (task != null || hasBin)
+                Icon(Icons.chevron_right, size: 18, color: colors.muted),
             ],
           ),
         ),

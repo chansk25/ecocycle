@@ -934,4 +934,35 @@ void main() {
     await showMarket(tester, FakeMarketplaceStore());
     expect(tester.takeException(), isNull);
   });
+  testWidgets('large text gives catalogue names and warranty their own space', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await showMarket(tester, FakeMarketplaceStore());
+    final cards = products
+        .map((p) => find.byKey(Key('market-product-${p.productId}')))
+        .toList();
+    final first = tester.getRect(cards.first);
+    final next = tester.getRect(cards.last);
+    expect(next.top, greaterThan(first.bottom));
+    final name = find.descendant(
+      of: cards.first,
+      matching: find.text(products.first.productName),
+    );
+    final terms = find.descendant(
+      of: cards.first,
+      matching: find.textContaining('warranty'),
+    );
+    expect(tester.widget<Text>(name).maxLines, isNull);
+    expect(tester.widget<Text>(terms).maxLines, isNull);
+    expect(
+      tester.getBottomLeft(name).dy,
+      lessThan(tester.getTopLeft(terms).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

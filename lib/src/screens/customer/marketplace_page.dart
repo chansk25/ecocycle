@@ -1799,7 +1799,11 @@ class _ProductGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = 12.0;
-      final width = (constraints.maxWidth - gap) / 2;
+      final scaledTitle = MediaQuery.textScalerOf(context).scale(14);
+      final twoColumns = constraints.maxWidth >= (scaledTitle / 14) * 270 + gap;
+      final width = twoColumns
+          ? (constraints.maxWidth - gap) / 2
+          : constraints.maxWidth;
       return Wrap(
         spacing: gap,
         runSpacing: gap,
@@ -1824,25 +1828,27 @@ class _ProductGrid extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        height: 42,
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: twoColumns ? scaledTitle * 1.4 * 2 : 0,
+                        ),
                         child: Text(
                           product.productName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: twoColumns ? 2 : null,
+                          overflow: twoColumns ? TextOverflow.ellipsis : null,
                           style: const TextStyle(
                             fontSize: 14,
+                            height: 1.4,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
+                      const SizedBox(height: 3),
                       Text(
                         'Grade ${product.grade} · ${product.warrantyMonths}-month warranty',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: context.colors.muted,
-                          fontSize: 11,
+                          fontSize: 12,
                         ),
                       ),
                       const SizedBox(height: 6),
