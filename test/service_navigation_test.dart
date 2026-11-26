@@ -9,14 +9,14 @@ import 'package:ecocycle/src/screens/customer/profile_page.dart';
 import 'package:ecocycle/src/widgets/smart_bin_explorer.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
-import 'package:ecocycle/src/screens/customer/dispose_page.dart';
 import 'package:ecocycle/src/screens/customer/my_orders_page.dart';
 import 'package:ecocycle/src/screens/customer/profile_edit_screens.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/services/marketplace_store.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/theme/appearance.dart';
-import 'package:ecocycle/src/widgets/app_widgets.dart' show EcoPrimaryBottomNav;
+import 'package:ecocycle/src/widgets/app_widgets.dart'
+    show EcoPrimaryBottomNav, ScreenTitle;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -142,30 +142,26 @@ void main() {
         final palette = mode == ThemeMode.dark
             ? AppPalette.dark
             : AppPalette.light;
-        void expectBlue(Finder target) {
+        void expectGreen(Finder target) {
           final c = t.element(target.first);
-          expect(c.accent, palette.blue);
-          expect(c.headingColor, palette.blue);
+          expect(c.accent, palette.green);
+          expect(c.headingColor, palette.ink);
           expect(c.colors.red, palette.red);
           expect(c.colors.green, palette.green);
         }
 
-        expectBlue(find.text('Start disposal'));
+        expectGreen(find.text('Start disposal'));
         await t.tap(find.text('Bins').last);
         await _settle(t);
         final binsTitle = find.text('Find a Smart Bin');
-        expectBlue(binsTitle);
-        final banner = t
-            .widgetList<Container>(
-              find.ancestor(of: binsTitle, matching: find.byType(Container)),
-            )
-            .map((c) => c.decoration)
-            .whereType<BoxDecoration>()
-            .firstWhere((d) => d.gradient != null);
-        expect(banner.gradient!.colors.first, AppColors.blue);
+        expectGreen(binsTitle);
+        expect(
+          find.ancestor(of: binsTitle, matching: find.byType(ScreenTitle)),
+          findsOneWidget,
+        );
         await t.tap(find.byKey(const Key('primary-dispose-nav')));
         await _settle(t);
-        expectBlue(find.text('Disposal QR'));
+        expectGreen(find.text('Disposal QR'));
         await t.tap(find.text('Me').last);
         await _settle(t);
         final me = t.element(find.text('My account'));
@@ -173,7 +169,7 @@ void main() {
         expect(me.headingColor, palette.ink);
         expect(
           t.element(find.byType(EcoPrimaryBottomNav)).accent,
-          palette.blue,
+          palette.green,
         );
         final edit = find.text('Edit').first;
         await Scrollable.ensureVisible(t.element(edit), alignment: .4);
@@ -190,7 +186,7 @@ void main() {
         await _settle(t);
         await t.tap(rewardsLink);
         await _settle(t);
-        expectBlue(find.text('Reward Wallet'));
+        expectGreen(find.text('Reward Wallet'));
         await t.tap(find.text('Home').last);
         await _settle(t);
         await t.tap(find.byTooltip('Switch service'));

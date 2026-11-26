@@ -493,9 +493,9 @@ class RewardTransactionCard extends StatelessWidget {
               Text(
                 [
                   if (title != source) source,
-                  if (item != null) item,
-                  if (purchaseSummary != null) purchaseSummary,
-                  if (voucherTitle != null) voucherTitle,
+                  ?item,
+                  ?purchaseSummary,
+                  ?voucherTitle,
                   formatDayTime(t.createdAt),
                 ].join(' · '),
                 style: TextStyle(color: context.colors.muted, fontSize: 12),

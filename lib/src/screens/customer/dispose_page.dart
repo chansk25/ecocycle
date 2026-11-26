@@ -9,7 +9,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/smart_bin_disposal_data.dart';
 import '../../services/smart_bin_disposal_controller.dart';
 import '../../services/smart_bin_disposal_store.dart';
-import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/qr_code_view.dart';
