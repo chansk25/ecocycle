@@ -23,8 +23,12 @@ class CollectorTimetablePage extends StatefulWidget {
     this.onOpenTasks,
     this.planningStore,
     this.viewSwitcher,
+    this.collectorActions,
+    this.refreshRevision = 0,
   });
   final bool admin;
+  final Widget? collectorActions;
+  final int refreshRevision;
   final Widget? viewSwitcher;
   final CollectionPlanningStore? planningStore;
   final CollectorScheduleStore? store;
@@ -70,6 +74,12 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
     super.initState();
     _scheduleBoundary();
     _reload();
+  }
+
+  @override
+  void didUpdateWidget(CollectorTimetablePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshRevision != widget.refreshRevision) _reload();
   }
 
   void _scheduleBoundary() {
@@ -247,6 +257,8 @@ class _CollectorTimetablePageState extends State<CollectorTimetablePage> {
                     ],
                   ),
           ),
+          if (!widget.admin && widget.collectorActions != null)
+            widget.collectorActions!,
           IconButton(
             tooltip: 'Refresh timetable',
             onPressed: _loading ? null : _reload,

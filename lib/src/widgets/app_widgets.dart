@@ -145,6 +145,7 @@ class EcoBottomNav extends StatelessWidget {
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
+    this.updatedTabs = const {},
     this.activeColor = AppColors.green,
   });
 
@@ -152,6 +153,7 @@ class EcoBottomNav extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final Color activeColor;
+  final Set<int> updatedTabs;
 
   @override
   Widget build(BuildContext context) {
@@ -175,6 +177,8 @@ class EcoBottomNav extends StatelessWidget {
                 item: items[index],
                 active: selectedIndex == index,
                 activeColor: activeColor,
+                hasUpdate:
+                    updatedTabs.contains(index) && index != selectedIndex,
                 onTap: () => onSelected(index),
               ),
             );
