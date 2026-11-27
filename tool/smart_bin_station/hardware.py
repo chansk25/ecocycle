@@ -58,6 +58,7 @@ class Board:
         self.latest_tap = None
         self.home_offer_seen = float("-inf")
         self.home_offer_taken = False
+        self.buzzer_available = False
         self.tray_light_available = False
         self.warned_legacy_light = False
         self.intake_seen = float("-inf")
@@ -120,6 +121,9 @@ class Board:
             home = DOOR_HOME.fullmatch(line)
             if home and home[1] == self.boot:
                 self.home_offer_seen = time.monotonic()
+            if line == "D32 BUZZER V1" and not self.buzzer_available:
+                self.buzzer_available = True
+                LOG.info("Scan buzzer firmware ready on GPIO32")
             if line == "D27 LIGHT V1" and not self.tray_light_available:
                 self.tray_light_available = True
                 LOG.info("Tray light firmware ready on GPIO27")
@@ -136,6 +140,7 @@ class Board:
         self.boot_seen = float("-inf")
         self.home_offer_seen = float("-inf")
         self.home_offer_taken = False
+        self.buzzer_available = False
         self.tray_light_available = False
         self.warned_legacy_light = False
         self.intake_seen = float("-inf")
@@ -199,6 +204,13 @@ class Board:
     def intake_ready(self):
         with self.lock:
             return self.door_ready() and time.monotonic() - self.intake_seen < 4
+
+    def beep_verified_qr(self, session_id):
+        with self.lock:
+            if not self.buzzer_available or not self.door_ready():
+                return
+            sid = wire_id(session_id)
+            self._exchange(f"BEEP {self.boot} {sid} QR\n", f"D32 ACK {self.boot} {sid} QR")
 
     def move_intake(self, command_id, action):
         with self.lock:

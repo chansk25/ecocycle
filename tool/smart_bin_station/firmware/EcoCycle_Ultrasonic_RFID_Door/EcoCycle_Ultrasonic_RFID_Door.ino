@@ -10,6 +10,10 @@ const int DOOR_SERVO_PIN = 26;  // black collection door
 const int TRAY_SERVO_PIN = 25;  // blue disposal tray
 const int INTAKE_SERVO_PIN = 33;  // green user deposit door
 const int TRAY_LED_PIN = 27;  // two LEDs, each with its own series resistor to GND
+const int BUZZER_PIN = 32;
+const int BUZZER_ON_LEVEL = HIGH;  // Set to LOW for an active-low 3.3 V buzzer module.
+const int BUZZER_OFF_LEVEL = BUZZER_ON_LEVEL == HIGH ? LOW : HIGH;
+const unsigned long BEEP_MS = 120, BEEP_GAP_MS = 100, PATTERN_GAP_MS = 300;
 // Retain the bench-tested input values. ESP32Servo clamps write(200) to its endpoint.
 const int HOME_ANGLE = 200, OPEN_ANGLE = 0;
 const int INTAKE_CLOSED_ANGLE = 200, INTAKE_OPEN_ANGLE = 0;
@@ -36,6 +40,10 @@ bool discardLine = false;
 nvs_handle_t doorNvs;
 bool doorNvsReady = false, bootHomePending = false;
 unsigned long bootStarted = 0;
+char lastQrBeepId[33] = "";
+bool buzzerOn = false;
+byte additionalBeeps = 0, queuedBeeps = 0;
+unsigned long buzzerChanged = 0;
 
 // A..P encodes one nibble. Black-door commands contain no legacy single-byte controls.
 void newId(char *out) {
@@ -54,6 +62,47 @@ bool validId(const char *value, size_t length) {
     if (value[i] < 'A' || value[i] > 'P') return false;
   }
   return true;
+}
+
+// One short beep for a verified QR, two for an authorized collector opening.
+// Advance in loop() so the buzzer uses neither a servo PWM timer nor delay().
+void tickBuzzer() {
+  const unsigned long now = millis();
+  const unsigned long elapsed = now - buzzerChanged;
+  if (buzzerOn) {
+    if (elapsed < BEEP_MS) return;
+    digitalWrite(BUZZER_PIN, BUZZER_OFF_LEVEL);
+    buzzerOn = false;
+    buzzerChanged = now;
+    return;
+  }
+  if (additionalBeeps) {
+    if (elapsed < BEEP_GAP_MS) return;
+    --additionalBeeps;
+  } else {
+    if (!queuedBeeps || elapsed < PATTERN_GAP_MS) return;
+    additionalBeeps = queuedBeeps - 1;
+    queuedBeeps = 0;
+  }
+  digitalWrite(BUZZER_PIN, BUZZER_ON_LEVEL);
+  buzzerOn = true;
+  buzzerChanged = now;
+}
+
+void handleQrBeep(char *line) {
+  char *rest;
+  strtok_r(line, " ", &rest);
+  const char *boot = strtok_r(nullptr, " ", &rest);
+  const char *id = strtok_r(nullptr, " ", &rest);
+  const char *event = strtok_r(nullptr, " ", &rest);
+  if (!boot || strcmp(boot, bootId) || !validId(id, 32) || !event ||
+      strcmp(event, "QR") || strtok_r(nullptr, " ", &rest)) return;
+  if (strcmp(lastQrBeepId, id)) {
+    strcpy(lastQrBeepId, id);
+    queuedBeeps = 1;
+    tickBuzzer();
+  }
+  Serial.printf("D32 ACK %s %s QR\n", bootId, id);
 }
 
 bool setTarget(Servo &servo, int pin, int angle) {
@@ -165,6 +214,10 @@ void handleDoorLine(char *line) {
     return;
   }
   if (setTarget(doorServo, DOOR_SERVO_PIN, open ? OPEN_ANGLE : HOME_ANGLE)) {
+    if (open) {
+      queuedBeeps = 2;
+      tickBuzzer();
+    }
     if (!open && !saveDoorGuard(false)) Serial.println("D26: collection guard could not be cleared");
     // Confirms the PWM target only. No physical limit switch is installed.
     Serial.printf("D26 ACK %s %s %s\n", bootId, id, action);
@@ -183,6 +236,8 @@ void handleSerial() {
           digitalWrite(TRAY_LED_PIN, lightOn ? HIGH : LOW);
           lastLightOn = millis();
           Serial.println(lightOn ? "D27 ACK ON" : "D27 ACK OFF");
+        } else if (!strncmp(lineBuffer, "BEEP ", 5)) {
+          handleQrBeep(lineBuffer);
         } else if (!strncmp(lineBuffer, "INTAKE ", 7)) {
           handleIntakeLine(lineBuffer);
         } else if (!strncmp(lineBuffer, "TIP ", 4)) {
@@ -230,6 +285,8 @@ void reportReader() {
 }
 
 void setup() {
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, BUZZER_OFF_LEVEL);
   pinMode(TRAY_LED_PIN, OUTPUT);
   digitalWrite(TRAY_LED_PIN, LOW);
   Serial.begin(115200);
@@ -250,6 +307,7 @@ void setup() {
 }
 
 void loop() {
+  tickBuzzer();
   if (intakeMoving && millis() - intakeStarted >= INTAKE_SETTLE_MS) {
     intakeMoving = false;
     Serial.printf("D33 ACK %s %s %s\n", bootId, intakeId, intakeOpen ? "OPEN" : "CLOSE");
@@ -268,6 +326,7 @@ void loop() {
                        intakeMoving ? "MOVING" : intakeOpen ? "OPEN" : "CLOSED", intakeId);
     if (bootHomePending) Serial.printf("D26 HOME %s\n", bootId);
     Serial.println("D27 LIGHT V1");
+    Serial.println("D32 BUZZER V1");
     reportDistance();
     reportReader();
   }
