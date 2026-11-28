@@ -545,6 +545,8 @@ void main() {
         ..orderStatus = 'completed'
         ..request = returnRequest('return');
       await pumpOrders(tester, store);
+      await tapAfterNotice(tester, find.widgetWithText(ChoiceChip, 'Returns'));
+      await tester.pumpAndSettle();
       await tapAfterNotice(
         tester,
         find.byKey(const ValueKey('order-filter-requests')),

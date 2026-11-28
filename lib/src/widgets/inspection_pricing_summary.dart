@@ -157,7 +157,8 @@ class InspectionPhotoSummary extends StatelessWidget {
             check['reason'],
           ),
         ),
-        if (check['model_version'] != 'unavailable')
+        if (check['model_version'] != 'unavailable' &&
+            check['consistency_status'] != 'inconclusive')
           InfoRow(
             label: 'Compared with inspection',
             value: switch (check['consistency_status']) {
@@ -180,12 +181,12 @@ class InspectionPhotoSummary extends StatelessWidget {
         ],
         if (check['confirmed_screen_condition'] != null)
           InfoRow(
-            label: 'Collector assessment used for pricing',
+            label: 'Screen used for pricing',
             value: inspectionConditionName(check['confirmed_screen_condition']),
           ),
         if (check['resolution_note'] case final String note
             when note.isNotEmpty)
-          InfoRow(label: 'Collector verification', value: note),
+          InfoRow(label: 'Inspection note', value: note),
         if (check['reason'] case final String reason
             when reason.isNotEmpty && check['model_version'] != 'unavailable')
           Text(reason, style: Theme.of(context).textTheme.bodySmall),

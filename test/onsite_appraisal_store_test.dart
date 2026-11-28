@@ -49,7 +49,7 @@ class _Fixture {
         if (r.method == 'DELETE') return response([]);
         return response({'Key': path.split('/object/').last});
       }
-      if (path.endsWith('/collector_submit_inspection_v2')) {
+      if (path.endsWith('/collector_submit_inspection_v3')) {
         if (failure == 'database') {
           return response({'code': 'P0001', 'message': 'Stale preview'}, 400);
         }
@@ -89,37 +89,40 @@ class _Fixture {
   }
 
   final bytes = Uint8List.fromList([255, 216, 255, 217]);
-  OnsiteInspectionSubmission submission({bool wrongHash = false}) =>
-      OnsiteInspectionSubmission(
-        taskId: task,
-        answers: const AppraisalAnswers(
-          unlocked: true,
-          screenCondition: 'flawless',
-          bodyCondition: 'flawless',
-          battery: 'healthy',
-          biometricOk: true,
-          coreFunctionsOk: true,
-          camerasOk: true,
-          issues: [],
-        ),
-        report: 'Physical inspection performed for a synthetic service test.',
-        proposedPrice: 750,
-        proofJpeg: bytes,
-        dataRemoval: 'customer_removed',
-        previewToken: 'current-preview',
-        imageCheck: InspectionPhotoCheck(
-          result: ScreenPhotoResult(
-            prediction: 'inconclusive',
-            modelVersion: 'fixture-only',
-            imageSha256: wrongHash ? 'wrong' : sha256.convert(bytes).toString(),
-            reason: 'Synthetic result.',
-          ),
-          declaredScreen: 'flawless',
-          confirmedScreen: 'flawless',
-          resolutionNote:
-              'Actual screen checked physically before sending the offer.',
-        ),
-      );
+  OnsiteInspectionSubmission submission({
+    bool wrongHash = false,
+    List<Uint8List> supporting = const [],
+  }) => OnsiteInspectionSubmission(
+    taskId: task,
+    answers: const AppraisalAnswers(
+      unlocked: true,
+      screenCondition: 'flawless',
+      bodyCondition: 'flawless',
+      battery: 'healthy',
+      biometricOk: true,
+      coreFunctionsOk: true,
+      camerasOk: true,
+      issues: [],
+    ),
+    report: 'Physical inspection performed for a synthetic service test.',
+    proposedPrice: 750,
+    proofJpeg: bytes,
+    supportingPhotos: supporting,
+    dataRemoval: 'customer_removed',
+    previewToken: 'current-preview',
+    imageCheck: InspectionPhotoCheck(
+      result: ScreenPhotoResult(
+        prediction: 'inconclusive',
+        modelVersion: 'fixture-only',
+        imageSha256: wrongHash ? 'wrong' : sha256.convert(bytes).toString(),
+        reason: 'Synthetic result.',
+      ),
+      declaredScreen: 'flawless',
+      confirmedScreen: 'flawless',
+      resolutionNote:
+          'Actual screen checked physically before sending the offer.',
+    ),
+  );
 }
 
 void main() {
@@ -146,7 +149,7 @@ void main() {
       final payload = jsonDecode(f.requests.last.body) as Map;
       expect(
         f.requests.last.url.path,
-        endsWith('/collector_submit_inspection_v2'),
+        endsWith('/collector_submit_inspection_v3'),
       );
       expect(
         payload['p_proof_image_url'],
@@ -162,6 +165,32 @@ void main() {
       final start = upload.indexOf(255);
       expect(start, greaterThanOrEqualTo(0));
       expect(upload.sublist(start, start + f.bytes.length), f.bytes);
+    },
+  );
+  test(
+    'sends one selected AI image and two ordered supporting files',
+    () async {
+      await f.store.submitInspection(
+        f.submission(
+          supporting: [
+            Uint8List.fromList([1, 2]),
+            Uint8List.fromList([3, 4]),
+          ],
+        ),
+      );
+      final body = jsonDecode(f.requests.last.body);
+      final paths = [body['p_proof_image_url'], ...body['p_supporting_photos']];
+      expect(paths.toSet().length, 3);
+      expect(
+        f.requests
+            .take(3)
+            .map((r) => r.url.path.split('/ecocycle-pickup-proofs/').last),
+        paths,
+      );
+      expect(
+        body['p_image_check']['image_sha256'],
+        sha256.convert(f.bytes).toString(),
+      );
     },
   );
   test('changed photo is refused before any upload', () async {

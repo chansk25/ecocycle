@@ -11,6 +11,8 @@ class BuybackPayment {
   bool get paid => status == 'paid';
   bool get cash => text('method') == 'cash';
   bool get issueOpen => text('issue_status') == 'open';
+  bool get automaticallyConfirmed => data['auto_received_at'] != null;
+  DateTime? get receiptDeadline => DateTime.tryParse(text('receipt_due_at'));
   bool get received => data['received_at'] != null;
   double get amount => (data['amount'] as num?)?.toDouble() ?? 0;
   String get amountLabel =>
@@ -21,12 +23,15 @@ class BuybackPayment {
       ? {
           ...Map<String, dynamic>.from(data['receipt'] as Map),
           'received_at': data['received_at'],
+          'auto_received_at': data['auto_received_at'],
         }
       : null;
   List<Map<String, dynamic>> get events => (data['events'] as List? ?? [])
       .map((e) => Map<String, dynamic>.from(e as Map))
       .toList();
-  String get statusLabel => received
+  String get statusLabel => automaticallyConfirmed
+      ? 'Auto-confirmed after 3 days'
+      : received
       ? 'Customer confirmed receipt'
       : paid
       ? cash

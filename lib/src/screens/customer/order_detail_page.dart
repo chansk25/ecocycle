@@ -189,6 +189,29 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     if (mounted) _message(message);
   }
 
+  Future<void> _parcelMissing() async {
+    if (_sending || _refreshing) return;
+    final ok = await showEcoConfirmation(
+      context: context,
+      title: 'Report a missing parcel?',
+      target: orderRef(_order.orderId),
+      message:
+          'EcoCycle will check the delivery with the courier. Any pending automatic confirmation will be paused.',
+      confirmLabel: 'Report missing parcel',
+    );
+    if (ok != true || !mounted || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await (_store as ParcelIssueStore).reviewParcel(_order.orderId);
+      widget.onChanged?.call();
+    } catch (e) {
+      if (mounted) _message(marketplaceErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    if (mounted) await _refreshOrder();
+  }
+
   Future<void> _request(String type) async {
     final result = await showEcoDialog<(String, String)>(
       context: context,
@@ -306,7 +329,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               label: 'Receipt confirmed by you',
               value: formatMalaysiaDayTime(time),
             ),
-          ] else if (delivered != null && order.isPaid) ...[
+          ] else if (order.autoReceivedAt case final time?) ...[
+            InfoRow(
+              label: 'Receipt automatically confirmed',
+              value: formatMalaysiaDayTime(time),
+            ),
+          ] else if (delivered != null &&
+              order.isPaid &&
+              !order.parcelIssueOpen) ...[
+            if (order.receiptDueAt != null && !(request?.isOpen ?? false))
+              InfoRow(
+                label: 'Automatic confirmation',
+                value: formatMalaysiaDayTime(order.receiptDueAt!),
+              ),
             const SizedBox(height: 10),
             FilledButton.icon(
               onPressed: _sending || _refreshing
@@ -317,6 +352,23 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             ),
           ],
           const SizedBox(height: 16),
+          if (order.parcelIssueOpen)
+            const InfoRow(
+              label: 'Parcel enquiry',
+              value: 'Under review by EcoCycle',
+            ),
+          if (order.parcelResolution case final String resolution)
+            InfoRow(label: 'Delivery investigation', value: resolution),
+          if (delivered != null &&
+              order.isPaid &&
+              !order.parcelIssueOpen &&
+              order.customerReceivedAt == null &&
+              (widget.store == null || widget.store is ParcelIssueStore))
+            OutlinedButton.icon(
+              onPressed: _sending || _refreshing ? null : _parcelMissing,
+              icon: const Icon(Icons.local_shipping_outlined),
+              label: const Text('Parcel not received'),
+            ),
           if (rewards != null)
             MarketplacePurchasePointsCard(
               key: ValueKey('${order.orderId}:${request?.status}'),

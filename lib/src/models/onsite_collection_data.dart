@@ -11,6 +11,7 @@ class OnsiteInspectionSubmission {
     required this.report,
     required this.proposedPrice,
     required this.proofJpeg,
+    this.supportingPhotos = const [],
     required this.dataRemoval,
     this.batteryHealthPct,
     this.previewToken,
@@ -28,6 +29,7 @@ class OnsiteInspectionSubmission {
   final String report;
   final double proposedPrice;
   final Uint8List proofJpeg;
+  final List<Uint8List> supportingPhotos;
   final String? previewToken;
   final String? priceAdjustmentReason;
   final InspectionPhotoCheck? imageCheck;
@@ -54,6 +56,8 @@ class CollectionReview {
     required this.inspectionReport,
     required this.proposedPrice,
     required this.proofImageUrl,
+    this.evidencePhotos = const [],
+    this.pickupTaskId,
     required this.offerStatus,
     this.collectorName,
     this.estimatedPrice,
@@ -87,6 +91,8 @@ class CollectionReview {
   final String inspectionReport;
   final double proposedPrice;
   final String proofImageUrl;
+  final String? pickupTaskId;
+  final List<Map<String, dynamic>> evidencePhotos;
   final String offerStatus;
   final String? declineReason;
   final int? processRating;
@@ -122,6 +128,11 @@ class CollectionReview {
         batteryHealthPct: (row['battery_health_pct'] as num?)?.toInt(),
         inspectionReport: row['inspection_report'] as String? ?? '',
         proposedPrice: (row['proposed_price'] as num).toDouble(),
+        pickupTaskId: row['pickup_task_id'] as String?,
+        evidencePhotos: (row['evidence_photos'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(),
         proofImageUrl: row['proof_image_url'] as String? ?? '',
         offerStatus: row['offer_status'] as String,
         payoutMethod: row['payout_method'] as String?,

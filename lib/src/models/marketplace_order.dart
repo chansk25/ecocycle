@@ -62,6 +62,11 @@ class MarketplaceOrder {
     this.shippedAt,
     this.completedAt,
     this.customerReceivedAt,
+    this.autoReceivedAt,
+    this.receiptDueAt,
+    this.parcelIssueAt,
+    this.parcelResolvedAt,
+    this.parcelResolution,
     this.payment,
     this.recipient,
     this.deliveryBasis,
@@ -82,7 +87,13 @@ class MarketplaceOrder {
   final String checkoutId;
   final DateTime? shippedAt;
   final DateTime? completedAt;
-  final DateTime? customerReceivedAt;
+  final DateTime? customerReceivedAt,
+      autoReceivedAt,
+      receiptDueAt,
+      parcelIssueAt,
+      parcelResolvedAt;
+  final String? parcelResolution;
+  bool get parcelIssueOpen => parcelIssueAt != null && parcelResolvedAt == null;
   final List<MarketplaceOrderItem> items;
   final MarketplacePayment? payment;
   final DeliveryRecipient? recipient;
@@ -148,6 +159,15 @@ class MarketplaceOrder {
       refundVoucherOutcome: row['refund_voucher_outcome'] as String?,
       redemptionId: row['redemption_id'] as String?,
       status: row['order_status'] as String,
+      autoReceivedAt: DateTime.tryParse(
+        row['auto_received_at'] as String? ?? '',
+      ),
+      receiptDueAt: DateTime.tryParse(row['receipt_due_at'] as String? ?? ''),
+      parcelIssueAt: DateTime.tryParse(row['parcel_issue_at'] as String? ?? ''),
+      parcelResolvedAt: DateTime.tryParse(
+        row['parcel_resolved_at'] as String? ?? '',
+      ),
+      parcelResolution: row['parcel_resolution'] as String?,
       customerReceivedAt: DateTime.tryParse(
         row['customer_received_at'] as String? ?? '',
       )?.toLocal(),

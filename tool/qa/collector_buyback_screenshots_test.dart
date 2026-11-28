@@ -139,7 +139,7 @@ void main() {
           await f.tapVisible(t, find.text('Confirm received'));
         }
         if (step == '08-report-issue') {
-          await f.tapVisible(t, find.text('Report payment issue'));
+          await f.tapVisible(t, find.text('I haven’t received the payment'));
           await t.enterText(
             find.byType(TextField),
             'I checked my bank account but have not received this transfer. Please help check.',
@@ -154,7 +154,7 @@ void main() {
         }
         if (step == '10-receipt-actions') {
           await t.scrollUntilVisible(
-            find.text('Report payment issue'),
+            find.text('I haven’t received the payment'),
             260,
             scrollable: find.byType(Scrollable).first,
           );

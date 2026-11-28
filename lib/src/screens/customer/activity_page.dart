@@ -749,7 +749,11 @@ class _BookingCard extends StatelessWidget {
               ),
               icon: const Icon(Icons.receipt_long_outlined),
               label: Text(
-                payout.paid ? 'View payout receipt' : 'View payment progress',
+                payout.paid && payout.method != PayoutMethod.cash
+                    ? 'Review transfer & receipt'
+                    : payout.paid
+                    ? 'View payout receipt'
+                    : 'View payment progress',
               ),
             ),
         ],
@@ -757,9 +761,7 @@ class _BookingCard extends StatelessWidget {
           const SizedBox(height: 6),
           InfoRow(
             label: 'Data wipe',
-            value: wipe.statusLabel(
-              bookingStatus: booking.bookingStatus,
-            ),
+            value: wipe.statusLabel(bookingStatus: booking.bookingStatus),
           ),
         ],
         if (booking.handover?.verified ?? false) ...[

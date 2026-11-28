@@ -40,6 +40,11 @@ Deno.test("MYT timestamps remain stable on the UTC server", () => {
 Deno.test("email receipt embeds Chinese recipient, fits A4 and subsets fonts", async () => {
   await verify("buyback-receipt", await buybackReceiptPdf(receipt));
 });
+Deno.test("an automatically closed bank receipt renders without a customer acknowledgement", async () => {
+  await verify("bank-auto-confirmed", await buybackReceiptPdf({
+    ...receipt, received_at: null, auto_received_at: "2026-11-20T02:31:00Z",
+  }));
+});
 Deno.test("cash receipts render before and after customer confirmation", async () => {
   for (const received of [null, "2026-11-17T02:45:00Z"]) {
     await verify(received ? "cash-confirmed" : "cash-recorded", await buybackReceiptPdf({

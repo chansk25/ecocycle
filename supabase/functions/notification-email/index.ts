@@ -64,10 +64,10 @@ Deno.serve(async (request) => {
       const attachments = [];
       if (row.event_key === "payout_paid" && row.related_type === "booking") {
         const { data: payout, error } = await db.from("buyback_payout")
-          .select("customer_id,payout_status,receipt_snapshot,received_at").eq("booking_id", row.related_id).single();
+          .select("customer_id,payout_status,receipt_snapshot,received_at,auto_received_at").eq("booking_id", row.related_id).single();
         const { data: customer } = await db.from("customer").select("user_id").eq("customer_id", payout?.customer_id ?? "").maybeSingle();
         if (error || payout?.payout_status !== "paid" || !payout.receipt_snapshot || customer?.user_id !== row.recipient_id) throw new Error("Payout receipt unavailable.");
-        const pdf = await buybackReceiptPdf({ ...payout.receipt_snapshot, received_at: payout.received_at });
+        const pdf = await buybackReceiptPdf({ ...payout.receipt_snapshot, received_at: payout.received_at, auto_received_at: payout.auto_received_at });
         attachments.push({ filename: `EcoCycle-${payout.receipt_snapshot.receipt_number}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" });
       }
       if (row.event_key === "wipe_certificate" && row.related_type === "booking") {

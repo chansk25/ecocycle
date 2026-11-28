@@ -1,3 +1,5 @@
+import '../../widgets/inspection_gallery.dart';
+import '../../widgets/inspection_photo_picker.dart';
 import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import '../shared/buyback_payment_page.dart';
@@ -39,7 +41,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
       widget.store ?? SupabaseOnsiteCollectionStore(Supabase.instance.client);
 
   Future<CollectionReview?>? _review;
-  Future<String>? _photoUrl;
+
   bool _busy = false;
   int _processRating = 0;
   int _collectorRating = 0;
@@ -59,7 +61,6 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
 
   Future<void> _refresh() {
     setState(() {
-      _photoUrl = null;
       _review = widget.staffView
           ? store.loadStaffReview(widget.bookingId)
           : store.loadReview(widget.bookingId);
@@ -423,7 +424,32 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
           ),
         ),
         const SizedBox(height: 12),
-        _photo(review.proofImageUrl),
+        if (review.proofImageUrl.startsWith('demo://'))
+          const Text('Demo collection record: no real pickup photo exists.')
+        else
+          InspectionGallery(
+            key: ValueKey((review.bookingId, review.evidencePhotos.length)),
+            paths: [
+              if (review.proofImageUrl.isNotEmpty) review.proofImageUrl,
+              for (final e in review.evidencePhotos)
+                if (e['path'] case final String path) path,
+            ],
+            evidence: review.evidencePhotos,
+            resolve: store.signedProofUrl,
+          ),
+        if (widget.canRevisePrice &&
+            review.bookingStatus == 'completed' &&
+            review.offerStatus == 'accepted' &&
+            review.pickupTaskId != null &&
+            review.evidencePhotos.length < 5 &&
+            store is HandoverPhotoStore) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _addHandover(review),
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: const Text('Add handover photos'),
+          ),
+        ],
         const SizedBox(height: 16),
         if (review.imageCheck case final check?) ...[
           InspectionPhotoSummary(check: check),
@@ -546,38 +572,31 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     );
   }
 
-  Widget _photo(String path) {
-    if (path.startsWith('demo://')) {
-      return Text(
-        'Demo collection record: no real pickup photo exists.',
-        style: TextStyle(color: context.colors.muted),
+  Future<void> _addHandover(CollectionReview review) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final photos = await pickInspectionPhotos(
+        context,
+        5 - review.evidencePhotos.length,
       );
-    }
-    _photoUrl ??= store.signedProofUrl(path);
-    return FutureBuilder<String>(
-      future: _photoUrl,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const Text('Photo unavailable. Refresh to try again.');
-        }
-        if (!snapshot.hasData) {
-          return const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: AppLoadingIndicator()),
-          );
-        }
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          child: Image.network(
-            snapshot.data!,
-            height: 190,
-            width: double.infinity,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Text('Photo unavailable.'),
-          ),
+      if (photos.isEmpty || !mounted) return;
+      await (store as HandoverPhotoStore).addHandoverPhotos(
+        review.pickupTaskId!,
+        photos,
+      );
+      if (mounted) await _refresh();
+    } catch (e) {
+      if (mounted) {
+        AppNotice.show(
+          context,
+          inspectionErrorMessage(e),
+          kind: NoticeKind.error,
         );
-      },
-    );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Widget _ratingRow(String label, int selected, ValueChanged<int> onSelected) =>

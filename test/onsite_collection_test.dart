@@ -227,7 +227,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Decline offer'));
+    await tester.scrollUntilVisible(
+      find.text('Decline offer'),
+      320,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tapAfterNotice(tester, find.text('Decline offer'));
     await tester.pumpAndSettle();
     await enterAfterNotice(

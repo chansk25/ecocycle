@@ -125,8 +125,16 @@ abstract interface class MarketplaceAccountSource {
   Stream<String?> get cartOwnerChanges;
 }
 
+abstract interface class ParcelIssueStore {
+  Future<void> reviewParcel(String orderId, {String? resolution});
+}
+
 class SupabaseMarketplaceStore
-    implements MarketplaceStore, CheckoutReviewStore, MarketplaceAccountSource {
+    implements
+        MarketplaceStore,
+        CheckoutReviewStore,
+        MarketplaceAccountSource,
+        ParcelIssueStore {
   const SupabaseMarketplaceStore(this.client);
 
   final SupabaseClient client;
@@ -575,6 +583,18 @@ class SupabaseMarketplaceStore
         'p_basis': basis,
         'p_expected_courier': order.courierName,
         'p_expected_tracking': order.trackingNo,
+      },
+    );
+  }
+
+  @override
+  Future<void> reviewParcel(String orderId, {String? resolution}) async {
+    await client.rpc(
+      'review_parcel_receipt',
+      params: {
+        'p_order_id': orderId,
+        'p_resolve': resolution != null,
+        'p_note': resolution,
       },
     );
   }

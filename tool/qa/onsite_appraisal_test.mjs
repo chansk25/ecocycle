@@ -1,4 +1,5 @@
 // Disposable PostgreSQL with real repository migrations. No hosted writes.
+import {receiptGalleryScenarios} from './receipt_gallery_scenarios.mjs';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFile } from 'node:fs/promises';
@@ -339,6 +340,7 @@ try {
     await actor();assert.equal(await scalar('select jsonb_array_length(price_review_history) from pickup_inspection where pickup_task_id=$1',[f.task]),5);
     assert.equal(await scalar('select count(*)::int from inspection_image_check where pickup_task_id=$1',[f.task]),1);
   });
+  await receiptGalleryScenarios({db,q,scalar,actor,ids,rpc,fixture,submission,test,rejects,customer});
   console.log(`${passed} tests passed`);
 } catch(error) {console.error('FAIL',error.message,error.code??'',error.detail??'',error.where??'');process.exitCode=1;}
 finally {await db.close();}
