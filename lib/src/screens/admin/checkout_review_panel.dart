@@ -64,13 +64,6 @@ class _CheckoutReviewPanelState extends State<CheckoutReviewPanel> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Text(
-        'Payments to verify',
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-      ),
-      const Text(
-        'Check interrupted payment setup against Stripe. Inventory stays reserved until the outcome is verified.',
-      ),
       if (message != null)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -92,11 +85,25 @@ class _CheckoutReviewPanelState extends State<CheckoutReviewPanel> {
           if (!s.hasData) return const LinearProgressIndicator();
           if (s.data!.isEmpty) {
             return const SurfaceCard(
-              child: Text('No payments need verification.'),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.check_circle_outline),
+                title: Text('No payments need verification.'),
+                subtitle: Text(
+                  'Interrupted Stripe checkouts will appear here.',
+                ),
+              ),
             );
           }
           return Column(
             children: [
+              Text(
+                'Payments to verify (${s.data!.length})',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const Text(
+                'Stock stays reserved while Stripe verifies the payment.',
+              ),
               for (final row in s.data!)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

@@ -90,7 +90,12 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
   Future<void> note({required String title, required String action}) async {
     final value = await showEcoDialog<String>(
       context: context,
-      builder: (_) => _PaymentNoteDialog(title: title),
+      builder: (_) => _PaymentNoteDialog(
+        title: title,
+        initial: action == 'issue' && title == 'Payment not received'
+            ? 'I have not received this transfer.'
+            : '',
+      ),
     );
     if (value == null || !mounted) return;
     await run(
@@ -218,11 +223,24 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                   if (p.paid)
                     InfoRow(
                       label: 'Customer acknowledgement',
-                      value: p.received
+                      value: p.automaticallyConfirmed
+                          ? 'Auto-confirmed after 3 days'
+                          : p.issueOpen
+                          ? 'Under payment review'
+                          : p.received
                           ? 'Customer confirmed receipt'
                           : p.cash && p.text('collection_status') == 'completed'
                           ? 'Not recorded for this past collection'
                           : 'Awaiting customer confirmation',
+                    ),
+                  if (p.paid &&
+                      !p.received &&
+                      !p.automaticallyConfirmed &&
+                      !p.issueOpen &&
+                      p.receiptDeadline != null)
+                    InfoRow(
+                      label: 'Automatic confirmation',
+                      value: formatMalaysiaDayTime(p.receiptDeadline!),
                     ),
                   if (p.paid && !p.cash)
                     const Padding(
@@ -235,7 +253,12 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
               ),
             ),
             const SizedBox(height: 16),
-            if (!widget.admin && !widget.readOnly && p.paid && !p.received) ...[
+            if (!widget.admin &&
+                !widget.readOnly &&
+                p.paid &&
+                !p.received &&
+                !p.automaticallyConfirmed &&
+                (p.cash || !p.issueOpen)) ...[
               FilledButton.icon(
                 onPressed: busy
                     ? null
@@ -280,10 +303,18 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
               OutlinedButton.icon(
                 onPressed: busy
                     ? null
-                    : () =>
-                          note(title: 'Report payment issue', action: 'issue'),
+                    : () => note(
+                        title: p.paid && !p.cash
+                            ? 'Payment not received'
+                            : 'Report payment issue',
+                        action: 'issue',
+                      ),
                 icon: const Icon(Icons.help_outline),
-                label: const Text('Report payment issue'),
+                label: Text(
+                  p.paid && !p.cash
+                      ? 'I haven’t received the payment'
+                      : 'Report payment issue',
+                ),
               ),
             const SizedBox(height: 8),
             if (widget.admin && p.status == 'pending' && !p.cash) ...[
@@ -694,14 +725,15 @@ class _RecordBuybackTransferDialogState
 }
 
 class _PaymentNoteDialog extends StatefulWidget {
-  const _PaymentNoteDialog({required this.title});
+  const _PaymentNoteDialog({required this.title, this.initial = ''});
+  final String initial;
   final String title;
   @override
   State<_PaymentNoteDialog> createState() => _PaymentNoteDialogState();
 }
 
 class _PaymentNoteDialogState extends State<_PaymentNoteDialog> {
-  final note = TextEditingController();
+  late final note = TextEditingController(text: widget.initial);
   String? error;
   @override
   void dispose() {

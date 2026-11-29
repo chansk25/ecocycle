@@ -360,6 +360,10 @@ class Station:
             return
         self.store.activate(sid, end, response.get("declared_category"))
         LOG.info("Customer QR verified. Waiting for the intake opening command.")
+        try:
+            self.board.beep_verified_qr(sid)
+        except HardwareError as exc:
+            LOG.warning("QR confirmation sound not acknowledged: %s", exc)
 
     def restore_home(self):
         generation = self.board.send("b")

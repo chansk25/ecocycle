@@ -1,3 +1,5 @@
+import '../../widgets/inspection_gallery.dart';
+import '../../services/onsite_collection_store.dart';
 import '../shared/bin_clearance_page.dart';
 import '../../widgets/inspection_review_button.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
@@ -521,33 +523,50 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     }
   }
 
-  Future<void> _viewProof(String path) async {
+  Future<void> _viewProof(CollectionJob job) async {
+    final path = job.proofImageUrl!;
     if (path.startsWith('demo://')) {
       _message('Demo collection record: no real pickup photo exists.');
       return;
     }
-    try {
-      final url = await store.signedProofUrl(path);
-      if (!mounted) return;
-      await showEcoDialog<void>(
-        context: context,
-        builder: (context) => EcoDialog(
-          cancelAction: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-          title: const Text('Pickup proof'),
-          content: Image.network(
-            url,
-            width: 400,
-            errorBuilder: (_, _, _) => const Text('Photo could not be loaded.'),
-          ),
-          actions: [],
-        ),
-      );
-    } catch (error) {
-      if (mounted) _message(collectionErrorMessage(error));
+    var paths = [path];
+    var evidence = <Map<String, dynamic>>[];
+    var screenLabel = false;
+    final source = store;
+    if (job.inspectionStatus != null && source is SupabaseHomeCollectionStore) {
+      try {
+        final review = await SupabaseOnsiteCollectionStore(
+          Supabase.instance.client,
+        ).loadStaffReview(job.bookingId);
+        if (review != null && review.proofImageUrl.isNotEmpty) {
+          evidence = review.evidencePhotos;
+          paths = [
+            review.proofImageUrl,
+            for (final item in evidence)
+              if (item['path'] case final String extra) extra,
+          ];
+          screenLabel = true;
+        }
+      } catch (_) {
+        if (!mounted) return;
+        _message(
+          'Could not load the inspection gallery. Try View proof again.',
+        );
+        return;
+      }
     }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => InspectionGallery(
+          paths: paths,
+          evidence: evidence,
+          resolve: store.signedProofUrl,
+          fullscreen: true,
+          screenLabel: screenLabel,
+        ),
+      ),
+    );
   }
 
   Future<void> _reviewException(CollectionJob job) async {
@@ -720,9 +739,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     onReject: () => _reject(job),
     onAssign: () => _assign(job),
     onFinalize: () => _finalize(job),
-    onViewProof: job.proofImageUrl == null
-        ? null
-        : () => _viewProof(job.proofImageUrl!),
+    onViewProof: job.proofImageUrl == null ? null : () => _viewProof(job),
     onViewException: job.exceptionStatus == null || job.pickupTaskId == null
         ? null
         : () => _reviewException(job),
@@ -1350,9 +1367,7 @@ class _AdminJobCard extends StatelessWidget {
         if (job.wipeConsent case final wipe?)
           InfoRow(
             label: 'Data wipe',
-            value: wipe.statusLabel(
-              bookingStatus: job.bookingStatus,
-            ),
+            value: wipe.statusLabel(bookingStatus: job.bookingStatus),
           ),
         if (job.wipeStartedAt != null || job.wipeCertifiedAt != null)
           InfoRow(

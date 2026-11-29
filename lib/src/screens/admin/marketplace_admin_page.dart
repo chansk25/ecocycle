@@ -926,10 +926,17 @@ class _AdminMarketplaceOrdersPageState
   late String _filter = widget.initialFilter;
   String _query = '';
 
+  String _groupFor(String filter) => switch (filter) {
+    'reconcile' => 'reconcile',
+    'requests' || 'parcels' || 'review' => 'requests',
+    _ => 'all',
+  };
+  String get _group => _groupFor(_filter);
   static const _filters = <String, String>{
     'all': 'All orders',
     'ship': 'To ship',
     'transit': 'In transit',
+    'missing': 'Parcel enquiries',
     'requests': 'Returns & cancellations',
     'parcels': 'Return parcels',
     'review': 'Awaiting review',
@@ -951,7 +958,8 @@ class _AdminMarketplaceOrdersPageState
 
   void _message(String text) => AppNotice.show(context, text);
 
-  bool _visible(MarketplaceOrder order) => switch (_filter) {
+  bool _matches(MarketplaceOrder order, String filter) => switch (filter) {
+    'missing' => order.parcelIssueOpen,
     'ship' => order.readyToShip,
     'review' => order.needsReturnDecision,
     'transit' => order.status == 'shipped',
@@ -1178,6 +1186,26 @@ class _AdminMarketplaceOrdersPageState
     );
   }
 
+  Future<void> _resolveParcel(MarketplaceOrder order) async {
+    final note = await showEcoDialog<String>(
+      context: context,
+      builder: (_) => const _MarketplaceNoteDialog(
+        title: 'Resolve parcel enquiry',
+        prompt: 'Record the courier check and tell the customer what happened.',
+        confirmLabel: 'Send resolution',
+      ),
+    );
+    if (note == null || !mounted) return;
+    await _run(
+      order,
+      () => (store as ParcelIssueStore).reviewParcel(
+        order.orderId,
+        resolution: note,
+      ),
+      'Customer notified.',
+    );
+  }
+
   Future<void> _refundManual(MarketplaceOrder order) async {
     final request = order.returnRequest!;
     final reference = await showEcoDialog<String>(
@@ -1215,7 +1243,24 @@ class _AdminMarketplaceOrdersPageState
           ],
         ),
         const SizedBox(height: 16),
-        if (_filter != 'reconcile') ...[
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final group in [
+              if (store is CheckoutReviewStore) ('reconcile', 'Payments'),
+              ('all', 'Orders'),
+              ('requests', 'Returns'),
+            ])
+              ChoiceChip(
+                label: Text(group.$2),
+                selected: group.$1 == _group,
+                onSelected: (_) => setState(() => _filter = group.$1),
+              ),
+          ],
+        ),
+        if (_group != 'reconcile') ...[
+          const SizedBox(height: 12),
           TextField(
             key: const Key('shipment-search'),
             onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
@@ -1224,40 +1269,33 @@ class _AdminMarketplaceOrdersPageState
               labelText: 'Search order or tracking number',
             ),
           ),
-          const SizedBox(height: 12),
-        ],
-        FutureBuilder<List<MarketplaceOrder>>(
-          future: _orders,
-          builder: (context, snapshot) {
-            final orders = snapshot.data ?? const <MarketplaceOrder>[];
-            final open = orders
-                .where((o) => o.returnRequest?.isOpen ?? false)
-                .length;
-            return Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (store is CheckoutReviewStore)
-                  ChoiceChip(
-                    label: const Text('Payments to verify'),
-                    selected: _filter == 'reconcile',
-                    onSelected: (_) => setState(() => _filter = 'reconcile'),
-                  ),
-                for (final entry in _filters.entries)
-                  ChoiceChip(
-                    key: ValueKey('order-filter-${entry.key}'),
-                    label: Text(
-                      entry.key == 'requests' && open > 0
-                          ? '${entry.value} ($open)'
-                          : entry.value,
+          const SizedBox(height: 10),
+          FutureBuilder<List<MarketplaceOrder>>(
+            future: _orders,
+            builder: (context, snapshot) {
+              final orders = snapshot.data ?? const <MarketplaceOrder>[];
+              return Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final entry in _filters.entries.where(
+                    (e) => _groupFor(e.key) == _group,
+                  ))
+                    ChoiceChip(
+                      key: ValueKey('order-filter-${entry.key}'),
+                      label: Text(
+                        entry.key == 'all' || !snapshot.hasData
+                            ? entry.value
+                            : '${entry.value} (${orders.where((o) => _matches(o, entry.key)).length})',
+                      ),
+                      selected: _filter == entry.key,
+                      onSelected: (_) => setState(() => _filter = entry.key),
                     ),
-                    selected: _filter == entry.key,
-                    onSelected: (_) => setState(() => _filter = entry.key),
-                  ),
-              ],
-            );
-          },
-        ),
+                ],
+              );
+            },
+          ),
+        ],
         const SizedBox(height: 16),
       ],
       if (_filter == 'reconcile' && store is CheckoutReviewStore)
@@ -1295,7 +1333,7 @@ class _AdminMarketplaceOrdersPageState
             final orders = snapshot.data!
                 .where(
                   (o) => widget.orderId == null
-                      ? _visible(o) &&
+                      ? _matches(o, _filter) &&
                             [
                               orderRef(o.orderId),
                               o.orderId,
@@ -1317,6 +1355,7 @@ class _AdminMarketplaceOrdersPageState
                     requestOnly: widget.returnId != null,
                     order: order,
                     busy: _busyId == order.orderId,
+                    onResolveParcel: () => _resolveParcel(order),
                     onShip: () => _ship(order),
                     onCancelPaid: () => _cancelPaid(order),
                     onReceive: () => _receive(order),
@@ -1347,6 +1386,7 @@ class _AdminOrderCard extends StatelessWidget {
     required this.order,
     required this.busy,
     required this.onShip,
+    required this.onResolveParcel,
     required this.onCancelPaid,
     required this.onReceive,
     required this.onInspect,
@@ -1358,7 +1398,7 @@ class _AdminOrderCard extends StatelessWidget {
 
   final MarketplaceOrder order;
   final bool busy;
-  final VoidCallback onShip;
+  final VoidCallback onShip, onResolveParcel;
   final VoidCallback onCancelPaid;
   final VoidCallback onReceive;
   final VoidCallback onInspect;
@@ -1439,6 +1479,21 @@ class _AdminOrderCard extends StatelessWidget {
                     const Text('No shipment recorded')
                   else
                     const Text('Awaiting shipment'),
+                  if (order.parcelIssueOpen) ...[
+                    const Text('Parcel not received · Investigation requested'),
+                    if (store is ParcelIssueStore)
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : onResolveParcel,
+                        icon: const Icon(Icons.local_shipping_outlined),
+                        label: const Text('Review delivery issue'),
+                      ),
+                  ],
+                  if (order.parcelResolution case final String note)
+                    Text('Delivery investigation · $note'),
+                  if (order.autoReceivedAt case final time?)
+                    Text(
+                      'Automatically confirmed · ${formatMalaysiaDayTime(time)}',
+                    ),
                   if (order.customerReceivedAt case final time?)
                     Text(
                       'Customer confirmed receipt · ${formatMalaysiaDayTime(time)}',

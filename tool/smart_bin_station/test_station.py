@@ -12,7 +12,7 @@ import unittest
 import uuid
 from unittest.mock import Mock, patch
 
-from hardware import AlignmentView, Board, Cameras, FrontQrReader, HardwareError
+from hardware import AlignmentView, Board, Cameras, FrontQrReader, HardwareError, wire_id
 from station import API, Journal, QR, Refused, Station, Unavailable, fill_percent, parse_settings, station_lock, telemetry_loop, utc_iso
 
 
@@ -50,6 +50,7 @@ class FakeAPI:
 class FakeBoard:
     def __init__(self):
         self.commands = []
+        self.qr_beeps = []
         self.lights = []
         self.intake_commands = []
         self.seal = None
@@ -57,6 +58,9 @@ class FakeBoard:
 
     def intake_ready(self):
         return True
+
+    def beep_verified_qr(self, sid):
+        self.qr_beeps.append(sid)
 
     def move_intake(self, cid, action):
         self.intake_commands.append((cid, action))
@@ -206,6 +210,23 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.board.intake_commands[-1], (capture["id"], "CLOSE"))
         self.assertEqual(self.cams.shots, 1)
         self.assertEqual(self.board.commands, [])
+
+    def test_qr_beeps_once_after_verification_even_if_sound_ack_is_lost(self):
+        def lose_ack(sid):
+            self.assertEqual(self.journal.session(sid)["state"], "active")
+            self.board.qr_beeps.append(sid)
+            raise HardwareError("lost buzzer ACK")
+        self.board.beep_verified_qr = lose_ack
+        self.station.step()
+        self.station.verify(self.cams.qr)
+        self.station.store = Journal(self.path)
+        self.station.store.recover()
+        for _ in range(2):  # First intake opening and later manual adjustment.
+            self.queue("open_intake")
+            self.station.step()
+            self.station.step()
+        self.assertEqual(len(self.board.intake_commands), 2)
+        self.assertEqual(self.board.qr_beeps, [self.sid])
 
     def test_end_after_removal_closes_once_and_ends_without_tray_or_points(self):
         self.station.step()
@@ -582,6 +603,7 @@ class StationTests(unittest.TestCase):
         self.station.step()
         self.assertEqual(self.api.log[-1], ("abort_session", {"qr_session_id": self.sid, "request_id": rid}))
         self.assertEqual(self.board.commands, [])
+        self.assertEqual(self.board.qr_beeps, [])
 
     def test_demo_and_other_qrs_ignored(self):
         for qr in ["ECOCYCLE-TEST-001", self.cams.qr.replace(":disposal:", ":demo-disposal:"), "hello", None]:
@@ -589,6 +611,7 @@ class StationTests(unittest.TestCase):
             self.station.step()
         self.assertTrue(all(action == "intake_recovery_claim" for action, _ in self.api.log))
         self.assertEqual(self.board.intake_commands, [])
+        self.assertEqual(self.board.qr_beeps, [])
 
     def test_expired_visit_only_moves_door_after_server_claim(self):
         self.station.step()
@@ -614,6 +637,10 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.api.log[-1], ("station_result", {
             "qr_session_id": self.sid, "command_id": close_id, "success": True,
         }))
+    def test_refused_qr_never_beeps(self):
+        with patch.object(self.api, "post", side_effect=Refused("expired")), self.assertRaises(Refused):
+            self.station.step()
+        self.assertEqual(self.board.qr_beeps, [])
 
     def test_sequence_survives_restart_and_clock_regression(self):
         with patch("time.time", return_value=99999999):
@@ -652,6 +679,25 @@ class StationTests(unittest.TestCase):
         board.connection.write.assert_called_once_with(b"LIGHT ON\n")
         board.connection.write.side_effect = lambda wire: board.receive("D27 ACK OFF")
         board.set_tray_light(False)
+
+    def test_buzzer_requires_capability_and_matching_ack_for_current_boot_and_session(self):
+        board = Board("FAKE", threading.Event())
+        board.connection = Mock()
+        boot, sid = "B" * 16, wire_id(self.sid)
+        board.receive(f"D26 V2 {boot}")
+        board.beep_verified_qr(self.sid)
+        board.connection.write.assert_not_called()
+        board.receive("D32 BUZZER V1")
+        board.connection.write.side_effect = lambda _: board.receive(f"D32 ACK {boot} {sid} QR")
+        board.beep_verified_qr(self.sid)
+        board.connection.write.assert_called_once_with(f"BEEP {boot} {sid} QR\n".encode("ascii"))
+        board.connection.write.side_effect = lambda _: board.receive(f"D32 ACK {boot} {'P'*32} QR")
+        with patch("hardware.ACK_TIMEOUT", 0.01), self.assertRaises(HardwareError):
+            board.beep_verified_qr(self.sid)
+        board.receive(f"D26 V2 {'C'*16}")
+        board.connection.write.reset_mock()
+        board.beep_verified_qr(self.sid)
+        board.connection.write.assert_not_called()
 
     def test_customer_cancel_and_evidence_deadline_extinguish_tray(self):
         self.station.step()

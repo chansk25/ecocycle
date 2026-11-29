@@ -212,6 +212,30 @@ Future<void> mountInspection(
 
 void main() {
   testWidgets(
+    'supporting photos preserve price; changing the AI photo invalidates that price',
+    (t) async {
+      final store = PriceInspectionStore(), analyzer = InspectionAnalyzer();
+      await mountInspection(t, store, analyzer: analyzer);
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await fillInspection(t);
+      await inspectionTap(t, find.text('Add screen photo'));
+      await inspectionTap(t, find.text('Estimate buyback price'));
+      final price = t
+          .widget<TextFormField>(find.byKey(const Key('inspection-price')))
+          .controller!;
+      expect(price.text, isNotEmpty);
+      await inspectionTap(t, find.textContaining('Add supporting photos'));
+      expect(analyzer.calls, 1);
+      expect(price.text, isNotEmpty);
+      await inspectionTap(t, find.text('Use for screen check'));
+      expect(analyzer.calls, 2);
+      expect(price.text, isEmpty);
+      await inspectionTap(t, find.text('Estimate buyback price'));
+      expect(price.text, isNotEmpty);
+    },
+  );
+  testWidgets(
     'collector refresh failure after adjusting the offer preserves draft and blocks submission',
     (tester) async {
       addTearDown(tester.view.resetPhysicalSize);

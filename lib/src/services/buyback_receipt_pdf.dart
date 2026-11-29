@@ -72,11 +72,19 @@ Future<Uint8List> buildBuybackReceiptPdf(Map<String, dynamic> receipt) async {
               pdfMalaysiaTime(DateTime.parse('${receipt['transferred_at']}')),
             ),
         ]),
-        if (receipt['method'] == 'cash')
+        if (receipt['method'] == 'cash' ||
+            receipt['auto_received_at'] != null ||
+            receipt['received_at'] != null)
           EcoPdf.fields([
             (
-              'Customer confirmation',
-              receipt['received_at'] == null
+              receipt['auto_received_at'] != null
+                  ? 'Automatic confirmation (72 hours)'
+                  : 'Customer confirmation',
+              receipt['auto_received_at'] != null
+                  ? pdfMalaysiaTime(
+                      DateTime.parse(receipt['auto_received_at'] as String),
+                    )
+                  : receipt['received_at'] == null
                   ? 'Awaiting confirmation when generated'
                   : pdfMalaysiaTime(
                       DateTime.parse(receipt['received_at'] as String),

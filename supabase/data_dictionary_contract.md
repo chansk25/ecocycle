@@ -79,6 +79,13 @@ retain their existing mappings. No entity or attribute is added.
 Applied on 29 November 2026. The live check confirmed five corrected reasons
 and no remaining cancellations among the matching receipts.
 
+## Inspection evidence and receipt confirmation · 27 November 2026
+
+- `inspection_gallery_20261127.sql` retains `pickup_inspection.proof_image_url` as the selected screen photo linked to the AI check. New `pickup_inspection.evidence_photos` (JSONB array, default empty) stores up to five supporting records, each with a private object path, capture stage (inspection or handover) and server attachment time. The primary photo remains available on legacy records.
+- `receipt_deadlines_20261127.sql` adds nullable `receipt_due_at` and `auto_received_at` (timestamptz) to `buyback_payout` and `orders`. The existing `buyback_payout.received_at` and `orders.customer_received_at` continue to identify a manual customer acknowledgement. New financial and delivery transitions start the timer. Cash retains the manual handover workflow.
+- `orders.parcel_issue_at`, `orders.parcel_resolved_at` (timestamptz) and `orders.parcel_resolution` (text) record the latest delivery enquiry. Audit events retain the investigation history. Open enquiries suspend automatic acknowledgement. Delivery, return eligibility and reward timing continue to use the original fulfilment fields.
+- The server job `ecocycle-confirm-due-receipts` processes eligible unconfirmed rows every minute. Historical records have no deadline until a new eligible transition. Deploy `notification-email` after the receipt migration to include the confirmation source on a generated buyback PDF.
+
 ## Automatic Smart Bin item recognition · applied 25 November 2026
 
 `smart_bin_auto_item_detection_20261125.sql` keeps the QR session, disposal,

@@ -9,9 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/logout_confirmation.dart';
 import '../../widgets/staff_interactions.dart';
-import 'package:flutter/services.dart';
-import 'package:image/image.dart' as img;
-import 'package:image_picker/image_picker.dart';
+import '../../widgets/inspection_photo_picker.dart';
+
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -924,7 +923,9 @@ class _HomeCollectionCollectorPageState
         builder: (_) => OnsiteInspectionPage(
           job: job,
           store: onsiteStore,
-          chooseProof: _chooseProof,
+          chooseProof: () async =>
+              (await pickInspectionPhotos(context, 1)).firstOrNull,
+          chooseSupporting: (limit) => pickInspectionPhotos(context, limit),
         ),
       ),
     );
@@ -966,70 +967,6 @@ class _HomeCollectionCollectorPageState
       if (_sharingTaskId == job.pickupTaskId) await _stopLocalSharing();
       _message('Visit exception sent for customer review.');
       _refresh();
-    }
-  }
-
-  Future<Uint8List?> _chooseProof() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const EcoSheetHeader(
-                'Pickup proof photo',
-                subtitle: 'Photograph the device during inspection.',
-              ),
-              ListTile(
-                leading: const Icon(AppIcons.camera),
-                title: const Text('Take photo'),
-                onTap: () => Navigator.pop(context, ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(AppIcons.images),
-                title: const Text('Choose photo'),
-                onTap: () => Navigator.pop(context, ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (source == null || !mounted) return null;
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
-      );
-      if (picked == null) return null;
-      final bytes = await picked.readAsBytes();
-      if (bytes.lengthInBytes > 12 * 1024 * 1024) {
-        throw const CollectionException('Choose a photo smaller than 12 MB.');
-      }
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) {
-        throw const CollectionException('This photo could not be opened.');
-      }
-      final resized = decoded.width > 1280
-          ? img.copyResize(decoded, width: 1280)
-          : decoded;
-      final jpeg = Uint8List.fromList(img.encodeJpg(resized, quality: 78));
-      if (jpeg.lengthInBytes > 4194304) {
-        throw const CollectionException('Choose a smaller photo.');
-      }
-      return jpeg;
-    } on PlatformException {
-      if (mounted) {
-        _message('Photo access is unavailable. Check device permissions.');
-      }
-      return null;
-    } catch (error) {
-      if (mounted) _message(collectionErrorMessage(error));
-      return null;
     }
   }
 

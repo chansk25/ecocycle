@@ -26,12 +26,14 @@ class OnsiteInspectionPage extends StatefulWidget {
     required this.store,
     required this.chooseProof,
     this.photoAnalyzer,
+    this.chooseSupporting,
   });
 
   final CollectionJob job;
   final OnsiteCollectionStore store;
   final Future<Uint8List?> Function() chooseProof;
   final ScreenPhotoAnalyzer? photoAnalyzer;
+  final Future<List<Uint8List>> Function(int limit)? chooseSupporting;
 
   @override
   State<OnsiteInspectionPage> createState() => _OnsiteInspectionPageState();
@@ -72,6 +74,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   int _previewGeneration = 0, _photoGeneration = 0;
   bool _loadingPreview = false, _checkingPhoto = false;
   Uint8List? _proof;
+  final _supporting = <Uint8List>[];
   bool _issuesAnswered = false;
   bool _batteryUnavailable = false;
   bool _busy = false;
@@ -86,7 +89,34 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     super.dispose();
   }
 
-  Future<void> _addPhoto() async {
+  Future<void> _addSupporting() async {
+    if (_busy || _checkingPhoto || _supporting.length >= 5) return;
+    setState(() => _checkingPhoto = true);
+    try {
+      final limit = 5 - _supporting.length;
+      final picker = widget.chooseSupporting;
+      final photos = picker != null
+          ? await picker(limit)
+          : [?await widget.chooseProof()];
+      if (!mounted) return;
+      if (photos.length > limit) {
+        throw CollectionException('Choose up to $limit photos.');
+      }
+      setState(() => _supporting.addAll(photos));
+    } catch (e) {
+      if (mounted) {
+        AppNotice.show(
+          context,
+          inspectionErrorMessage(e),
+          kind: NoticeKind.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingPhoto = false);
+    }
+  }
+
+  Future<void> _addPhoto([Uint8List? selected]) async {
     if (_busy || _checkingPhoto) return;
     final generation = ++_photoGeneration;
     setState(() => _checkingPhoto = true);
@@ -95,10 +125,15 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         widget.job.pickupTaskId!,
       );
       if (!mounted) return;
-      final photo = await widget.chooseProof();
+      final photo = selected ?? await widget.chooseProof();
       if (!mounted || generation != _photoGeneration) return;
       if (photo == null) return;
       setState(() {
+        if (selected != null &&
+            _supporting.remove(selected) &&
+            _proof != null) {
+          _supporting.add(_proof!);
+        }
         _proof = photo;
         _photoResult = null;
         _photoScreen = null;
@@ -375,6 +410,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           report: _fullReport(_report.text),
           proposedPrice: price,
           proofJpeg: _proof!,
+          supportingPhotos: List.of(_supporting),
           dataRemoval: _answers['data_removal']!,
           previewToken: previewToken,
           priceAdjustmentReason: _priceAdjusted
@@ -571,6 +607,49 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Image.memory(_proof!, fit: BoxFit.contain),
+                  ),
+                ],
+                if (_proof != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'AI photo · Screen',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  for (final (index, photo) in _supporting.indexed)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Image.memory(
+                        photo,
+                        width: 54,
+                        height: 54,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.image_outlined),
+                      ),
+                      title: Text('Supporting photo ${index + 1}'),
+                      subtitle: TextButton(
+                        onPressed: _checkingPhoto || _busy
+                            ? null
+                            : () => _addPhoto(photo),
+                        child: const Text('Use for screen check'),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Remove photo',
+                        onPressed: _checkingPhoto || _busy
+                            ? null
+                            : () => setState(() => _supporting.remove(photo)),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed:
+                        _supporting.length >= 5 || _busy || _checkingPhoto
+                        ? null
+                        : _addSupporting,
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    label: Text(
+                      'Add supporting photos · ${1 + _supporting.length}/6',
+                    ),
                   ),
                 ],
                 if (_photoCheck case final check?) ...[
@@ -770,6 +849,27 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     if (answer == null || answer == 'not_working') return const [];
     if (prediction == 'scratches') {
       return [
+        if (_photoResult!.screenForPricing(answer) != answer)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final grade in [
+                answer,
+                _photoResult!.screenForPricing(answer),
+              ])
+                ChoiceChip(
+                  label: Text(
+                    '${grade == answer ? 'Questionnaire' : 'Photo'} · ${inspectionConditionName(grade)}',
+                  ),
+                  selected: _effectiveScreen == grade,
+                  onSelected: (_) => setState(() {
+                    _photoScreen = grade;
+                    _photoResolution.clear();
+                    _clearEstimate();
+                  }),
+                ),
+            ],
+          ),
         const SizedBox(height: 12),
         Text(
           'Grade used for pricing: ${inspectionConditionName(_effectiveScreen!)}',

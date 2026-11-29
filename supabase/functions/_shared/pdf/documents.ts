@@ -44,7 +44,9 @@ export async function buybackReceiptPdf(
   if (r.transferred_at) {
     pdf.field("Transferred at", malaysiaTime(r.transferred_at));
   }
-  if (r.method === "cash") {
+  if (r.auto_received_at) {
+    pdf.field("Automatic confirmation (72 hours)", malaysiaTime(r.auto_received_at));
+  } else if (r.method === "cash" || r.received_at) {
     pdf.field("Customer confirmation", r.received_at ? malaysiaTime(r.received_at) : "Awaiting confirmation when generated");
   }
   pdf.note("About this receipt", r.method === "cash"

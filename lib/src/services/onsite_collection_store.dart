@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
 import 'package:crypto/crypto.dart';
 
@@ -61,8 +62,15 @@ abstract interface class InspectionPriceReviewStore {
   );
 }
 
+abstract interface class HandoverPhotoStore {
+  Future<void> addHandoverPhotos(String taskId, List<Uint8List> photos);
+}
+
 class SupabaseOnsiteCollectionStore
-    implements OnsiteCollectionStore, InspectionPriceReviewStore {
+    implements
+        OnsiteCollectionStore,
+        InspectionPriceReviewStore,
+        HandoverPhotoStore {
   const SupabaseOnsiteCollectionStore(this._client);
 
   final SupabaseClient _client;
@@ -179,24 +187,29 @@ class SupabaseOnsiteCollectionStore
         'Refresh the suggested price and complete the current photo check.',
       );
     }
-    final path = '$userId/${submission.taskId}/${const Uuid().v4()}.jpg';
-    await _client.storage
-        .from('ecocycle-pickup-proofs')
-        .uploadBinary(
-          path,
-          submission.proofJpeg,
-          fileOptions: const FileOptions(contentType: 'image/jpeg'),
-        );
+    final paths = <String>[];
     try {
+      if (submission.supportingPhotos.length > 5) {
+        throw const CollectionException('Choose up to six photos.');
+      }
+      for (final bytes in [
+        submission.proofJpeg,
+        ...submission.supportingPhotos,
+      ]) {
+        final path = '$userId/${submission.taskId}/${const Uuid().v4()}.jpg';
+        await _upload(path, bytes);
+        paths.add(path);
+      }
       await _client.rpc(
-        'collector_submit_inspection_v2',
+        'collector_submit_inspection_v3',
         params: {
           'p_pickup_task_id': submission.taskId,
           'p_condition_answers': submission.conditionAnswers,
           'p_battery_health_pct': submission.batteryHealthPct,
           'p_inspection_report': submission.report.trim(),
           'p_proposed_price': submission.proposedPrice,
-          'p_proof_image_url': path,
+          'p_proof_image_url': paths.first,
+          'p_supporting_photos': paths.skip(1).toList(),
           'p_preview_token': submission.previewToken,
           'p_price_adjustment_reason': submission.priceAdjustmentReason?.trim(),
           'p_image_check': check.toJson(),
@@ -205,15 +218,53 @@ class SupabaseOnsiteCollectionStore
     } catch (error) {
       // A transport failure may occur after commit. Never delete a possibly
       // linked proof merely because the response did not reach this device.
-      if (error is PostgrestException) {
+      if (error is PostgrestException ||
+          error is StorageException ||
+          error is CollectionException) {
         try {
-          await _client.storage.from('ecocycle-pickup-proofs').remove([path]);
+          await _client.storage.from('ecocycle-pickup-proofs').remove(paths);
         } catch (_) {
           // Preserve the original database error.
         }
       }
       rethrow;
     }
+  }
+
+  Future<void> _upload(String path, Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > 4194304) {
+      throw const CollectionException('Choose a JPEG up to 4 MB.');
+    }
+    await _client.storage
+        .from('ecocycle-pickup-proofs')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+  }
+
+  @override
+  Future<void> addHandoverPhotos(String taskId, List<Uint8List> photos) async {
+    final paths = <String>[];
+    for (final bytes in photos) {
+      final path =
+          '$_userId/$taskId/${const Uuid().v5(Namespace.url.value, sha256.convert(bytes).toString())}.jpg';
+      try {
+        await _upload(path, bytes);
+      } on StorageException catch (e) {
+        if (e.statusCode != '409' &&
+            e.error != 'Duplicate' &&
+            !e.message.toLowerCase().contains('already exists')) {
+          rethrow;
+        }
+      }
+      paths.add(path);
+    }
+    await _client.rpc(
+      'collector_add_handover_photos',
+      params: {'p_task': taskId, 'p_paths': paths},
+    );
   }
 
   @override

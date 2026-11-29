@@ -84,7 +84,10 @@ NotificationDestination? notificationDestination(
         NotificationDestination.visitReport,
       (LoginRole.customer, 'wipe_certificate') =>
         NotificationDestination.certificate,
-      (LoginRole.customer, 'payout_paid' || 'payout_issue_resolved') =>
+      (
+        LoginRole.customer,
+        'payout_paid' || 'payout_issue_resolved' || 'payout_auto_received',
+      ) =>
         NotificationDestination.payment,
       (
         LoginRole.collector,
@@ -114,10 +117,15 @@ NotificationDestination? notificationDestination(
     return switch ((role, row.eventKey)) {
       (
         LoginRole.customer,
-        'order_paid' || 'order_shipped' || 'order_delivered' || 'return_update',
+        'order_paid' ||
+            'order_shipped' ||
+            'order_delivered' ||
+            'return_update' ||
+            'parcel_issue_resolved' ||
+            'parcel_auto_received',
       ) =>
         NotificationDestination.order,
-      (LoginRole.admin, 'admin_new_order') =>
+      (LoginRole.admin, 'admin_new_order' || 'admin_parcel_missing') =>
         NotificationDestination.adminOrder,
       (LoginRole.admin, 'admin_return_requested') =>
         NotificationDestination.adminReturn,
