@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import '../../services/bin_clearance_store.dart';
 import '../../services/error_messages.dart';
+import '../../widgets/app_widgets.dart' show ecoActionOutline;
 
 Uint8List _cameraJpeg(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);
@@ -265,7 +266,8 @@ class _ClearanceDoorPanelState extends State<ClearanceDoorPanel>
           ],
         ),
         if (_readError != null)
-          TextButton(
+          OutlinedButton(
+            style: ecoActionOutline(context),
             onPressed: _busy ? null : _read,
             child: const Text('Refresh door status'),
           ),
@@ -276,6 +278,7 @@ class _ClearanceDoorPanelState extends State<ClearanceDoorPanel>
             !_observedOpen &&
             door!.proofPath == null)
           OutlinedButton(
+            style: ecoActionOutline(context),
             onPressed: enabled
                 ? () => setState(() => _observedOpen = true)
                 : null,
@@ -298,6 +301,7 @@ class _ClearanceDoorPanelState extends State<ClearanceDoorPanel>
               ),
             ),
           OutlinedButton.icon(
+            style: ecoActionOutline(context),
             onPressed: enabled ? _takePhoto : null,
             icon: const Icon(Icons.photo_camera_outlined),
             label: Text(

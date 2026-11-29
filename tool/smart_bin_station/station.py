@@ -310,6 +310,7 @@ class Station:
         self.recognizer = recognizer
         self.tray_check, self.settle = tray_check, settle
         self.lit_session = None
+        self.intake_recovery_supported = True
         self.light_renew_at = 0
 
     def light_on(self, sid):
@@ -385,7 +386,14 @@ class Station:
                 self.board.move_intake(cid, "CLOSE")
                 if expires <= time.time() or self.stopping() or not self.board.intake_closed_for(cid):
                     raise HardwareError("Intake not ready for capture")
-                self.light_on(sid)
+                light_confirmed = False
+                try:
+                    self.light_on(sid)
+                    light_confirmed = True
+                except HardwareError:
+                    LOG.warning("Tray light was not acknowledged; trying the camera under available light")
+                if expires <= time.time() or self.stopping() or not self.board.intake_closed_for(cid):
+                    raise HardwareError("Intake not ready after light request")
                 photo = self.cameras.capture()
                 if not self.board.intake_closed_for(cid):
                     raise HardwareError("Intake state changed during capture")
@@ -400,7 +408,7 @@ class Station:
                 if expires <= time.time():
                     raise HardwareError("Capture expired")
                 session = self.store.session(sid)
-                keep_light = bool(recognition and session and
+                keep_light = bool(light_confirmed and recognition and session and
                                   recognition["label"] in ("computer_mouse", "phone_charger") and
                                   session["declared_category"] in (None, recognition["label"]))
             else:
@@ -450,6 +458,7 @@ class Station:
                 self.light_off()
             self.store.result(cid, success, photo if success else None, recognition if success else None,
                               drop_outcome, cycle_confirmed)
+        return kind == "open_intake"
 
     def review_photo(self, session):
         sid = session["id"]
@@ -556,7 +565,13 @@ class Station:
         if self.lit_session and (not session or session["id"] != self.lit_session or session["state"] != "active"):
             self.light_off()
         if not session:
-            self.verify(self.cameras.current_qr())
+            payload = self.cameras.current_qr()
+            if QR.fullmatch(payload or ""):
+                self.verify(payload)
+                if self.store.active():
+                    return True
+            if self.intake_recovery_supported and self.board.intake_ready() and not self.stopping():
+                return self.poll_intake_recovery()
             return
         sid = session["id"]
         if session["state"] == "review_photo":
@@ -585,9 +600,28 @@ class Station:
             raise
         job = response.get("command")
         if isinstance(job, dict):
-            self.dispatch(sid, job, session["deadline"])
+            end = deadline(response.get("evidence_deadline")) or session["deadline"]
+            if end > session["deadline"]:
+                self.store.state(sid, "active", end)
+            return self.dispatch(sid, job, end)
         elif self.lit_session == sid and time.monotonic() >= self.light_renew_at:
             self.light_on(sid)
+
+    def poll_intake_recovery(self):
+        try:
+            response = self.api.post("intake_recovery_claim")
+        except Refused as exc:
+            if str(exc) != "invalid_action":
+                raise
+            self.intake_recovery_supported = False
+            return
+        job, sid = response.get("command"), response.get("qr_session_id")
+        if job is None:
+            return
+        if (not isinstance(sid, str) or not re.fullmatch(UUID, sid) or
+                not isinstance(job, dict) or job.get("kind") not in ("open_intake", "end_intake")):
+            raise Unavailable("malformed intake recovery command")
+        return self.dispatch(sid, job, deadline(job.get("expires_at")))
 
 
 class Clearance:
@@ -894,7 +928,10 @@ def run(cfg, mode, store):
         try:
             from item_recognition import ItemRecognizer
             focus_item = tray_check.focus_item if tray_check and tray_check.site == "installed" else None
-            recognizer = ItemRecognizer(focus_item=focus_item)
+            recognizer = ItemRecognizer(
+                focus_item=focus_item,
+                inspect_tray=tray_check.inspect if focus_item else None,
+            )
             LOG.info("Tray item recognition ready%s", " with focused retry" if focus_item else "")
         except Exception as exc:
             LOG.error("Tray item recognition unavailable (%s); check model installation", type(exc).__name__)
@@ -906,8 +943,13 @@ def run(cfg, mode, store):
             try:
                 # No claim on behalf of a disconnected physical board. Keep recovering
                 # any previously acknowledged/uncertain command even after disconnect.
-                if board.sample()[0] or store.outstanding() or store.needs_home():
-                    station.step()
+                # Verify, claim, and report a door opening before the normal
+                # poll delay. Bound the burst so collection still gets a turn.
+                for _ in range(3):
+                    if stopping() or not (board.sample()[0] or store.outstanding() or store.needs_home()):
+                        break
+                    if not station.step():
+                        break
             except (Unavailable, Refused, HardwareError) as exc:
                 LOG.warning("Station: %s", exc)
             try:

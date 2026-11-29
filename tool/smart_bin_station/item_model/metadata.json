@@ -23,7 +23,7 @@
   ],
   "semantic_weight": 0.25,
   "neighbor_weight": 0,
-  "classifier_sha256": "22679fe807da9e82f5d0fddccedbbe7557731ff85485e488e57df4b955020d0c",
+  "classifier_sha256": "7a234f54b2ba412f73d6ff56330973010d41d1fe27469853e7852fa836f2ad58",
   "minimum_probability": {
     "computer_mouse": 0.8,
     "phone_charger": 0.8
@@ -38,5 +38,8 @@
     "etid": "ba72af24e57614105dbb8bcdb7f511bf3951d097c60f6a9f65ede940131c7a6e",
     "final_field": "996f3b86424c49fbc5bee4717b430e8e4a386e31af5f1568bdcfa8001f69582f"
   },
-  "physical_bin_validated": false
+  "physical_bin_validated": false,
+  "earbud_case_minimum_similarity": 0.93,
+  "earbud_case_crop_minimum_similarity": 0.89,
+  "charger_crop_minimum_similarity": 0.9
 }

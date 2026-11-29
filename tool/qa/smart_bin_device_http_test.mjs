@@ -104,11 +104,24 @@ test('bounded body rejects chunked oversized content and malformed JSON', async 
   }});
   assert.equal((await handleSmartBinDevice(request({}, {body:stream,duplex:'half'}),never)).status,413);
 });
+test('intake recovery claims use only the authenticated device identity',async()=>{
+  const call={action:'intake_recovery_claim'};
+  const response=await handleSmartBinDevice(request(call),async(name,params)=>{
+    assert.equal(name,'smart_bin_intake_recovery_claim');
+    assert.deepEqual(params,{p_device_id:device,p_device_secret:'b'.repeat(64)});
+    return {data:{ok:true,command:null},error:null};
+  });
+  assert.equal(response.status,200);
+  assert.equal((await handleSmartBinDevice(request({...call,qr_session_id:session}),never)).status,400);
+});
+
 test('station operations dispatch only a session-bound claim or result with an optional bounded JPEG',async()=>{
   const command=randomUUID();
   const image=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2048,19),Buffer.from([255,217])]).toString('base64');
   const prefix={p_device_id:device,p_device_secret:'b'.repeat(64),p_qr_session_id:session};
   const recognition={model_version:'bin_item_v2',label:'phone_charger',confidence:0.99};
+  const empty={model_version:'bin_item_v2',label:'empty_tray',confidence:0};
+  const unverified={...empty,label:'unverified_item'};
   const capture={action:'station_result',qr_session_id:session,command_id:command,success:true,photo_base64:image};
   for(const [body,name,args] of [
     [{action:'verify_intake',qr_payload:payload,request_id:command},'verify_smart_bin_intake_qr',
@@ -116,6 +129,10 @@ test('station operations dispatch only a session-bound claim or result with an o
     [{action:'station_claim',qr_session_id:session},'smart_bin_station_claim',prefix],
     [{...capture,recognition},'smart_bin_station_result',
       {...prefix,p_command_id:command,p_success:true,p_photo_base64:image,p_recognition:recognition}],
+    [{...capture,recognition:empty},'smart_bin_station_result',
+      {...prefix,p_command_id:command,p_success:true,p_photo_base64:image,p_recognition:empty}],
+    [{...capture,recognition:unverified},'smart_bin_station_result',
+      {...prefix,p_command_id:command,p_success:true,p_photo_base64:image,p_recognition:unverified}],
     [{action:'station_result',qr_session_id:session,command_id:command,success:true,photo_base64:image},
       'smart_bin_station_result',{...prefix,p_command_id:command,p_success:true,p_photo_base64:image}],
   ]) {
@@ -129,6 +146,8 @@ test('station operations dispatch only a session-bound claim or result with an o
     {...capture,recognition:{...recognition,accepted:true}},
     {...capture,recognition:{...recognition,model_version:'old'}},
     {...capture,recognition:{...recognition,label:'approved'}},
+    {...capture,recognition:{...empty,confidence:.8}},
+    {...capture,recognition:{...unverified,confidence:.8}},
     {...capture,recognition:{...recognition,confidence:1.01}},
     {...capture,recognition,photo_base64:undefined},
     {action:'station_result',qr_session_id:session,command_id:command,success:false,photo_base64:image},

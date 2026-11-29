@@ -7,6 +7,9 @@ import 'package:uuid/uuid.dart';
 import '../models/smart_bin_disposal_data.dart';
 import '../services/smart_bin_disposal_store.dart';
 import '../theme/app_theme.dart';
+import 'app_confirmation.dart';
+import 'app_loading_indicator.dart';
+import 'app_widgets.dart' show ecoActionOutline;
 import 'disposal_record_card.dart';
 
 class SmartBinStationPanel extends StatefulWidget {
@@ -17,9 +20,12 @@ class SmartBinStationPanel extends StatefulWidget {
     required this.declaredCategory,
     required this.active,
     required this.windowOpen,
+    this.allowCapture = true,
     this.recordId,
+    this.recoveryBinCode,
     this.onReceipt,
     this.onStationState,
+    this.onScanProgressChanged,
     this.onViewRewards,
   });
 
@@ -27,15 +33,21 @@ class SmartBinStationPanel extends StatefulWidget {
   final String sessionId;
   final DisposalItemCategory? declaredCategory;
   final bool active, windowOpen;
+  final bool allowCapture;
   final String? recordId;
+  final String? recoveryBinCode;
   final VoidCallback? onReceipt, onViewRewards;
   final ValueChanged<DisposalStationState>? onStationState;
+  final ValueChanged<bool>? onScanProgressChanged;
 
   @override
   State<SmartBinStationPanel> createState() => _SmartBinStationPanelState();
 }
 
 class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
+  static const _timeoutOpenDoorMessage =
+      'Remove any item left on the tray, then tap End this disposal to close the door.';
+
   Timer? _poll;
   int _revision = 0;
   StationStage? _stage, _requestStage;
@@ -43,9 +55,12 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
   String? _captureId, _blockReason;
   DisposalItemCategory? _detected;
   DisposalStationState? _receipt;
-  String? _error, _retryId, _retryKind;
-  bool _sending = false, _fresh = false, _intakeEnabled = false;
+  String? _error, _retryId, _retryKind, _pendingAction;
+  bool get _sending => _pendingAction != null;
+  bool _fresh = false, _intakeEnabled = false;
   bool _canRetrieve = false, _retrievalOnly = false;
+  bool _trayEmpty = false, _itemVisible = false;
+  bool _depositPromptOpen = false;
 
   @override
   void initState() {
@@ -58,11 +73,13 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active == widget.active &&
         oldWidget.recordId == widget.recordId) {
+      if (oldWidget.allowCapture && !widget.allowCapture) unawaited(_read());
       return;
     }
     _poll?.cancel();
     _revision++;
-    _sending = _fresh = false;
+    _pendingAction = null;
+    _fresh = false;
     if (widget.active) unawaited(_read());
   }
 
@@ -90,7 +107,16 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         _poll = Timer(const Duration(seconds: 12), _read);
         return;
       }
-      _poll = Timer(const Duration(seconds: 2), _read);
+      final awaitingDoor =
+          _fresh &&
+          (_stage == StationStage.intakeOpening ||
+              _stage == StationStage.timeoutOpening);
+      _poll = Timer(
+        awaitingDoor
+            ? const Duration(milliseconds: 500)
+            : const Duration(seconds: 2),
+        _read,
+      );
     }
   }
 
@@ -112,6 +138,8 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     if (_captureId != result.captureId) _photo = null;
     _captureId = result.captureId;
     _detected = result.detectedItem;
+    _trayEmpty = result.trayEmpty && result.captureId != null;
+    _itemVisible = result.itemVisible && result.captureId != null;
     _blockReason = result.trayBlockReason;
     _intakeEnabled = result.intakeEnabled;
     _canRetrieve = result.canRetrieve;
@@ -123,6 +151,9 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
             result.stage == StationStage.trayAttemptEnded) ||
         (_stage != StationStage.intakeEnded &&
             result.stage == StationStage.intakeEnded);
+    final recoveryStarted =
+        _stage?.needsTimeoutRecovery != true &&
+        result.stage.needsTimeoutRecovery;
     _stage =
         result.stage == StationStage.itemMatched &&
             (_captureId == null ||
@@ -137,12 +168,17 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         ? null
         : result.photo ?? _photo;
     _fresh = true;
-    _sending = false;
+    _pendingAction = null;
     _error = _requestStage == null
         ? null
         : 'The bin has not confirmed your request. You can try again.';
     widget.onStationState?.call(result);
-    if ((firstReceipt || endedNow) && widget.recordId == null) {
+    widget.onScanProgressChanged?.call(
+      result.stage == StationStage.captureRequested ||
+          result.stage == StationStage.capturing,
+    );
+    if ((firstReceipt || endedNow || recoveryStarted) &&
+        widget.recordId == null) {
       widget.onReceipt?.call();
     }
   }
@@ -181,7 +217,11 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
 
   bool get _canAct =>
       widget.active &&
-      (widget.windowOpen || _canRetrieve || _retrievalOnly) &&
+      (widget.windowOpen ||
+          _canRetrieve ||
+          _retrievalOnly ||
+          _stage == StationStage.timeoutRetrieve ||
+          _stage == StationStage.timeoutEnd) &&
       _fresh &&
       !_sending;
 
@@ -196,13 +236,14 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     _poll?.cancel();
     final revision = ++_revision;
     final owner = widget.store.userId;
+    final endAttempt = stage == StationStage.trayNotReceived;
     setState(() {
-      _sending = true;
+      _pendingAction = endAttempt ? 'end_attempt' : 'submit_review';
       _error = null;
     });
     try {
       final result =
-          await (stage == StationStage.trayNotReceived
+          await (endAttempt
                   ? widget.store.endTrayAttempt(widget.sessionId)
                   : widget.store.submitTrayReview(widget.sessionId))
               .timeout(const Duration(seconds: 12));
@@ -211,7 +252,8 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     } catch (_) {
       if (!_current(revision, owner)) return;
       setState(() {
-        _sending = _fresh = false;
+        _pendingAction = null;
+        _fresh = false;
       });
       await _read();
       if (_current(_revision, owner) && _stage == stage && _fresh) {
@@ -235,9 +277,10 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     _retryKind = kind;
     setState(() {
       _error = null;
-      _sending = true;
+      _pendingAction = kind;
       _requestStage = _stage;
     });
+    if (kind == 'capture') widget.onScanProgressChanged?.call(true);
     try {
       final result = await widget.store
           .requestStationAction(
@@ -256,7 +299,8 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     } catch (_) {
       if (!_current(revision, owner)) return;
       setState(() {
-        _sending = _fresh = false;
+        _pendingAction = null;
+        _fresh = false;
         _error = 'Checking whether the bin received your request…';
       });
       await _read();
@@ -268,37 +312,97 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
   Future<void> _endAfterRemoval() async {
     final stage = _stage;
     final owner = widget.store.userId;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('End this attempt?'),
-        content: const Text(
-          'Take your item out and move your hands clear. The bin will close the deposit door.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Go back'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Close door & end'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true &&
+    final session = widget.sessionId;
+    bool canEnd() =>
         mounted &&
+        owner != null &&
         widget.store.userId == owner &&
+        widget.sessionId == session &&
         _stage == stage &&
-        _canAct) {
-      await _request('end_intake');
+        _canAct;
+
+    if (!canEnd()) return;
+    final confirmed = await showEcoConfirmation(
+      context: context,
+      title: 'End this disposal?',
+      message:
+          'If you left an item inside, take it out first. Then move your hands '
+          'away from the door. When you confirm, the deposit door will close.',
+      confirmLabel: 'Close door & end',
+      canConfirm: canEnd,
+    );
+    if (confirmed == true && canEnd()) await _request('end_intake');
+  }
+
+  Future<void> _confirmCloseAndScan() async {
+    final owner = widget.store.userId;
+    final session = widget.sessionId;
+    bool canClose() =>
+        mounted &&
+        owner != null &&
+        widget.store.userId == owner &&
+        widget.sessionId == session &&
+        widget.allowCapture &&
+        _stage == StationStage.intakeOpen &&
+        !_retrievalOnly &&
+        _canAct;
+
+    if (!canClose()) return;
+    final confirmed = await showEcoConfirmation(
+      context: context,
+      title: 'Close the door and scan?',
+      message:
+          'Take your hands out of the bin and make sure the doorway is clear. '
+          'When you confirm, the door will close and the bin will scan your item.',
+      confirmLabel: 'Confirm close & scan',
+      canConfirm: canClose,
+    );
+    if (confirmed == true && canClose()) await _request('capture');
+  }
+
+  Future<void> _confirmDeposit() async {
+    final owner = widget.store.userId;
+    final session = widget.sessionId;
+    final capture = _captureId;
+    final item = _detected;
+    bool canDeposit() =>
+        mounted &&
+        owner != null &&
+        widget.store.userId == owner &&
+        widget.sessionId == session &&
+        _stage == StationStage.itemMatched &&
+        capture != null &&
+        _captureId == capture &&
+        item != null &&
+        _detected == item &&
+        _canAct;
+
+    if (_depositPromptOpen || !canDeposit()) return;
+    _depositPromptOpen = true;
+    try {
+      final confirmed = await showEcoConfirmation(
+        context: context,
+        title: 'Deposit this item?',
+        target: item?.label,
+        subtitle: 'Recognized item',
+        message:
+            'The tray will tip your item into the bin. Move your hands away '
+            'from the bin before confirming.',
+        confirmLabel: 'Confirm deposit',
+        canConfirm: canDeposit,
+      );
+      if (confirmed == true && canDeposit()) await _request('open_tray');
+    } finally {
+      _depositPromptOpen = false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final stage = _stage;
+    if (widget.recoveryBinCode != null && stage == StationStage.intakeEnded) {
+      return const SizedBox.shrink();
+    }
     if (_receipt case final receipt?
         when widget.recordId == null || widget.recordId == receipt.disposalId) {
       return StationDisposalReceipt(
@@ -308,60 +412,72 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         onRefresh: _read,
       );
     }
-    if (widget.recordId != null) {
+    if (widget.recordId != null && (stage != null || _error != null)) {
       return Text(
-        _error ??
-            (stage == null
-                ? 'Checking your disposal record…'
-                : 'Your deposit is recorded in Disposal history.'),
+        _error ?? 'Your deposit is recorded in Disposal history.',
       );
     }
     final stageText = switch (stage) {
+      null when widget.recordId != null => 'Checking your disposal record…',
       null => 'Checking bin status…',
       StationStage.ready => 'Place your item on the tray, then take a photo.',
       StationStage.intakeOpening =>
-        'The bin is opening the deposit door. Wait until it stops before reaching in.',
+        'Wait until the door stops moving before reaching in.',
+      StationStage.intakeOpen when !widget.allowCapture =>
+        _timeoutOpenDoorMessage,
       StationStage.intakeOpen =>
         _retrievalOnly
-            ? 'When the door is open, take your item out and move your hands clear. You can then end this attempt.'
-            : 'When the door is open, place one item on the tray. Move your hands clear before closing the door.',
+            ? 'When the door is open, take your item out and move your hands clear. You can then end this disposal.'
+            : 'Place your item on the tray or remove it. Keep your hands clear before closing the door.',
       StationStage.intakeOpenFailed =>
         'The bin could not confirm the open command. Check the deposit door and try again.',
-      StationStage.intakeEnding =>
-        'The bin is closing the deposit door to end this attempt.',
+      StationStage.intakeEnding || StationStage.timeoutClosing =>
+        'Keep the opening clear until the door stops moving.',
       StationStage.intakeEndFailed =>
         'The bin could not confirm the close command. Check that the doorway is clear, then try again.',
       StationStage.intakeEnded =>
         'Attempt ended. You can start a new disposal.',
       StationStage.captureRequested =>
         _intakeEnabled
-            ? 'Waiting for the bin to close the deposit door and take the photo…'
-            : 'Waiting for the bin camera…',
+            ? 'Keep the doorway clear. The bin will close the door before taking the photo.'
+            : 'The bin camera is getting ready to take a photo.',
       StationStage.capturing =>
+        'Please wait while the bin identifies your item.',
+      StationStage.itemUncertain when _trayEmpty =>
+        !widget.allowCapture
+            ? 'Open the deposit door to end this disposal.'
+            : _intakeEnabled
+            ? 'Open the door and place a supported item on the tray.'
+            : 'Place one supported item on the tray, then tap Retake photo.',
+      StationStage.itemUncertain when _itemVisible && widget.allowCapture =>
         _intakeEnabled
-            ? 'Keep the doorway clear while the bin closes the door and checks your item.'
-            : 'Photographing and checking your item…',
+            ? 'Open the door to reposition your item or remove it if it isn’t supported.'
+            : 'Remove the item, place a supported item on the tray, and tap Retake photo.',
+      StationStage.captureFailed ||
+      StationStage.itemMismatch ||
+      StationStage.itemUncertain when _intakeEnabled && !widget.allowCapture =>
+        'Open the deposit door and remove anything left on the tray.',
       StationStage.captureFailed =>
         _intakeEnabled
             ? 'The bin could not complete the scan. Check the door and keep your hands clear before retrying.'
             : 'The camera could not take the photo. You can try again.',
       StationStage.itemMatched =>
-        _detected == null
+        widget.allowCapture
             ? 'Tap Deposit item to complete your disposal.'
-            : '${_detected!.label} recognized. Tap Deposit item to complete your disposal.',
+            : 'Tap Deposit item to finish, or open the door to remove it.',
       StationStage.itemMismatch =>
         'The camera identified ${_detected?.label.toLowerCase() ?? "a different item"}. Place the item you selected in the centre of the tray, then scan again.',
       StationStage.itemUncertain =>
         widget.declaredCategory == null
             ? (_intakeEnabled
-                  ? 'Open the door and check the tray. Place one supported item in the centre, then close the door and scan again.'
-                  : 'Place one supported item in the centre of the tray, then tap Retake photo.')
+                  ? 'Open the door. Add a supported item if the tray is empty, or reposition the item inside. Close the door and scan again.'
+                  : 'Check the tray, then add or reposition one supported item and tap Retake photo.')
             : _intakeEnabled
             ? 'Open the door and check the tray. If it’s empty, place the item you selected on it. If there’s a different item, replace it with the one you selected. If the correct item is already there, centre it. Then close the door and scan again.'
             : 'Check the tray. If it’s empty, place the item you selected on it. If there’s a different item, replace it with the one you selected. If the correct item is already there, centre it. Then tap Retake photo.',
       StationStage.categoryMissing =>
         'When this session ends, generate a new QR to use automatic recognition.',
-      StationStage.trayRequested => 'Deposit requested. Waiting for the bin…',
+      StationStage.trayRequested => 'Waiting for the bin to receive your request.',
       StationStage.trayOpening =>
         (widget.declaredCategory ?? _detected) == DisposalItemCategory.mouse
             ? 'The bin is tipping the tray. Please wait until it returns and the bin reports your disposal.'
@@ -389,31 +505,170 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         'Attempt ended. You can generate a new QR when the bin is available.',
       StationStage.trayFailed =>
         'The station could not confirm the tray movement. Check the tray at the bin.',
+      StationStage.timeoutRetrieve =>
+        'Disposal timed out. Open the deposit door to take out any item left inside.',
+      StationStage.timeoutEnd => _timeoutOpenDoorMessage,
+      StationStage.timeoutOpening =>
+        'Wait until the door stops moving, then remove your item.',
       StationStage.expired =>
         'Unsuccessful disposal attempt. The time to complete this deposit ran out.',
     };
-    final recognitionTitle = switch (stage) {
-      StationStage.itemMatched => 'Item recognized',
-      StationStage.itemMismatch => 'Item doesn’t match your selection',
-      StationStage.itemUncertain => 'No supported item recognized',
-      StationStage.captureFailed => 'Scan couldn’t finish',
+    final requestProgress = switch (_pendingAction) {
+      'open_intake' => (
+        'Opening the deposit door…',
+        'Wait until the door stops moving before reaching in.',
+      ),
+      'end_intake' => (
+        'Closing the deposit door…',
+        'Keep the opening clear while the door closes.',
+      ),
+      'capture' => (
+        'Getting ready to scan…',
+        'Waiting for the bin to start the scan.',
+      ),
+      'open_tray' => (
+        'Starting your deposit…',
+        'Waiting for the bin to receive your request.',
+      ),
+      'end_attempt' => (
+        'Ending this disposal…',
+        'Waiting for confirmation from the bin.',
+      ),
+      'submit_review' => (
+        'Submitting for review…',
+        'Please wait while the request is sent.',
+      ),
       _ => null,
     };
+    final progressTitle = !widget.active
+        ? null
+        : requestProgress?.$1 ?? switch (stage) {
+            null => stageText,
+            StationStage.intakeOpening || StationStage.timeoutOpening =>
+              'Opening the deposit door…',
+            StationStage.intakeEnding || StationStage.timeoutClosing =>
+              'Closing the deposit door…',
+            StationStage.captureRequested => 'Getting ready to scan…',
+            StationStage.capturing => 'Scanning your item…',
+            StationStage.trayRequested => 'Starting your deposit…',
+            StationStage.trayOpening => 'Depositing your item…',
+            _ => null,
+          };
+    final statusTitle = progressTitle ??
+        switch (stage) {
+          StationStage.itemMatched => 'Item recognized',
+          StationStage.itemMismatch => 'Item doesn’t match your selection',
+          StationStage.itemUncertain when _trayEmpty => 'No item detected',
+          StationStage.itemUncertain when _itemVisible =>
+            'Unsupported item detected',
+          StationStage.itemUncertain => 'No item recognized',
+          StationStage.captureFailed => 'Scan couldn’t finish',
+          _ => null,
+        };
     final recognized = stage == StationStage.itemMatched;
-    final statusColor = recognized
+    final showProgress = progressTitle != null;
+    final statusMessage = requestProgress?.$2 ?? stageText;
+    final statusColor = showProgress || recognized
         ? context.colors.green
+        : stage == StationStage.itemUncertain
+        ? context.colors.amber
         : Theme.of(context).colorScheme.error;
+    final openDoorLabel = switch (stage) {
+      StationStage.intakeOpenFailed => 'Retry opening door',
+      StationStage.itemMatched => 'Open door & remove item',
+      StationStage.itemUncertain when _trayEmpty =>
+        widget.allowCapture ? 'Open door & add item' : 'Open deposit door',
+      _ when !widget.allowCapture => 'Open door to retrieve item',
+      StationStage.itemUncertain when !_itemVisible => 'Open door to check tray',
+      _ => 'Open door to adjust or remove item',
+    };
+    final VoidCallback? openDoor =
+        _canAct ? () => _request('open_intake') : null;
+    final outlineStyle = ecoActionOutline(context);
+    final showScan =
+        widget.allowCapture &&
+        (stage == StationStage.ready ||
+            (stage == StationStage.intakeOpen && !_retrievalOnly) ||
+            stage == StationStage.captureFailed);
+    final showRetake =
+        widget.allowCapture &&
+        (stage == StationStage.itemMismatch ||
+            (stage == StationStage.itemUncertain && !_intakeEnabled));
+    final showOpenDoor =
+        _intakeEnabled &&
+        {
+          StationStage.itemMismatch,
+          StationStage.itemUncertain,
+          StationStage.itemMatched,
+          StationStage.captureFailed,
+          StationStage.intakeOpenFailed,
+          StationStage.intakeEndFailed,
+        }.contains(stage);
+
+    Widget action(
+      String label,
+      VoidCallback? onPressed, {
+      IconData? icon,
+      bool secondary = false,
+    }) {
+      final buttonIcon = icon == null ? null : Icon(icon);
+      final text = Text(label);
+      return secondary || _error != null
+          ? OutlinedButton.icon(
+              style: outlineStyle,
+              onPressed: onPressed,
+              icon: buttonIcon,
+              label: text,
+            )
+          : FilledButton.icon(
+              onPressed: onPressed,
+              icon: buttonIcon,
+              label: text,
+            );
+    }
+
+    List<Widget> photoActions({bool showDeposit = false}) => [
+      if (showDeposit) ...[
+        const SizedBox(height: 10),
+        action(
+          'Deposit item',
+          _canAct ? _confirmDeposit : null,
+          icon: Icons.move_to_inbox_outlined,
+        ),
+      ],
+      if (showRetake) ...[
+        const SizedBox(height: 12),
+        action(
+          'Retake photo',
+          _canAct ? () => _request('capture') : null,
+          icon: Icons.camera_alt_outlined,
+        ),
+      ],
+      if (showOpenDoor) ...[
+        const SizedBox(height: 12),
+        action(
+          openDoorLabel,
+          openDoor,
+          icon: Icons.door_front_door_outlined,
+          secondary: showScan || showDeposit || showRetake,
+        ),
+      ],
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _intakeEnabled ? 'Deposit compartment' : 'Tray photo',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
+        if (widget.recoveryBinCode case final binCode?) ...[
+          const SizedBox(height: 12),
+          Text(binCode),
+          const SizedBox(height: 8),
+        ] else if (!_intakeEnabled && stage != null) ...[
+          Text('Tray photo', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+        ],
         Semantics(
           liveRegion: true,
-          child: recognitionTitle != null && _error == null
+          child: statusTitle != null && _error == null
               ? DecoratedBox(
                   decoration: BoxDecoration(
                     color: statusColor.withValues(alpha: .10),
@@ -424,27 +679,51 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          recognized
-                              ? Icons.check_circle_outline
-                              : Icons.error_outline,
-                          color: statusColor,
-                          size: 20,
-                        ),
+                        if (showProgress)
+                          AppLoadingIndicator(
+                            color: statusColor,
+                            size: 20,
+                            semanticsLabel: null,
+                          )
+                        else
+                          Icon(
+                            switch (stage) {
+                              StationStage.itemMatched =>
+                                Icons.check_circle_outline,
+                              StationStage.itemUncertain => Icons.info_outline,
+                              _ => Icons.error_outline,
+                            },
+                            color: statusColor,
+                            size: 20,
+                          ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                recognitionTitle,
+                                statusTitle,
                                 style: TextStyle(
                                   color: statusColor,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(stageText),
+                              if (_detected case final item?
+                                  when recognized) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Item: ${item.label}',
+                                  style: TextStyle(
+                                    color: context.colors.greenDeep,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                              if (statusMessage != statusTitle) ...[
+                                const SizedBox(height: 4),
+                                Text(statusMessage),
+                              ],
                             ],
                           ),
                         ),
@@ -454,28 +733,27 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
                 )
               : Text(_error ?? stageText),
         ),
-        if (_error != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: widget.active ? _read : null,
-              child: const Text('Refresh bin status'),
-            ),
-          ),
-        if (stage == StationStage.ready ||
-            (stage == StationStage.intakeOpen && !_retrievalOnly) ||
-            stage == StationStage.captureFailed) ...[
+        if (_error != null) ...[
           const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _canAct ? () => _request('capture') : null,
-            icon: const Icon(Icons.camera_alt_outlined),
-            label: Text(
-              stage == StationStage.captureFailed
-                  ? 'Retry photo'
-                  : stage == StationStage.intakeOpen
-                  ? 'Close door & scan'
-                  : 'Take item photo',
-            ),
+          FilledButton(
+            onPressed: widget.active ? _read : null,
+            child: const Text('Refresh bin status'),
+          ),
+        ],
+        if (showScan) ...[
+          const SizedBox(height: 10),
+          action(
+            stage == StationStage.captureFailed
+                ? 'Retry photo'
+                : stage == StationStage.intakeOpen
+                ? 'Close door & scan'
+                : 'Take item photo',
+            !_canAct
+                ? null
+                : stage == StationStage.intakeOpen
+                ? _confirmCloseAndScan
+                : () => _request('capture'),
+            icon: Icons.camera_alt_outlined,
           ),
         ],
         if (_photo case final bytes?) ...[
@@ -491,57 +769,38 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
                   borderRadius: BorderRadius.circular(12),
                   child: child,
                 ),
-                if (frame != null && stage == StationStage.itemMatched) ...[
-                  const SizedBox(height: 10),
-                  FilledButton.icon(
-                    onPressed: _canAct ? () => _request('open_tray') : null,
-                    icon: const Icon(Icons.move_to_inbox_outlined),
-                    label: const Text('Deposit item'),
-                  ),
-                ],
+                ...photoActions(showDeposit: frame != null && recognized),
               ],
             ),
-            errorBuilder: (context, error, stackTrace) => const Text(
-              'The tray photo could not be displayed. Check the bin camera.',
+            errorBuilder: (context, error, stackTrace) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'The tray photo could not be displayed. Check the bin camera.',
+                ),
+                ...photoActions(),
+              ],
             ),
           ),
-        ],
-        if (stage == StationStage.itemMismatch ||
-            stage == StationStage.itemUncertain) ...[
+        ] else
+          ...photoActions(),
+        if (stage == StationStage.timeoutRetrieve) ...[
           const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _canAct ? () => _request('capture') : null,
-            icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text('Retake photo'),
+          action(
+            'Open door to retrieve item',
+            openDoor,
+            icon: Icons.door_front_door_outlined,
           ),
         ],
-        if (_intakeEnabled &&
-            {
-              StationStage.itemMismatch,
-              StationStage.itemUncertain,
-              StationStage.itemMatched,
-              StationStage.captureFailed,
-              StationStage.intakeOpenFailed,
-              StationStage.intakeEndFailed,
-            }.contains(stage)) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _canAct ? () => _request('open_intake') : null,
-            icon: const Icon(Icons.door_front_door_outlined),
-            label: Text(
-              stage == StationStage.intakeOpenFailed
-                  ? 'Retry opening door'
-                  : 'Open door to adjust or remove item',
-            ),
-          ),
-        ],
-        if (stage == StationStage.intakeOpen ||
+        if (stage == StationStage.timeoutEnd ||
+            stage == StationStage.intakeOpen ||
             stage == StationStage.intakeOpenFailed ||
             stage == StationStage.intakeEndFailed) ...[
           const SizedBox(height: 10),
-          TextButton(
-            onPressed: _canAct ? _endAfterRemoval : null,
-            child: const Text('End this attempt'),
+          action(
+            'End this disposal',
+            _canAct ? _endAfterRemoval : null,
+            secondary: showScan || showOpenDoor,
           ),
         ],
         if (stage?.needsRecovery == true) ...[
@@ -552,31 +811,27 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
                   ? (_canRetrieve
                         ? 'Open the deposit door to retrieve your item.'
                         : 'If your item is inside, ask staff at the bin to retrieve it. The door request window has ended.')
-                  : 'The tray did not receive an open command. Take your item back and end this attempt.',
+                  : 'The tray did not receive an open command. Take your item back and end this disposal.',
             ),
             const SizedBox(height: 10),
           ],
           if (stage == StationStage.trayNotReceived &&
               _intakeEnabled &&
               _canRetrieve)
-            OutlinedButton.icon(
-              onPressed: _canAct ? () => _request('open_intake') : null,
-              icon: const Icon(Icons.door_front_door_outlined),
-              label: const Text('Open door to retrieve item'),
+            action(
+              'Open door to retrieve item',
+              openDoor,
+              icon: Icons.door_front_door_outlined,
             )
           else
-            FilledButton.icon(
-              onPressed: widget.active && _fresh && !_sending ? _recover : null,
-              icon: Icon(
-                stage == StationStage.trayNotReceived
-                    ? Icons.close
-                    : Icons.rate_review_outlined,
-              ),
-              label: Text(
-                stage == StationStage.trayNotReceived
-                    ? 'End this attempt'
-                    : 'Submit for admin review',
-              ),
+            action(
+              stage == StationStage.trayNotReceived
+                  ? 'End this disposal'
+                  : 'Submit for admin review',
+              widget.active && _fresh && !_sending ? _recover : null,
+              icon: stage == StationStage.trayNotReceived
+                  ? Icons.close
+                  : Icons.rate_review_outlined,
             ),
         ],
       ],

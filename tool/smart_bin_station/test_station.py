@@ -187,13 +187,13 @@ class StationTests(unittest.TestCase):
         self.assertFalse(self.api.log[-1][1]["success"])
 
     def test_intake_opens_once_then_closes_before_light_and_camera(self):
-        self.station.step()
+        self.assertTrue(self.station.step())  # Verification schedules an immediate claim.
         opening = self.queue("open_intake")
-        self.station.step()
+        self.assertTrue(self.station.step())  # Door acknowledgement schedules an immediate report.
         self.api.fail_next_result = True
         with self.assertRaises(Unavailable):
             self.station.step()
-        self.station.step()
+        self.assertFalse(self.station.step())
         self.station.dispatch(self.sid, opening, time.time()+100)
         self.assertEqual(self.board.intake_commands, [(opening["id"], "OPEN")])
         self.assertEqual(self.cams.shots, 0)
@@ -219,6 +219,18 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.journal.session(self.sid)["state"], "done")
         self.assertEqual(self.api.log[-1][0], "station_result")
         self.assertEqual(self.board.commands, [])
+
+    def test_unacknowledged_light_can_still_report_an_empty_tray(self):
+        self.station.step()
+        self.recognizer.predict_jpeg.return_value = {
+            "model_version": "bin_item_v2", "label": "empty_tray", "confidence": 0.0,
+        }
+        with patch.object(self.board, "set_tray_light", side_effect=[HardwareError("no light ACK"), None]):
+            self.capture_and_report()
+        self.assertEqual(self.cams.shots, 1)
+        self.assertIsNone(self.station.lit_session)
+        self.assertEqual(self.api.log[-1][1]["recognition"]["label"], "empty_tray")
+        self.assertIsNone(self.journal.capture_proof(self.sid, self.last_capture))
 
     def test_adjustment_invalidates_old_photo_even_after_reconnect_or_lost_ack(self):
         self.station.step()
@@ -275,6 +287,35 @@ class StationTests(unittest.TestCase):
             board.tip_sealed_tray(proof)
         board.receive("D26 V2 " + "C" * 16)
         self.assertFalse(board.intake_ready())
+
+    def test_intake_uses_matching_status_when_ack_is_missing(self):
+        board = Board("FAKE", threading.Event())
+        board.connection = Mock()
+        boot = "A" * 16
+        proof = "00000000-0000-0000-0000-000000000000"
+        encoded = "A" * 32
+        board.receive(f"D26 V2 {boot}")
+        board.receive(f"D33 V1 {boot} UNKNOWN")
+
+        def wrong_statuses(_):
+            board.receive(f"D33 V1 {boot} MOVING {encoded}")
+            board.receive(f"D33 V1 {boot} CLOSED {encoded}")
+            board.receive(f"D33 V1 {boot} OPEN {'B' * 32}")
+            board.receive(f"D33 V1 {'B' * 16} OPEN {encoded}")
+
+        board.connection.write.side_effect = wrong_statuses
+        with patch("hardware.INTAKE_CONFIRM_TIMEOUT", 0.01), self.assertRaises(HardwareError):
+            board.move_intake(proof, "OPEN")
+
+        board.connection.write.reset_mock()
+        board.connection.write.side_effect = lambda _: board.receive(f"D33 V1 {boot} OPEN {encoded}")
+        board.move_intake(proof, "OPEN")
+        board.connection.write.assert_called_once()
+        self.assertEqual(board.intake_state, "OPEN")
+
+        board.connection.write.side_effect = lambda _: board.receive(f"D33 V1 {boot} CLOSED {encoded}")
+        board.move_intake(proof, "CLOSE")
+        self.assertTrue(board.intake_closed_for(proof))
 
     def test_lost_tip_ack_attempts_home(self):
         self.station.step()
@@ -546,7 +587,33 @@ class StationTests(unittest.TestCase):
         for qr in ["ECOCYCLE-TEST-001", self.cams.qr.replace(":disposal:", ":demo-disposal:"), "hello", None]:
             self.cams.qr = qr
             self.station.step()
-        self.assertEqual(self.api.log, [])
+        self.assertTrue(all(action == "intake_recovery_claim" for action, _ in self.api.log))
+        self.assertEqual(self.board.intake_commands, [])
+
+    def test_expired_visit_only_moves_door_after_server_claim(self):
+        self.station.step()
+        self.cams.qr = None
+        self.journal.state(self.sid, "active", time.time() - 1)
+        self.station.step()
+        self.assertEqual(self.board.intake_commands, [])
+        close_id = str(uuid.uuid4())
+        original_post = self.api.post
+
+        def post(action, **fields):
+            if action == "intake_recovery_claim":
+                return {"qr_session_id": self.sid, "command": {
+                    "id": close_id, "kind": "end_intake", "expires_at": utc_iso(time.time() + 15),
+                }}
+            return original_post(action, **fields)
+
+        with patch.object(self.api, "post", side_effect=post):
+            self.station.step()
+            self.station.step()
+            self.station.step()
+        self.assertEqual(self.board.intake_commands, [(close_id, "CLOSE")])
+        self.assertEqual(self.api.log[-1], ("station_result", {
+            "qr_session_id": self.sid, "command_id": close_id, "success": True,
+        }))
 
     def test_sequence_survives_restart_and_clock_regression(self):
         with patch("time.time", return_value=99999999):

@@ -22,6 +22,7 @@ DOOR_HOME = re.compile(r"D26 HOME ([A-P]{16})")
 DOOR_UID = re.compile(r"D26 UID ([A-P]{16}) ([A-P]{16}) ([0-9A-F]{8}(?:[0-9A-F]{6}){0,2})")
 INTAKE_STATE = re.compile(r"D33 V1 ([A-P]{16}) (UNKNOWN|MOVING|OPEN|CLOSED)(?: ([A-P]{32}))?")
 ACK_TIMEOUT = 2.5
+INTAKE_CONFIRM_TIMEOUT = 5
 
 
 class CardTap(NamedTuple):
@@ -51,7 +52,7 @@ class Board:
         self.last_contact = float("-inf")
         self.readings = deque(maxlen=5)
         self.observed_ack = None
-        self.expected_ack = None
+        self.expected_replies = ()
         self.boot = None
         self.boot_seen = float("-inf")
         self.card = None
@@ -127,7 +128,7 @@ class Board:
             if card and self.door_ready() and card[1] == self.boot and card[2] != self.latest_tap:
                 self.latest_tap = card[2]
                 self.card = CardTap(card[3], card[2], card[1], self.generation, time.monotonic())
-            if self.expected_ack and line == self.expected_ack:
+            if line in self.expected_replies:
                 self.observed_ack = line
             self.lock.notify_all()
 
@@ -205,8 +206,14 @@ class Board:
             if not self.intake_ready() or action not in ("OPEN", "CLOSE"):
                 raise HardwareError("Green D33 intake firmware unavailable")
             cid = wire_id(command_id)
-            self._exchange(f"INTAKE {self.boot} {cid} {action}\n", f"D33 ACK {self.boot} {cid} {action}")
-            self.intake_state, self.intake_id = ("OPEN" if action == "OPEN" else "CLOSED"), cid
+            target = "OPEN" if action == "OPEN" else "CLOSED"
+            self._exchange(
+                f"INTAKE {self.boot} {cid} {action}\n",
+                f"D33 ACK {self.boot} {cid} {action}",
+                state_report=f"D33 V1 {self.boot} {target} {cid}",
+                timeout=INTAKE_CONFIRM_TIMEOUT,
+            )
+            self.intake_state, self.intake_id = target, cid
 
     def intake_closed_for(self, capture_id):
         with self.lock:
@@ -246,21 +253,22 @@ class Board:
                 message += " " + card.tap
             self._exchange(message + "\n", f"D26 ACK {self.boot} {cid} {action}")
 
-    def _exchange(self, wire, ack):
+    def _exchange(self, wire, ack, *, state_report=None, timeout=None):
         generation = self.generation
-        self.expected_ack, self.observed_ack = ack, None
+        self.expected_replies = (ack,) if state_report is None else (ack, state_report)
+        self.observed_ack = None
         try:
             self.connection.write(wire.encode("ascii"))
             self.lock.wait_for(
                 lambda: self.observed_ack or self.connection is None or self.generation != generation,
-                timeout=ACK_TIMEOUT,
+                timeout=ACK_TIMEOUT if timeout is None else timeout,
             )
             if not self.connection or self.generation != generation or not self.observed_ack:
                 raise HardwareError("Missing matching ESP32 acknowledgement")
         except OSError as error:
             raise HardwareError("ESP32 serial write failed") from error
         finally:
-            self.expected_ack = None
+            self.expected_replies = ()
 
 
 def open_camera(index, hd=False):

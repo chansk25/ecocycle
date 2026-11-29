@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../theme/app_icons.dart';
 import 'app_loading_indicator.dart';
 import 'app_notice.dart';
+import 'app_widgets.dart' show ecoActionOutline;
 import 'eco_map.dart';
 import 'realtime_sections.dart'
     show SmartBinLocationCard, smartBinMapPin, showSmartBinMapDetails;
@@ -629,7 +630,11 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
                     style: TextStyle(color: context.colors.red),
                   ),
                 ),
-                TextButton(onPressed: _reload, child: const Text('Retry')),
+                OutlinedButton(
+                  style: ecoActionOutline(context),
+                  onPressed: _reload,
+                  child: const Text('Retry'),
+                ),
               ],
             ),
           ),
@@ -796,7 +801,8 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
         if (matches.isEmpty && _bins.isNotEmpty)
-          TextButton(
+          OutlinedButton(
+            style: ecoActionOutline(context),
             onPressed: () => _clear(all: true),
             child: const Text('Clear search and filters'),
           ),
@@ -835,6 +841,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           ),
         if (matches.length > _limit)
           OutlinedButton.icon(
+            style: ecoActionOutline(context),
             onPressed: () => setState(() => _limit += 10),
             icon: const Icon(Icons.expand_more),
             label: const Text('Load more'),

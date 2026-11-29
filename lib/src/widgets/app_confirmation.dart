@@ -6,7 +6,7 @@ import 'app_notice.dart';
 Future<bool?> showEcoConfirmation({
   required BuildContext context,
   required String title,
-  required String target,
+  String? target,
   String? subtitle,
   required String message,
   required String confirmLabel,
@@ -30,8 +30,10 @@ Future<bool?> showEcoConfirmation({
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    EcoConfirmationTarget(title: target, subtitle: subtitle),
-                    const SizedBox(height: 16),
+                    if (target != null) ...[
+                      EcoConfirmationTarget(title: target, subtitle: subtitle),
+                      const SizedBox(height: 16),
+                    ],
                     Text(message),
                   ],
                 )

@@ -82,8 +82,6 @@ class _CustomerShellState extends State<CustomerShell> {
   String? _marketProductId;
   int _marketRequestVersion = 0;
   int _homeVisits = 0;
-  String? _disposalBinId;
-  int _disposalRequestVersion = 0;
   int _disposalHistoryRequestVersion = 0;
   String? _mapBinId;
   int _mapRequestVersion = 0;
@@ -305,7 +303,7 @@ class _CustomerShellState extends State<CustomerShell> {
       SmartBinsPage(
         onBins: _navUpdates.bins,
         roadDistances: _roads,
-        onDispose: _disposeAtBin,
+        onDispose: (_) => _setIndex(2),
         requestedBinId: _mapBinId,
         requestVersion: _mapRequestVersion,
         nearbyRequested: _mapNearby,
@@ -315,8 +313,6 @@ class _CustomerShellState extends State<CustomerShell> {
       DisposePage(
         active: index == 2,
         store: widget.disposalStore,
-        requestedBinId: _disposalBinId,
-        requestVersion: _disposalRequestVersion,
         historyRequestVersion: _disposalHistoryRequestVersion,
         onViewRewards: () => _setIndex(3),
       ),
@@ -351,15 +347,6 @@ class _CustomerShellState extends State<CustomerShell> {
         _account = _loadAccount();
         _homeVisits++;
       }
-    });
-  }
-
-  void _disposeAtBin(String binId) {
-    _navUpdates.visit(2);
-    setState(() {
-      _disposalBinId = binId;
-      _disposalRequestVersion++;
-      index = 2;
     });
   }
 

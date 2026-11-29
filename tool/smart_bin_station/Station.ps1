@@ -1,4 +1,4 @@
-param([ValidateSet('start','stop','status','aim','preview','read-card','calibrate-tray')][string]$Action = 'start')
+param([ValidateSet('start','stop','status','aim','preview','read-card','calibrate-tray','calibrate-tray-led-off')][string]$Action = 'start')
 $ErrorActionPreference = 'Stop'
 $base = Join-Path $env:LOCALAPPDATA 'EcoCycle\smart-bin-station'
 $config = Join-Path $base 'private\station.json'
@@ -46,13 +46,30 @@ if ($Action -eq 'preview') {
     if ($LASTEXITCODE -ne 0) { throw 'Camera preview failed. Check the camera indices in Setup.cmd and close other camera apps.' }
     return
 }
-if ($Action -eq 'calibrate-tray') {
+if ($Action -in 'calibrate-tray','calibrate-tray-led-off') {
+    $calibrationArgs = @()
+    if ($Action -eq 'calibrate-tray-led-off') {
+        Write-Host 'Keep the camera and tray in the same position as your saved calibration.'
+        if ((Read-Host 'Station idle, tray empty, and hands clear? Type EMPTY') -cne 'EMPTY') {
+            Write-Host 'Calibration cancelled.'
+            return
+        }
+        $calibrationArgs = @('--ambient-only','--confirmed-empty')
+    }
     if ($running) { & $PSCommandPath stop }
     try {
-        & $python (Join-Path $PSScriptRoot 'tray_check.py') --config $config
-        if ($LASTEXITCODE -ne 0) { throw 'Empty tray calibration was not saved.' }
+        & $python (Join-Path $PSScriptRoot 'tray_check.py') --config $config @calibrationArgs
+        $calibrationResult = $LASTEXITCODE
     } finally {
         if ($running) { & $PSCommandPath start }
+    }
+    if ($calibrationResult -ne 0) {
+        if ($Action -eq 'calibrate-tray-led-off') {
+            Write-Host 'LED-off reference was not saved. Any existing calibration is still available.'
+        } else {
+            Write-Host 'Empty tray calibration was not saved.'
+        }
+        exit $calibrationResult
     }
     return
 }

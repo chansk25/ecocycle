@@ -210,6 +210,7 @@ void main() {
       expect(jsonDecode(fixture.requests.last.body), {
         'p_qr_session_id': sessionId,
         'p_include_photo': true,
+        'p_include_timeout': true,
       });
       fixture.stationResponse = {
         'ok': true,

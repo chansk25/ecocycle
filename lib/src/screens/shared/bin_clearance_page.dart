@@ -9,6 +9,7 @@ import '../../models/service_flow_data.dart' show formatDay;
 import '../../theme/app_theme.dart';
 import '../../services/bin_clearance_store.dart';
 import '../../services/error_messages.dart';
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_widgets.dart';
 import '../customer/smart_bin_navigation_page.dart';
@@ -293,24 +294,13 @@ class _BinClearancePageState extends State<BinClearancePage>
   }
 
   Future<void> release(BinClearance t) async {
-    final ok = await showDialog<bool>(
+    final ok = await showEcoConfirmation(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Release this shift?'),
-        content: const Text(
+      title: 'Release this shift?',
+      target: t.code,
+      message:
           'A bin that still needs emptying will return to the dispatch queue.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep assignment'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Release shift'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Release shift',
     );
     if (ok == true && mounted) await run(t, () => store.assign(t, null));
   }
@@ -318,24 +308,19 @@ class _BinClearancePageState extends State<BinClearancePage>
   Future<void> showProof(BinClearance t) => run(t, () async {
     final url = await store.proofUrl(t.row['proof_path'] as String);
     if (mounted) {
-      await showDialog<void>(
+      await showEcoDialog<void>(
         context: context,
-        builder: (ctx) => SimpleDialog(
-          title: Row(
-            children: [
-              const Expanded(child: Text('Empty bin photo')),
-              CloseButton(onPressed: () => Navigator.pop(ctx)),
-            ],
+        builder: (_) => EcoDialog(
+          constraints: const BoxConstraints(maxWidth: 560),
+          scrollable: true,
+          title: const Text('Empty bin photo'),
+          content: Image.network(
+            url,
+            height: 300,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) =>
+                const Center(child: Text('Photo could not be loaded.')),
           ),
-          children: [
-            Image.network(
-              url,
-              height: 300,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) =>
-                  const Center(child: Text('Photo could not be loaded.')),
-            ),
-          ],
         ),
       );
     }
@@ -648,7 +633,8 @@ class _BinClearancePageState extends State<BinClearancePage>
                 children: [
                   Text(friendlyErrorMessage(snap.error!)),
                   const SizedBox(height: 12),
-                  TextButton(
+                  OutlinedButton(
+                    style: ecoActionOutline(context),
                     onPressed: refresh,
                     child: const Text('Try again'),
                   ),
@@ -766,7 +752,8 @@ class _ClearanceAssignmentPageState extends State<ClearanceAssignmentPage> {
                 children: [
                   Text(friendlyErrorMessage(snap.error!)),
                   const SizedBox(height: 12),
-                  TextButton(
+                  OutlinedButton(
+                    style: ecoActionOutline(context),
                     onPressed: () => load(day),
                     child: const Text('Retry'),
                   ),

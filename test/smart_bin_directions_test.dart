@@ -7,6 +7,7 @@ import 'package:ecocycle/src/models/pickup_tracking_data.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/realtime_sections.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,6 +28,29 @@ const record = SmartBinRecord(
 
 void main() {
   testWidgets(
+    'customer directions offers Mock GPS in the Windows browser',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: SmartBinDetailsPage(bin: record, reloadBin: () async => record),
+        ),
+      );
+      await tester.ensureVisible(find.text('Get directions'));
+      await tester.tap(find.text('Get directions'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final demoButton = find.byKey(const ValueKey('bin-demo-navigation'));
+      expect(demoButton, kIsWeb ? findsOneWidget : findsNothing);
+      expect(find.byType(SmartBinNavigationPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 25));
+    },
+    variant: TargetPlatformVariant({TargetPlatform.windows}),
+  );
+
+  testWidgets(
     'details refresh keeps loaded data while waiting and updates the selected bin',
     (t) async {
       final pending = Completer<SmartBinRecord?>();
@@ -46,7 +70,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('20%'), findsOneWidget);
       expect(
-        find.widgetWithText(TextButton, 'Refresh').hitTestable(),
+        find.widgetWithText(OutlinedButton, 'Refresh').hitTestable(),
         findsOneWidget,
       );
       await t.tap(find.byTooltip('Refresh Smart Bin'));
@@ -55,7 +79,7 @@ void main() {
       expect(find.text('20%'), findsOneWidget);
       expect(
         t
-            .widget<TextButton>(
+            .widget<OutlinedButton>(
               find.byKey(const ValueKey('bin-details-refresh')),
             )
             .onPressed,
@@ -83,7 +107,7 @@ void main() {
       expect(find.text('Updated collection point'), findsOneWidget);
       expect(
         t
-            .widget<TextButton>(
+            .widget<OutlinedButton>(
               find.byKey(const ValueKey('bin-details-refresh')),
             )
             .onPressed,

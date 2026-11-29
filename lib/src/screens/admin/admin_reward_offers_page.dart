@@ -474,7 +474,8 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
         ),
       ),
     if (more)
-      TextButton(
+      OutlinedButton(
+        style: ecoActionOutline(context),
         onPressed: loading ? null : () => load(next: true),
         child: const Text('More vouchers'),
       ),

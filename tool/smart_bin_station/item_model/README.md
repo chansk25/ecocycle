@@ -30,6 +30,17 @@ empirically guaranteed probability.
 The current station configuration requires a score of at least 0.80 for both
 classes. The image-to-text cosine floors are 0.24 for mice and 0.26 for chargers.
 
+The deployed head also stores normalized image embeddings from three reviewed
+earbud charging case photos, with crops and variations in position,
+rotation and brightness. A match at a cosine similarity of 0.93 or higher
+returns `unverified_item`. The recognizer checks both the full view and a view
+with the outer 1/32 trimmed from each side to reduce the effect of the tray rim.
+A third check crops around a dark object clear of the frame edges and compares it
+with cropped examples from four earlier case photos at a 0.89 similarity floor.
+Replay rejected all eight reviewed case scans, including four outside the crop
+reference set, and preserved 11 previously accepted mouse scans and four charger
+scans. Recheck these scans against any newly trained head before deploying it.
+
 With an installed empty-tray calibration, a full-frame result below the
 acceptance gates can trigger one focused retry. The full frame must already
 favor a supported class with a score of at least 0.50. The station uses the
@@ -37,6 +48,20 @@ empty reference to locate one isolated object and crops the original JPEG
 pixels with padding. The crop must independently pass the existing score and
 cosine gates for the same class. The original photo stays attached to the
 disposal, and this retry does not change the post-return empty-tray check.
+
+If the tray is occupied and the full frame favors a charger, a separate retry
+can crop around a bright, compact object near the tray rim. The crop must
+independently favor a charger with a score of at least 0.50 and pass the charger
+cosine floor. It must also match a reviewed charger crop at a cosine similarity
+of at least 0.90. The reference bank holds seven successful charger captures
+and small shifts and exposure variations of three of those captures. A tilted
+charger can qualify for a crop by filling its rotated outline. The reference
+bank also includes rotated views derived from successful charger scans. In
+replay, the rotated charger and earlier off-centre chargers passed while mouse,
+empty-tray, and unsupported-item scans retained their expected results.
+The reference similarity supplies the operating score for the fallback.
+The full-frame acceptance thresholds stay at 0.80.
+
 Validate the installed camera with items at the center and all four sides,
 plus empty and unsupported-item frames, before relying on field accuracy.
 

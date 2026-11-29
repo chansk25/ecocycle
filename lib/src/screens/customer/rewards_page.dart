@@ -229,7 +229,8 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
                       ),
                     ),
                   if (controller.newActivityAvailable)
-                    TextButton(
+                    OutlinedButton(
+                      style: ecoActionOutline(context),
                       onPressed: controller.loading
                           ? null
                           : () => controller.refresh(),
@@ -253,6 +254,7 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
                     ),
                     moreButton: controller.hasMore
                         ? OutlinedButton(
+                            style: ecoActionOutline(context),
                             onPressed: controller.loading
                                 ? null
                                 : controller.more,
@@ -324,7 +326,8 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 12),
             if (controller.newActivityAvailable)
-              TextButton(
+              OutlinedButton(
+                style: ecoActionOutline(context),
                 onPressed: controller.loading
                     ? null
                     : () => controller.refresh(),
@@ -350,6 +353,7 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
               ),
             if (controller.hasMore)
               OutlinedButton(
+                style: ecoActionOutline(context),
                 onPressed: controller.loading ? null : controller.more,
                 child: const Text('Load more'),
               ),
@@ -375,6 +379,9 @@ class RewardTransactionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = transaction;
+    final earnedPoints = t.points > 0;
+    final pointsColor = earnedPoints ? context.colors.green : context.colors.red;
+    final signedPoints = '${earnedPoints ? '+' : ''}${t.points}';
     final source = rewardSourceLabel(t.sourceType);
     final itemType = t.disposalItemType?.trim();
     final item =
@@ -433,10 +440,7 @@ class RewardTransactionCard extends StatelessWidget {
                   if (voucherTitle != null)
                     InfoRow(label: 'Voucher', value: voucherTitle),
                   const SizedBox(height: 12),
-                  InfoRow(
-                    label: 'Points',
-                    value: '${t.points > 0 ? '+' : ''}${t.points}',
-                  ),
+                  InfoRow(label: 'Points', value: signedPoints),
                   InfoRow(
                     label: 'Balance afterwards',
                     value: '${t.balanceAfter} points',
@@ -481,8 +485,8 @@ class RewardTransactionCard extends StatelessWidget {
     final content = Row(
       children: [
         Icon(
-          t.points > 0 ? Icons.add_circle_outline : Icons.remove_circle_outline,
-          color: context.accent,
+          earnedPoints ? Icons.add_circle_outline : Icons.remove_circle_outline,
+          color: pointsColor,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -505,8 +509,8 @@ class RewardTransactionCard extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Text(
-          '${t.points > 0 ? '+' : ''}${t.points}',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          signedPoints,
+          style: TextStyle(color: pointsColor, fontWeight: FontWeight.w800),
         ),
       ],
     );
@@ -599,11 +603,19 @@ class _WalletSummary extends StatelessWidget {
         : 'Lifetime verified earnings, after reversals. Redeeming points does not reduce this total.';
     final balance = FittedBox(
       fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: ValueReveal(
         key: ValueKey(account.totalPoints),
-        child: Text(
-          '${account.totalPoints} points',
+        child: Text.rich(
+          TextSpan(
+            text: '${account.totalPoints}',
+            children: const [
+              TextSpan(
+                text: ' points',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
           key: const ValueKey('wallet-available-points'),
           style: TextStyle(
             fontSize: 30,
@@ -717,10 +729,14 @@ class _WalletSummary extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: context.colors.greenSoft,
-              borderRadius: BorderRadius.circular(14),
+              color: Color.lerp(
+                context.colors.panel,
+                context.colors.greenSoft,
+                .55,
+              ),
+              borderRadius: BorderRadius.circular(AppRadii.md),
               border: Border.all(
-                color: context.colors.green.withValues(alpha: .30),
+                color: context.colors.green.withValues(alpha: .42),
               ),
             ),
             child: LayoutBuilder(
@@ -733,7 +749,7 @@ class _WalletSummary extends StatelessWidget {
                       style: TextStyle(
                         color: context.colors.greenDeep,
                         fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 5),
@@ -747,6 +763,11 @@ class _WalletSummary extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: context.colors.panel,
+                              border: Border.all(
+                                color: context.colors.green.withValues(
+                                  alpha: .30,
+                                ),
+                              ),
                               borderRadius: BorderRadius.circular(AppRadii.sm),
                             ),
                             child: balance,

@@ -3,6 +3,7 @@ import '../models/reward_tier_benefits.dart';
 import '../services/reward_store.dart';
 import '../theme/app_theme.dart';
 import 'app_loading_indicator.dart';
+import 'app_widgets.dart' show ecoActionOutline;
 
 class RewardTierBenefitCards extends StatelessWidget {
   const RewardTierBenefitCards({super.key, required this.benefits});
@@ -105,7 +106,8 @@ class _RewardTierBenefitsDetailsState extends State<RewardTierBenefitsDetails> {
           children: [
             const Text('Level benefits could not be loaded.'),
             const SizedBox(height: 12),
-            TextButton(
+            OutlinedButton(
+              style: ecoActionOutline(context),
               onPressed: () =>
                   setState(() => request = widget.store.tierBenefits()),
               child: const Text('Retry benefits'),

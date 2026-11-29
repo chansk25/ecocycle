@@ -20,11 +20,13 @@ class BinDeviceAssignment {
     this.deviceId,
     this.label,
     this.lastSeenAt,
+    this.intakeRecoverySessionId,
     this.intakeEnabled = false,
     this.hasMore = false,
   });
   final String binCode;
   final String? deviceId, label;
+  final String? intakeRecoverySessionId;
   final DateTime? lastSeenAt;
   final bool intakeEnabled, hasMore;
   final List<BinDeviceTarget> targets;
@@ -43,6 +45,7 @@ abstract class SmartBinDeviceStore {
     required String from,
     required String to,
   });
+  Future<void> confirmIntakeInspection(String code, String sessionId);
 }
 
 class SupabaseSmartBinDeviceStore implements SmartBinDeviceStore {
@@ -151,9 +154,19 @@ class SupabaseSmartBinDeviceStore implements SmartBinDeviceStore {
       label: device?['label'] as String?,
       lastSeenAt: DateTime.tryParse(device?['last_seen_at'] as String? ?? ''),
       intakeEnabled: device?['intake_enabled'] == true,
+      intakeRecoverySessionId: result['intake_recovery_session_id'] as String?,
       targets: targets.take(25).toList(),
       hasMore: targets.length > 25,
     );
+  }
+
+  @override
+  Future<void> confirmIntakeInspection(String code, String sessionId) async {
+    await _rpc('admin_resolve_smart_bin_intake_timeout', {
+      'p_bin_code': code,
+      'p_qr_session_id': sessionId,
+      'p_door_checked': true,
+    });
   }
 
   @override

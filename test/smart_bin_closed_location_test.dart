@@ -33,7 +33,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
+    await tester.tap(find.text('Community Hall'));
     await tester.pumpAndSettle();
     expect(find.text('Unavailable'), findsOneWidget);
     expect(find.text('Normal'), findsNothing);

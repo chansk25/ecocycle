@@ -1,5 +1,4 @@
 import '../../widgets/history_preview.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,9 +15,6 @@ import '../../widgets/qr_code_view.dart';
 import '../../widgets/disposal_presentation.dart';
 import '../../widgets/smart_bin_status.dart';
 import 'rewards_page.dart';
-
-const smartBinDemoBuildEnabled =
-    kDebugMode || bool.fromEnvironment('ECOCYCLE_DEMO');
 
 class SmartBinDemoPage extends StatefulWidget {
   const SmartBinDemoPage({super.key, this.store, this.adminView = false});

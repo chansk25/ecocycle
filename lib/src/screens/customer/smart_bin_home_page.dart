@@ -267,6 +267,7 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                 ),
               );
               final binsButton = OutlinedButton.icon(
+                style: ecoActionOutline(context),
                 onPressed: () => widget.onNavigate(1),
                 icon: const Icon(AppIcons.map),
                 label: const Text('Find bins'),
@@ -316,10 +317,14 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                     final balance = Container(
                       key: const ValueKey('home-available-points-panel'),
                       decoration: BoxDecoration(
-                        color: context.colors.rewardBalance,
+                        color: Color.lerp(
+                          context.colors.panel,
+                          context.colors.greenSoft,
+                          .55,
+                        ),
                         borderRadius: BorderRadius.circular(AppRadii.md),
                         border: Border.all(
-                          color: context.colors.amber.withValues(alpha: .30),
+                          color: context.colors.green.withValues(alpha: .42),
                         ),
                       ),
                       padding: const EdgeInsets.symmetric(
@@ -356,6 +361,11 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                             Container(
                               decoration: BoxDecoration(
                                 color: context.colors.panel,
+                                border: Border.all(
+                                  color: context.colors.green.withValues(
+                                    alpha: .30,
+                                  ),
+                                ),
                                 borderRadius: BorderRadius.circular(
                                   AppRadii.sm,
                                 ),
@@ -481,14 +491,20 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
           SectionTitle(
             title: 'Nearby Smart Bins',
             action: Flexible(
-              child: TextButton(
-                onPressed:
-                    widget.onViewNearbyBins ?? () => widget.onNavigate(1),
-                child: const Text('View all bins', textAlign: TextAlign.center),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed:
+                      widget.onViewNearbyBins ?? () => widget.onNavigate(1),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsetsDirectional.only(start: 8),
+                    alignment: AlignmentDirectional.centerEnd,
+                  ),
+                  child: const Text('View all bins', textAlign: TextAlign.end),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 10),
           _NearbySmartBins(
             roadDistances: _roads,
             account: widget.account,
@@ -566,26 +582,36 @@ class _NearbySmartBins extends StatelessWidget {
   final VoidCallback onProfile, onRetry;
   final ValueChanged<String> onOpenBin;
 
-  Widget _message(String message, {String? action, VoidCallback? onTap}) =>
-      SurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(message),
-            if (action != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(onPressed: onTap, child: Text(action)),
-              ),
-          ],
-        ),
-      );
+  Widget _message(
+    BuildContext context,
+    String message, {
+    String? action,
+    VoidCallback? onTap,
+  }) => SurfaceCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(message),
+        if (action != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              style: ecoActionOutline(context),
+              onPressed: onTap,
+              child: Text(action),
+            ),
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => FutureBuilder<AccountDetails>(
     future: account,
     builder: (context, snapshot) {
-      if (owner == null) return _message('Sign in to find nearby Smart Bins.');
+      if (owner == null) {
+        return _message(context, 'Sign in to find nearby Smart Bins.');
+      }
       final details = snapshot.data;
       if (details == null &&
           snapshot.connectionState == ConnectionState.waiting) {
@@ -601,6 +627,7 @@ class _NearbySmartBins extends StatelessWidget {
           details?.customer.customerStatus == 'active';
       if (!ownProfile || snapshot.hasError) {
         return _message(
+          context,
           'Could not load your home address. Please refresh Home.',
           action: 'Retry',
           onTap: onRetry,
@@ -609,6 +636,7 @@ class _NearbySmartBins extends StatelessWidget {
       final customer = details!.customer;
       if (!validMapCoordinates(customer.pickupLat, customer.pickupLng)) {
         return _message(
+          context,
           'Save a home address with a map pin to find nearby Smart Bins.',
           action: 'Set home address',
           onTap: onProfile,
@@ -621,6 +649,7 @@ class _NearbySmartBins extends StatelessWidget {
           );
         }
         return _message(
+          context,
           binsUnavailable
               ? 'Bin information is unavailable. Try refreshing.'
               : 'No Smart Bins registered yet.',

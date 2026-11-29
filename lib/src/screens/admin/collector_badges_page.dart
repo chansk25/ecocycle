@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/home_collection_data.dart' show CollectorAccount;
 import '../../services/bin_clearance_store.dart';
 import '../../services/error_messages.dart';
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_widgets.dart';
 
 class CollectorBadgesPage extends StatefulWidget {
@@ -65,24 +66,14 @@ class _CollectorBadgesPageState extends State<CollectorBadgesPage> {
     }
     if (lastFour != null) {
       final verb = revoke ? 'Remove' : 'Replace';
-      final yes = await showDialog<bool>(
+      final yes = await showEcoConfirmation(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('$verb RFID card?'),
-          content: Text(
-            'The card ending in $lastFour will stop opening bins for ${account.name}.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text('$verb card'),
-            ),
-          ],
-        ),
+        title: '$verb RFID card?',
+        target: account.name,
+        message:
+            'The card ending in $lastFour will stop opening bins for this collector.',
+        confirmLabel: '$verb card',
+        destructive: revoke,
       );
       if (yes != true || !mounted || selected != account) return;
     }
@@ -127,7 +118,8 @@ class _CollectorBadgesPageState extends State<CollectorBadgesPage> {
                 children: [
                   Text(friendlyErrorMessage(snapshot.error!)),
                   const SizedBox(height: 12),
-                  TextButton(
+                  OutlinedButton(
+                    style: ecoActionOutline(context),
                     onPressed: () =>
                         setState(() => collectors = widget.store.collectors()),
                     child: const Text('Retry'),
@@ -158,7 +150,8 @@ class _CollectorBadgesPageState extends State<CollectorBadgesPage> {
         if (loading || writing) const LinearProgressIndicator(),
         if (error != null) Semantics(liveRegion: true, child: Text(error!)),
         if (selected != null && !loading && !confirmed)
-          TextButton(
+          OutlinedButton(
+            style: ecoActionOutline(context),
             onPressed: () => select(selected!),
             child: const Text('Refresh card status'),
           ),
@@ -193,7 +186,11 @@ class _CollectorBadgesPageState extends State<CollectorBadgesPage> {
                   ),
                 ),
                 if (lastFour != null)
-                  TextButton(
+                  OutlinedButton(
+                    style: ecoActionOutline(
+                      context,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                     onPressed: writing ? null : () => save(revoke: true),
                     child: const Text('Remove linked card'),
                   ),

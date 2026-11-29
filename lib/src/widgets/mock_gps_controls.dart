@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/mock_gps_demo_launcher.dart';
 import '../theme/app_theme.dart';
+import 'app_widgets.dart' show ecoActionOutline;
 
 class MockGpsControls extends StatelessWidget {
   const MockGpsControls({
@@ -62,14 +63,18 @@ class MockGpsControls extends StatelessWidget {
             OutlinedButton.icon(
               key: const ValueKey('mock-gps-restart'),
               onPressed: busy ? null : () => onAction('restart'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+              style: ecoActionOutline(context).copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+              ),
               icon: const Icon(Icons.restart_alt),
               label: const Text('Restart'),
             ),
-            TextButton(
+            OutlinedButton(
               key: const ValueKey('mock-gps-end'),
               onPressed: busy ? null : () => onAction('finish'),
-              style: TextButton.styleFrom(minimumSize: const Size(0, 40)),
+              style: ecoActionOutline(context).copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+              ),
               child: const Text('End demo'),
             ),
           ],

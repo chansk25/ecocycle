@@ -346,7 +346,8 @@ class _SmartBinRealtimeListState extends State<SmartBinRealtimeList>
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 12),
-                        TextButton(
+                        OutlinedButton(
+                          style: ecoActionOutline(context),
                           onPressed: _resetFilters,
                           child: const Text('Clear search and filters'),
                         ),

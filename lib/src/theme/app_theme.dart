@@ -163,7 +163,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     'blueSoft': Color(0xFFE7F0FD),
     'amber': Color(0xFF875800),
     'amberSoft': Color(0xFFFFF0CE),
-    'rewardBalance': Color(0xFFFFF7E8),
+    'rewardBalance': Color(0xFFFFFDF8),
     'red': Color(0xFFB43D48),
     'redSoft': Color(0xFFFCEAEC),
     'purple': Color(0xFF6944B4),

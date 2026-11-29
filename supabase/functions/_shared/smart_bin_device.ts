@@ -14,7 +14,8 @@ function validRecognition(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const r = value as Record<string, unknown>;
   return Object.keys(r).length === 3 && r.model_version === 'bin_item_v2' &&
-    (r.label === 'computer_mouse' || r.label === 'phone_charger' || r.label === 'unknown') &&
+    (r.label === 'computer_mouse' || r.label === 'phone_charger' || r.label === 'unknown' ||
+      ((r.label === 'empty_tray' || r.label === 'unverified_item') && r.confidence === 0)) &&
     typeof r.confidence === 'number' && Number.isFinite(r.confidence) &&
     r.confidence >= 0 && r.confidence <= 1;
 }
@@ -128,6 +129,9 @@ export async function handleSmartBinDevice(request: Request, rpc: DeviceRpc): Pr
         typeof body.command_id !== 'string' || !uuidPattern.test(body.command_id) ||
         typeof body.success !== 'boolean') return json({ok:false,code:'invalid_body'},400);
     Object.assign(params, {p_task_id: body.task_id,p_command_id: body.command_id,p_success: body.success});
+  } else if (body.action === 'intake_recovery_claim') {
+    name = 'smart_bin_intake_recovery_claim';
+    allowed = ['action'];
   } else if (body.action === 'station_claim' || body.action === 'mouse_rephoto_claim') {
     name = body.action === 'station_claim' ? 'smart_bin_station_claim' : 'smart_bin_mouse_rephoto_claim';
     allowed = ['action', 'qr_session_id'];

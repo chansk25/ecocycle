@@ -61,6 +61,7 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
   final auth = StreamController<String?>.broadcast(sync: true);
   final events = StreamController<void>.broadcast(sync: true);
   Object? loadError, createError, cancelError;
+  final scannedRejectedQrIds = <String>{};
   Completer<IssuedDisposalQr>? creation;
   Completer<DisposalSnapshot>? loading;
   Completer<SmartBinDisposal?>? detailLoading;
@@ -165,6 +166,8 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
             canRetrieve: station.canRetrieve,
             retrievalOnly: station.retrievalOnly,
             detectedItem: station.detectedItem,
+            trayEmpty: station.trayEmpty,
+            itemVisible: station.itemVisible,
             disposalId: station.disposalId,
             points: station.points,
             pendingReason: station.pendingReason,
@@ -256,6 +259,10 @@ class MemoryDisposalStore implements SmartBinDisposalStore {
       'closed_at': time.toIso8601String(),
     });
   }
+
+  @override
+  Future<bool> rejectedQrScanned(String sessionId) async =>
+      scannedRejectedQrIds.contains(sessionId);
 
   @override
   Future<SmartBinDisposal?> detail(String id) async => detailLoading != null

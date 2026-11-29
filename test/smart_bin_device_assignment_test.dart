@@ -20,6 +20,8 @@ class _Store implements SmartBinDeviceStore {
   @override
   Stream<String?> get accountChanges => auth.stream;
   final assignments = <(String, String, String)>[];
+  final inspections = <(String, String)>[];
+  String? recoveringSession;
   final searches = <(String, int)>[];
   Object? failure;
   Completer<void>? waiting;
@@ -36,8 +38,15 @@ class _Store implements SmartBinDeviceStore {
       deviceId: noDevice ? null : 'device',
       label: 'FYP USB station / COM7',
       intakeEnabled: true,
+      intakeRecoverySessionId: recoveringSession,
       targets: const [BinDeviceTarget('NEW', 'Campus entrance', 'Campus road')],
     );
+  }
+
+  @override
+  Future<void> confirmIntakeInspection(String code, String sessionId) async {
+    inspections.add((code, sessionId));
+    recoveringSession = null;
   }
 
   @override
@@ -57,8 +66,11 @@ void main() {
     WidgetTester tester, {
     bool narrow = false,
     bool noDevice = false,
+    String? recoveringSession,
   }) async {
-    final store = _Store()..noDevice = noDevice;
+    final store = _Store()
+      ..noDevice = noDevice
+      ..recoveringSession = recoveringSession;
     await tester.binding.setSurfaceSize(
       narrow ? const Size(390, 844) : const Size(1280, 900),
     );
@@ -89,6 +101,27 @@ void main() {
     await tester.pumpAndSettle();
     return store;
   }
+
+  testWidgets(
+    'an admin can release a paused bin only after confirming the physical door check',
+    (tester) async {
+      final store = await open(tester, recoveringSession: 'timed-out-session');
+      expect(find.text('Continue'), findsNothing);
+      await tester.tap(find.text('Record door inspection'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Check the bin in person.'), findsOneWidget);
+      expect(store.inspections, isEmpty);
+      await tester.tap(find.text('Cancel').hitTestable());
+      await tester.pumpAndSettle();
+      expect(store.inspections, isEmpty);
+      await tester.tap(find.text('Record door inspection'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm inspection'));
+      await tester.pumpAndSettle();
+      expect(store.inspections, [('ABC', 'timed-out-session')]);
+      expect(find.text('Record door inspection'), findsNothing);
+    },
+  );
 
   testWidgets(
     'admin selects and reviews destination before assigning, with narrow layout',

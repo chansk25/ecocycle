@@ -99,7 +99,7 @@ class _AdminShellState extends State<AdminShell> {
     AdminNavData('Marketplace', AppIcons.store),
     AdminNavData('Orders & Payments', AppIcons.receipt),
     AdminNavData('Smart Bins', AppIcons.trash),
-    AdminNavData('Disposals', AppIcons.chip),
+    AdminNavData('Disposal records', AppIcons.chip),
     AdminNavData('Rewards', AppIcons.gift),
     AdminNavData('Users & Roles', AppIcons.userCheck),
     AdminNavData('Reports & Audit', AppIcons.chart),

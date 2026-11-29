@@ -14,6 +14,7 @@ class SmartBinDisposalController extends ChangeNotifier {
   final DateTime Function() _clock;
   final Stopwatch _elapsed = Stopwatch();
   final ValueNotifier<int> countdown = ValueNotifier(0);
+  final ValueNotifier<int?> depositCountdown = ValueNotifier(null);
   String? _lastSessionLabel;
   bool _lastWaitingForBin = false;
   bool _refreshing = false, _refreshAgain = false;
@@ -35,11 +36,18 @@ class SmartBinDisposalController extends ChangeNotifier {
   DisposalStationState? _completion;
   DisposalStationState? get completion => _completion;
   String? _visitSessionId, _dismissedSessionId;
+  String? _rejectedScanSessionId;
+  bool _checkingRejectedScan = false;
   String? _endedBinCode;
   String? selectedBinId, readError, _actionError;
-  String? _requestedBinId, binSelectionNotice;
   String? get actionError => _actionError;
   String? get error => _actionError ?? readError;
+  bool _refreshingQr = false;
+  bool get refreshingQr => _refreshingQr;
+  bool get rejectedQrScanned =>
+      _rejectedScanSessionId != null &&
+      _rejectedScanSessionId == currentSession?.qrSessionId &&
+      _isRejectedQr(currentSession);
   bool loading = false, busy = false, hasMore = false;
 
   DateTime get now {
@@ -67,6 +75,19 @@ class SmartBinDisposalController extends ChangeNotifier {
       currentSession?.sessionStatus == 'used' &&
       currentSession?.closedAt == null &&
       (currentSession?.evidenceDeadline?.isAfter(now) ?? false);
+
+  int? get depositSeconds {
+    final session = currentSession;
+    final verified = session?.verifiedAt;
+    final deadline = session?.evidenceDeadline;
+    if (verified == null || deadline == null || session!.closedAt != null) {
+      return null;
+    }
+    final standard = verified.add(const Duration(minutes: 5));
+    final end = deadline.isBefore(standard) ? deadline : standard;
+    final milliseconds = end.difference(now).inMilliseconds;
+    return milliseconds <= 0 ? 0 : (milliseconds / 1000).ceil();
+  }
 
   bool get needsTrayRecovery => recoveries.any(
     (r) => selectedBinId == null
@@ -133,15 +154,16 @@ class SmartBinDisposalController extends ChangeNotifier {
       session = _currentSession = null;
       _completion = null;
       _visitSessionId = _dismissedSessionId = null;
+      _rejectedScanSessionId = null;
       _endedBinCode = null;
       records = [];
       recoveries = [];
       bins = [];
       selectedBinId = null;
-      _requestedBinId = binSelectionNotice = null;
       _limit = 30;
       hasMore = false;
       loading = busy = _refreshing = _refreshAgain = false;
+      _refreshingQr = false;
       _actionError = null;
       readError = owner == null
           ? 'Please sign in to use Smart Bin disposal.'
@@ -155,15 +177,65 @@ class SmartBinDisposalController extends ChangeNotifier {
         _payload = null;
       }
       countdown.value = remainingSeconds;
+      final depositEnded = depositCountdown.value != 0 && depositSeconds == 0;
+      depositCountdown.value = depositSeconds;
       if (currentSession?.labelAt(now) != _lastSessionLabel ||
-          waitingForBinAfterEnd != _lastWaitingForBin) {
+          waitingForBinAfterEnd != _lastWaitingForBin ||
+          depositEnded) {
         _publish();
       }
       // Recovery for missed Realtime events and bin monitoring. This is a
       // data read, not a user-visible reload or a new QR session.
       if (++_ticks % 10 == 0) unawaited(refresh(background: true));
+      if (_ticks % 2 == 0) unawaited(_checkRejectedQrScan());
     });
     setActive(active);
+  }
+
+  bool _isRejectedQr(DisposalQrSession? session) =>
+      session != null &&
+      !session.isDemo &&
+      (session.sessionStatus == 'expired' ||
+          (session.sessionStatus == 'active' && !session.usableAt(now)) ||
+          (session.sessionStatus == 'failed' &&
+              session.failureReason == 'cancelled'));
+
+  Future<void> _checkRejectedQrScan({bool immediately = false}) async {
+    final candidate = currentSession;
+    final owner = store.userId;
+    if (!stationActive ||
+        owner == null ||
+        _checkingRejectedScan ||
+        rejectedQrScanned ||
+        candidate == null ||
+        !_isRejectedQr(candidate)) {
+      return;
+    }
+    // Check promptly after closure, then use the regular refresh cadence.
+    final closedAt = candidate.closedAt ?? candidate.expiredAt;
+    if (!immediately &&
+        _ticks % 10 != 0 &&
+        now.difference(closedAt) >= const Duration(minutes: 2)) {
+      return;
+    }
+    _checkingRejectedScan = true;
+    try {
+      final scanned = await store
+          .rejectedQrScanned(candidate.qrSessionId)
+          .timeout(const Duration(seconds: 6));
+      if (scanned &&
+          !_disposed &&
+          stationActive &&
+          owner == store.userId &&
+          currentSession?.qrSessionId == candidate.qrSessionId) {
+        _rejectedScanSessionId = candidate.qrSessionId;
+        _publish();
+      }
+    } catch (_) {
+      // Scan feedback is optional. The QR status still comes from the session row.
+    } finally {
+      _checkingRejectedScan = false;
+    }
   }
 
   void setActive(bool active) {
@@ -175,6 +247,7 @@ class SmartBinDisposalController extends ChangeNotifier {
       if (_completion != null ||
           (!busy &&
               currentSession != null &&
+              !_isRejectedQr(currentSession) &&
               !_canResume(currentSession, currentDisposal))) {
         _clearAttempt(dismiss: true);
       }
@@ -196,47 +269,13 @@ class SmartBinDisposalController extends ChangeNotifier {
         operationOpen) {
       return;
     }
-    _selectAvailableBin(id);
-    _publish();
-  }
-
-  void _selectAvailableBin(String? id) {
     if (currentSession != null &&
         !_canResume(currentSession, currentDisposal)) {
       _clearAttempt(dismiss: true);
     }
     if (selectedBinId != id) _actionError = null;
     selectedBinId = id;
-    binSelectionNotice = null;
-  }
-
-  /// A navigation request selects only after the authenticated snapshot is read.
-  /// It never creates a QR or replaces an ongoing disposal authorization.
-  void requestBin(String? id) {
-    if (_disposed || id == null) return;
-    _requestedBinId = id;
-    if (_resolveRequestedBin()) _publish();
-  }
-
-  bool _resolveRequestedBin() {
-    final id = _requestedBinId;
-    if (id == null || !_active || loading || _refreshing || busy) return false;
-    _requestedBinId = null;
-    binSelectionNotice = null;
-    if (store.userId == null) return true;
-    if (currentSession?.usableAt(now) == true || operationOpen) {
-      if (currentSession!.binCode != id) {
-        binSelectionNotice =
-            'You already have a disposal session at another bin. Finish or cancel that session before selecting a different bin.';
-      }
-    } else if (bins.any((bin) => bin.binCode == id)) {
-      _selectAvailableBin(id);
-      _actionError = null;
-    } else {
-      binSelectionNotice =
-          'This bin could not be selected. Reload the bin list or choose another bin.';
-    }
-    return true;
+    _publish();
   }
 
   bool _valid(int version, String? owner) =>
@@ -253,7 +292,6 @@ class SmartBinDisposalController extends ChangeNotifier {
     _payload = null;
     selectedBinId = null;
     _actionError = null;
-    binSelectionNotice = null;
   }
 
   void disposeAnotherItem() {
@@ -268,7 +306,14 @@ class SmartBinDisposalController extends ChangeNotifier {
         currentSession?.qrSessionId != sessionId) {
       return;
     }
-    if (state.stage == StationStage.intakeEnded ||
+    final closedTimeout =
+        state.stage == StationStage.expired &&
+        currentSession?.closedAt != null &&
+        !recoveries.any((recovery) => recovery.sessionId == sessionId);
+    if (closedTimeout ||
+        state.stage == StationStage.intakeEnded ||
+        state.stage == StationStage.trayAttemptEnded ||
+        state.stage == StationStage.mouseRejected ||
         state.pendingReason == 'tray_result_missing' ||
         state.stage == StationStage.reviewPending ||
         state.creditedBasis == 'admin_review' ||
@@ -293,14 +338,16 @@ class SmartBinDisposalController extends ChangeNotifier {
 
   bool _canResume(DisposalQrSession? candidate, SmartBinDisposal? record) {
     if (candidate == null) return false;
+    if (recoveries.any((r) => r.sessionId == candidate.qrSessionId)) {
+      return true;
+    }
     if (record != null) {
       return record.disposalStatus == 'pending' && !record.submittedForReview;
     }
     return candidate.usableAt(now) ||
         (candidate.sessionStatus == 'used' &&
             candidate.closedAt == null &&
-            (candidate.evidenceDeadline?.isAfter(now) ?? false)) ||
-        recoveries.any((r) => r.sessionId == candidate.qrSessionId);
+            (candidate.evidenceDeadline?.isAfter(now) ?? false));
   }
 
   void _presentSession(DisposalSnapshot snapshot, SmartBinDisposal? record) {
@@ -310,12 +357,20 @@ class SmartBinDisposalController extends ChangeNotifier {
         ? candidate?.binCode
         : null;
     final canResume = _canResume(candidate, record);
+    final finishedFailure =
+        candidate?.closedAt != null &&
+        record?.disposalStatus == 'rejected' &&
+        !canResume;
+    final showRejectedQr =
+        _isRejectedQr(candidate) &&
+        (selectedBinId == null || selectedBinId == candidate?.binCode);
     if (candidate != null &&
         (id == _dismissedSessionId ||
+            finishedFailure ||
             candidate.failureReason == 'intake_ended' ||
             candidate.failureReason == 'tray_result_review' ||
             record?.submittedForReview == true ||
-            (!canResume && _visitSessionId != id))) {
+            (!canResume && _visitSessionId != id && !showRejectedQr))) {
       // Preserve a new bin/item draft across background refreshes of history.
       if (currentSession?.qrSessionId == id) _clearAttempt();
       _currentSession = null;
@@ -383,9 +438,6 @@ class SmartBinDisposalController extends ChangeNotifier {
             bins.any((bin) => bin.binCode == currentSession!.binCode)
             ? currentSession!.binCode
             : null;
-      } else if (currentSession?.failureReason == 'tray_not_received_ended' &&
-          bins.any((b) => b.binCode == currentSession!.binCode)) {
-        selectedBinId ??= currentSession!.binCode;
       }
       readError = null;
       _trusted = true;
@@ -413,8 +465,8 @@ class SmartBinDisposalController extends ChangeNotifier {
     } finally {
       if (_valid(version, owner)) {
         loading = _refreshing = false;
-        _resolveRequestedBin();
         if (!background || !listEquals(previous, _viewData())) _publish();
+        unawaited(_checkRejectedQrScan(immediately: true));
         if (_refreshAgain) {
           _refreshAgain = false;
           unawaited(refresh(background: true));
@@ -425,6 +477,8 @@ class SmartBinDisposalController extends ChangeNotifier {
 
   Future<void> create() async {
     if (!canCreate) return;
+    final previousSession = currentSession;
+    final previousPayload = qrPayload;
     _qrExpiry?.cancel();
     final version = ++_version;
     final owner = store.userId;
@@ -432,17 +486,20 @@ class SmartBinDisposalController extends ChangeNotifier {
     // restore the previous session or discard the freshly issued secret.
     _refreshing = _refreshAgain = false;
     final requestTime = Stopwatch()..start();
+    _refreshingQr = renewingQr;
     busy = true;
     _payload = null;
     _trusted = false;
     _actionError = null;
     _publish();
+    var recheckPreviousQr = false;
     try {
       final issued = await store
           .create(selectedBinId!)
           .timeout(const Duration(seconds: 15));
       if (!_valid(version, owner)) return;
       session = _currentSession = issued.session;
+      _rejectedScanSessionId = null;
       _visitSessionId = _active ? issued.session.qrSessionId : null;
       _dismissedSessionId = null;
       _completion = null;
@@ -453,25 +510,41 @@ class SmartBinDisposalController extends ChangeNotifier {
       _elapsed
         ..reset()
         ..start();
-      _payload = issued.payload;
-      _trusted = true;
-      // Remove the inline and full-screen code at the server deadline,
-      // even between periodic ticks or while a status read is outstanding.
-      _qrExpiry = Timer(issued.session.expiredAt.difference(now), () {
-        if (_payload == null) return;
-        _payload = null;
-        _publish();
-      });
+      _setQrPayload(issued.payload, issued.session.expiredAt);
     } catch (failure) {
       if (!_valid(version, owner)) return;
       _actionError = disposalErrorMessage(failure);
+      // The rate-limit rejection happens before any existing QR is replaced.
+      // A network failure can have an unknown outcome, so it cannot restore it.
+      if (isDisposalQrRateLimit(failure) &&
+          _active &&
+          previousPayload != null &&
+          previousSession != null &&
+          currentSession?.qrSessionId == previousSession.qrSessionId &&
+          previousSession.usableAt(now)) {
+        _setQrPayload(previousPayload, previousSession.expiredAt);
+        _actionError = 'Refresh limit reached. No new QR code was issued.';
+        recheckPreviousQr = true;
+      }
     } finally {
       if (_valid(version, owner)) {
+        _refreshingQr = false;
         busy = false;
-        _resolveRequestedBin();
         _publish();
+        if (recheckPreviousQr) unawaited(refresh(background: true));
       }
     }
+  }
+
+  void _setQrPayload(String payload, DateTime expiresAt) {
+    _payload = payload;
+    _trusted = true;
+    // Expire the code even between periodic ticks or during a status read.
+    _qrExpiry = Timer(expiresAt.difference(now), () {
+      if (_payload == null) return;
+      _payload = null;
+      _publish();
+    });
   }
 
   Future<void> cancel() async {
@@ -498,7 +571,6 @@ class SmartBinDisposalController extends ChangeNotifier {
     } finally {
       if (_valid(version, owner)) {
         busy = false;
-        _resolveRequestedBin();
         _publish();
       }
     }
@@ -512,6 +584,7 @@ class SmartBinDisposalController extends ChangeNotifier {
 
   void _publish() {
     countdown.value = remainingSeconds;
+    depositCountdown.value = depositSeconds;
     _lastSessionLabel = currentSession?.labelAt(now);
     _lastWaitingForBin = waitingForBinAfterEnd;
     notifyListeners();
@@ -531,7 +604,6 @@ class SmartBinDisposalController extends ChangeNotifier {
   // poll should not rebuild AppPage, repaint its QR or disturb scroll position.
   List<Object?> _viewData() => [
     selectedBinId,
-    binSelectionNotice,
     error,
     readError,
     hasMore,
@@ -577,7 +649,7 @@ class SmartBinDisposalController extends ChangeNotifier {
         r.qrSessionId,
         r.itemType,
         r.disposalStatus,
-        r.submittedForReview,
+        r.failureReason,
         r.disposedAt,
         r.recordedByDeviceId,
         r.deviceEventId,
@@ -598,6 +670,7 @@ class SmartBinDisposalController extends ChangeNotifier {
     _changes?.cancel();
     _elapsed.stop();
     countdown.dispose();
+    depositCountdown.dispose();
     super.dispose();
   }
 }

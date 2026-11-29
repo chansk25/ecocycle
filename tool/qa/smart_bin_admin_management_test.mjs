@@ -639,5 +639,333 @@ try {
   await stationScenarios({db,q,scalar,rpc,actor,rejects,test,root,customer,collector,bin});
   await deleteDependencyScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector,bin,newBin});
   await deviceAssignmentScenarios({db,q,scalar,rpc,actor,rejects,test,root,admin,customer,collector,bin,newBin});
+  await actor();
+  await db.exec(await readFile(new URL('supabase/smart_bin_disposal_timeout_20261126.sql',root),'utf8'));
+  await db.exec(await readFile(new URL('supabase/smart_bin_finish_disposal_grace_20261127.sql',root),'utf8'));
+  await db.exec(await readFile(new URL('supabase/smart_bin_customer_ended_history_20261128.sql',root),'utf8'));
+  await db.exec(await readFile(new URL('supabase/smart_bin_empty_tray_result_20261128.sql',root),'utf8'));
+  await db.exec(await readFile(new URL('supabase/smart_bin_unverified_item_result_20261128.sql',root),'utf8'));
+  await db.exec(await readFile(new URL('supabase/smart_bin_cancelled_qr_feedback_20261128.sql',root),'utf8'));
+  await db.exec(await readFile(new URL('supabase/smart_bin_expired_qr_feedback_20261128.sql',root),'utf8'));
+  await db.exec(await readFile(new URL('supabase/smart_bin_timeout_on_read_20261128.sql',root),'utf8'));
+  for (const [scenario, reason, firstCode] of [
+    ['cancelled', 'cancelled', 'session_unavailable'],
+    ['already expired', 'expired', 'session_unavailable'],
+    ['expired on scan', 'expired', 'expired'],
+  ]) await test(`a QR ${scenario} reports the rejection only to its owner`, async () => {
+    await q('insert into smart_bin_private.intake_bin values($1) on conflict do nothing', [bin]);
+    await actor(null, 'service_role');
+    const station = await rpc('provision_smart_bin_device', {p_bin_code:bin, p_label:'Rejected QR fixture'});
+    const auth = {p_device_id:station.device_id, p_device_secret:station.device_secret};
+    await rpc('smart_bin_device_telemetry', {...auth, p_sequence:1,
+      p_fill_level:10, p_sampled_at:new Date().toISOString()});
+    await actor(customer);
+    const qr = await rpc('create_smart_bin_qr_session', {p_bin_code:bin, p_declared_category:null});
+    const ref = {p_qr_session_id:qr.qr_session_id};
+    const feedback = () => rpc('my_smart_bin_rejected_qr_scanned', ref);
+    if (reason === 'cancelled') {
+      await rpc('cancel_smart_bin_qr_session', ref);
+    } else {
+      await actor();
+      await q(`update public.qr_code_session
+        set created_at=clock_timestamp()-interval '3 minutes', expired_at=clock_timestamp()-interval '1 minute'
+        where qr_session_id=$1`, [qr.qr_session_id]);
+      if (scenario === 'already expired') {
+        await q(`update public.qr_code_session
+          set session_status='expired', failure_reason='expired', closed_at=expired_at
+          where qr_session_id=$1`, [qr.qr_session_id]);
+      }
+      await actor(customer);
+    }
+    assert.equal(await feedback(), false);
+
+    const scan = async token => {
+      await actor(null, 'service_role');
+      return rpc('verify_smart_bin_intake_qr', {...auth, ...ref,
+        p_token:token, p_request_id:randomUUID()});
+    };
+    assert.equal((await scan('0'.repeat(64))).code, 'invalid_qr');
+    await actor(customer);
+    assert.equal(await feedback(), false);
+    const secret = qr.qr_payload.split(':').at(-1);
+    assert.equal((await scan(secret)).code, firstCode);
+    assert.equal((await scan(secret)).code, 'session_unavailable');
+    await actor(customer);
+    assert.equal(await feedback(), true);
+    assert.equal(await rpc('my_cancelled_smart_bin_qr_scanned', ref), reason === 'cancelled');
+    await actor(collector);
+    assert.equal(await feedback(), false);
+    await actor(null, 'anon');
+    await rejects(feedback, /permission denied/);
+    await actor();
+    assert.equal(await scalar(`select count(*)::int from smart_bin_private.event
+      where qr_session_id=$1 and event_type=$2`, [qr.qr_session_id, `qr.${reason}_scan`]), 1);
+    assert.equal(await scalar('select count(*)::int from smart_bin_private.station_command where qr_session_id=$1', [qr.qr_session_id]), 0);
+    assert.equal(await scalar('select count(*)::int from public.disposal_record where qr_session_id=$1', [qr.qr_session_id]), 0);
+  });
+  const timeoutModel=JSON.parse(await readFile(new URL('tool/smart_bin_station/item_model/metadata.json',root),'utf8'));
+  async function timeoutSession() {
+    await actor();
+    await q('insert into smart_bin_private.intake_bin values($1) on conflict do nothing',[bin]);
+    const device=async(name,args={})=>{
+      await actor(null,'service_role');
+      return rpc(name,args);
+    };
+    const provisioned=await device('provision_smart_bin_device',{p_bin_code:bin,p_label:'Timeout fixture'});
+    const auth={p_device_id:provisioned.device_id,p_device_secret:provisioned.device_secret};
+    await device('smart_bin_device_telemetry',{...auth,p_sequence:1,p_fill_level:10,p_sampled_at:new Date().toISOString()});
+    await actor(customer);
+    const qr=await rpc('create_smart_bin_qr_session',{p_bin_code:bin,p_declared_category:null});
+    const ref={p_qr_session_id:qr.qr_session_id};
+    const owner=async(name,args={})=>{
+      await actor(customer);
+      const flags=name==='smart_bin_station_state'?{p_include_photo:true,p_include_timeout:true}:{};
+      return rpc(name,{...ref,...flags,...args});
+    };
+    const result=(command,fields={})=>device('smart_bin_station_result',{...auth,...ref,
+      p_command_id:command,p_success:true,...fields});
+    const claim=()=>device('smart_bin_station_claim',{...auth,...ref});
+    const recovery=()=>device('smart_bin_intake_recovery_claim',auth);
+    const request=(kind,id=randomUUID(),capture=null)=>owner('smart_bin_station_request',{
+      p_kind:kind,p_request_id:id,p_capture_id:capture});
+    const moveDeadline=async(seconds)=>{
+      await actor();
+      await q(`update public.qr_code_session set created_at=clock_timestamp()-interval '6 minutes',
+        expired_at=clock_timestamp()-interval '4 minutes',
+        verified_at=clock_timestamp()-interval '5 minutes'+$2::int*interval '1 second',
+        evidence_deadline=clock_timestamp()+$2::int*interval '1 second' where qr_session_id=$1`,
+      [qr.qr_session_id,seconds]);
+    };
+    assert.equal((await device('verify_smart_bin_intake_qr',{...auth,...ref,p_token:qr.qr_payload.split(':').at(-1),
+      p_request_id:randomUUID()})).code,'verified');
+    assert.equal((await result((await claim()).command.id)).ok,true);
+    return {qr,ref,request,claim,recovery,result,moveDeadline,owner};
+  }
+  await test('a customer-ended attempt records one unsuccessful disposal after the close succeeds',async()=>{
+    const s=await timeoutSession();
+    await s.moveDeadline(50);
+    const photo=Buffer.from([255,216,255,225,1,2,255,217]).toString('base64');
+    for(const label of ['empty_tray','unverified_item']) {
+      const capture=randomUUID();
+      await s.request('capture',capture);
+      assert.equal((await s.claim()).command.id,capture);
+      const recognition={label,confidence:0,model_version:timeoutModel.version};
+      assert.equal((await s.result(capture,{p_photo_base64:photo,
+        p_recognition:JSON.stringify({...recognition,confidence:.8})})).code,'invalid_recognition');
+      assert.equal((await s.result(capture,{p_photo_base64:photo,p_recognition:JSON.stringify(recognition)})).ok,true);
+      const scan=await s.owner('smart_bin_station_state');
+      assert.equal(scan.stage,'item_uncertain');
+      assert.equal(scan.detected_item,label);
+      assert.equal((await s.request('open_tray',randomUUID(),capture)).code,'invalid_stage');
+      const reopen=randomUUID();
+      await s.request('open_intake',reopen);
+      assert.equal((await s.claim()).command.id,reopen);
+      assert.equal((await s.result(reopen)).ok,true);
+      assert.equal((await s.owner('smart_bin_station_state')).detected_item,null);
+    }
+    const failedClose=randomUUID();
+    await s.request('end_intake',failedClose);
+    assert.equal((await s.claim()).command.id,failedClose);
+    assert.equal((await s.result(failedClose,{p_success:false})).ok,true);
+    await actor();
+    assert.equal(await scalar('select count(*)::int from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),0);
+    const close=randomUUID();
+    await s.request('end_intake',close);
+    assert.equal((await s.claim()).command.id,close);
+    assert.equal((await s.result(close)).ok,true);
+    assert.equal((await s.result(close)).replayed,true);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'intake_ended');
+    await actor();
+    assert.deepEqual(await q(`select d.disposal_status,d.item_type,s.failure_reason,
+      smart_bin_private.timeout_receipt(s) as timeout from public.disposal_record d
+      join public.qr_code_session s using(qr_session_id) where d.qr_session_id=$1`,[s.qr.qr_session_id]),
+      [{disposal_status:'rejected',item_type:'unclassified',failure_reason:'intake_ended',timeout:false}]);
+    assert.equal(await scalar('select count(*)::int from public.reward_transaction t join public.disposal_record d on t.source_id=d.disposal_id where d.qr_session_id=$1',[s.qr.qr_session_id]),0);
+  });
+  async function closeDuringFinishingWindow(requestAfterCountdown) {
+    const s=await timeoutSession();
+    await s.moveDeadline(30);
+    const capture=randomUUID();
+    await s.request('capture',capture);
+    assert.equal((await s.claim()).command.id,capture);
+    assert.equal((await s.result(capture,{p_success:false})).ok,true);
+    const reopen=randomUUID();
+    await s.request('open_intake',reopen);
+    assert.equal((await s.claim()).command.id,reopen);
+    assert.equal((await s.result(reopen)).ok,true);
+    if (requestAfterCountdown) {
+      await actor();
+      await q("update public.qr_code_session set verified_at=clock_timestamp()-interval '5 minutes 1 second' where qr_session_id=$1",[s.qr.qr_session_id]);
+    }
+    const close=randomUUID();
+    await s.request('end_intake',close);
+    assert.equal((await s.claim()).command.id,close);
+    if (!requestAfterCountdown) {
+      await actor();
+      // The acknowledgement is late, but the user requested the close in time.
+      await q(`update public.qr_code_session s
+        set verified_at=c.created_at-interval '5 minutes'+interval '1 microsecond'
+        from smart_bin_private.station_command c where s.qr_session_id=$1 and c.command_id=$2`,
+      [s.qr.qr_session_id,close]);
+    }
+    assert.equal((await s.result(close)).ok,true);
+    assert.equal((await s.result(close)).replayed,true);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'intake_ended');
+    await actor();
+    return s.qr.qr_session_id;
+  }
+  const reasonFix=await readFile(new URL('supabase/smart_bin_timeout_close_reason_20261129.sql',root),'utf8');
+  const reasonFor=id=>scalar('select failure_reason from public.qr_code_session where qr_session_id=$1',[id]);
+  async function checkCloseHistory(id,reason) {
+    assert.equal(await reasonFor(id),reason);
+    assert.deepEqual(await q('select disposal_status from public.disposal_record where qr_session_id=$1',[id]),
+      [{disposal_status:'rejected'}]);
+    assert.equal(await scalar('select count(*)::int from public.reward_transaction t join public.disposal_record d on t.source_id=d.disposal_id where d.qr_session_id=$1',[id]),0);
+    assert.equal(await scalar("select count(*)::int from public.notification where event_key='sb_deposit_missing'"),0);
+  }
+  await test('existing grace-window closes are corrected without creating another receipt or notice',async()=>{
+    const id=await closeDuringFinishingWindow(true);
+    assert.equal(await reasonFor(id),'intake_ended');
+    await db.exec(reasonFix.replace(/^begin;$/m,'').replace(/\ncommit;\s*$/,''));
+    await checkCloseHistory(id,'no_disposal_event');
+  });
+  await db.exec(reasonFix);
+  await test('a close requested during finishing grace is recorded as a timeout',async()=>{
+    const id=await closeDuringFinishingWindow(true);
+    await checkCloseHistory(id,'no_disposal_event');
+  });
+  await test('a close requested before the countdown ends remains a cancellation with a late acknowledgement',async()=>{
+    const id=await closeDuringFinishingWindow(false);
+    await checkCloseHistory(id,'intake_ended');
+  });
+  await test('timeout records one failed attempt, blocks use, and only sends a confirmed recovery close',async()=>{
+    const s=await timeoutSession();
+    await s.moveDeadline(-1);
+    await actor(customer);
+    await rejects(()=>rpc('create_smart_bin_qr_session',{p_bin_code:bin,p_declared_category:null}),/timed-out disposal/);
+    await actor(collector);
+    assert.equal((await rpc('smart_bin_station_state',{
+      ...s.ref,p_include_photo:false,p_include_timeout:true,
+    })).code,'session_unavailable');
+    await actor();
+    assert.equal(await scalar('select closed_at from public.qr_code_session where qr_session_id=$1',[s.qr.qr_session_id]),null);
+    assert.equal((await s.owner('smart_bin_station_state',{p_include_photo:false})).stage,'timeout_end');
+    await actor();
+    await rpc('expire_smart_bin_sessions',{});
+    await rpc('expire_smart_bin_sessions',{});
+    assert.deepEqual(await q('select disposal_status,item_type from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),
+      [{disposal_status:'rejected',item_type:'unclassified'}]);
+    assert.equal(await scalar("select count(*)::int from public.notification where event_key='sb_intake_timeout'"),1);
+    assert.equal((await s.recovery()).command,null);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'timeout_end');
+    assert.equal((await rpc('smart_bin_station_state',s.ref)).stage,'expired');
+    assert.deepEqual(await rpc('my_smart_bin_tray_recoveries',{}),[]);
+    assert.equal((await rpc('my_smart_bin_tray_recoveries',{p_include_timeout:true}))[0].stage,'timeout_end');
+    assert.equal((await s.request('capture')).code,'invalid_stage');
+    await actor(customer);
+    await rejects(()=>rpc('create_smart_bin_qr_session',{p_bin_code:bin,p_declared_category:null}),/timed-out disposal/);
+    const close=randomUUID();
+    assert.equal((await s.request('end_intake',close)).stage,'timeout_closing');
+    assert.equal((await s.recovery()).command.id,close);
+    assert.equal((await s.recovery()).command,null);
+    assert.equal((await s.result(close)).ok,true);
+    assert.equal((await s.result(close)).replayed,true);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'intake_ended');
+    await actor();
+    assert.equal(await scalar('select count(*)::int from public.reward_transaction t join public.disposal_record d on t.source_id=d.disposal_id where d.qr_session_id=$1',[s.qr.qr_session_id]),0);
+    await actor(customer);
+    assert.ok((await rpc('create_smart_bin_qr_session',{p_bin_code:bin,p_declared_category:null})).qr_session_id);
+  });
+  await test('a claimed scan can finish during grace, and a failed scan allows retrieval before closing',async()=>{
+    const s=await timeoutSession();
+    await s.moveDeadline(10);
+    const capture=randomUUID();
+    assert.equal((await s.request('capture',capture)).stage,'capture_requested');
+    const claimed=await s.claim();
+    assert.ok(Date.parse(claimed.command.expires_at)>Date.now()+20000);
+    await actor();
+    await q("update public.qr_code_session set verified_at=clock_timestamp()-interval '5 minutes 1 second' where qr_session_id=$1",[s.qr.qr_session_id]);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'capturing');
+    assert.equal((await s.request('capture')).code,'session_closed');
+    assert.equal((await s.result(capture,{p_success:false})).ok,true);
+    await s.moveDeadline(-1);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'timeout_retrieve');
+    assert.equal((await s.request('end_intake')).code,'invalid_stage');
+    const open=randomUUID();
+    assert.equal((await s.request('open_intake',open)).stage,'timeout_opening');
+    assert.equal((await s.recovery()).command.id,open);
+    assert.equal((await s.result(open)).ok,true);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'timeout_end');
+  });
+  await test('a scan started earlier than 45 seconds can still be deposited during grace',async()=>{
+    const s=await timeoutSession();
+    await s.moveDeadline(50);
+    const capture=randomUUID();
+    await s.request('capture',capture);
+    assert.equal((await s.claim()).command.id,capture);
+    await actor();
+    await q("update public.qr_code_session set verified_at=clock_timestamp()-interval '5 minutes 1 second' where qr_session_id=$1",[s.qr.qr_session_id]);
+    const photo=Buffer.from([255,216,255,225,1,2,255,217]).toString('base64');
+    const recognition=JSON.stringify({label:'phone_charger',confidence:1,model_version:timeoutModel.version});
+    assert.equal((await s.result(capture,{p_photo_base64:photo,p_recognition:recognition})).ok,true);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'item_matched');
+    const tray=randomUUID();
+    assert.equal((await s.request('open_tray',tray,capture)).stage,'tray_requested');
+    assert.equal((await s.claim()).command.id,tray);
+    assert.equal((await s.result(tray)).ok,true);
+    await actor();
+    assert.equal(await scalar('select disposal_status from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),'accepted');
+  });
+  await test('an unrecognized item can be retrieved during grace and cannot be rescanned or deposited',async()=>{
+    const s=await timeoutSession();
+    await s.moveDeadline(50);
+    const capture=randomUUID();
+    await s.request('capture',capture);
+    assert.equal((await s.claim()).command.id,capture);
+    await actor();
+    await q("update public.qr_code_session set verified_at=clock_timestamp()-interval '5 minutes 1 second' where qr_session_id=$1",[s.qr.qr_session_id]);
+    const photo=Buffer.from([255,216,255,225,1,2,255,217]).toString('base64');
+    const recognition=JSON.stringify({label:'unknown',confidence:0.6,model_version:timeoutModel.version});
+    assert.equal((await s.result(capture,{p_photo_base64:photo,p_recognition:recognition})).ok,true);
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'item_uncertain');
+    assert.equal((await s.request('capture')).code,'session_closed');
+    assert.equal((await s.request('open_tray',randomUUID(),capture)).code,'invalid_stage');
+    assert.equal((await s.request('open_intake')).stage,'intake_opening');
+  });
+  await test('an abandoned door stays blocked until a scoped admin inspection is recorded',async()=>{
+    const s=await timeoutSession();
+    await s.moveDeadline(-1);
+    await rpc('expire_smart_bin_sessions',{});
+    const args={...s.ref,p_bin_code:bin,p_door_checked:true};
+    await actor(customer);
+    await rejects(()=>rpc('admin_resolve_smart_bin_intake_timeout',args),/administrator/);
+    await actor(admin);
+    assert.equal((await rpc('admin_smart_bin_device',{p_bin_code:bin})).intake_recovery_session_id,s.qr.qr_session_id);
+    await rejects(()=>rpc('admin_resolve_smart_bin_intake_timeout',{...args,p_door_checked:false}),/door is closed/);
+    await rpc('admin_resolve_smart_bin_intake_timeout',args);
+    await rpc('admin_resolve_smart_bin_intake_timeout',args);
+    assert.equal((await rpc('admin_smart_bin_device',{p_bin_code:bin})).intake_recovery_session_id,null);
+    assert.equal((await s.recovery()).command,null);
+    await actor();
+    assert.equal(await scalar("select count(*)::int from public.audit_log where action='smart_bin.timeout_door_inspected'"),1);
+  });
+  await test('expiry preserves an unconfirmed physical deposit as pending review and awards no points',async()=>{
+    const s=await timeoutSession();
+    const capture=randomUUID();
+    await s.request('capture',capture);
+    await s.claim();
+    const photo=Buffer.from([255,216,255,225,1,2,255,217]).toString('base64');
+    const recognition=JSON.stringify({label:'phone_charger',confidence:1,model_version:timeoutModel.version});
+    assert.equal((await s.result(capture,{p_photo_base64:photo,p_recognition:recognition})).ok,true);
+    const tray=randomUUID();
+    await s.request('open_tray',tray,capture);
+    assert.equal((await s.claim()).command.id,tray);
+    await s.moveDeadline(-1);
+    await rpc('expire_smart_bin_sessions',{});
+    assert.equal(await scalar('select disposal_status from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),'pending');
+    assert.equal((await s.owner('smart_bin_station_state')).stage,'review_pending');
+    await actor();
+    assert.equal(await scalar('select count(*)::int from public.reward_transaction t join public.disposal_record d on t.source_id=d.disposal_id where d.qr_session_id=$1',[s.qr.qr_session_id]),0);
+  });
   console.log(`RESULT ${passed} passed; disposable local PostgreSQL only; concurrent connections not tested.`);
 }catch(error){console.error('FAIL',error.message);process.exitCode=1;}finally{await db.close();}

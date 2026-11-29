@@ -383,28 +383,14 @@ void main() {
       );
       store.events.add(null);
       await _settle(tester);
-      final viewRewards = find.descendant(
-        of: find.byType(DisposePage),
-        matching: find.text('View rewards'),
+      final result = find.byType(AlertDialog);
+      expect(
+        find.descendant(of: result, matching: find.text('Disposal successful')),
+        findsOneWidget,
       );
-      if (viewRewards.evaluate().isEmpty) {
-        await tester.scrollUntilVisible(
-          viewRewards,
-          180,
-          scrollable: find
-              .descendant(
-                of: find.byType(DisposePage),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-      }
-      await Scrollable.ensureVisible(
-        tester.element(viewRewards),
-        alignment: .5,
+      await tester.tap(
+        find.descendant(of: result, matching: find.text('View rewards')),
       );
-      await _settle(tester);
-      await tester.tap(viewRewards);
       await _settle(tester);
       expect(find.byType(RewardsPage), findsOneWidget);
 
@@ -659,7 +645,7 @@ void main() {
     },
   );
   testWidgets(
-    'bin Dispose shortcut activates the existing tab with a bin request',
+    'bin Dispose shortcut opens the existing tab with an empty bin selector',
     (tester) async {
       final disposalStore = disposal.MemoryDisposalStore(
         DateTime.now().toUtc(),
@@ -680,16 +666,10 @@ void main() {
       await _settle(tester);
       final page = tester.widget<DisposePage>(find.byType(DisposePage));
       expect(page.active, isTrue);
-      expect(page.requestedBinId, disposal.binCode);
-      expect(page.requestVersion, 1);
       final state = tester.state(find.byType(DisposePage));
       bins.onDispose!(disposal.binCode);
       await _settle(tester);
       expect(tester.state(find.byType(DisposePage)), same(state));
-      expect(
-        tester.widget<DisposePage>(find.byType(DisposePage)).requestedBinId,
-        disposal.binCode,
-      );
       expect(tester.takeException(), isNull);
       expect(
         tester
@@ -697,7 +677,7 @@ void main() {
               find.byType(DropdownButtonFormField<String>),
             )
             .initialValue,
-        disposal.binCode,
+        isNull,
       );
       expect(disposalStore.createCount, 0);
       await tester.pumpWidget(const SizedBox());

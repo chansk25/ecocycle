@@ -446,7 +446,8 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
             children: [
               Text(walletError!, style: TextStyle(color: context.colors.red)),
               const SizedBox(height: 12),
-              TextButton(
+              OutlinedButton(
+                style: ecoActionOutline(context),
                 onPressed: walletLoading
                     ? null
                     : () => loadWallets(page: failedWalletPage),
@@ -618,7 +619,8 @@ class _AdminRewardsPageState extends State<AdminRewardsPage> {
         ..._ruleCards('home_collection'),
       ],
       if (moreRules)
-        TextButton(
+        OutlinedButton(
+          style: ecoActionOutline(context),
           onPressed: loading ? null : () => load(nextRules: true),
           child: const Text('More rules'),
         ),
@@ -717,7 +719,7 @@ class _HistoryDialogState extends State<_HistoryDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
     constraints: const BoxConstraints.tightFor(width: 560),
     title: const Text('Wallet history'),
     content: SizedBox(
@@ -740,7 +742,8 @@ class _HistoryDialogState extends State<_HistoryDialog> {
               ),
             if (loading) const AppLoadingIndicator(),
             if (!changedAccount && (more || error != null))
-              TextButton(
+              OutlinedButton(
+                style: ecoActionOutline(context),
                 onPressed: loading ? null : load,
                 child: Text(error == null ? 'Load more' : 'Retry'),
               ),

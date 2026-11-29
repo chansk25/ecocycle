@@ -172,6 +172,14 @@ void main() {
     'mock GPS replaces the internal player and leaves the device source attached',
     (t) async {
       await open(t);
+      final demo = t.getRect(find.byKey(const ValueKey('bin-demo-navigation')));
+      final start = t.getRect(
+        find.byKey(const ValueKey('bin-start-navigation')),
+      );
+      expect(demo.right, closeTo(start.right, 1));
+      expect(demo.bottom, lessThanOrEqualTo(start.top));
+      expect(demo.width, lessThan(start.width / 2));
+      expect(demo.height, greaterThanOrEqualTo(48));
       await press(t);
       expect(launcher.calls.single, (
         navigationBin,

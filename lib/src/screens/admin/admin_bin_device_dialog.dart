@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../services/smart_bin_device_store.dart';
 import '../../services/smart_bin_admin_store.dart';
+import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_notice.dart';
+import '../../widgets/app_widgets.dart' show ecoActionOutline;
 
 String _connectionTime(DateTime value) {
   final t = value.toLocal();
@@ -124,6 +126,39 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
     }
   }
 
+  Future<void> inspectIntake() async {
+    final session = data?.intakeRecoverySessionId;
+    if (!allowed || busy || session == null) return;
+    final confirmed = await showEcoConfirmation(
+      context: context,
+      title: 'Return this bin to service?',
+      target: widget.name,
+      subtitle: widget.code,
+      message:
+          'Check the bin in person. Make sure the tray is empty and the deposit door is fully closed before confirming.',
+      confirmLabel: 'Confirm inspection',
+    );
+    if (confirmed != true ||
+        !mounted ||
+        !allowed ||
+        busy ||
+        data?.intakeRecoverySessionId != session) {
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.store.confirmIntakeInspection(widget.code, session);
+      if (mounted && allowed) await load();
+    } catch (e) {
+      if (mounted && allowed) setState(() => error = smartBinAdminError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   void dispose() {
     request++;
@@ -165,14 +200,24 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                  TextButton.icon(
+                  OutlinedButton.icon(
+                    style: ecoActionOutline(context),
                     onPressed: busy ? null : load,
                     icon: const Icon(Icons.refresh),
                     label: const Text('Reload device details'),
                   ),
                 ],
                 if (data != null && !busy) ...[
-                  if (data!.deviceId == null) ...[
+                  if (data!.intakeRecoverySessionId != null) ...[
+                    const Text(
+                      'Disposal paused until the deposit door is checked.',
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: inspectIntake,
+                      child: const Text('Record door inspection'),
+                    ),
+                  ] else if (data!.deviceId == null) ...[
                     const Text('No device is assigned to this bin.'),
                     const SizedBox(height: 8),
                     const Text(
@@ -211,7 +256,8 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
                       const Text(
                         'Disposal and collection history stay with their original bins. Intake-door support moves with this device. Demo reward and collection exceptions stay with their original bin.',
                       ),
-                      TextButton(
+                      OutlinedButton(
+                        style: ecoActionOutline(context),
                         onPressed: () => setState(() {
                           review = false;
                           stationStopped = false;
@@ -265,7 +311,8 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          TextButton(
+                          OutlinedButton(
+                            style: ecoActionOutline(context),
                             onPressed: offset == 0
                                 ? null
                                 : () {
@@ -274,7 +321,8 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
                                   },
                             child: const Text('Previous'),
                           ),
-                          TextButton(
+                          OutlinedButton(
+                            style: ecoActionOutline(context),
                             onPressed: !data!.hasMore
                                 ? null
                                 : () {
@@ -304,7 +352,9 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
               ? null
               : (value) => setState(() => stationStopped = value == true),
         ),
-      if (allowed && data?.deviceId != null)
+      if (allowed &&
+          data?.deviceId != null &&
+          data?.intakeRecoverySessionId == null)
         FilledButton(
           onPressed: busy || selected == null || (review && !stationStopped)
               ? null

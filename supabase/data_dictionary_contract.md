@@ -1,5 +1,84 @@
 # Project 1 section 4.2.2 data contract
 
+## Expired QR scan feedback · applied 28 November 2026
+
+The existing private event table records `qr.expired_scan` once per real QR
+after the station, bin and QR secret are verified and the expired code is refused.
+The owner can read a boolean for authenticated cancelled or expired scans. The
+existing cancelled-only endpoint remains available. No stored attributes are added.
+
+## Cancelled QR scan feedback · applied 28 November 2026
+
+The existing private event table records `qr.cancelled_scan` once per real QR
+after the bin and QR secret are verified and the cancelled session is refused.
+An authenticated customer can read a boolean for their own cancelled QR. This
+adds no stored attributes and exposes neither QR secrets nor device details.
+
+## Visible unverified item guidance · applied 28 November 2026
+
+The existing `station_command.recognition.label` and `detected_item` projection
+can carry `unverified_item` when the calibrated tray shows an item and item
+recognition does not verify a supported category. The existing uncertainty
+stage remains in use, with zero item-classification confidence for this
+guidance label. No database attributes, item categories, deposit permissions,
+disposal records or reward effects are added.
+
+## Empty tray guidance · applied 28 November 2026
+
+The existing pre-deposit `station_command.recognition.label` accepts
+`empty_tray` after a calibrated comparison. Its `confidence` value is zero
+because this comparison supplies no item-classification score. The station
+snapshot returns the value through its existing `detected_item` projection,
+and Flutter maps it to `trayEmpty`. The validated capture still uses the
+`item_uncertain` stage. There are no new database attributes, item categories,
+disposal records or reward effects for an empty scan.
+
+## Customer-ended disposal attempts · applied 28 November 2026
+
+A verified Smart Bin attempt ended by the customer before a deposit was
+claimed creates a rejected `disposal_record`. It uses the existing `bin_code`
+mapping for Project 1's `bin_id` and the existing QR closure reason for the
+history label. The originating `qr_session_id` also serves as the device-event
+key for idempotency. No stored attributes, recognition results or rewards are added.
+
+## Finish an intake disposal after the public countdown · applied 27 November 2026
+
+An intake scan claimed before the five-minute cutoff reserves the existing
+bounded finishing window even when it started earlier in the visit. The
+existing evidence deadline and station command fields still govern capture,
+deposit and retrieval. No stored attributes or reward rules are added.
+
+## Disposal timeout and customer outcomes · applied 27 November 2026
+
+The existing QR session, disposal record, AI recognition, and reward transaction
+attributes are retained. A verified timeout without a claimed deposit uses a
+rejected disposal record and the existing QR session closure reason. An unknown
+item remains unclassified. The timeout's idempotency key is the originating
+session ID in the existing device-event field. An unresolved claimed deposit
+uses the existing pending review and recognition evidence fields. None of these
+paths awards points. Door recovery uses existing station commands and the same
+authorized station. The admin's inspection uses the existing event and audit
+fields. Customer outcomes, the countdown and the admin's recovery session ID
+are display projections.
+No stored attributes are added.
+Live verification confirmed the expiry schedule, admin alert setting, and
+restricted device recovery function.
+
+`smart_bin_timeout_on_read_20261128.sql` lets an authenticated owner's station
+status check apply the existing expiry rules to that customer's session after
+its evidence deadline. Scheduled cleanup uses the same rules. Both paths use
+the existing closure, disposal, recognition and notification attributes.
+
+`smart_bin_timeout_close_reason_20261129.sql` uses the existing door command
+request time and acknowledgement to preserve `no_disposal_event` when the
+customer closes the door after the displayed countdown. A close requested
+before the countdown ends keeps the existing `intake_ended` reason. The targeted
+correction uses the same evidence for existing rejected receipts. All six QR
+session attributes and seven disposal record attributes from section 4.2.2
+retain their existing mappings. No entity or attribute is added.
+Applied on 29 November 2026. The live check confirmed five corrected reasons
+and no remaining cancellations among the matching receipts.
+
 ## Automatic Smart Bin item recognition · applied 25 November 2026
 
 `smart_bin_auto_item_detection_20261125.sql` keeps the QR session, disposal,

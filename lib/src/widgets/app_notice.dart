@@ -160,7 +160,7 @@ class EcoDialog extends StatelessWidget {
   }
 }
 
-enum NoticeKind { info, success, error }
+enum NoticeKind { info, success, warning, deadline, error }
 
 /// All transient messages use the same accessible dialog surface as confirmations.
 class AppNotice {
@@ -169,12 +169,14 @@ class AppNotice {
 
   static Future<void> show(
     BuildContext context,
-    String message, {
+    String? message, {
     String? title,
     NoticeKind kind = NoticeKind.info,
     String? actionLabel,
     VoidCallback? onAction,
     bool? centerMessage,
+    bool compact = false,
+    Widget? detail,
   }) async {
     if (!context.mounted) return;
     final navigator = Navigator.of(context, rootNavigator: true);
@@ -186,6 +188,8 @@ class AppNotice {
       actionLabel,
       onAction,
       centerMessage ?? kind != NoticeKind.info,
+      compact,
+      detail,
     );
     if (existing != null) {
       existing.value = data;
@@ -244,13 +248,17 @@ class _NoticeData {
     this.actionLabel,
     this.onAction,
     this.centerMessage,
+    this.compact,
+    this.detail,
   );
-  final String message;
+  final String? message;
   final String? title;
   final NoticeKind kind;
   final String? actionLabel;
   final VoidCallback? onAction;
   final bool centerMessage;
+  final bool compact;
+  final Widget? detail;
 }
 
 class _Notice extends StatelessWidget {
@@ -270,34 +278,90 @@ class _Notice extends StatelessWidget {
         context.colors.red,
         'Unable to complete',
       ),
+      NoticeKind.warning => (
+        Icons.schedule_outlined,
+        context.colors.amber,
+        'Reminder',
+      ),
+      NoticeKind.deadline => (
+        Icons.schedule_outlined,
+        context.colors.red,
+        'Time is up',
+      ),
       NoticeKind.info => (Icons.info_outline, context.colors.blue, 'EcoCycle'),
     };
-    return EcoDialog(
-      key: const Key('app-notice'),
-      scrollable: true,
-      icon: CircleAvatar(
-        radius: 28,
-        backgroundColor: color.withValues(alpha: .12),
-        child: Icon(icon, color: context.colors.tone(color), size: 30),
+    final badge = CircleAvatar(
+      radius: data.compact ? 16 : 28,
+      backgroundColor: switch (data.kind) {
+        NoticeKind.warning => context.colors.amberSoft,
+        NoticeKind.deadline => context.colors.redSoft,
+        _ => color.withValues(alpha: .12),
+      },
+      child: Icon(
+        icon,
+        color: context.colors.tone(color),
+        size: data.compact ? 20 : 30,
       ),
-      title: Text(data.title ?? title),
-      content: Semantics(
-        liveRegion: true,
-        child: Text(
-          data.message,
-          textAlign: data.centerMessage ? TextAlign.center : null,
-        ),
+    );
+    final heading = Text(data.title ?? title);
+    final message = switch (data.message) {
+      final body? => Text(
+        body,
+        textAlign: data.centerMessage ? TextAlign.center : null,
       ),
-      actions: [
-        if (data.onAction != null)
-          TextButton(
+      null => null,
+    };
+    final action = data.onAction;
+    final actionButton = action == null
+        ? null
+        : TextButton(
+            style: data.compact
+                ? TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    textStyle: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+                  )
+                : null,
             onPressed: () {
-              final action = data.onAction!;
               Navigator.of(context).pop();
               action();
             },
             child: Text(data.actionLabel ?? 'View'),
-          ),
+          );
+    return EcoDialog(
+      key: const Key('app-notice'),
+      scrollable: true,
+      constraints: data.compact ? const BoxConstraints(maxWidth: 400) : null,
+      icon: data.compact ? null : badge,
+      title: data.compact
+          ? Row(
+              children: [
+                badge,
+                const SizedBox(width: 10),
+                Flexible(child: heading),
+              ],
+            )
+          : heading,
+      content: Semantics(
+        liveRegion: true,
+        child: message != null && data.detail != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [message, const SizedBox(height: 12), data.detail!],
+              )
+            : message ?? data.detail,
+      ),
+      actions: [
+        if (actionButton != null)
+          if (data.compact)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: actionButton,
+            )
+          else
+            actionButton,
         FilledButton(
           key: const Key('notice-dismiss'),
           onPressed: () => Navigator.of(context).pop(),

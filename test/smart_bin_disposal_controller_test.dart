@@ -58,6 +58,29 @@ void main() {
       expect(notifications, 0);
     },
   );
+  testWidgets(
+    'a rate-limited QR refresh keeps the old code until its deadline',
+    (tester) async {
+      await ready(tester);
+      await controller.create();
+      final originalDeadline = controller.currentSession!.expiredAt;
+      store.createError = const PostgrestException(
+        code: 'P0001',
+        message: 'QR creation rate limit reached. Try again later.',
+      );
+      await controller.create();
+      await tester.pump();
+      expect(controller.qrPayload, qrPayload);
+      expect(controller.currentSession?.expiredAt, originalDeadline);
+      expect(controller.actionError, contains('Refresh limit reached'));
+      expect(controller.refreshingQr, isFalse);
+      expect(store.cancelCount, 0);
+
+      clock = originalDeadline;
+      await tester.pump(const Duration(seconds: 1));
+      expect(controller.qrPayload, isNull);
+    },
+  );
   for (final status in ['active', 'used']) {
     testWidgets(
       'a valid restored $status session remains the current workflow',
@@ -170,12 +193,11 @@ void main() {
     expect(store.createCount, 0);
   });
 
-  testWidgets('navigation selection waits for the authenticated snapshot', (
+  testWidgets('loading one available bin waits for the customer to choose it', (
     tester,
   ) async {
     store.loading = Completer<DisposalSnapshot>();
     await tester.pumpWidget(_ControllerHost(controller));
-    controller.requestBin(binCode);
     controller.start();
     await tester.pump();
     expect(controller.selectedBinId, isNull);
@@ -188,8 +210,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(controller.selectedBinId, binCode);
-    expect(controller.binSelectionNotice, isNull);
+    expect(controller.selectedBinId, isNull);
+    expect(controller.canCreate, isFalse);
+    controller.selectBin(binCode);
+    expect(controller.canCreate, isTrue);
     expect(store.createCount, 0);
     expect(store.records, isEmpty);
   });
@@ -233,33 +257,19 @@ void main() {
   );
 
   testWidgets(
-    'navigation preserves an active QR and reports a conflicting bin',
+    'an active QR keeps its bin when switching is attempted',
     (tester) async {
       await ready(tester);
       await controller.create();
       final sessionId = controller.session!.qrSessionId;
-      controller.requestBin('other-bin');
+      controller.selectBin('other-bin');
       expect(controller.selectedBinId, binCode);
       expect(controller.session!.qrSessionId, sessionId);
       expect(controller.qrPayload, qrPayload);
-      expect(controller.binSelectionNotice, contains('another bin'));
       expect(store.createCount, 1);
       expect(store.cancelCount, 0);
-      controller.requestBin(binCode);
-      expect(controller.binSelectionNotice, isNull);
-      expect(controller.qrPayload, qrPayload);
     },
   );
-
-  testWidgets('unknown navigation bins are never manufactured as selections', (
-    tester,
-  ) async {
-    await ready(tester);
-    controller.requestBin('missing-bin');
-    expect(controller.selectedBinId, binCode);
-    expect(controller.binSelectionNotice, contains('could not be selected'));
-    expect(store.createCount, 0);
-  });
 
   testWidgets('server time drives expiry despite wrong phone clock', (
     tester,

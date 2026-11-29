@@ -9,6 +9,26 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'motion.dart';
 
+ButtonStyle ecoActionOutline(BuildContext context, {Color? color}) {
+  final colors = context.colors;
+  final outline = color ?? colors.green;
+  return ButtonStyle(
+    minimumSize: const WidgetStatePropertyAll(Size(0, 50)),
+    side: WidgetStateProperty.resolveWith(
+      (states) => BorderSide(
+        color: states.contains(WidgetState.disabled)
+            ? colors.lineSoft
+            : outline,
+      ),
+    ),
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? null
+          : color ?? colors.greenDeep,
+    ),
+  );
+}
+
 /// Keep the native keyboard, focus and Form behavior for longer option lists.
 DropdownButtonFormField<T> ecoSelectField<T>(
   BuildContext context, {
@@ -19,6 +39,8 @@ DropdownButtonFormField<T> ecoSelectField<T>(
   required ValueChanged<T?>? onChanged,
   FormFieldValidator<T>? validator,
   Widget? hint,
+  DropdownButtonBuilder? selectedItemBuilder,
+  double? itemHeight = kMinInteractiveDimension,
 }) => DropdownButtonFormField<T>(
   key: key,
   initialValue: initialValue,
@@ -27,6 +49,8 @@ DropdownButtonFormField<T> ecoSelectField<T>(
   onChanged: onChanged,
   validator: validator,
   hint: hint,
+  selectedItemBuilder: selectedItemBuilder,
+  itemHeight: itemHeight,
   isExpanded: true,
   borderRadius: BorderRadius.circular(AppRadii.md),
   menuMaxHeight: 320,
@@ -695,10 +719,16 @@ class StaffTaskHeading extends StatelessWidget {
 }
 
 class StatusBadge extends StatelessWidget {
-  const StatusBadge(this.label, {super.key, required this.color});
+  const StatusBadge(
+    this.label, {
+    super.key,
+    required this.color,
+    this.maxLines = 1,
+  });
 
   final String label;
   final Color color;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -706,7 +736,7 @@ class StatusBadge extends StatelessWidget {
     final statusText = Text(
       label,
       key: ValueKey(label),
-      maxLines: 1,
+      maxLines: maxLines,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         color: color,

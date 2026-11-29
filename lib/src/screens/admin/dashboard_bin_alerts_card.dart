@@ -314,7 +314,11 @@ class _DashboardBinAlertsCardState extends State<DashboardBinAlertsCard> {
             spacing: 8,
             children: [
               Text(message),
-              TextButton(onPressed: refresh, child: const Text('Retry')),
+              OutlinedButton(
+                style: ecoActionOutline(context),
+                onPressed: refresh,
+                child: const Text('Retry'),
+              ),
             ],
           )
         : rows == null

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
@@ -111,7 +112,11 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
         MaterialPageRoute(
           builder: (_) =>
               widget.navigationBuilder?.call(_bin) ??
-              SmartBinNavigationPage(bin: _bin),
+              SmartBinNavigationPage(
+                bin: _bin,
+                showMockGpsDemo:
+                    kIsWeb && defaultTargetPlatform == TargetPlatform.windows,
+              ),
         ),
       );
     } catch (_) {
@@ -134,7 +139,8 @@ class _SmartBinDetailsPageState extends State<SmartBinDetailsPage> {
             padding: const EdgeInsets.only(right: 8),
             child: Tooltip(
               message: 'Refresh Smart Bin',
-              child: TextButton.icon(
+              child: OutlinedButton.icon(
+                style: ecoActionOutline(context),
                 key: const ValueKey('bin-details-refresh'),
                 onPressed: _refreshing ? null : _refresh,
                 icon: _refreshing

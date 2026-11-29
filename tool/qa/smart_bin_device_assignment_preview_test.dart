@@ -40,6 +40,9 @@ class _Devices implements SmartBinDeviceStore {
     required String from,
     required String to,
   }) async => throw StateError('Preview cannot assign hardware');
+  @override
+  Future<void> confirmIntakeInspection(String code, String sessionId) async =>
+      throw StateError('Preview cannot record an inspection');
 }
 
 void main() {

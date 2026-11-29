@@ -144,7 +144,7 @@ class _AcceptedItemsDialogState extends State<_AcceptedItemsDialog>
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => EcoDialog(
     constraints: const BoxConstraints.tightFor(width: 560),
     title: Row(
       children: [

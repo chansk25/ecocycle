@@ -12,6 +12,7 @@ abstract class SmartBinDisposalStore {
   Future<DisposalSnapshot> load({int limit = 30});
   Future<IssuedDisposalQr> create(String binId);
   Future<void> cancel(String sessionId);
+  Future<bool> rejectedQrScanned(String sessionId);
   Future<SmartBinDisposal?> detail(String disposalId);
   Future<DisposalStationState> requestMouseRecheck(String disposalId);
   Future<DisposalStationState> endTrayAttempt(String sessionId);
@@ -155,8 +156,9 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
         .order('disposal_id')
         .limit(limit + 1);
     _checkUser(owner);
-    final recoveries = await _client.rpc<List<dynamic>>(
+    final recoveries = await _readWithTimeoutStages<List<dynamic>>(
       'my_smart_bin_tray_recoveries',
+      const {},
     );
     _checkUser(owner);
     final history = await _withPoints(records.take(limit).toList(), owner);
@@ -247,13 +249,24 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
       _stationRpc('submit_tray_result_review', {'p_qr_session_id': sessionId});
 
   @override
+  Future<bool> rejectedQrScanned(String sessionId) async {
+    final owner = _requireUser();
+    final scanned = await _client.rpc<bool>(
+      'my_smart_bin_rejected_qr_scanned',
+      params: {'p_qr_session_id': sessionId},
+    );
+    _checkUser(owner);
+    return scanned;
+  }
+
+  @override
   Future<DisposalStationState> stationState(
     String sessionId, {
     required bool includePhoto,
   }) => _stationRpc('smart_bin_station_state', {
     'p_qr_session_id': sessionId,
     'p_include_photo': includePhoto,
-  });
+  }, includeTimeoutStages: true);
 
   @override
   Future<DisposalStationState> requestStationAction(
@@ -270,10 +283,13 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
 
   Future<DisposalStationState> _stationRpc(
     String name,
-    Map<String, dynamic> params,
-  ) async {
+    Map<String, dynamic> params, {
+    bool includeTimeoutStages = false,
+  }) async {
     final owner = _requireUser();
-    final row = await _client.rpc<Map<String, dynamic>>(name, params: params);
+    final row = includeTimeoutStages
+        ? await _readWithTimeoutStages<Map<String, dynamic>>(name, params)
+        : await _client.rpc<Map<String, dynamic>>(name, params: params);
     _checkUser(owner);
     if (row['ok'] != true) {
       throw const DisposalException(
@@ -281,6 +297,23 @@ class SupabaseSmartBinDisposalStore implements SmartBinDisposalStore {
       );
     }
     return DisposalStationState.fromMap(row);
+  }
+
+  Future<T> _readWithTimeoutStages<T>(
+    String name,
+    Map<String, dynamic> params,
+  ) async {
+    final owner = _requireUser();
+    try {
+      return await _client.rpc<T>(
+        name,
+        params: {...params, 'p_include_timeout': true},
+      );
+    } on PostgrestException catch (error) {
+      _checkUser(owner);
+      if (error.code != 'PGRST202' && error.code != '42883') rethrow;
+      return _client.rpc<T>(name, params: params);
+    }
   }
 
   @override
@@ -327,6 +360,10 @@ class DisposalException implements Exception {
   final String message;
 }
 
+bool isDisposalQrRateLimit(Object error) =>
+    error is PostgrestException &&
+    error.message == 'QR creation rate limit reached. Try again later.';
+
 String disposalErrorMessage(Object error) {
   if (error is DisposalException) return error.message;
   if (error is PostgrestException) {
@@ -341,8 +378,8 @@ String disposalErrorMessage(Object error) {
       return 'Smart Bin QR and disposal history are not available yet. Please try again after the service is enabled.';
     }
     final message = error.message;
-    if (message.contains('rate limit')) {
-      return 'Too many QR requests. Wait at least 5 seconds before retrying; an hourly limit also applies.';
+    if (isDisposalQrRateLimit(error)) {
+      return 'Too many QR requests. Wait at least 5 seconds before trying again. An hourly limit also applies.';
     }
     if (message.contains('already in progress')) {
       return 'A disposal is already in progress. Check its status before starting another.';

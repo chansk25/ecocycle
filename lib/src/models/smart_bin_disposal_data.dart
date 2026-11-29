@@ -83,9 +83,8 @@ class SmartBinDisposal {
       itemType = row['item_type'] as String,
       disposalStatus = row['disposal_status'] as String,
       disposedAt = DateTime.parse(row['disposed_at'] as String),
-      submittedForReview =
-          (row['qr_code_session'] as Map?)?['failure_reason'] ==
-          'tray_result_review',
+      failureReason =
+          (row['qr_code_session'] as Map?)?['failure_reason'] as String?,
       recordedByDeviceId = row['recorded_by_device_id'] as String?,
       deviceEventId = row['device_event_id'] as String?,
       rewardPointsAwarded = (row['awarded_points'] as num?)?.toInt(),
@@ -96,10 +95,25 @@ class SmartBinDisposal {
   final String disposalId, customerId, binCode, qrSessionId;
   final String itemType, disposalStatus;
   final DateTime disposedAt;
-  final String? recordedByDeviceId, deviceEventId;
+  final String? recordedByDeviceId, deviceEventId, failureReason;
   final DateTime? verifiedAt;
   final int? rewardPointsAwarded, rewardPointsReversed;
-  final bool isDemo, submittedForReview;
+  final bool isDemo;
+
+  bool get submittedForReview => failureReason == 'tray_result_review';
+  bool get timedOut =>
+      disposalStatus == 'rejected' && failureReason == 'no_disposal_event';
+  bool get endedByCustomer =>
+      disposalStatus == 'rejected' &&
+      (failureReason == 'intake_ended' ||
+          failureReason == 'tray_not_received_ended');
+
+  String get customerStatusLabel => switch (disposalStatus) {
+    'accepted' => 'Successful',
+    'rejected' => 'Unsuccessful',
+    'pending' => 'Checking your disposal',
+    _ => 'Result unavailable',
+  };
 
   bool get hardwareMouse =>
       !isDemo && recordedByDeviceId != null && itemType == 'computer_mouse';
@@ -189,6 +203,10 @@ class TrayRecovery {
       stage = switch (row['stage']) {
         'tray_not_received' => StationStage.trayNotReceived,
         'tray_result_missing' => StationStage.trayResultMissing,
+        'timeout_retrieve' => StationStage.timeoutRetrieve,
+        'timeout_end' => StationStage.timeoutEnd,
+        'timeout_opening' => StationStage.timeoutOpening,
+        'timeout_closing' => StationStage.timeoutClosing,
         _ => throw const FormatException('Unknown tray recovery'),
       };
   final String sessionId, binCode;
@@ -226,6 +244,10 @@ enum StationStage {
   trayResultMissing('tray_result_missing'),
   trayAttemptEnded('tray_attempt_ended'),
   trayFailed('tray_failed'),
+  timeoutRetrieve('timeout_retrieve'),
+  timeoutEnd('timeout_end'),
+  timeoutOpening('timeout_opening'),
+  timeoutClosing('timeout_closing'),
   expired('expired');
 
   const StationStage(this.wireName);
@@ -242,6 +264,11 @@ enum StationStage {
   bool get isPending => this == mousePending || this == reviewPending;
   bool get needsRecovery =>
       this == trayNotReceived || this == trayResultMissing;
+  bool get needsTimeoutRecovery =>
+      this == timeoutRetrieve ||
+      this == timeoutEnd ||
+      this == timeoutOpening ||
+      this == timeoutClosing;
 
   bool get terminal =>
       isReceipt ||
@@ -259,6 +286,8 @@ class DisposalStationState {
     this.photo,
     this.captureId,
     this.detectedItem,
+    this.trayEmpty = false,
+    this.itemVisible = false,
     this.disposalId,
     this.points,
     this.pendingReason,
@@ -275,6 +304,7 @@ class DisposalStationState {
   final Uint8List? photo;
   final String? captureId;
   final DisposalItemCategory? detectedItem;
+  final bool trayEmpty, itemVisible;
   final String? disposalId, pendingReason;
   final String? trayBlockReason;
   final String? creditedBasis, reviewNote, recheckStatus;
@@ -306,6 +336,12 @@ class DisposalStationState {
       photo: decodePhoto(row['photo_base64']),
       captureId: row['capture_id'] as String?,
       detectedItem: DisposalItemCategory.fromCode(row['detected_item']),
+      trayEmpty:
+          stage == StationStage.itemUncertain &&
+          row['detected_item'] == 'empty_tray',
+      itemVisible:
+          stage == StationStage.itemUncertain &&
+          row['detected_item'] == 'unverified_item',
       disposalId: disposalId,
       points: points,
       pendingReason: row['pending_reason'] as String?,

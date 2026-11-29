@@ -292,7 +292,7 @@ Future<void> openNotificationDestination(
       AdminSmartBinsPage(initialSearch: row.relatedCode!),
     ),
     NotificationDestination.disposals => framed(
-      'Smart Bin disposals',
+      'Disposal records',
       AdminSmartBinDisposalsPage(initialSearch: row.relatedCode!),
     ),
     NotificationDestination.disposal => DisposalDetailPage(
@@ -301,7 +301,7 @@ Future<void> openNotificationDestination(
     ),
     NotificationDestination.disposalActivity => framed(
       'Disposal activity',
-      DisposePage(requestedBinId: row.relatedCode),
+      const DisposePage(),
     ),
     NotificationDestination.rewards => framed(
       'Rewards',

@@ -211,7 +211,14 @@ void main() {
     'View all bins requests nearby browsing rather than selecting a bin',
     (tester) async {
       await open(tester);
-      await tap(tester, find.text('View all bins'));
+      final action = find.text('View all bins');
+      await tap(tester, action);
+      final heading = tester.getRect(find.text('Nearby Smart Bins'));
+      final description = tester.getRect(
+        find.text('Explore Smart Bins near you.'),
+      );
+      expect(tester.getRect(action).right, closeTo(description.right, 1));
+      expect(description.top - heading.bottom, lessThanOrEqualTo(16));
       expect(nearbyViews, 1);
       expect(openedBin, isNull);
       expect(destinations, isEmpty);

@@ -3,10 +3,13 @@ import '../theme/app_icons.dart';
 import '../models/smart_bin_disposal_data.dart';
 import '../services/smart_bin_disposal_store.dart';
 import '../theme/app_theme.dart';
+import 'app_loading_indicator.dart';
 import 'app_widgets.dart';
 
 String disposalItemTitle(SmartBinDisposal record) =>
-    disposalItemTypeTitle(record.itemType);
+    (record.timedOut || record.endedByCustomer) && record.itemType == 'unclassified'
+    ? 'Disposal attempt'
+    : disposalItemTypeTitle(record.itemType);
 
 Color disposalStatusColor(SmartBinDisposal record) =>
     switch (record.disposalStatus) {
@@ -136,7 +139,7 @@ class DisposalHistoryCard extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     StatusBadge(
-                      record.statusLabel,
+                      record.customerStatusLabel,
                       color: disposalStatusColor(record),
                     ),
                     if (record.isDemo) const DisposalDemoLabel(),
@@ -145,6 +148,16 @@ class DisposalHistoryCard extends StatelessWidget {
               ),
             ],
           ),
+          if (record.timedOut || record.endedByCustomer) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                record.endedByCustomer ? 'Cancelled by you' : 'Session timed out',
+                style: detailStyle,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -231,14 +244,26 @@ class StationDisposalReceipt extends StatelessWidget {
               'An administrator can review the photos for this disposal.',
             ),
             if (result.recheckStatus != null)
-              Text(switch (result.recheckStatus) {
-                'requested' ||
-                'capturing' => 'The bin is taking the additional tray photo…',
-                'available' => 'The additional photo is available for review.',
-                'failed' || 'expired' =>
+              switch (result.recheckStatus) {
+                'requested' || 'capturing' => Row(
+                  children: [
+                    AppLoadingIndicator(
+                      color: context.colors.green,
+                      size: 16,
+                      semanticsLabel: null,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('The bin is taking the additional tray photo…'),
+                    ),
+                  ],
+                ),
+                'available' => const Text('The additional photo is available for review.'),
+                'failed' || 'expired' => const Text(
                   'The additional photo was unavailable. The original disposal is still under review.',
-                _ => '',
-              }),
+                ),
+                _ => const SizedBox.shrink(),
+              },
             if (result.canRecheck && store != null && onRefresh != null)
               _MouseRecheckButton(
                 store: store!,
@@ -310,7 +335,9 @@ class _MouseRecheckButtonState extends State<_MouseRecheckButton> {
       const SizedBox(height: 10),
       OutlinedButton.icon(
         onPressed: _busy ? null : _request,
-        icon: const Icon(Icons.add_a_photo_outlined),
+        icon: _busy
+            ? const AppLoadingIndicator(size: 16, semanticsLabel: null)
+            : const Icon(Icons.add_a_photo_outlined),
         label: Text(_busy ? 'Requesting photo…' : 'Take one more tray photo'),
       ),
       if (_error case final message?) Text(message),
@@ -339,9 +366,13 @@ class DisposalRecordDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = context.colors.tone(disposalStatusColor(record));
     final message = switch (record.disposalStatus) {
+      'rejected' when record.timedOut =>
+        'The session timed out before the deposit was completed.',
+      'rejected' when record.endedByCustomer =>
+        'You cancelled this attempt before completing the deposit.',
       'rejected' => 'This item was not accepted. No points were awarded.',
       'accepted' => 'This item was accepted.',
-      'reviewed' => 'This disposal has been reviewed.',
+      'reviewed' => 'The original review did not record a final outcome.',
       _ =>
         record.hardwareMouse
             ? 'Your mouse disposal is waiting for confirmation.'
@@ -373,7 +404,7 @@ class DisposalRecordDetails extends StatelessWidget {
             runSpacing: 8,
             children: [
               StatusBadge(
-                record.statusLabel,
+                record.customerStatusLabel,
                 color: disposalStatusColor(record),
               ),
               if (record.isDemo) const DisposalDemoLabel(),

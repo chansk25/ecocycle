@@ -179,7 +179,8 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
           ),
         if (loading) const Center(child: AppLoadingIndicator()),
         if (more || error != null)
-          TextButton(
+          OutlinedButton(
+            style: ecoActionOutline(context),
             onPressed: loading || changedAccount ? null : load,
             child: Text(error != null ? 'Retry' : 'More vouchers'),
           ),

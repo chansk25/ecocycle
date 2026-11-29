@@ -20,7 +20,6 @@ import '../../widgets/admin_mouse_review.dart';
 import 'admin_smart_bin_editor.dart';
 import 'admin_smart_bin_removal_dialog.dart';
 import 'admin_bin_device_dialog.dart';
-import '../customer/smart_bin_demo_page.dart';
 
 class AdminSmartBinsPage extends StatelessWidget {
   const AdminSmartBinsPage({
@@ -468,7 +467,7 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                 child: AdminHeader(
                   title: directory
                       ? 'Existing Smart Bins'
-                      : 'Smart Bin disposals',
+                      : 'Disposal records',
                   subtitle: directory
                       ? 'Bin locations, fill levels and latest updates'
                       : 'Disposal records and QR activity',
@@ -516,20 +515,6 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                   selected: data.section == SmartBinAdminSection.sessions,
                   onSelected: (_) => _section(SmartBinAdminSection.sessions),
                 ),
-                if (smartBinDemoBuildEnabled)
-                  OutlinedButton.icon(
-                    onPressed: data.owner == null || data.accessDenied
-                        ? null
-                        : () => Navigator.of(context).push(
-                            StaffAppearance.route<void>(
-                              context,
-                              builder: (_) =>
-                                  const SmartBinDemoPage(adminView: true),
-                            ),
-                          ),
-                    icon: const Icon(Icons.science_outlined, size: 18),
-                    label: const Text('Demo access'),
-                  ),
               ],
             ),
           ],
@@ -675,7 +660,8 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextButton(
+                  OutlinedButton(
+                    style: ecoActionOutline(context),
                     onPressed: data.showLoading ? null : () => data.refresh(),
                     child: const Text('Try again'),
                   ),
@@ -1275,7 +1261,8 @@ class _DispatchSummary extends StatelessWidget {
         ] else if (!failed)
           const LinearProgressIndicator(),
         if (failed)
-          TextButton.icon(
+          OutlinedButton.icon(
+            style: ecoActionOutline(context),
             onPressed: retry,
             icon: const Icon(Icons.refresh),
             label: Text(

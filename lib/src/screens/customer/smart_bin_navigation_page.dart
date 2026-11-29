@@ -13,6 +13,7 @@ import '../../services/smart_bin_position_source.dart';
 import '../../services/mock_gps_demo_launcher.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_loading_indicator.dart';
+import '../../widgets/app_widgets.dart' show ecoActionOutline;
 import '../../widgets/moving_map_marker.dart';
 import '../../widgets/mock_gps_controls.dart';
 
@@ -27,7 +28,7 @@ class SmartBinNavigationPage extends StatefulWidget {
     this.tileProvider,
     this.now,
     this.mockGpsLauncher = const BrowserMockGpsDemoLauncher(),
-    this.showMockGpsDemo = true,
+    this.showMockGpsDemo = false,
     this.autoStartNavigation = false,
   });
 
@@ -72,6 +73,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
       _routing = false;
 
   MockGpsDemoState? get _mockState {
+    if (!widget.showMockGpsDemo) return null;
     final state = widget.mockGpsLauncher.state;
     return state?.binId == widget.bin.id ? state : null;
   }
@@ -86,15 +88,17 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (_validDestination) unawaited(_startGps());
-    _mockClock = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (!mounted || !_foreground) return;
-      final state = widget.mockGpsLauncher.state;
-      final signature =
-          '${widget.mockGpsLauncher.connected}:${state?.session}:${state?.playing}:${state?.finished}:${state?.progress}:${state?.speedKmh}:${state?.multiplier}:${state?.point}';
-      if (signature == _mockRenderSignature) return;
-      _mockRenderSignature = signature;
-      setState(() {});
-    });
+    if (widget.showMockGpsDemo) {
+      _mockClock = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (!mounted || !_foreground) return;
+        final state = widget.mockGpsLauncher.state;
+        final signature =
+            '${widget.mockGpsLauncher.connected}:${state?.session}:${state?.playing}:${state?.finished}:${state?.progress}:${state?.speedKmh}:${state?.multiplier}:${state?.point}';
+        if (signature == _mockRenderSignature) return;
+        _mockRenderSignature = signature;
+        setState(() {});
+      });
+    }
     _clock = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted || !_foreground) return;
       setState(() {}); // Expire stale readings even if the GPS stream stops.
@@ -598,6 +602,10 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
       );
     }
     final mock = _mockState;
+    final showMockLauncher =
+        mock == null &&
+        widget.showMockGpsDemo &&
+        widget.mockGpsLauncher.supported;
     final position = _position;
     final routeGps = position != null && _routeGps(position);
     Future<void> refreshRoute() async {
@@ -925,13 +933,15 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                             ),
                           if (_locationError != null ||
                               (position != null && !_routeGps(position)))
-                            TextButton.icon(
+                            OutlinedButton.icon(
+                              style: ecoActionOutline(context),
                               onPressed: _loadingGps ? null : _startGps,
                               icon: const Icon(Icons.my_location, size: 18),
                               label: const Text('Retry location'),
                             ),
                           if (_routeError != null && routeGps)
-                            TextButton.icon(
+                            OutlinedButton.icon(
+                              style: ecoActionOutline(context),
                               onPressed: _routing
                                   ? null
                                   : () => _requestRoute(position.point),
@@ -939,6 +949,31 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                               label: const Text('Retry route'),
                             ),
                           const SizedBox(height: 10),
+                          if (showMockLauncher)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey('bin-demo-navigation'),
+                                onPressed: _openingMockGps
+                                    ? null
+                                    : () => _openMockGps(),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 32),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  tapTargetSize: MaterialTapTargetSize.padded,
+                                  textStyle: const TextStyle(fontSize: 12),
+                                ).merge(ecoActionOutline(context)),
+                                icon: const Icon(Icons.gps_fixed, size: 15),
+                                label: Text(
+                                  _openingMockGps
+                                      ? 'Opening mock GPS…'
+                                      : 'Mock GPS demo',
+                                ),
+                              ),
+                            ),
                           if (!_navigating && mock == null) ...[
                             SizedBox(
                               width: double.infinity,
@@ -980,26 +1015,10 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                             ),
                             const SizedBox(height: 8),
                           ],
-                          if (mock == null &&
-                              widget.showMockGpsDemo &&
-                              widget.mockGpsLauncher.supported) ...[
-                            SizedBox(
-                              width: double.infinity,
-                              child: TextButton.icon(
-                                key: const ValueKey('bin-demo-navigation'),
-                                onPressed: _openingMockGps
-                                    ? null
-                                    : () => _openMockGps(),
-                                icon: const Icon(Icons.gps_fixed),
-                                label: Text(
-                                  _openingMockGps
-                                      ? 'Opening mock GPS…'
-                                      : 'Mock GPS demo',
-                                ),
-                              ),
-                            ),
+                          if (showMockLauncher) ...[
                             if (_choosingMockStart)
-                              TextButton(
+                              OutlinedButton(
+                                style: ecoActionOutline(context),
                                 onPressed: () =>
                                     setState(() => _choosingMockStart = false),
                                 child: const Text('Cancel starting point'),
@@ -1019,6 +1038,7 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                           SizedBox(
                             width: double.infinity,
                             child: OutlinedButton(
+                              style: ecoActionOutline(context),
                               onPressed: () => Navigator.of(context).pop(),
                               child: Text(
                                 _navigating

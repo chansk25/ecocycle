@@ -16,7 +16,7 @@ import '../../widgets/smart_bin_status.dart';
 import '../../widgets/smart_bin_accepted_items.dart';
 import '../../widgets/smart_bin_station_panel.dart';
 import '../../widgets/app_confirmation.dart';
-import 'smart_bin_demo_page.dart';
+import '../../widgets/app_notice.dart';
 import 'rewards_page.dart';
 import '../../widgets/disposal_presentation.dart';
 import '../../widgets/disposal_record_card.dart';
@@ -26,15 +26,11 @@ class DisposePage extends StatefulWidget {
     super.key,
     this.active = true,
     this.store,
-    this.requestedBinId,
-    this.requestVersion = 0,
     this.historyRequestVersion = 0,
     this.onViewRewards,
   });
   final bool active;
   final SmartBinDisposalStore? store;
-  final String? requestedBinId;
-  final int requestVersion;
   final int historyRequestVersion;
   final VoidCallback? onViewRewards;
 
@@ -46,6 +42,9 @@ class _DisposePageState extends State<DisposePage>
     with WidgetsBindingObserver, RouteAware {
   SmartBinDisposalController? _controller;
   final _scroll = ScrollController(keepScrollOffset: false);
+  final _binStep = GlobalKey();
+  final _qrStep = GlobalKey();
+  final _depositStep = GlobalKey();
   final _historyHeading = GlobalKey();
   RouteObserver<PageRoute<dynamic>>? _routeObserver;
   PageRoute<dynamic>? _route;
@@ -54,6 +53,12 @@ class _DisposePageState extends State<DisposePage>
   bool _hadCompletion = false;
   String? _lastSessionId;
   bool _sessionPromptOpen = false;
+  String? _cancellingQrOwner;
+  bool _deadlinePromptOpen = false;
+  bool _resultPromptOpen = false;
+  (String, String)? _resultVisit, _announcedResult;
+  String? _timedVisit, _warnedVisit, _notifiedVisit;
+  String? _scanningSessionId;
   VoidCallback? _closeEnlargedQr;
 
   @override
@@ -61,14 +66,12 @@ class _DisposePageState extends State<DisposePage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     try {
-      _controller =
-          SmartBinDisposalController(
-              widget.store ??
-                  SupabaseSmartBinDisposalStore(Supabase.instance.client),
-            )
-            ..requestBin(widget.requestedBinId)
-            ..start(active: widget.active);
+      _controller = SmartBinDisposalController(
+        widget.store ??
+            SupabaseSmartBinDisposalStore(Supabase.instance.client),
+      )..start(active: widget.active);
       _controller!.addListener(_onWorkflowChange);
+      _controller!.depositCountdown.addListener(_checkDepositDeadline);
     } catch (_) {
       // Also supports an unconfigured local build without fake fixtures.
     }
@@ -90,8 +93,11 @@ class _DisposePageState extends State<DisposePage>
     }
   }
 
-  void _syncActivity() =>
-      _controller?.setActive(widget.active && _foreground && !_away);
+  void _syncActivity() {
+    final active = widget.active && _foreground && !_away;
+    if (!active) _resultVisit = null;
+    _controller?.setActive(active);
+  }
 
   @override
   void didPushNext() {
@@ -107,6 +113,7 @@ class _DisposePageState extends State<DisposePage>
   }
 
   void _onWorkflowChange() {
+    _checkDepositDeadline();
     final completed = _controller!.completion != null;
     final sessionId = _controller!.currentSession?.qrSessionId;
     if (_hadCompletion != completed ||
@@ -119,13 +126,184 @@ class _DisposePageState extends State<DisposePage>
     _lastSessionId = sessionId;
   }
 
+  void _checkDepositDeadline() {
+    final controller = _controller!;
+    final session = controller.currentSession;
+    if (!widget.active || !_foreground || _away) return;
+    _checkDisposalResult(controller);
+    if (session == null || _resultPromptOpen) return;
+    final id = session.qrSessionId;
+    final seconds = controller.depositCountdown.value;
+    if (seconds != null && seconds > 0) _timedVisit = id;
+    if (_timedVisit != id || _deadlinePromptOpen || _sessionPromptOpen) return;
+    final expired =
+        seconds == 0 || session.failureReason == 'no_disposal_event';
+    if (expired
+        ? _notifiedVisit == id || _scanningSessionId == id
+        : seconds == null || seconds > 30 || _warnedVisit == id) {
+      return;
+    }
+    _deadlinePromptOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        if (!widget.active ||
+            !_foreground ||
+            _away ||
+            controller.currentSession?.qrSessionId != id) {
+          return;
+        }
+        final currentSeconds = controller.depositCountdown.value;
+        if (controller.completion != null ||
+            (expired && _scanningSessionId == id) ||
+            (!expired && (currentSeconds == null || currentSeconds == 0))) {
+          return;
+        }
+        if (expired) {
+          _notifiedVisit = id;
+        } else {
+          _warnedVisit = id;
+        }
+        await AppNotice.show(
+          context,
+          expired
+              ? null
+              : 'You have $currentSeconds seconds left to scan your item or finish the deposit.',
+          title: expired
+              ? 'Disposal time is up'
+              : 'Disposal time is running out',
+          kind: expired ? NoticeKind.deadline : NoticeKind.warning,
+          centerMessage: false,
+          compact: true,
+          detail: expired ? const _DisposalTimeoutGuidance() : null,
+        );
+      } finally {
+        _deadlinePromptOpen = false;
+        if (mounted) _checkDepositDeadline();
+      }
+    });
+  }
+
+  void _onScanProgressChanged(String sessionId, bool scanning) {
+    if (scanning) {
+      _scanningSessionId = sessionId;
+    } else if (_scanningSessionId == sessionId) {
+      _scanningSessionId = null;
+      _checkDepositDeadline();
+    }
+  }
+
+  void _checkDisposalResult(SmartBinDisposalController controller) {
+    final owner = controller.store.userId;
+    final session = controller.currentSession;
+    bool hasRecovery(String sessionId) =>
+        controller.recoveries.any((recovery) => recovery.sessionId == sessionId);
+
+    if (owner != null &&
+        controller.stationActive &&
+        session != null &&
+        session.verifiedDeviceId != null &&
+        !session.isDemo &&
+        (controller.operationOpen || hasRecovery(session.qrSessionId))) {
+      _resultVisit = (owner, session.qrSessionId);
+    }
+    final visit = _resultVisit;
+    if (visit == null ||
+        visit.$1 != owner ||
+        visit == _announcedResult ||
+        _deadlinePromptOpen ||
+        _sessionPromptOpen ||
+        _resultPromptOpen) {
+      return;
+    }
+
+    final receipt = session?.qrSessionId == visit.$2
+        ? controller.completion
+        : null;
+    final record = controller.records
+        .where((r) => r.qrSessionId == visit.$2)
+        .firstOrNull;
+    final successful = receipt != null || record?.disposalStatus == 'accepted';
+    // A timed-out attempt can already be in history while the door still
+    // needs attention. Leave Step 3 available until the bin clears recovery.
+    if (!successful &&
+        (record?.disposalStatus != 'rejected' || hasRecovery(visit.$2))) {
+      return;
+    }
+    final points =
+        receipt?.points ??
+        (record?.rewardPointsAwarded ?? 0) -
+            (record?.rewardPointsReversed ?? 0);
+    final itemType = record?.itemType;
+    final receiptCategory =
+        receipt?.detectedItem ??
+        (receipt?.stage == StationStage.mouseRewarded
+            ? DisposalItemCategory.mouse
+            : null);
+    final sessionCategory = session?.qrSessionId == visit.$2
+        ? session?.declaredCategory
+        : null;
+    final item = itemType != null && itemType != 'unclassified'
+        ? disposalItemTypeTitle(itemType)
+        : (receiptCategory ?? sessionCategory)?.label;
+    const tryAgain = 'You can start a new disposal if you’d like to try again.';
+    final (failureReason, failureMessage) = switch (record) {
+      final record? when record.timedOut => ('Session timed out', tryAgain),
+      final record? when record.endedByCustomer => (
+        'Cancelled by you',
+        'This attempt is saved in Disposal history.',
+      ),
+      _ => ('Item rejected', tryAgain),
+    };
+
+    _resultPromptOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (!mounted ||
+            !widget.active ||
+            !_foreground ||
+            _away ||
+            controller.store.userId != visit.$1 ||
+            _resultVisit != visit ||
+            (!successful && hasRecovery(visit.$2))) {
+          return;
+        }
+        _announcedResult = visit;
+        if (record?.timedOut == true) _notifiedVisit = visit.$2;
+        await AppNotice.show(
+          context,
+          successful ? 'Your item was accepted.' : null,
+          title: successful ? 'Disposal successful' : 'Disposal unsuccessful',
+          kind: successful ? NoticeKind.success : NoticeKind.error,
+          compact: true,
+          centerMessage: false,
+          detail: !successful
+              ? _DisposalFailureDetails(
+                  reason: failureReason,
+                  message: failureMessage,
+                )
+              : item != null || points > 0
+              ? _DisposalSuccessDetails(item: item, points: points)
+              : null,
+          actionLabel: successful && points > 0 ? 'View rewards' : null,
+          onAction: successful && points > 0 ? _viewRewards : null,
+        );
+        if (successful &&
+            mounted &&
+            controller.store.userId == visit.$1 &&
+            controller.currentSession?.qrSessionId == visit.$2) {
+          controller.disposeAnotherItem();
+        }
+      } finally {
+        _resultPromptOpen = false;
+        if (mounted) _checkDepositDeadline();
+      }
+    });
+  }
+
   @override
   void didUpdateWidget(DisposePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.requestVersion != widget.requestVersion ||
-        oldWidget.requestedBinId != widget.requestedBinId) {
-      _controller?.requestBin(widget.requestedBinId);
-    }
     _syncActivity();
     if (oldWidget.historyRequestVersion != widget.historyRequestVersion) {
       final request = widget.historyRequestVersion;
@@ -151,6 +329,19 @@ class _DisposePageState extends State<DisposePage>
     }
   }
 
+  void _showStep(GlobalKey step) {
+    if (step.currentContext case final section?) {
+      unawaited(
+        Scrollable.ensureVisible(
+          section,
+          alignment: .03,
+          duration: AppMotion.of(section, AppMotion.medium),
+          curve: AppMotion.curve,
+        ),
+      );
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
@@ -163,6 +354,7 @@ class _DisposePageState extends State<DisposePage>
     _routeObserver?.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     _controller?.removeListener(_onWorkflowChange);
+    _controller?.depositCountdown.removeListener(_checkDepositDeadline);
     _controller?.dispose();
     _scroll.dispose();
     super.dispose();
@@ -311,17 +503,21 @@ class _DisposePageState extends State<DisposePage>
         if (replace) {
           await controller.create();
         } else {
+          setState(() => _cancellingQrOwner = owner);
           await controller.cancel();
         }
       }
     } finally {
       _sessionPromptOpen = false;
+      if (mounted && _cancellingQrOwner != null) {
+        setState(() => _cancellingQrOwner = null);
+      }
     }
   }
 
   static final _guidanceButtonStyle = TextButton.styleFrom(
-    alignment: AlignmentDirectional.centerStart,
-    padding: const EdgeInsetsDirectional.only(end: 12),
+    alignment: AlignmentDirectional.centerEnd,
+    padding: const EdgeInsetsDirectional.only(start: 12),
     minimumSize: const Size(48, 48),
   );
 
@@ -344,34 +540,77 @@ class _DisposePageState extends State<DisposePage>
         final completion = controller.completion;
         final current = controller.currentDisposal;
         final payload = controller.qrPayload;
-        final showStation =
+        final qrRefreshing = controller.refreshingQr;
+        final qrCancelling =
+            _cancellingQrOwner != null &&
+            _cancellingQrOwner == controller.store.userId;
+        final qrActionPending = qrRefreshing || qrCancelling || controller.busy;
+        final rejectedQrScanned = controller.rejectedQrScanned;
+        final activeQr = session?.usableAt(controller.now) == true;
+        final expiredQr =
+            session?.sessionStatus == 'expired' ||
+            (session?.sessionStatus == 'active' && !activeQr);
+        final sessionLabel = activeQr
+            ? controller.error == null
+                  ? 'QR already active'
+                  : 'QR code unavailable'
+            : session?.labelAt(controller.now);
+        final scanVerified =
             session != null &&
             !session.isDemo &&
             session.sessionStatus == 'used' &&
             session.verifiedAt != null &&
-            session.verifiedDeviceId != null &&
+            session.verifiedDeviceId != null;
+        final showStation =
+            scanVerified &&
             (current == null ||
+                current.timedOut ||
                 (current.hasStationItem &&
                     (session.declaredCategory == null ||
                         session.declaredCategory?.code == current.itemType))) &&
             (controller.selectedBinId == null ||
                 controller.selectedBinId == session.binCode);
+        final otherRecoveries = controller.recoveries.where(
+          (recovery) =>
+              !showStation || session.qrSessionId != recovery.sessionId,
+        );
+        final timeoutRecoveries = otherRecoveries
+            .where((recovery) => recovery.stage.needsTimeoutRecovery)
+            .toList();
         final generationFailed =
             session == null && controller.actionError != null;
+        final showQrSetup =
+            session == null && current == null && !generationFailed;
         final selectedBin = controller.bins
             .where((bin) => bin.binCode == controller.selectedBinId)
             .firstOrNull;
-        // Display the saved status. The server checks connection and readiness
-        // when Generate QR is pressed, even if the saved status is Normal.
-        final unavailable =
-            selectedBin != null &&
-            (!['normal', 'almost_full'].contains(selectedBin.status) ||
-                selectedBin.fillLevel >= 90);
+        const chooseBinForNewCode = 'Choose a bin above to generate a new code.';
+        final expiredQrAction = controller.renewingQr
+            ? 'Tap Refresh QR to get a new code.'
+            : chooseBinForNewCode;
+        final cancelledQrScanAction = selectedBin == null
+            ? chooseBinForNewCode
+            : 'Generate a new QR code to continue.';
         final step = session?.sessionStatus == 'used'
             ? 2
-            : session?.usableAt(controller.now) == true
+            : selectedBin != null || session?.usableAt(controller.now) == true
             ? 1
             : 0;
+        final showDepositStatus = completion == null && step == 2;
+        final timeoutActions = <Widget>[
+          for (final recovery in timeoutRecoveries)
+            SmartBinStationPanel(
+              key: ValueKey((controller.store.userId, recovery.sessionId)),
+              store: controller.store,
+              sessionId: recovery.sessionId,
+              recoveryBinCode: recovery.binCode,
+              declaredCategory: recovery.category,
+              active: controller.stationActive,
+              windowOpen: false,
+              allowCapture: false,
+              onReceipt: () => controller.refresh(background: true),
+            ),
+        ];
         final workflow = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -392,7 +631,18 @@ class _DisposePageState extends State<DisposePage>
                 onRefresh: controller.refresh,
               ),
             const SizedBox(height: 18),
-            DisposalProgress(current: completion == null ? step : 3),
+            DisposalProgress(
+              current: completion == null ? step : 3,
+              onChooseBin: completion == null
+                  ? () => _showStep(_binStep)
+                  : null,
+              onShowQr: completion == null && (step != 2 || scanVerified)
+                  ? () => _showStep(_qrStep)
+                  : null,
+              onDeposit: completion == null || timeoutRecoveries.isNotEmpty
+                  ? () => _showStep(_depositStep)
+                  : null,
+            ),
             const SizedBox(height: 18),
             if (controller.loading &&
                 controller.bins.isEmpty &&
@@ -408,15 +658,6 @@ class _DisposePageState extends State<DisposePage>
               ),
               const SizedBox(height: 14),
             ],
-            if (controller.binSelectionNotice != null) ...[
-              SurfaceCard(
-                child: Text(
-                  controller.binSelectionNotice!,
-                  key: const ValueKey('disposal-selection-notice'),
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
             if (completion != null)
               _CompletedDisposal(
                 result: completion,
@@ -425,36 +666,39 @@ class _DisposePageState extends State<DisposePage>
               )
             else
               SurfaceCard(
+                key: _binStep,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'YOUR SMART BIN',
-                      style: TextStyle(
-                        color: context.colors.muted,
-                        fontSize: 11,
-                        letterSpacing: 1.3,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    _DisposalStepHeading(
+                      number: 1,
+                      title: 'Choose your Smart Bin',
+                      current: step == 0,
+                      completed: selectedBin != null,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     ecoSelectField<String>(
                       context,
                       key: ValueKey('bin-${controller.selectedBinId}'),
                       initialValue: controller.selectedBinId,
                       hint: const Text('Select Smart Bin'),
                       decoration: const InputDecoration(),
-                      items: controller.bins
-                          .map(
-                            (bin) => DropdownMenuItem(
-                              value: bin.binCode,
-                              child: Text(
-                                '${bin.binCode} · ${bin.location.locationName}',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
+                      itemHeight: null,
+                      selectedItemBuilder: (_) => [
+                        for (final bin in controller.bins)
+                          Text(
+                            '${bin.binCode} · ${bin.location.locationName}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                      items: [
+                        for (final bin in controller.bins)
+                          DropdownMenuItem(
+                            value: bin.binCode,
+                            child: _DisposalBinOption(bin: bin),
+                          ),
+                      ],
                       onChanged:
                           controller.busy ||
                               session?.usableAt(controller.now) == true ||
@@ -462,62 +706,103 @@ class _DisposePageState extends State<DisposePage>
                           ? null
                           : controller.selectBin,
                     ),
-                    for (final bin in controller.bins.where(
-                      (b) => b.binCode == controller.selectedBinId,
-                    )) ...[
-                      const SizedBox(height: 12),
-                      _SelectedBinDetails(
-                        bin: bin,
-                        unavailable: unavailable,
-                        status: bin.status,
-                      ),
+                    if (selectedBin != null) ...[
+                      const SizedBox(height: 8),
+                      _SelectedBinDetails(bin: selectedBin),
                     ],
                     if (controller.bins.isEmpty && !controller.loading)
                       const Text(
                         'No Smart Bins could be loaded. Use Reload to try again.',
                       ),
-                    const SizedBox(height: 6),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextButton.icon(
-                          style: _guidanceButtonStyle,
-                          onPressed: () => showSmartBinAcceptedItems(
-                            context,
-                            store: controller.store,
-                          ),
-                          icon: const Icon(Icons.info_outline, size: 17),
-                          label: const Text('Accepted items'),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton.icon(
+                        style: _guidanceButtonStyle,
+                        onPressed: () => showSmartBinAcceptedItems(
+                          context,
+                          store: controller.store,
                         ),
-                        if (smartBinDemoBuildEnabled)
-                          TextButton.icon(
-                            style: _guidanceButtonStyle,
-                            onPressed: () =>
-                                _openPage(const SmartBinDemoPage()),
-                            icon: const Icon(Icons.science_outlined, size: 17),
-                            label: const Text('Try demo workflow'),
-                          ),
-                      ],
+                        icon: const Icon(Icons.info_outline, size: 17),
+                        label: const Text('Accepted items'),
+                      ),
                     ),
                   ],
                 ),
               ),
             if (completion == null) const SizedBox(height: 14),
+            if (completion == null && scanVerified) ...[
+              SurfaceCard(
+                key: _qrStep,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _DisposalStepHeading(
+                      number: 2,
+                      title: 'QR scanned successfully',
+                      current: false,
+                      completed: true,
+                    ),
+                    SizedBox(height: 12),
+                    Center(child: _ScannedQrPreview()),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             if (completion == null)
               SurfaceCard(
+                key: step == 2 ? _depositStep : _qrStep,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (payload != null) ...[
-                      const Text(
-                        'Show this to the bin scanner',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                    _DisposalStepHeading(
+                      number: step == 2 ? 3 : 2,
+                      current: step != 0,
+                      title: payload != null || qrRefreshing
+                          ? 'Show your QR to the bin scanner'
+                          : qrCancelling
+                          ? 'Cancel your disposal QR'
+                          : step == 2
+                          ? 'Deposit your item'
+                          : 'Generate a disposal QR',
+                    ),
+                    const SizedBox(height: 10),
+                    if (qrActionPending)
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Column(
+                            children: [
+                              AppLoadingIndicator(
+                                color: context.colors.green,
+                                semanticsLabel: null,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                qrCancelling
+                                    ? 'Cancelling QR code…'
+                                    : qrRefreshing
+                                    ? 'Refreshing QR code…'
+                                    : 'Generating QR code…',
+                                style: Theme.of(context).textTheme.titleMedium,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                qrCancelling
+                                    ? 'Please wait while we cancel your code.'
+                                    : 'Please wait while we generate a new code.',
+                                style: TextStyle(color: context.colors.muted),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
+                      )
+                    else if (payload != null) ...[
                       TextButton(
                         style: TextButton.styleFrom(padding: EdgeInsets.zero),
                         onPressed: _enlargeQr,
@@ -570,11 +855,25 @@ class _DisposePageState extends State<DisposePage>
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Keep this code private. Use it only at the selected bin.',
-                      ),
                     ] else if (showStation) ...[
+                      ValueListenableBuilder<int?>(
+                        valueListenable: controller.depositCountdown,
+                        builder: (context, seconds, _) => seconds == null
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: StatusBadge(
+                                  seconds == 0
+                                      ? 'Disposal time is up'
+                                      : 'Time remaining ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+                                  color: seconds == 0
+                                      ? AppColors.red
+                                      : seconds <= 30
+                                      ? AppColors.amber
+                                      : AppColors.green,
+                                ),
+                              ),
+                      ),
                       SmartBinStationPanel(
                         key: ValueKey((
                           controller.store.userId,
@@ -584,56 +883,81 @@ class _DisposePageState extends State<DisposePage>
                         store: controller.store,
                         sessionId: session.qrSessionId,
                         declaredCategory: session.declaredCategory,
-                        recordId: current?.disposalId,
+                        recordId: current?.timedOut == true
+                            ? null
+                            : current?.disposalId,
                         onReceipt: () => controller.refresh(background: true),
                         onStationState: (result) => controller.observeStation(
                           session.qrSessionId,
                           result,
                         ),
+                        onScanProgressChanged: (scanning) =>
+                            _onScanProgressChanged(session.qrSessionId, scanning),
                         onViewRewards: widget.onViewRewards,
                         active: controller.stationActive,
                         windowOpen: controller.operationOpen,
+                        allowCapture:
+                            session.closedAt == null &&
+                            controller.depositSeconds != 0,
+                      ),
+                    ] else if (!showQrSetup) ...[
+                      Semantics(
+                        liveRegion: expiredQr || rejectedQrScanned,
+                        child: DisposalGuidance(
+                          icon: current != null
+                              ? Icons.inventory_2_outlined
+                              : generationFailed
+                              ? Icons.sensors_off
+                              : Icons.qr_code_2,
+                          warning: generationFailed,
+                          title: current != null
+                              ? 'Deposit recorded'
+                              : rejectedQrScanned
+                              ? (expiredQr
+                                    ? 'Expired QR scanned'
+                                    : 'Cancelled QR scanned')
+                              : sessionLabel ?? 'QR could not be generated',
+                          message: current != null
+                              ? current.customerStatusLabel
+                              : rejectedQrScanned
+                              ? (expiredQr
+                                    ? 'The bin rejected this expired code. $expiredQrAction'
+                                    : 'The bin rejected this code. $cancelledQrScanAction')
+                              : expiredQr
+                              ? expiredQrAction
+                              : activeQr
+                              ? controller.error == null
+                                    ? 'Refresh QR to issue a replacement, or reload to check the session.'
+                                    : 'Reload to confirm the QR status, or try again.'
+                              : session?.sessionStatus == 'used'
+                              ? 'A QR scan authorizes the bin. A separate deposit event creates your record.'
+                              : generationFailed
+                              ? 'Check the error below, then try again.'
+                              : selectedBin == null
+                              ? chooseBinForNewCode
+                              : 'Generate a new QR code when you’re ready.',
+                        ),
                       ),
                     ] else ...[
                       DisposalGuidance(
-                        icon: current != null
-                            ? Icons.inventory_2_outlined
-                            : generationFailed
-                            ? Icons.sensors_off
-                            : Icons.qr_code_2,
-                        warning: generationFailed,
-                        title: current != null
-                            ? 'Deposit recorded'
-                            : session != null
-                            ? session.labelAt(controller.now)
-                            : generationFailed
-                            ? 'QR could not be generated'
-                            : selectedBin == null
-                            ? 'Choose a Smart Bin'
-                            : 'Generate a disposal QR',
-                        message: current != null
-                            ? current.statusLabel
-                            : session?.usableAt(controller.now) == true
-                            ? 'Refresh QR to issue a replacement, or reload to check the session.'
-                            : session?.sessionStatus == 'used'
-                            ? 'A QR scan authorizes the bin. A separate deposit event creates your record.'
-                            : generationFailed
-                            ? 'No QR was issued. Check the message below before trying again.'
-                            : 'Generate a QR, then scan it at the bin. The bin camera will identify your item.',
+                        icon: Icons.qr_code_2,
+                        message: selectedBin == null
+                            ? 'Choose a bin above to generate your code.'
+                            : 'Show your code to the scanner at the bin.',
                       ),
                     ],
-                    const SizedBox(height: 16),
-                    if (session != null) ...[
-                      if (!showStation)
+                    if (!qrActionPending)
+                      SizedBox(height: showQrSetup ? 12 : 16),
+                    if (!qrActionPending &&
+                        session != null &&
+                        payload == null) ...[
+                      if (!showStation &&
+                          current != null &&
+                          sessionLabel != null)
                         Text(
-                          session.labelAt(controller.now),
+                          sessionLabel,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      Text('Session bin: ${session.binCode}'),
-                      if (session.declaredCategory case final category?)
-                        Text('Item for this QR: ${category.label}'),
-                      if (!showStation)
-                        Text('Expires ${_date(session.expiredAt)}'),
                       if (controller.readError != null)
                         const Text(
                           'Status above is from the last successful read.',
@@ -653,13 +977,20 @@ class _DisposePageState extends State<DisposePage>
                         ),
                       ),
                     ],
-                    if ((!showStation || !controller.operationOpen) &&
+                    if (!qrActionPending &&
+                        step != 2 &&
                         !controller.needsTrayRecovery)
-                      FilledButton(
+                      FilledButton.icon(
                         onPressed: controller.canCreate
                             ? () => _confirmQrAction(replace: true)
                             : null,
-                        child: Text(
+                        icon: Icon(
+                          controller.renewingQr
+                              ? Icons.refresh
+                              : Icons.qr_code_2,
+                          size: 20,
+                        ),
+                        label: Text(
                           controller.busy
                               ? 'Please wait…'
                               : controller.renewingQr
@@ -673,9 +1004,12 @@ class _DisposePageState extends State<DisposePage>
                         'Waiting for this bin to report that it is available.',
                       ),
                     ],
-                    if (controller.canCancel) ...[
+                    if (!qrActionPending &&
+                        activeQr &&
+                        controller.canCancel) ...[
                       const SizedBox(height: 12),
                       OutlinedButton(
+                        style: ecoActionOutline(context),
                         onPressed: () => _confirmQrAction(replace: false),
                         child: const Text('Cancel QR'),
                       ),
@@ -685,38 +1019,40 @@ class _DisposePageState extends State<DisposePage>
                       Text(
                         current == null
                             ? 'No disposal record has been received for this session. A scan alone does not confirm a deposit.'
-                            : 'Disposal: ${current.statusLabel}',
+                            : 'Disposal: ${current.customerStatusLabel}',
                       ),
                     ],
-                    if (current?.hasStationItem != true) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.verified_user_outlined,
-                            size: 15,
-                            color: context.colors.muted,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'QR authorization does not award points. Disposals need separate verification.',
-                              style: TextStyle(
-                                color: context.colors.muted,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    if (showDepositStatus) ...timeoutActions,
                   ],
                 ),
               ),
+            if (!showDepositStatus &&
+                (completion == null || timeoutRecoveries.isNotEmpty)) ...[
+              const SizedBox(height: 14),
+              SurfaceCard(
+                key: _depositStep,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _DisposalStepHeading(
+                      number: 3,
+                      title: 'Deposit your item',
+                      current: timeoutRecoveries.isNotEmpty,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Scan your QR code at the bin to start your deposit.',
+                      style: TextStyle(color: context.colors.muted),
+                    ),
+                    ...timeoutActions,
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
-            for (final recovery in controller.recoveries.where(
-              (r) => !showStation || session.qrSessionId != r.sessionId,
+            for (final recovery in otherRecoveries.where(
+              (recovery) => !recovery.stage.needsTimeoutRecovery,
             )) ...[
               SurfaceCard(
                 child: ExpansionTile(
@@ -802,16 +1138,211 @@ class _DisposePageState extends State<DisposePage>
               ),
               moreButton: controller.hasMore
                   ? OutlinedButton(
+                      style: ecoActionOutline(context),
                       onPressed: controller.loading || controller.busy
                           ? null
                           : controller.loadMore,
-                      child: const Text('Load older disposals'),
+                      child: controller.loading
+                          ? const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppLoadingIndicator(
+                                  size: 16,
+                                  semanticsLabel: null,
+                                ),
+                                SizedBox(width: 8),
+                                Flexible(child: Text('Loading disposals…')),
+                              ],
+                            )
+                          : const Text('Load older disposals'),
                     )
                   : null,
             ),
           ],
         );
       },
+    );
+  }
+}
+
+class _DisposalTimeoutGuidance extends StatelessWidget {
+  const _DisposalTimeoutGuidance();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _DisposalTimeoutOption(
+        title: 'If your item was recognized',
+        icon: Icons.check_circle_outline,
+        guidance: TextSpan(
+          children: [
+            TextSpan(text: 'Tap '),
+            TextSpan(
+              text: 'Deposit item',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            TextSpan(text: ' to finish.'),
+          ],
+        ),
+      ),
+      SizedBox(height: 10),
+      _DisposalTimeoutOption(
+        title: 'If the tray is empty or your item wasn’t recognized',
+        icon: Icons.door_front_door_outlined,
+        guidance: TextSpan(
+          children: [
+            TextSpan(text: 'Remove any item, then tap '),
+            TextSpan(
+              text: 'End this disposal',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            TextSpan(text: '. Start a new session to try again.'),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _DisposalTimeoutOption extends StatelessWidget {
+  const _DisposalTimeoutOption({
+    required this.title,
+    required this.icon,
+    required this.guidance,
+  });
+
+  final String title;
+  final IconData icon;
+  final TextSpan guidance;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.field,
+        border: Border.all(color: colors.lineSoft),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: colors.muted, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: text.titleSmall?.copyWith(
+                      color: colors.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text.rich(guidance, style: text.bodyMedium),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DisposalFailureDetails extends StatelessWidget {
+  const _DisposalFailureDetails({required this.reason, required this.message});
+
+  final String reason;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.redSoft,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              reason,
+              style: text.titleSmall?.copyWith(
+                color: colors.red,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(message, style: text.bodyMedium),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DisposalSuccessDetails extends StatelessWidget {
+  const _DisposalSuccessDetails({required this.item, required this.points});
+
+  final String? item;
+  final int points;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.greenSoft,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            if (item case final label?)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Item category', style: text.bodySmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            if (points > 0)
+              Text(
+                '+$points ${points == 1 ? 'point' : 'points'}',
+                style: text.labelLarge?.copyWith(
+                  color: colors.greenDeep,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -899,24 +1430,181 @@ class _EnlargedDisposalQr extends StatelessWidget {
   );
 }
 
-class _SelectedBinDetails extends StatelessWidget {
-  const _SelectedBinDetails({
-    required this.bin,
-    required this.unavailable,
-    required this.status,
-  });
-  final String status;
-  final DisposalBin bin;
-  final bool unavailable;
+class _ScannedQrPreview extends StatelessWidget {
+  const _ScannedQrPreview();
 
   @override
   Widget build(BuildContext context) {
-    final displayStatus = status;
-    final showFill = smartBinStatusLabel(displayStatus) != 'Unavailable';
-    Widget divider() => Divider(height: 20, color: context.colors.lineSoft);
+    final colors = context.colors;
+    return ExcludeSemantics(
+      child: Container(
+        width: 88,
+        height: 88,
+        decoration: BoxDecoration(
+          color: colors.greenSoft,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.green.withValues(alpha: .24)),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(Icons.qr_code_2_rounded, size: 60, color: colors.greenDeep),
+            CircleAvatar(
+              radius: 15,
+              backgroundColor: colors.greenSoft,
+              child: CircleAvatar(
+                radius: 12,
+                backgroundColor: colors.green,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                child: const Icon(Icons.check_rounded, size: 16),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DisposalStepHeading extends StatelessWidget {
+  const _DisposalStepHeading({
+    required this.number,
+    required this.title,
+    required this.current,
+    this.completed = false,
+  });
+
+  final int number;
+  final String title;
+  final bool current;
+  final bool completed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    liveRegion: completed,
+    label: 'Step $number. $title',
+    excludeSemantics: true,
+    child: Row(
+      children: [
+        Container(
+          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            color: current ? context.colors.green : context.colors.greenSoft,
+            border: Border.all(
+              color: context.colors.green.withValues(alpha: current ? 1 : .24),
+            ),
+          ),
+          child: Text(
+            '$number',
+            style: TextStyle(
+              color: current
+                  ? Theme.of(context).colorScheme.onPrimary
+                  : context.colors.greenDeep,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              color: current || completed
+                  ? context.colors.greenDeep
+                  : context.colors.ink,
+              fontSize: 16,
+              height: 1.2,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        if (completed) ...[
+          const SizedBox(width: 8),
+          Icon(
+            Icons.check_circle_outline,
+            color: context.colors.green,
+            size: 20,
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _DisposalBinOption extends StatelessWidget {
+  const _DisposalBinOption({required this.bin});
+
+  final DisposalBin bin;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          bin.location.locationName,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(
+                bin.binCode,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: context.colors.muted),
+              ),
+              _DisposalBinStatus(status: bin.status),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _DisposalBinStatus extends StatelessWidget {
+  const _DisposalBinStatus({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) => StatusBadge(
+    smartBinStatusLabel(status),
+    maxLines: 2,
+    color: switch (status) {
+      'normal' => AppColors.green,
+      'almost_full' => AppColors.amber,
+      _ => AppColors.red,
+    },
+  );
+}
+
+class _SelectedBinDetails extends StatelessWidget {
+  const _SelectedBinDetails({required this.bin});
+
+  final DisposalBin bin;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       key: const ValueKey('disposal-bin-metrics'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: context.colors.field,
         border: Border.all(color: context.colors.lineSoft),
@@ -939,34 +1627,34 @@ class _SelectedBinDetails extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: Semantics(
                     label: 'Bin status',
-                    child: StatusBadge(
-                      smartBinStatusLabel(displayStatus),
-                      color: unavailable ? AppColors.amber : AppColors.green,
-                    ),
+                    child: _DisposalBinStatus(status: bin.status),
                   ),
                 ),
               ),
             ],
           ),
-          if (showFill) ...[
-            divider(),
-            _BinInfoRow(
-              label: 'Fill level',
-              value: '${bin.fillLevel.toStringAsFixed(0)}%',
+          if (smartBinStatusLabel(bin.status) != 'Unavailable') ...[
+            Divider(height: 12, color: context.colors.lineSoft),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Fill level',
+                    style: TextStyle(color: context.colors.muted),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${bin.fillLevel.toStringAsFixed(0)}%',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ],
             ),
           ],
         ],
       ),
     );
   }
-}
-
-class _BinInfoRow extends StatelessWidget {
-  const _BinInfoRow({required this.label, required this.value});
-  final String label, value;
-
-  @override
-  Widget build(BuildContext context) => InfoRow(label: label, value: value);
 }
 
 class DisposalDetailPage extends StatefulWidget {
@@ -1149,6 +1837,7 @@ Object? _detailData(SmartBinDisposal? record) => record == null
         record.qrSessionId,
         record.itemType,
         record.disposalStatus,
+        record.failureReason,
         record.disposedAt,
         record.verifiedAt,
         record.rewardPointsAwarded,

@@ -27,7 +27,7 @@ const adminSections = {
   'Marketplace': ('Marketplace', 'Catalogue'),
   'Orders & Payments': ('Orders & Payments', 'Fulfilment'),
   'Smart Bins': ('Existing Smart Bins', 'Manage'),
-  'Disposals': ('Smart Bin disposals', 'Records'),
+  'Disposal records': ('Disposal records', 'Records'),
   'Rewards': ('Rewards', 'Manage'),
   'Users & Roles': ('Users & Roles', 'Permissions'),
   'Reports & Audit': ('Reports & Audit', 'Analytics'),
@@ -121,6 +121,9 @@ Future<void> checkConsole(
       findsOneWidget,
     );
     expect(t.takeException(), isNull, reason: entry.key);
+    if (entry.key == 'Disposal records') {
+      expect(find.text('Demo access'), findsNothing);
+    }
     await capture?.call(entry.key);
     if (entry.key == 'Dashboard') {
       final scroll = find

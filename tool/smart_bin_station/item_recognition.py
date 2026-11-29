@@ -12,6 +12,7 @@ import onnxruntime as ort
 MODEL_DIR = Path(__file__).resolve().parent / "item_model"
 VERSION = "bin_item_v2"
 LABELS = ("computer_mouse", "phone_charger", "other")
+SUPPORTED_LABELS = LABELS[:2]
 VISION_SHA256 = "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
 RGB_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
 RGB_STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
@@ -98,8 +99,77 @@ def neighbor_scores(features, head):
     return output.reshape(*shape, 3)
 
 
+def case_object_crop(image):
+    """Return a crop around a dark object clear of the frame edges."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    height, width = gray.shape
+    mask = (gray < min(88, np.median(gray) * .64)).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    candidates = []
+    for contour in contours:
+        area = cv2.contourArea(contour)
+        x, y, w, h = cv2.boundingRect(contour)
+        if (
+            area >= width * height * .013
+            and area >= w * h * .52
+            and x > width * .07 and x + w < width * .93
+            and y > height * .045 and y + h < height * .95
+        ):
+            candidates.append((area, x, y, w, h))
+    if not candidates:
+        return None
+    _, x, y, w, h = max(candidates)
+    margin = round(.12 * max(w, h))
+    return image[
+        max(0, y - margin):y + h + margin,
+        max(0, x - margin):x + w + margin,
+    ]
+
+
+def charger_object_crop(image):
+    """Keep a bright charger body and its nearby prongs in the same crop."""
+    channel_max = image.max(axis=2)
+    height, width = channel_max.shape
+    limit = max(145, np.median(channel_max) * 1.30)
+    mask = (channel_max > limit).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((13, 13), np.uint8))
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    candidates = []
+    for contour in contours:
+        area = cv2.contourArea(contour)
+        x, y, w, h = cv2.boundingRect(contour)
+        if not (
+            width * height * .018 <= area <= width * height * .25
+            and 0 < x < x + w < width and 0 < y < y + h < height
+        ):
+            continue
+        if area < w * h * .55 or not .40 <= w / h <= 2.3:
+            # A diagonal charger can fill its tilted outline even though much
+            # of its horizontal crop is background. Keep the original pixels
+            # for recognition, and use the tilted outline to check the shape.
+            _, (body_width, body_height), angle = cv2.minAreaRect(contour)
+            if not (
+                12 <= angle % 90 <= 78
+                and area >= body_width * body_height * .65
+                and .40 <= body_width / body_height <= 2.3
+            ):
+                continue
+        candidates.append((area, x, y, w, h))
+    if not candidates:
+        return None
+    _, x, y, w, h = max(candidates)
+    margin = round(.12 * max(w, h))
+    return image[
+        max(0, y - margin):y + h + margin,
+        max(0, x - margin):x + w + margin,
+    ]
+
+
 class ItemRecognizer:
-    def __init__(self, directory=MODEL_DIR, *, focus_item=None):
+    def __init__(self, directory=MODEL_DIR, *, focus_item=None, inspect_tray=None):
         directory = Path(directory)
         m = json.loads((directory / "metadata.json").read_text(encoding="utf8"))
         if m["version"] != VERSION or tuple(m["labels"]) != LABELS:
@@ -111,6 +181,7 @@ class ItemRecognizer:
             self.head = {key: data[key] for key in data.files}
         self.metadata = m
         self.focus_item = focus_item
+        self.inspect_tray = inspect_tray
 
     def predict_jpeg(self, photo_bytes):
         if (
@@ -125,23 +196,40 @@ class ItemRecognizer:
         result = {"model_version": VERSION, "label": "unknown", "confidence": 0.0}
         if min(bgr.shape[:2]) < 64 or cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).std() < 7:
             return result
-        idx, confidence, accepted = self._score(bgr)
-        if idx is None:
+        tray = self.inspect_tray(bgr) if self.inspect_tray is not None else 'uncertain'
+        if tray == 'empty':
+            return {**result, "label": "empty_tray"}
+        if tray == 'occupied':
+            result["label"] = "unverified_item"
+        label, confidence, accepted = self._score(bgr)
+        if label is None:
             return result
-        label = LABELS[idx]
-        result["confidence"] = confidence
+        if label == "unverified_item":
+            return {**result, "label": label}
+        if tray != 'occupied':
+            result["confidence"] = confidence
         if accepted:
-            result["label"] = label
-        elif idx < 2 and confidence >= 0.5 and self.focus_item is not None:
+            result.update(label=label, confidence=confidence)
+        elif label in SUPPORTED_LABELS and confidence >= 0.5 and self.focus_item is not None:
             focused = self.focus_item(bgr)
             if focused is not None:
-                second_idx, second_confidence, second_accepted = self._score(focused)
-                if second_accepted and second_idx == idx:
+                second_label, second_confidence, second_accepted = self._score(focused)
+                if second_label == "unverified_item":
+                    return {**result, "label": second_label, "confidence": 0.0}
+                if second_accepted and second_label == label:
                     result.update(label=label, confidence=second_confidence)
+        if (
+            tray == "occupied"
+            and label == "phone_charger"
+            and result["label"] == "unverified_item"
+        ):
+            close_match = self._charger_crop_match(bgr)
+            if close_match is not None:
+                result.update(label=label, confidence=close_match)
         return result
 
-    def _score(self, bgr):
-        f = self.features.extract(bgr)
+    def _score(self, bgr, *, features=None):
+        f = self.features.extract(bgr) if features is None else features
         h = self.head
         semantic = semantic_scores(f, h["texts"], h["concept_labels"])
         alpha = self.metadata["semantic_weight"]
@@ -154,9 +242,59 @@ class ItemRecognizer:
             return None, 0.0, False
         idx = int(p.argmax())
         label = LABELS[idx]
+        if self._matches_earbud_case(bgr, f):
+            return "unverified_item", 0.0, False
         accepted = (
-            idx < 2
+            label in SUPPORTED_LABELS
             and p[idx] >= self.metadata["minimum_probability"][label]
             and semantic[idx] >= self.metadata["minimum_semantic"][label]
         )
-        return idx, float(p[idx]), accepted
+        return label, float(p[idx]), accepted
+
+    def _charger_crop_match(self, image):
+        threshold = self.metadata.get("charger_crop_minimum_similarity")
+        if threshold is None:
+            return None
+        crop = charger_object_crop(image)
+        if crop is None:
+            return None
+        features = self.features.extract(crop)
+        similarity = float((self.head["charger_crop_examples"] @ features).max())
+        if similarity < threshold:
+            return None
+        # The cropped view must independently favor a charger. The reference
+        # match supplies the operating score if the whole frame fell short.
+        label, confidence, _ = self._score(crop, features=features)
+        if label != "phone_charger" or confidence < 0.50:
+            return None
+        semantic = semantic_scores(
+            features, self.head["texts"], self.head["concept_labels"]
+        )[LABELS.index(label)]
+        if semantic < self.metadata["minimum_semantic"][label]:
+            return None
+        return similarity
+
+    def _matches_earbud_case(self, image, features):
+        threshold = self.metadata.get("earbud_case_minimum_similarity")
+        if threshold is None:
+            return False
+        examples = self.head["earbud_case_examples"]
+        if (examples @ features).max() >= threshold:
+            return True
+
+        # The camera frame can put different amounts of rim and wall in the
+        # picture. Give the learned case examples a second view with less rim.
+        height, width = image.shape[:2]
+        inset_y, inset_x = height // 32, width // 32
+        inner = image[inset_y : height - inset_y, inset_x : width - inset_x]
+        if (examples @ self.features.extract(inner)).max() >= threshold:
+            return True
+
+        crop_threshold = self.metadata.get("earbud_case_crop_minimum_similarity")
+        if crop_threshold is None:
+            return False
+        foreground = case_object_crop(image)
+        if foreground is None:
+            return False
+        crop_examples = self.head["earbud_case_crop_examples"]
+        return (crop_examples @ self.features.extract(foreground)).max() >= crop_threshold

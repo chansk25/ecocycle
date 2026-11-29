@@ -2,14 +2,15 @@ import 'dart:async';
 
 import 'package:ecocycle/src/models/smart_bin_disposal_data.dart';
 import 'package:ecocycle/src/screens/customer/dispose_page.dart';
-import 'package:ecocycle/src/screens/customer/smart_bin_demo_page.dart'
-    show smartBinDemoBuildEnabled;
 import 'package:ecocycle/src/services/handover_qr.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/qr_code_view.dart';
 import 'package:ecocycle/src/widgets/app_widgets.dart';
+import 'package:ecocycle/src/widgets/disposal_presentation.dart';
 import 'package:ecocycle/src/widgets/disposal_record_card.dart';
+import 'package:ecocycle/src/widgets/smart_bin_station_panel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -30,9 +31,9 @@ void main() {
     WidgetTester tester, {
     ThemeData? theme,
     double textScale = 1,
-    String? requestedBinId,
     ValueNotifier<bool>? active,
     VoidCallback? onViewRewards,
+    bool settle = true,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -47,7 +48,6 @@ void main() {
           body: active == null
               ? DisposePage(
                   store: store,
-                  requestedBinId: requestedBinId,
                   onViewRewards: onViewRewards,
                 )
               : ValueListenableBuilder<bool>(
@@ -61,7 +61,12 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+    }
   }
 
   for (final dark in [false, true]) {
@@ -116,7 +121,7 @@ void main() {
   Future<void> selectBin(WidgetTester tester) async {
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
+    await tester.tap(find.text('Community Hall'));
     await tester.pumpAndSettle();
   }
 
@@ -137,6 +142,18 @@ void main() {
     await tester.tap(find.text('Enlarge QR code'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Close enlarged QR code'), findsOneWidget);
+  }
+
+  Future<void> dismissResult(WidgetTester tester, String title) async {
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.text(title)),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Got it')),
+    );
+    await tester.pumpAndSettle();
   }
 
   void expectFreshDraft(WidgetTester tester) {
@@ -178,7 +195,13 @@ void main() {
       tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
       await open(tester);
+      final binTick = find.descendant(
+        of: find.bySemanticsLabel('Step 1. Choose your Smart Bin'),
+        matching: find.byIcon(Icons.check_circle_outline),
+      );
+      expect(binTick, findsNothing);
       await selectAndCreate(tester);
+      expect(binTick, findsOneWidget);
       final qrBounds = tester.getRect(find.byType(QrCodeView));
       final zoomIcon = tester.getRect(find.byIcon(Icons.zoom_in_rounded));
       expect(zoomIcon.top, greaterThanOrEqualTo(qrBounds.bottom));
@@ -215,6 +238,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(QrCodeView), findsNothing);
       expect(find.byTooltip('Close enlarged QR code'), findsNothing);
+      final preview = find.byIcon(Icons.qr_code_2_rounded);
+      final previewTick = find.byIcon(Icons.check_rounded);
+      expect(preview, findsOneWidget);
+      expect(previewTick, findsOneWidget);
+      expect(tester.getCenter(previewTick), tester.getCenter(preview));
+      final scan = find.bySemanticsLabel('Step 2. QR scanned successfully');
+      final deposit = find.bySemanticsLabel('Step 3. Deposit your item');
+      expect(scan, findsOneWidget);
+      expect(deposit, findsOneWidget);
+      expect(
+        tester.getBottomLeft(scan).dy,
+        lessThan(tester.getTopLeft(deposit).dy),
+      );
+      expect(
+        find.descendant(
+          of: scan,
+          matching: find.byIcon(Icons.check_circle_outline),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Take item photo'), findsOneWidget);
       expect(store.createCount, 1);
     },
@@ -222,6 +265,7 @@ void main() {
 
   for (final change in [
     'expired',
+    'expired at the scanner',
     'replaced',
     'sign out',
     'background',
@@ -237,8 +281,14 @@ void main() {
       await enlarge(tester);
       switch (change) {
         case 'expired':
+        case 'expired at the scanner':
           store.session = DisposalQrSession.fromMap({
             ...sessionRow(store.time),
+            if (change == 'expired at the scanner') ...{
+              'session_status': 'expired',
+              'closed_at': store.time.toIso8601String(),
+              'failure_reason': 'expired',
+            },
             'expired_at': store.time
                 .subtract(const Duration(seconds: 1))
                 .toIso8601String(),
@@ -266,6 +316,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Close enlarged QR code'), findsNothing);
       expect(find.byType(QrCodeView), findsNothing);
+      if (change == 'expired' || change == 'expired at the scanner') {
+        expect(find.text('QR expired'), findsOneWidget);
+        expect(find.text('Tap Refresh QR to get a new code.'), findsOneWidget);
+        expect(find.text('Cancel QR'), findsNothing);
+        if (change == 'expired at the scanner') {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await tester.pumpAndSettle();
+          store.scannedRejectedQrIds.add(sessionId);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Expired QR scanned'), findsOneWidget);
+          expect(
+            find.textContaining('The bin rejected this expired code.'),
+            findsOneWidget,
+          );
+        }
+        final refresh = find.widgetWithText(FilledButton, 'Refresh QR');
+        await tester.ensureVisible(refresh);
+        await tester.pumpAndSettle();
+        await tester.tap(refresh);
+        await tester.pumpAndSettle();
+        expect(find.byType(QrCodeView), findsOneWidget);
+        expect(find.text('QR expired'), findsNothing);
+        expect(find.text('Expired QR scanned'), findsNothing);
+      }
       if (change == 'background') {
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         tester.binding.handleAppLifecycleStateChanged(
@@ -292,7 +371,17 @@ void main() {
         StationStage.intakeOpening,
         intakeEnabled: true,
       );
-      await open(tester);
+      await open(tester, settle: false);
+      expect(
+        find.bySemanticsLabel('Step 3. Deposit your item'),
+        findsOneWidget,
+      );
+      expect(find.text('Opening the deposit door…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        find.text('Wait until the door stops moving before reaching in.'),
+        findsOneWidget,
+      );
       expect(find.text('Close door & scan'), findsNothing);
       expect(store.stationActions, isEmpty);
 
@@ -302,41 +391,147 @@ void main() {
       Future<void> report(
         StationStage stage, {
         String? captureId,
-        bool matched = false,
+        DisposalItemCategory? detectedItem,
+        bool trayEmpty = false,
+        bool itemVisible = false,
+        bool settle = true,
       }) async {
         store.station = DisposalStationState(
           stage,
           intakeEnabled: true,
           captureId: captureId,
           photo: captureId == null ? null : photo,
-          detectedItem: matched ? DisposalItemCategory.mouse : null,
+          detectedItem: detectedItem,
+          trayEmpty: trayEmpty,
+          itemVisible: itemVisible,
         );
         await tester.pump(const Duration(seconds: 2));
-        await tester.pumpAndSettle();
+        if (settle) await tester.pumpAndSettle();
       }
 
       const adjust = 'Open door to adjust or remove item';
-      await report(StationStage.intakeOpen);
-      await tester.tap(find.text('Close door & scan'));
+      store.station = const DisposalStationState(
+        StationStage.intakeOpen,
+        intakeEnabled: true,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      final closeAndScan = find.text('Close door & scan');
+      final confirmScan = find.text('Confirm close & scan');
+      await tester.tap(closeAndScan);
       await tester.pumpAndSettle();
-      expect(find.text(adjust), findsNothing);
-      await report(StationStage.itemUncertain, captureId: 'one');
-      expect(find.text('No supported item recognized'), findsOneWidget);
+      expect(find.text('Close the door and scan?'), findsOneWidget);
+      final confirmButton = find.widgetWithText(
+        FilledButton,
+        'Confirm close & scan',
+      );
+      final cancelButton = find.byKey(const Key('dialog-cancel'));
+      expect(tester.getSize(confirmButton).width, lessThan(600));
       expect(
-        find.textContaining('Place one supported item in the centre'),
+        tester.getTopLeft(cancelButton).dy,
+        greaterThan(tester.getBottomLeft(confirmButton).dy),
+      );
+      expect(
+        find.textContaining('Take your hands out of the bin'),
         findsOneWidget,
       );
-      expect(find.text(adjust), findsOneWidget);
+      expect(store.stationActions, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(store.stationActions, isEmpty);
+      await tester.tap(closeAndScan);
+      await tester.pumpAndSettle();
+      await tester.tap(confirmScan);
+      await tester.pump();
+      expect(find.text('Getting ready to scan…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text(adjust), findsNothing);
+      store.station = const DisposalStationState(
+        StationStage.capturing,
+        intakeEnabled: true,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Scanning your item…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        find.text('Please wait while the bin identifies your item.'),
+        findsOneWidget,
+      );
+      final empty = DisposalStationState.fromMap({
+        'stage': 'item_uncertain',
+        'detected_item': 'empty_tray',
+      });
+      await report(empty.stage, captureId: 'empty', trayEmpty: empty.trayEmpty);
+      expect(find.text('No item detected'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.text('Open the door and place a supported item on the tray.'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(FilledButton, 'Open door & add item'),
+        findsOneWidget,
+      );
+      expect(find.text('Retake photo'), findsNothing);
       expect(find.text('Deposit item'), findsNothing);
-      expect(find.text('Retake photo'), findsOneWidget);
-      await tester.tap(find.text('Retake photo'));
+      final unverified = DisposalStationState.fromMap({
+        'stage': 'item_uncertain',
+        'detected_item': 'unverified_item',
+      });
+      await report(
+        unverified.stage,
+        captureId: 'unverified',
+        itemVisible: unverified.itemVisible,
+      );
+      expect(find.text('Unsupported item detected'), findsOneWidget);
+      expect(find.text('Deposit compartment'), findsNothing);
+      expect(find.textContaining('Session bin:'), findsNothing);
+      expect(
+        find.text(
+          'Open the door to reposition your item or remove it if it isn’t supported.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(FilledButton, adjust), findsOneWidget);
+      expect(find.text('Retake photo'), findsNothing);
+      expect(find.text('Deposit item'), findsNothing);
+      await report(StationStage.itemUncertain, captureId: 'one');
+      expect(find.text('No item recognized'), findsOneWidget);
+      expect(
+        find.textContaining('Add a supported item if the tray is empty'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(FilledButton, 'Open door to check tray'),
+        findsOneWidget,
+      );
+      expect(find.text('Deposit item'), findsNothing);
+      expect(find.text('Retake photo'), findsNothing);
+      await tester.tap(find.text('Open door to check tray'));
+      await tester.pump();
+      expect(store.stationActions.last.kind, 'open_intake');
+      await report(StationStage.intakeOpen);
+      await tester.tap(closeAndScan);
       await tester.pumpAndSettle();
-      await report(StationStage.itemMatched, captureId: 'two', matched: true);
+      await tester.tap(confirmScan);
+      await tester.pump();
+      await report(
+        StationStage.itemMatched,
+        captureId: 'two',
+        detectedItem: DisposalItemCategory.mouse,
+      );
       expect(find.text('Item recognized'), findsOneWidget);
-      expect(find.textContaining('Computer mouse recognized'), findsOneWidget);
+      expect(find.text('Item: Computer mouse'), findsOneWidget);
       expect(find.text('Deposit item'), findsOneWidget);
-      await tester.tap(find.text(adjust));
-      await tester.pumpAndSettle();
+      expect(find.text(adjust), findsNothing);
+      final remove = find.widgetWithText(
+        OutlinedButton,
+        'Open door & remove item',
+      );
+      expect(remove, findsOneWidget);
+      await tester.tap(remove);
+      await tester.pump();
       expect(
         find.bySemanticsLabel('Item photographed on the bin tray'),
         findsNothing,
@@ -344,13 +539,44 @@ void main() {
       expect(find.text('Deposit item'), findsNothing);
       await report(StationStage.intakeOpen);
       expect(find.text('Deposit item'), findsNothing);
-      await tester.tap(find.text('Close door & scan'));
+      await tester.tap(closeAndScan);
       await tester.pumpAndSettle();
-      await report(StationStage.itemMatched, captureId: 'three', matched: true);
+      await tester.tap(confirmScan);
+      await tester.pump();
+      await report(
+        StationStage.itemMatched,
+        captureId: 'three',
+        detectedItem: DisposalItemCategory.charger,
+      );
+      expect(find.text('Item: Phone charger'), findsOneWidget);
+      final depositPrompt = find.byType(AlertDialog);
+      final confirmDeposit = find.widgetWithText(FilledButton, 'Confirm deposit');
       await tester.tap(find.text('Deposit item'));
       await tester.pumpAndSettle();
+      expect(find.text('Deposit this item?'), findsOneWidget);
+      expect(
+        find.descendant(of: depositPrompt, matching: find.text('Phone charger')),
+        findsOneWidget,
+      );
+      expect(store.stationActions, hasLength(5));
+      await tester.tap(
+        find.descendant(
+          of: depositPrompt,
+          matching: find.widgetWithText(OutlinedButton, 'Cancel'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(confirmDeposit, findsNothing);
+      expect(store.stationActions, hasLength(5));
+
+      await tester.tap(find.text('Deposit item'));
+      await tester.pumpAndSettle();
+      expect(store.stationActions, hasLength(5));
+      await tester.tap(confirmDeposit);
+      await tester.pump();
       expect(store.stationActions.map((a) => a.kind), [
         'capture',
+        'open_intake',
         'capture',
         'open_intake',
         'capture',
@@ -358,12 +584,302 @@ void main() {
       ]);
       expect(store.stationActions.last.captureId, 'three');
       expect(find.text(adjust), findsNothing);
-      expect(find.text('End this attempt'), findsNothing);
-      await report(StationStage.trayOpening);
+      expect(find.text('End this disposal'), findsNothing);
+      expect(find.text('Starting your deposit…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await report(StationStage.trayOpening, settle: false);
+      expect(find.text('Depositing your item…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text(adjust), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'warns about expiry and asks for removal before closing a timed-out attempt',
+    (tester) async {
+      tester.view.physicalSize = const Size(720, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final verifiedAt = DateTime.now().subtract(
+        const Duration(minutes: 4, seconds: 40),
+      );
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(verifiedAt, status: 'used'),
+      );
+      store.station = const DisposalStationState(
+        StationStage.intakeOpen,
+        intakeEnabled: true,
+      );
+      await open(tester);
+      expect(find.text('Disposal time is running out'), findsOneWidget);
+      final notice = find.byKey(const Key('app-notice'));
+      final icon = find.descendant(
+        of: notice,
+        matching: find.byIcon(Icons.schedule_outlined),
+      );
+      final surface = find.descendant(
+        of: notice,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.type == MaterialType.card,
+        ),
+      );
+      expect(tester.getSize(surface).width, lessThanOrEqualTo(400));
+      final colors = tester.element(icon).colors;
+      final dismiss = find.byKey(const Key('notice-dismiss'));
+      expect(tester.widget<Icon>(icon).color, colors.amber);
+      final button = tester.widget<FilledButton>(dismiss);
+      final buttonTheme = Theme.of(tester.element(dismiss)).filledButtonTheme;
+      expect(button.style?.backgroundColor, isNull);
+      expect(buttonTheme.style?.backgroundColor?.resolve({}), colors.green);
+      expect(
+        tester.widget<CircleAvatar>(find.descendant(
+          of: notice,
+          matching: find.byType(CircleAvatar),
+        )).backgroundColor,
+        colors.amberSoft,
+      );
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(verifiedAt, status: 'used'),
+        'closed_at': DateTime.now().toIso8601String(),
+        'failure_reason': 'no_disposal_event',
+      });
+      store.station = const DisposalStationState(
+        StationStage.timeoutEnd,
+        intakeEnabled: true,
+      );
+      store.recoveries = [
+        TrayRecovery.fromMap({
+          'qr_session_id': sessionId,
+          'bin_code': binCode,
+          'created_at': verifiedAt.toIso8601String(),
+          'stage': 'timeout_end',
+        }),
+      ];
+      store.events.add(null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Disposal time is up'), findsOneWidget);
+      tester.view.physicalSize = const Size(320, 650);
+      await tester.pumpAndSettle();
+      final recognized = find.descendant(
+        of: notice,
+        matching: find.text('If your item was recognized'),
+      );
+      final unrecognized = find.descendant(
+        of: notice,
+        matching: find.text('If the tray is empty or your item wasn’t recognized'),
+      );
+      expect(recognized.hitTestable(), findsOneWidget);
+      expect(unrecognized.hitTestable(), findsOneWidget);
+      for (final option in [recognized, unrecognized]) {
+        final box = tester
+            .element(option)
+            .findAncestorWidgetOfExactType<DecoratedBox>()!;
+        expect((box.decoration as BoxDecoration).color, colors.field);
+      }
+      expect(
+        tester.getTopLeft(unrecognized).dy,
+        greaterThan(tester.getBottomLeft(recognized).dy),
+      );
+      expect(
+        find.text('Tap Deposit item to finish.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Remove any item, then tap End this disposal.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<Icon>(icon).color, colors.red);
+      expect(tester.widget<FilledButton>(dismiss).style?.backgroundColor, isNull);
+      expect(dismiss.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await dismissResult(tester, 'Disposal time is up');
+      tester.view.physicalSize = const Size(720, 2200);
+      await tester.pumpAndSettle();
+
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(store.time),
+          'disposal_status': 'rejected',
+          'qr_code_session': {'failure_reason': 'no_disposal_event'},
+        }),
+      ];
+      store.events.add(null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Disposal unsuccessful'), findsNothing);
+      expect(find.text('Disposal time is up'), findsNothing);
+      expect(find.text('Close door & scan'), findsNothing);
+      expect(find.text('Generate QR'), findsNothing);
+      expect(find.text('Unsuccessful'), findsOneWidget);
+      expect(find.text('Session timed out'), findsOneWidget);
+      expect(store.stationActions, isEmpty);
+      await tester.tap(find.text('End this disposal'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('take it out first'), findsOneWidget);
+      expect(store.stationActions, isEmpty);
+      final close = store.pendingStationAction =
+          Completer<DisposalStationState>();
+      await tester.tap(find.text('Close door & end'));
+      await tester.pump();
+      expect(store.stationActions.single.kind, 'end_intake');
+      store.station = const DisposalStationState(
+        StationStage.timeoutClosing,
+        intakeEnabled: true,
+      );
+      close.complete(store.station);
+      store.pendingStationAction = null;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Closing the deposit door…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Disposal unsuccessful'), findsNothing);
+
+      store.station = const DisposalStationState(StationStage.intakeEnded);
+      store.recoveries = [];
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      final failureReason = find.descendant(
+        of: notice,
+        matching: find.text('Session timed out'),
+      );
+      expect(failureReason, findsOneWidget);
+      final failurePanel = tester
+          .element(failureReason)
+          .findAncestorWidgetOfExactType<DecoratedBox>()!;
+      expect((failurePanel.decoration as BoxDecoration).color, colors.redSoft);
+      expect(
+        find.text('You can start a new disposal if you’d like to try again.'),
+        findsOneWidget,
+      );
+      final resultIcon = find.descendant(
+        of: notice,
+        matching: find.byIcon(Icons.error_outline),
+      );
+      expect(tester.widget<Icon>(resultIcon).color, colors.red);
+      final dismissStyle = tester.widget<FilledButton>(dismiss).style;
+      final dismissTheme = FilledButtonTheme.of(tester.element(dismiss)).style;
+      final dismissColor =
+          dismissStyle?.backgroundColor?.resolve({}) ??
+          dismissTheme?.backgroundColor?.resolve({});
+      expect(dismissColor, colors.green);
+      await dismissResult(tester, 'Disposal unsuccessful');
+      expectFreshDraft(tester);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('the timer checks for the recovery action immediately', (
+    tester,
+  ) async {
+    final timerRunning = ValueNotifier(true);
+    addTearDown(timerRunning.dispose);
+    store.station = const DisposalStationState(
+      StationStage.intakeOpen,
+      intakeEnabled: true,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: ValueListenableBuilder<bool>(
+        valueListenable: timerRunning,
+        builder: (_, running, _) => SmartBinStationPanel(
+          store: store,
+          sessionId: sessionId,
+          declaredCategory: null,
+          active: true,
+          windowOpen: running,
+          allowCapture: running,
+        ),
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(store.stationReads, hasLength(1));
+    final end = find.widgetWithText(OutlinedButton, 'End this disposal');
+    final scan = find.widgetWithText(FilledButton, 'Close door & scan');
+    expect(scan, findsOneWidget);
+    expect(tester.getBottomLeft(scan).dy, lessThan(tester.getTopLeft(end).dy));
+    expect(
+      tester.widget<OutlinedButton>(end).style?.side?.resolve({})?.color,
+      tester.element(end).colors.green,
+    );
+    store.station = const DisposalStationState(
+      StationStage.timeoutEnd,
+      intakeEnabled: true,
+    );
+
+    timerRunning.value = false;
+    await tester.pumpAndSettle();
+
+    expect(store.stationReads, hasLength(2));
+    expect(
+      find.text(
+        'Remove any item left on the tray, then tap End this disposal to close the door.',
+      ),
+      findsOneWidget,
+    );
+    final endAfterTimeout = find.widgetWithText(
+      FilledButton,
+      'End this disposal',
+    );
+    expect(tester.widget<FilledButton>(endAfterTimeout).onPressed, isNotNull);
+    expect(end, findsNothing);
+    expect(find.text('Close door & scan'), findsNothing);
+    expect(store.stationActions, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a closed timeout resets the steps and leaves its history entry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final used = sessionRow(store.time, status: 'used');
+    store.session = DisposalQrSession.fromMap(used);
+    store.station = const DisposalStationState(
+      StationStage.intakeOpen,
+      intakeEnabled: true,
+    );
+    await open(tester);
+    expect(find.text('QR scanned successfully'), findsOneWidget);
+    expect(find.text('Generate QR'), findsNothing);
+
+    store.station = const DisposalStationState(StationStage.expired);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Generate QR'), findsNothing);
+
+    store.session = DisposalQrSession.fromMap({
+      ...used,
+      'closed_at': store.time.toIso8601String(),
+      'failure_reason': 'no_disposal_event',
+    });
+    store.records = [
+      SmartBinDisposal.fromMap({
+        ...disposalRow(store.time),
+        'disposal_status': 'rejected',
+        'qr_code_session': {'failure_reason': 'no_disposal_event'},
+      }),
+    ];
+    store.events.add(null);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('You can start a new disposal if you’d like to try again.'),
+      findsOneWidget,
+    );
+    await dismissResult(tester, 'Disposal unsuccessful');
+    expectFreshDraft(tester);
+    expect(find.text('QR scanned successfully'), findsNothing);
+    expect(find.text('Generate QR'), findsOneWidget);
+    expect(find.text('Session timed out'), findsOneWidget);
+    expect(store.stationActions, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'take-back waits for user confirmation and a successful close before resetting the form',
@@ -381,22 +897,50 @@ void main() {
       );
       await open(tester);
       await tester.tap(find.text('Retry opening door'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       store.station = const DisposalStationState(
         StationStage.intakeOpen,
         intakeEnabled: true,
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('End this attempt'));
+      await tester.tap(find.text('End this disposal'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Go back'));
+      expect(find.text('End this disposal?'), findsOneWidget);
+      expect(
+        find.text(
+          'If you left an item inside, take it out first. Then move your hands '
+          'away from the door. When you confirm, the deposit door will close.',
+        ),
+        findsOneWidget,
+      );
+      expect(store.stationActions.map((a) => a.kind), ['open_intake']);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Cancel'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(store.stationActions.map((a) => a.kind), ['open_intake']);
-      await tester.tap(find.text('End this attempt'));
+      await tester.tap(find.text('End this disposal'));
       await tester.pumpAndSettle();
+      final close = store.pendingStationAction =
+          Completer<DisposalStationState>();
       await tester.tap(find.text('Close door & end'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Closing the deposit door…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      store.station = const DisposalStationState(
+        StationStage.intakeEnding,
+        intakeEnabled: true,
+      );
+      close.complete(store.station);
+      store.pendingStationAction = null;
+      await tester.pump();
+      expect(find.text('Closing the deposit door…'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(store.stationActions.map((a) => a.kind), [
         'open_intake',
         'end_intake',
@@ -408,8 +952,23 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('End this attempt'), findsOneWidget);
+      expect(find.text('End this disposal'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Deposit item'), findsNothing);
+      expect(store.records, isEmpty);
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(store.time, status: 'used'),
+        'closed_at': store.time.toIso8601String(),
+        'failure_reason': 'intake_ended',
+      });
+      store.records = [
+        SmartBinDisposal.fromMap({
+          ...disposalRow(store.time),
+          'item_type': 'unclassified',
+          'disposal_status': 'rejected',
+          'qr_code_session': {'failure_reason': 'intake_ended'},
+        }),
+      ];
       store.station = const DisposalStationState(
         StationStage.intakeEnded,
         intakeEnabled: true,
@@ -417,7 +976,21 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expectFreshDraft(tester);
-      expect(store.records, isEmpty);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Cancelled by you'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('This attempt is saved in Disposal history.'),
+        findsOneWidget,
+      );
+      await dismissResult(tester, 'Disposal unsuccessful');
+      expect(find.text('Disposal attempt'), findsOneWidget);
+      expect(find.text('Cancelled by you'), findsOneWidget);
+      expect(find.text('Unsuccessful'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -438,9 +1011,9 @@ void main() {
       canRetrieve: true,
     );
     await open(tester);
-    expect(find.text('End this attempt'), findsNothing);
+    expect(find.text('End this disposal'), findsNothing);
     await tester.tap(find.text('Open door to retrieve item'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     store.station = const DisposalStationState(
       StationStage.intakeOpen,
       intakeEnabled: true,
@@ -451,7 +1024,7 @@ void main() {
     expect(find.text('Close door & scan'), findsNothing);
     expect(find.text('Retake photo'), findsNothing);
     expect(find.text('Deposit item'), findsNothing);
-    expect(find.text('End this attempt'), findsOneWidget);
+    expect(find.text('End this disposal'), findsOneWidget);
     expect(store.stationActions.map((a) => a.kind), ['open_intake']);
     await tester.pumpWidget(const SizedBox());
   });
@@ -490,7 +1063,7 @@ void main() {
         ),
       );
       store.pendingStationAction = null;
-      await tester.pumpAndSettle();
+      await tester.pump();
       final photo = img.encodeJpg(img.Image(width: 32, height: 24));
       final ctx = tester.element(find.byType(DisposePage));
       await tester.runAsync(() async => precacheImage(MemoryImage(photo), ctx));
@@ -506,7 +1079,7 @@ void main() {
       expect(find.text('Item doesn’t match your selection'), findsOneWidget);
       expect(find.text('Deposit item'), findsNothing);
       await tester.tap(find.text('Retake photo'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(
         find.bySemanticsLabel('Item photographed on the bin tray'),
         findsNothing,
@@ -541,6 +1114,26 @@ void main() {
       expect(store.stationReads.last.photo, isFalse);
       await tester.tap(find.text('Deposit item'));
       await tester.pumpAndSettle();
+      final confirm = find.widgetWithText(FilledButton, 'Confirm deposit');
+      expect(confirm, findsOneWidget);
+      // A newer recognition of the same item cannot use the previous consent.
+      store.station = DisposalStationState(
+        StationStage.itemMatched,
+        photo: photo,
+        captureId: 'fourth-capture',
+        detectedItem: DisposalItemCategory.mouse,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(store.stationActions, hasLength(2));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deposit item'));
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pump();
       expect(store.stationActions.map((a) => a.kind), [
         'capture',
         'capture',
@@ -551,7 +1144,7 @@ void main() {
       store.station = DisposalStationState(
         StationStage.trayOpened,
         photo: photo,
-        captureId: 'third-capture',
+        captureId: 'fourth-capture',
         detectedItem: DisposalItemCategory.mouse,
       );
       store.session = DisposalQrSession.fromMap({
@@ -597,15 +1190,23 @@ void main() {
       store.events.add(null);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('+100 points'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('app-notice')),
+          matching: find.text('+100 points'),
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('tray completed its cycle'), findsOneWidget);
       expect(find.textContaining('confirmed the tray was empty'), findsNothing);
       expect(find.text('Deposit item'), findsNothing);
       expect(store.stationReads.last.photo, isFalse);
+      await dismissResult(tester, 'Disposal successful');
+      expectFreshDraft(tester);
       final receiptReadCount = store.stationReads.length;
       await tester.pumpWidget(const SizedBox());
       await open(tester);
-      expect(find.text('Choose a Smart Bin'), findsOneWidget);
+      expect(find.text('Choose your Smart Bin'), findsOneWidget);
       expect(find.text('+100 points'), findsNothing);
       final history = find.text('Computer mouse').last;
       await tester.ensureVisible(history);
@@ -652,6 +1253,7 @@ void main() {
       finishMouse();
       await open(tester);
       expectFreshDraft(tester);
+      expect(find.text('Disposal successful'), findsNothing);
       await selectBin(tester);
       expect(find.text('+100 points'), findsNothing);
       expect(find.textContaining('Session bin:'), findsNothing);
@@ -664,12 +1266,13 @@ void main() {
     },
   );
 
-  for (final leave in ['another item', 'switch tabs', 'background']) {
+  for (final leave in ['acknowledging', 'switching tabs', 'backgrounding']) {
     testWidgets('live reward is shown once and resets after $leave', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(440, 1650);
+      final narrow = leave == 'acknowledging';
+      tester.view.physicalSize = Size(narrow ? 320 : 440, 1650);
       addTearDown(tester.view.reset);
       final active = ValueNotifier(true);
       addTearDown(active.dispose);
@@ -681,26 +1284,64 @@ void main() {
         tester,
         active: active,
         onViewRewards: () => active.value = false,
+        settle: false,
+        textScale: narrow ? 1.4 : 1,
       );
       finishMouse();
       store.events.add(null);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('+100 points'), findsOneWidget);
       expect(find.text('Dispose another item'), findsOneWidget);
-      expect(find.text('View rewards'), findsOneWidget);
+      final notice = find.byKey(const Key('app-notice'));
+      final earned = find.descendant(
+        of: notice,
+        matching: find.text('+100 points'),
+      );
+      expect(earned.hitTestable(), findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(earned).didExceedMaxLines,
+        isFalse,
+      );
+      final category = find.descendant(
+        of: notice,
+        matching: find.text('Computer mouse'),
+      );
+      expect(category.hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<Text>(earned).style!.fontSize,
+        lessThan(Theme.of(tester.element(earned)).textTheme.titleLarge!.fontSize!),
+      );
+      final rewards = find.descendant(
+        of: notice,
+        matching: find.text('View rewards'),
+      );
+      expect(rewards, findsOneWidget);
+      final rewardsButton = find.ancestor(
+        of: rewards,
+        matching: find.byType(TextButton),
+      );
+      final gotIt = find.descendant(
+        of: notice,
+        matching: find.byKey(const Key('notice-dismiss')),
+      );
+      expect(
+        tester.getTopRight(rewardsButton).dx,
+        closeTo(tester.getTopRight(gotIt).dx, 1),
+      );
       expect(find.byType(ChoiceChip), findsNothing);
       expect(find.text('Generate QR'), findsNothing);
       expect(find.byType(DisposalHistoryCard), findsOneWidget);
+      expect(find.text('Your item was accepted.'), findsOneWidget);
       switch (leave) {
-        case 'another item':
-          await tester.tap(find.text('Dispose another item'));
-        case 'switch tabs':
-          await tester.tap(find.text('View rewards'));
+        case 'acknowledging':
+          await dismissResult(tester, 'Disposal successful');
+        case 'switching tabs':
+          await tester.tap(rewards);
           await tester.pumpAndSettle();
           expect(active.value, isFalse);
           active.value = true;
-        case 'background':
+        case 'backgrounding':
+          await dismissResult(tester, 'Disposal successful');
           tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.paused,
           );
@@ -714,6 +1355,7 @@ void main() {
       await selectBin(tester);
       store.events.add(null);
       await tester.pumpAndSettle();
+      expect(find.text('Disposal successful'), findsNothing);
       expect(find.textContaining('Session bin:'), findsNothing);
       expect(find.text('+100 points'), findsNothing);
       expect(store.createCount, 0);
@@ -723,6 +1365,34 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('the success popup shows the station’s category without a reward', (
+    tester,
+  ) async {
+    store.session = DisposalQrSession.fromMap(
+      sessionRow(store.time, status: 'used', category: null),
+    );
+    store.station = const DisposalStationState(StationStage.trayOpening);
+    await open(tester, settle: false);
+    store.station = const DisposalStationState(
+      StationStage.trayOpened,
+      detectedItem: DisposalItemCategory.charger,
+      points: 0,
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    final notice = find.byKey(const Key('app-notice'));
+    expect(
+      find.descendant(of: notice, matching: find.text('Phone charger')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: notice, matching: find.text('View rewards')),
+      findsNothing,
+    );
+    await dismissResult(tester, 'Disposal successful');
+  });
 
   testWidgets(
     'an unfinished charger resumes; its completed tray cycle has no points',
@@ -739,13 +1409,14 @@ void main() {
       );
       store.session = DisposalQrSession.fromMap(used);
       store.station = const DisposalStationState(StationStage.trayOpening);
-      await open(tester, active: active);
+      await open(tester, active: active, settle: false);
       active.value = false;
       await tester.pumpAndSettle();
       active.value = true;
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.textContaining('operating the tray'), findsOneWidget);
-      expect(find.text('Item for this QR: Phone charger'), findsOneWidget);
+      expect(find.textContaining('Item for this QR:'), findsNothing);
       store.station = const DisposalStationState(StationStage.trayOpened);
       store.session = DisposalQrSession.fromMap({
         ...used,
@@ -796,14 +1467,14 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: row, matching: find.text('Accepted')),
+        find.descendant(of: row, matching: find.text('Successful')),
         findsOneWidget,
       );
       expect(tester.widget<DisposalHistoryCard>(row).record.disposedAt, visit);
       expectFreshDraft(tester);
       await openHistoryDetails(tester);
       expect(find.text('Phone charger'), findsOneWidget);
-      expect(find.text('Accepted'), findsOneWidget);
+      expect(find.text('Successful'), findsOneWidget);
       expect(find.text('+100 points'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
@@ -821,7 +1492,7 @@ void main() {
         sessionRow(store.time, status: 'used'),
       );
       store.station = const DisposalStationState(StationStage.trayOpening);
-      await open(tester, active: active);
+      await open(tester, active: active, settle: false);
       active.value = false;
       await tester.pumpAndSettle();
       finishMouse();
@@ -830,6 +1501,7 @@ void main() {
       active.value = true;
       await tester.pumpAndSettle();
       expectFreshDraft(tester);
+      expect(find.text('Disposal successful'), findsNothing);
       expect(find.byType(DisposalHistoryCard), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
@@ -863,13 +1535,15 @@ void main() {
       final button = find.text('Take one more tray photo');
       await tester.ensureVisible(button);
       await tester.tap(button);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(store.mouseRechecks, [disposalId]);
       expect(
         find.textContaining('taking the additional tray photo'),
         findsOneWidget,
       );
       expect(button, findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(store.stationActions, isEmpty);
       store.station = const DisposalStationState(
         StationStage.mouseRejected,
@@ -895,7 +1569,7 @@ void main() {
         sessionRow(store.time, status: 'used'),
       );
       store.station = const DisposalStationState(StationStage.trayOpening);
-      await open(tester);
+      await open(tester, settle: false);
       expect(
         find.textContaining('tray. Please wait until it returns'),
         findsOneWidget,
@@ -940,7 +1614,7 @@ void main() {
       expect(store.stationActions, hasLength(1));
       store.pendingStationAction = null;
       await tester.tap(find.text('Take item photo'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(store.stationActions, hasLength(2));
       expect(
         store.stationActions.first.request,
@@ -975,7 +1649,7 @@ void main() {
         });
         await open(tester);
         expectFreshDraft(tester);
-        expect(find.text('End this attempt'), findsNothing);
+        expect(find.text('End this disposal'), findsNothing);
         expect(store.stationActions, isEmpty);
         await tester.pumpWidget(const SizedBox());
       },
@@ -997,14 +1671,15 @@ void main() {
     expect(find.textContaining('reported it was full'), findsOneWidget);
     expect(find.text('Submit for admin review'), findsNothing);
     expect(find.text('Generate QR'), findsNothing);
-    final button = find.text('End this attempt');
+    final button = find.text('End this disposal');
     await tester.scrollUntilVisible(button.hitTestable(), 120);
     await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(store.endedAttempts, [sessionId]);
     expect(store.stationActions, isEmpty);
-    expect(find.textContaining('Attempt ended.'), findsOneWidget);
+    expectFreshDraft(tester);
+    await selectBin(tester);
     final generate = find.widgetWithText(FilledButton, 'Generate QR');
     await tester.scrollUntilVisible(generate, 150);
     expect(tester.widget<FilledButton>(generate).onPressed, isNotNull);
@@ -1028,7 +1703,7 @@ void main() {
       final button = find.text('Submit for admin review');
       await tester.scrollUntilVisible(button.hitTestable(), 120);
       await tester.pumpAndSettle();
-      expect(find.text('End this attempt'), findsNothing);
+      expect(find.text('End this disposal'), findsNothing);
       expect(find.text('Deposit item'), findsNothing);
       await tester.tap(button);
       await tester.pumpAndSettle();
@@ -1045,7 +1720,10 @@ void main() {
       final history = find.byType(DisposalHistoryCard);
       await tester.scrollUntilVisible(history.hitTestable(), 160);
       expect(
-        find.descendant(of: history, matching: find.text('Pending review')),
+        find.descendant(
+          of: history,
+          matching: find.text('Checking your disposal'),
+        ),
         findsOneWidget,
       );
       await openHistoryDetails(tester);
@@ -1081,6 +1759,134 @@ void main() {
     },
   );
 
+  testWidgets('a timed-out item can be retrieved in Step 3', (tester) async {
+    store.session = DisposalQrSession.fromMap(sessionRow(store.time));
+    store.recoveries = [recovery('older-session', 'timeout_retrieve')];
+    store.station = const DisposalStationState(
+      StationStage.timeoutRetrieve,
+      intakeEnabled: true,
+    );
+    await open(tester);
+
+    final retrieve = find.widgetWithText(
+      FilledButton,
+      'Open door to retrieve item',
+    );
+    expect(find.byType(ExpansionTile), findsNothing);
+    final finish = find.bySemanticsLabel('Step 3. Deposit your item');
+    final showQr = find.bySemanticsLabel(RegExp(r'^Step 2\. '));
+    expect(
+      tester.getTopLeft(finish).dy,
+      greaterThan(tester.getBottomLeft(showQr).dy),
+    );
+    await tester.tap(find.byKey(const ValueKey('disposal-step-2')));
+    await tester.pumpAndSettle();
+    expect(retrieve.hitTestable(), findsOneWidget);
+    final opening = store.pendingStationAction =
+        Completer<DisposalStationState>();
+    await tester.tap(retrieve);
+    await tester.pump();
+    expect(store.stationActions.single.session, 'older-session');
+    expect(store.stationActions.single.kind, 'open_intake');
+    store.station = const DisposalStationState(
+      StationStage.timeoutOpening,
+      intakeEnabled: true,
+    );
+    opening.complete(store.station);
+    store.pendingStationAction = null;
+    await tester.pump();
+    expect(find.text('Opening the deposit door…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    store.station = const DisposalStationState(StationStage.intakeEnded);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(finish, findsOneWidget);
+    expect(
+      find.text('Scan your QR code at the bin to start your deposit.'),
+      findsOneWidget,
+    );
+    expect(find.text('Attempt ended. You can start a new disposal.'), findsNothing);
+    expect(retrieve, findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final recognized in [true, false]) {
+    testWidgets('timeout waits for the scan and exposes its actions ($recognized)', (
+      tester,
+    ) async {
+      final verifiedAt = DateTime.now().subtract(
+        const Duration(minutes: 4, seconds: 40),
+      );
+      DisposalQrSession sessionVerifiedAt(DateTime time) =>
+          DisposalQrSession.fromMap({
+            ...sessionRow(time, status: 'used', category: null),
+            'evidence_deadline': time
+                .add(const Duration(minutes: 6))
+                .toIso8601String(),
+          });
+      store.session = sessionVerifiedAt(verifiedAt);
+      store.station = DisposalStationState(
+        recognized ? StationStage.capturing : StationStage.captureRequested,
+        intakeEnabled: true,
+      );
+      await open(tester, settle: false);
+      final notice = find.byKey(const Key('app-notice'));
+      expect(find.text('Disposal time is running out'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('notice-dismiss')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      store.session = sessionVerifiedAt(
+        verifiedAt.subtract(const Duration(seconds: 30)),
+      );
+      store.events.add(null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Disposal time is up'), findsOneWidget);
+      expect(notice, findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      final photo = img.encodeJpg(img.Image(width: 36, height: 24));
+      final context = tester.element(find.byType(DisposePage));
+      await tester.runAsync(() => precacheImage(MemoryImage(photo), context));
+      store.station = DisposalStationState(
+        recognized ? StationStage.itemMatched : StationStage.itemUncertain,
+        intakeEnabled: true,
+        captureId: 'grace-capture',
+        photo: photo,
+        detectedItem: recognized ? DisposalItemCategory.mouse : null,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: notice, matching: find.text('Disposal time is up')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('notice-dismiss')));
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+
+      final retrieve = find.widgetWithText(
+        recognized ? OutlinedButton : FilledButton,
+        recognized ? 'Open door & remove item' : 'Open door to retrieve item',
+      );
+      expect(tester.widget<ButtonStyleButton>(retrieve).onPressed, isNotNull);
+      expect(find.text('Retake photo'), findsNothing);
+      final deposit = find.widgetWithText(FilledButton, 'Deposit item');
+      if (recognized) {
+        expect(tester.widget<FilledButton>(deposit).onPressed, isNotNull);
+        expect(
+          tester.getBottomLeft(deposit).dy,
+          lessThan(tester.getTopLeft(retrieve).dy),
+        );
+      } else {
+        expect(deposit, findsNothing);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets(
     'demo sessions and used sessions without hardware proof expose no station actions',
     (tester) async {
@@ -1090,6 +1896,7 @@ void main() {
       });
       await open(tester);
       expect(store.stationReads, isEmpty);
+      expect(find.text('QR scanned successfully'), findsNothing);
       store.session = DisposalQrSession.fromMap({
         ...sessionRow(store.time, status: 'used'),
         'verified_device_id': null,
@@ -1097,6 +1904,7 @@ void main() {
       store.events.add(null);
       await tester.pumpAndSettle();
       expect(store.stationReads, isEmpty);
+      expect(find.text('QR scanned successfully'), findsNothing);
       expect(find.text('Take item photo'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1125,8 +1933,16 @@ void main() {
         );
         await tester.tap(selector);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
+        expect(find.text('Normal').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('Community Hall'));
         await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Semantics>(find.byKey(const ValueKey('disposal-step-1')))
+              .properties
+              .selected,
+          isTrue,
+        );
         expect(
           tester.getCenter(find.text('SB-JHR-001 · Community Hall')).dy,
           closeTo(tester.getCenter(selector).dy, 1),
@@ -1154,22 +1970,19 @@ void main() {
           tester.getTopRight(badge).dx,
           closeTo(tester.getTopRight(alignedBadge).dx, .01),
         );
-        for (final pair in [('Fill level', '40%')]) {
-          final label = find.descendant(
-            of: metrics,
-            matching: find.text(pair.$1),
-          );
-          final value = find.descendant(
-            of: metrics,
-            matching: find.text(pair.$2),
-          );
-          // The nested card has a narrow reading column even on a wide screen.
-          expect(tester.getTopLeft(value).dx, tester.getTopLeft(label).dx);
-          expect(
-            tester.getTopLeft(value).dy - tester.getBottomLeft(label).dy,
-            greaterThanOrEqualTo(8),
-          );
-        }
+        final label = find.descendant(
+          of: metrics,
+          matching: find.text('Fill level'),
+        );
+        final value = find.descendant(of: metrics, matching: find.text('40%'));
+        expect(
+          tester.getCenter(value).dy,
+          closeTo(tester.getCenter(label).dy, 1),
+        );
+        expect(
+          tester.getTopRight(value).dx,
+          closeTo(tester.getTopRight(badge).dx, 1),
+        );
         expect(find.text('Last bin update'), findsNothing);
         expect(store.createCount, 0);
         expect(find.byType(QrCodeView), findsNothing);
@@ -1179,35 +1992,72 @@ void main() {
   );
 
   testWidgets(
-    'opening Dispose for a bin preselects it without generating a QR',
+    'the bin menu shows each status alongside its bin code on a narrow screen',
     (tester) async {
-      await open(tester, requestedBinId: binCode);
-      expect(
-        tester
-            .widget<DropdownButtonFormField<String>>(
-              find.byType(DropdownButtonFormField<String>),
-            )
-            .initialValue,
-        binCode,
-      );
-      expect(
-        find.byKey(const ValueKey('disposal-bin-metrics')),
-        findsOneWidget,
-      );
-      expect(store.createCount, 0);
-      await tester.scrollUntilVisible(find.text('Generate QR'), 160);
-      expect(
-        tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Generate QR'),
-            )
-            .onPressed,
-        isNotNull,
-      );
-      expect(find.byType(ChoiceChip), findsNothing);
-      expect(store.records, isEmpty);
-      expect(find.byType(QrCodeView), findsNothing);
+      addTearDown(store.close);
+      store = _BinOptionsStore();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 820);
+      addTearDown(tester.view.reset);
+      await open(tester, theme: AppTheme.dark, textScale: 1.4);
+
+      final selector = find.byType(DropdownButtonFormField<String>);
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      for (final (index, label) in [
+        'Normal',
+        'Almost full',
+        'Full',
+        'Unavailable',
+      ].indexed) {
+        final option = find.widgetWithText(
+          DropdownMenuItem<String>,
+          'Bin ${index + 1}',
+        );
+        final badge = find.descendant(of: option, matching: find.text(label));
+        await tester.scrollUntilVisible(
+          badge,
+          80,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        expect(badge.hitTestable(), findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(badge).didExceedMaxLines,
+          isFalse,
+          reason: '$label must fit inside its menu option',
+        );
+      }
+      await tester.ensureVisible(find.text('Bin 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bin 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('SB-2 · Bin 2'), findsOneWidget);
+      expect(find.text('Almost full'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a cancelled or expired QR leaves the bin selector empty on arrival',
+    (tester) async {
+      for (final (status, reason) in [
+        ('failed', 'cancelled'),
+        ('expired', 'expired'),
+      ]) {
+        store.session = DisposalQrSession.fromMap({
+          ...sessionRow(store.time, status: status),
+          'failure_reason': reason,
+        });
+        await open(tester);
+        expect(find.text('Select Smart Bin'), findsOneWidget);
+        expect(find.byKey(const ValueKey('disposal-bin-metrics')), findsNothing);
+        final generate = find.widgetWithText(FilledButton, 'Generate QR');
+        await tester.scrollUntilVisible(generate, 160);
+        expect(tester.widget<FilledButton>(generate).onPressed, isNull);
+        expect(store.createCount, 0);
+        await tester.pumpWidget(const SizedBox());
+      }
     },
   );
 
@@ -1225,7 +2075,7 @@ void main() {
         }),
       ];
       await open(tester);
-      expect(find.text('Choose a Smart Bin'), findsOneWidget);
+      expect(find.text('Choose your Smart Bin'), findsOneWidget);
       expect(find.text('Generate QR'), findsOneWidget);
       expect(find.text('Deposit recorded'), findsNothing);
       expect(find.text('QR used · session closed'), findsNothing);
@@ -1241,7 +2091,8 @@ void main() {
   testWidgets(
     'an automatic QR requires only a bin and can be cancelled after reopening',
     (tester) async {
-      await open(tester, requestedBinId: binCode);
+      await open(tester);
+      await selectBin(tester);
       final generate = find.widgetWithText(FilledButton, 'Generate QR');
       await tester.scrollUntilVisible(generate.hitTestable(), 160);
       await tester.pumpAndSettle();
@@ -1255,6 +2106,7 @@ void main() {
       expect(store.session?.declaredCategory, isNull);
       expect(find.byType(ChoiceChip), findsNothing);
       expect(find.byType(QrCodeView), findsNothing);
+      expect(find.text('QR already active'), findsOneWidget);
       final cancel = find.widgetWithText(OutlinedButton, 'Cancel QR');
       await tester.scrollUntilVisible(cancel.hitTestable(), 160);
       await tester.pumpAndSettle();
@@ -1286,7 +2138,7 @@ void main() {
     expect(store.session?.declaredCategory, isNull);
   });
 
-  testWidgets('disposal guidance actions share the selector leading edge', (
+  testWidgets('Accepted items aligns with the selector trailing edge', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -1300,18 +2152,9 @@ void main() {
       final accepted = tester.getRect(
         find.widgetWithText(TextButton, 'Accepted items'),
       );
-      expect(accepted.left, closeTo(selector.left, 1));
+      expect(accepted.right, closeTo(selector.right, 1));
       expect(accepted.height, greaterThanOrEqualTo(48));
-      final demo = find.widgetWithText(TextButton, 'Try demo workflow');
-      if (smartBinDemoBuildEnabled) {
-        final bounds = tester.getRect(demo);
-        expect(bounds.top, greaterThanOrEqualTo(accepted.bottom));
-        expect(bounds.left, closeTo(accepted.left, 1));
-        expect(
-          tester.getTopLeft(find.text('Try demo workflow')).dx,
-          closeTo(tester.getTopLeft(find.text('Accepted items')).dx, 1),
-        );
-      }
+      expect(find.text('Try demo workflow'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     }
@@ -1321,7 +2164,8 @@ void main() {
     'accepted-item guidance uses the server-approved physical item list',
     (tester) async {
       store.acceptedItemTypes = ['computer_mouse', 'phone_charger'];
-      await open(tester, requestedBinId: binCode);
+      await open(tester);
+      await selectBin(tester);
       final action = find.widgetWithText(TextButton, 'Accepted items');
       await Scrollable.ensureVisible(tester.element(action), alignment: .5);
       await tester.pumpAndSettle();
@@ -1360,6 +2204,14 @@ void main() {
     'real bin selection renders server QR without prototype AI or points',
     (tester) async {
       await open(tester);
+      expect(
+        find.bySemanticsLabel('Step 1. Choose your Smart Bin'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Step 2. Generate a disposal QR'),
+        findsOneWidget,
+      );
       expect(find.byType(QrCodeView), findsNothing);
       expect(
         tester
@@ -1368,7 +2220,27 @@ void main() {
             .selected,
         isTrue,
       );
-      await selectAndCreate(tester);
+      await selectBin(tester);
+      final generate = find.widgetWithText(FilledButton, 'Generate QR');
+      await tester.scrollUntilVisible(generate.hitTestable(), 160);
+      await tester.pumpAndSettle();
+      final creation = store.creation = Completer<IssuedDisposalQr>();
+      await tester.tap(generate);
+      await tester.pump();
+      expect(find.text('Generating QR code…'), findsOneWidget);
+      expect(find.byType(QrCodeView), findsNothing);
+      store.session = DisposalQrSession.fromMap(
+        sessionRow(store.time, category: null),
+      );
+      creation.complete(
+        IssuedDisposalQr(
+          session: store.session!,
+          payload: qrPayload,
+          serverTime: store.time,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Generating QR code…'), findsNothing);
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('disposal-step-1')).hitTestable(),
         -160,
@@ -1387,9 +2259,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
+        find.bySemanticsLabel('Step 2. Show your QR to the bin scanner'),
+        findsOneWidget,
+      );
+      expect(
         tester.widget<QrCodeView>(find.byType(QrCodeView)).data,
         qrPayload,
       );
+      expect(find.text('Waiting for bin scan'), findsNothing);
+      expect(find.text('QR ready to scan'), findsNothing);
+      expect(find.textContaining('Session bin:'), findsNothing);
+      expect(find.textContaining('Expires '), findsNothing);
       expect(find.textContaining('Valid '), findsOneWidget);
       expect(find.text('USR-10215'), findsNothing);
       expect(find.text('94%'), findsNothing);
@@ -1403,6 +2283,14 @@ void main() {
     tester,
   ) async {
     await open(tester);
+    final qrIcon = find.descendant(
+      of: find.byType(DisposalGuidance),
+      matching: find.byIcon(Icons.qr_code_2),
+    );
+    expect(
+      tester.widget<Icon>(qrIcon).color,
+      tester.element(qrIcon).colors.greenDeep,
+    );
     await selectAndCreate(tester);
     await tester.scrollUntilVisible(find.text('Cancel QR').hitTestable(), 160);
     await tester.pumpAndSettle();
@@ -1410,11 +2298,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.cancelCount, 0);
     expect(find.text('Cancel QR code?'), findsOneWidget);
+    final readAfterCancel = store.loading = Completer<DisposalSnapshot>();
     await tester.tap(find.text('Confirm cancellation'));
+    await tester.pump();
+    expect(find.text('Cancelling QR code…'), findsOneWidget);
+    expect(find.text('QR already active'), findsNothing);
+    expect(find.text('QR cancelled'), findsNothing);
+    expect(find.byType(QrCodeView), findsNothing);
+    store.loading = null;
+    readAfterCancel.complete(
+      DisposalSnapshot(
+        customerId: customerId,
+        session: store.session,
+        records: const [],
+        hasMore: false,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(QrCodeView), findsNothing);
+    expect(find.text('Cancelling QR code…'), findsNothing);
     expect(find.text('QR cancelled'), findsWidgets);
+    expect(
+      tester.widget<Icon>(qrIcon).color,
+      tester.element(qrIcon).colors.greenDeep,
+    );
+    expect(find.textContaining('Expires '), findsNothing);
+    expect(
+      find.text('Generate a new QR code when you’re ready.'),
+      findsOneWidget,
+    );
     expect(store.cancelCount, 1);
+    expect(find.text('Cancelled QR scanned'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    store.scannedRejectedQrIds.add(sessionId);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancelled QR scanned'), findsOneWidget);
+    expect(
+      find.text(
+        'The bin rejected this code. Generate a new QR code to continue.',
+      ),
+      findsOneWidget,
+    );
+    expect(store.stationActions, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    expect(find.text('Cancelled QR scanned'), findsOneWidget);
+    expect(find.text('Select Smart Bin'), findsOneWidget);
+    expect(
+      find.text(
+        'The bin rejected this code. Choose a bin above to generate a new code.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Generate QR'),
+          )
+          .onPressed,
+      isNull,
+    );
   });
 
   for (final replace in [false, true]) {
@@ -1452,8 +2397,37 @@ void main() {
       await tester.tap(find.text('Refresh QR'));
       await tester.pumpAndSettle();
       expect(store.createCount, 1);
+      final refresh = store.creation = Completer<IssuedDisposalQr>();
       await tester.tap(find.text('Confirm refresh'));
+      await tester.pump();
+      expect(find.text('Refreshing QR code…'), findsOneWidget);
+      expect(
+        find.text('Please wait while we generate a new code.'),
+        findsOneWidget,
+      );
+      expect(find.text('QR already active'), findsNothing);
+      expect(find.byType(QrCodeView), findsNothing);
+      expect(store.createCount, 2);
+      const renewedSessionId = 'eeeeeeee-eeef-eeee-eeee-eeeeeeeeeeee';
+      final renewedPayload =
+          'ecocycle:disposal:v1:$renewedSessionId:${'b' * 64}';
+      store.session = DisposalQrSession.fromMap({
+        ...sessionRow(store.time, category: null),
+        'qr_session_id': renewedSessionId,
+      });
+      refresh.complete(
+        IssuedDisposalQr(
+          session: store.session!,
+          payload: renewedPayload,
+          serverTime: store.time,
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(find.text('Refreshing QR code…'), findsNothing);
+      expect(
+        tester.widget<QrCodeView>(find.byType(QrCodeView)).data,
+        renewedPayload,
+      );
       expect(store.createCount, 2);
       expect(store.cancelCount, 0);
     },
@@ -1525,6 +2499,76 @@ void main() {
     }
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+  });
+
+  testWidgets('step shortcuts scroll to each available disposal section', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 620);
+    addTearDown(tester.view.reset);
+    await open(tester);
+    final scroll = tester
+        .widget<AppPage>(find.byType(AppPage))
+        .scrollController!;
+    Finder shortcut(int index) => find.byKey(ValueKey('disposal-step-$index'));
+
+    Future<void> tapStep(int index) async {
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.tap(shortcut(index));
+      await tester.pumpAndSettle();
+    }
+
+    await tapStep(0);
+    expect(find.text('Choose your Smart Bin').hitTestable(), findsOneWidget);
+    expect(scroll.offset, greaterThan(0));
+    await tapStep(1);
+    expect(find.text('Generate a disposal QR').hitTestable(), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Generate QR'),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tapStep(2);
+    expect(find.text('Deposit your item').hitTestable(), findsOneWidget);
+    expect(
+      find
+          .text('Scan your QR code at the bin to start your deposit.')
+          .hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Close door & scan'), findsNothing);
+    expect(store.createCount, 0);
+
+    await tapStep(0);
+    await selectAndCreate(tester);
+    await tapStep(1);
+    expect(
+      find.text('Show your QR to the bin scanner').hitTestable(),
+      findsOneWidget,
+    );
+    expect(store.createCount, 1);
+    store.session = DisposalQrSession.fromMap(
+      sessionRow(store.time, status: 'used', category: null),
+    );
+    store.station = const DisposalStationState(
+      StationStage.intakeOpen,
+      intakeEnabled: true,
+    );
+    store.events.add(null);
+    await tester.pumpAndSettle();
+
+    await tapStep(1);
+    expect(find.text('QR scanned successfully').hitTestable(), findsOneWidget);
+    await tapStep(2);
+    expect(find.text('Deposit your item').hitTestable(), findsOneWidget);
+    expect(find.text('Close door & scan').hitTestable(), findsOneWidget);
+    expect(store.stationActions, isEmpty);
+    expect(store.cancelCount, 0);
   });
 
   testWidgets(
@@ -1608,7 +2652,7 @@ void main() {
       store.events.add(null);
       await tester.pumpAndSettle();
       expect(find.byType(QrCodeView), findsNothing);
-      expect(find.text('Disposal: Pending verification'), findsOneWidget);
+      expect(find.text('Disposal: Checking your disposal'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('disposal-step-2')).hitTestable(),
         -160,
@@ -1655,7 +2699,7 @@ void main() {
       final page = tester.widget<AppPage>(find.byType(AppPage));
       store.detailLoading = Completer<SmartBinDisposal?>();
       await tester.pump(const Duration(seconds: 10));
-      expect(find.text('Pending verification'), findsOneWidget);
+      expect(find.text('Checking your disposal'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(
         identical(tester.widget<AppPage>(find.byType(AppPage)), page),
@@ -1680,7 +2724,7 @@ void main() {
       ];
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
-      expect(find.text('Accepted'), findsOneWidget);
+      expect(find.text('Successful'), findsOneWidget);
     },
   );
 
@@ -1703,7 +2747,7 @@ void main() {
       await tester.tap(find.text('Awaiting item recognition'));
       await tester.pumpAndSettle();
       expect(find.text('Disposal details'), findsOneWidget);
-      expect(find.text('Pending verification'), findsOneWidget);
+      expect(find.text('Checking your disposal'), findsOneWidget);
       await tester.tap(find.text('Reference details'));
       await tester.pumpAndSettle();
       expect(find.text(disposalId), findsOneWidget);
@@ -1752,7 +2796,11 @@ void main() {
         );
         await tester.tap(find.byType(DropdownButtonFormField<String>));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('SB-JHR-001 · Community Hall').last);
+        expect(
+          find.text(status == 'full' ? 'Full' : 'Unavailable').hitTestable(),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Community Hall'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('Generate QR').hitTestable(),
@@ -1821,5 +2869,25 @@ class _UnavailableBinStore extends MemoryDisposalStore {
       'status': status,
       'fill_level': status == 'full' ? 95 : 0,
     }),
+  ];
+}
+
+class _BinOptionsStore extends MemoryDisposalStore {
+  _BinOptionsStore() : super(DateTime.now().toUtc());
+
+  @override
+  Future<List<DisposalBin>> bins() async => [
+    for (final (index, status) in [
+      'normal',
+      'almost_full',
+      'full',
+      'unavailable',
+    ].indexed)
+      DisposalBin.fromMap({
+        ...binRow(time),
+        'bin_code': 'SB-${index + 1}',
+        'location_name': 'Bin ${index + 1}',
+        'status': status,
+      }),
   ];
 }
