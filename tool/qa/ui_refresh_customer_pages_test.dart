@@ -348,6 +348,19 @@ void main() {
       await t.pump();
     });
 
+    _case('questionnaire ${mode.name}', (t) async {
+      await _mount(
+        t,
+        AppraisalPage(store: appraisal.FakeAppraisalStore()),
+        mode,
+        size: Size(_phoneWidth, 2600),
+      );
+      await appraisal.selectDevice(t);
+      await _snap(t, '${mode.name}-questionnaire');
+      await appraisal.answerAll(t);
+      await _snap(t, '${mode.name}-questionnaire-answered');
+    });
+
     _case('estimate ${mode.name}', (t) async {
       await _mount(
         t,
