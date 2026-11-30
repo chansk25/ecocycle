@@ -40,9 +40,10 @@ class _MobileScreenPhotoAnalyzer implements ScreenPhotoAnalyzer {
     }
     try {
       final surface = await _runModel(jpeg, asset, '$asset.json');
-      // The earlier phone crack detector can resolve an uncertain surface score.
-      // Quality and glare rejections carry no score and never enter this fallback.
-      if (category.trim().toLowerCase() == 'smartphone' &&
+      // The earlier phone crack detector can resolve an uncertain score from
+      // the earlier phone surface model. Quality and glare rejections carry no
+      // score and never enter this fallback. The v7 model does not use it.
+      if (asset == 'assets/models/surface_phone' &&
           surface.prediction == 'inconclusive' &&
           surface.confidence != null) {
         try {
@@ -111,16 +112,23 @@ ScreenPhotoResult _inferPhoto(
           'on each side. Keep the entire screen in the frame.',
     );
   }
+  // Each model states its own input size; the earlier ones use 224.
+  final size = (metadata['input_size'] as num?)?.toInt() ?? 224;
+  final scoreNames = (metadata['scores'] as List?)?.cast<String>();
   final sized = img.copyResize(
     img.bakeOrientation(source),
-    width: 224,
-    height: 224,
-    interpolation: img.Interpolation.linear,
+    width: size,
+    height: size,
+    // The v7 model was trained on smoothly reduced photos. Averaging keeps a
+    // hairline crack from dropping out when a large photo is shrunk.
+    interpolation: scoreNames == null
+        ? img.Interpolation.linear
+        : img.Interpolation.average,
   );
   var sum = 0.0;
   var sumSquares = 0.0;
   var clipped = 0;
-  final input = Float32List(224 * 224 * 3);
+  final input = Float32List(size * size * 3);
   var offset = 0;
   for (final pixel in sized) {
     input[offset++] = pixel.r.toDouble();
@@ -131,7 +139,7 @@ ScreenPhotoResult _inferPhoto(
     sumSquares += gray * gray;
     if (gray > 248 || gray < 7) clipped++;
   }
-  const count = 224 * 224;
+  final count = size * size;
   final variance = sumSquares / count - (sum / count) * (sum / count);
   if (variance < 100 || clipped / count > 0.92) {
     return result(
@@ -140,7 +148,7 @@ ScreenPhotoResult _inferPhoto(
           'Try even lighting and avoid glare or a very dark image.',
     );
   }
-  final labels = (metadata['labels'] as List).cast<String>();
+  final labels = scoreNames ?? (metadata['labels'] as List).cast<String>();
   final thresholds = metadata['thresholds'] as Map<String, dynamic>;
   final interpreter = Interpreter.fromBuffer(
     model,
@@ -156,6 +164,14 @@ ScreenPhotoResult _inferPhoto(
         'The photo check returned an invalid result. '
             'Please retry or continue with your answers.',
       );
+    }
+    if (scoreNames != null) {
+      // v7: three independent scores rather than one label out of four.
+      final verdict = screenVerdictFromScores({
+        for (var i = 0; i < scoreNames.length; i++)
+          scoreNames[i]: probabilities[i].clamp(0.0, 1.0),
+      }, thresholds);
+      return result(verdict.prediction, verdict.reason, verdict.confidence);
     }
     var best = 0;
     for (var i = 1; i < probabilities.length; i++) {

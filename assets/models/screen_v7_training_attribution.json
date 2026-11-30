@@ -1,0 +1,34 @@
+{
+  "model": "screen_v7_mnv2_05_384_20261201",
+  "note": "Training, validation and test photos for the v7 screen model. Photos are not redistributed in this repository.",
+  "sources": [
+    {
+      "title": "Refined-mobile-tablet",
+      "author": "demoworkspace-0gyhr",
+      "version": "1",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "url": "https://universe.roboflow.com/demoworkspace-0gyhr/refined-mobile-tablet/dataset/1",
+      "used": "4,350 photos across train, validation and test; labels from the dataset's box annotations"
+    },
+    {
+      "title": "mobile_defect",
+      "author": "Likhitha S S",
+      "version": "1",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "url": "https://universe.roboflow.com/likhitha-s-s-z0t7s/mobile_defect/dataset/1",
+      "used": "290 photos in train and validation"
+    },
+    {
+      "title": "Mobile Damage Diagnosis",
+      "author": "test2",
+      "version": "1",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "url": "https://universe.roboflow.com/test2-cedxe/mobile-damage-diagnosis-14usw/dataset/1",
+      "used": "1,542 photos across train, validation and test; the only source of scratch annotations"
+    }
+  ],
+  "pretrained_weights": "MobileNetV2 alpha 0.5 ImageNet weights distributed with Keras Applications (Apache-2.0)"
+}
