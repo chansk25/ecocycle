@@ -798,16 +798,19 @@ void main() {
   testWidgets('assigned booking opens the customer tracking screen', (
     tester,
   ) async {
-    final booking = BookingAppointment.fromMap({
-      'booking_id': 'booking-1',
-      'customer_id': 'customer-1',
-      'item_id': 'item-1',
-      'pickup_address': '18 Jalan Maju, Segamat',
-      'pickup_date': '2026-10-20',
-      'pickup_time': '09:00-11:00',
-      'booking_status': 'assigned',
-      'created_at': '2026-10-18T02:00:00Z',
-    });
+    final booking = BookingAppointment.fromMap(
+      {
+        'booking_id': 'booking-1',
+        'customer_id': 'customer-1',
+        'item_id': 'item-1',
+        'pickup_address': '18 Jalan Maju, Segamat',
+        'pickup_date': '2026-10-20',
+        'pickup_time': '09:00-11:00',
+        'booking_status': 'assigned',
+        'created_at': '2026-10-18T02:00:00Z',
+      },
+      collector: {'collector_name': 'Collector B', 'vehicle_no': 'EC-22'},
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -823,6 +826,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Assigned collector'), findsOneWidget);
+    expect(find.text('EC-22'), findsOneWidget);
     await tapVisible(tester, find.text('Track collector'));
     expect(find.text('Live tracking'), findsOneWidget);
     expect(find.text('Collector B'), findsOneWidget);

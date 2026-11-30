@@ -147,6 +147,14 @@ gallery or camera, cropped and resized, replaced or removed. The added
 `avatar_path` attribute is outside the Project 1 section 4.2.2 `User` table;
 none of the original attributes are removed.
 
+For Collector work photos, run `collector_work_photos_20261130.sql` after the
+Home Collection and live tracking setup. The script creates the private
+`collector-work-photos` bucket and photo review functions. Collectors submit
+a photo from Me. Administrators review submissions in Collectors → Team.
+An active pickup grants the customer access to the assigned collector's
+approved image in Activity and Live tracking. A pending replacement leaves
+the approved image in use. No Edge Function deployment is required.
+
 ## AI-Based Price Appraisal (self-developed rule-based prototype)
 
 After `auth_setup.sql` and `profile_setup.sql`, run these files in the **same**
@@ -691,6 +699,7 @@ every Project 1 section 4.2.2 attribute.
   must type it and the device serial or IMEI before the inspection can be
   submitted. Five wrong codes lock it until the customer taps **New code**.
   The debug-build "Demo: skip code check" also follows the demo switch.
+- **Buyback receipt confirmation.** Run `buyback_receipt_all_methods_20261130.sql` after `receipt_deadlines_20261127.sql` and `inspection_gallery_20261127.sql`. The existing minute-based receipt job confirms paid Cash, DuitNow and Bank payouts after 72 hours. Reporting a missing payment alerts Admin and pauses the timer. An unresolved cash pickup closes only after manual or automatic confirmation. Already-open eligible cash pickups get a full window from installation.
 - **Buyback payout.** `buyback_payout` stores the method chosen at booking:
   cash on collection, DuitNow or bank transfer. It becomes payable with the
   accepted final price; the collector records cash, an admin records a

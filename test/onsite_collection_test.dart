@@ -90,18 +90,33 @@ class _FakeOnsiteStore implements OnsiteCollectionStore {
 class _CashHandoverStore extends _FakeOnsiteStore {
   bool paid = false;
   bool confirmed = false;
+  bool issueOpen = false;
+  String method = 'cash';
+  bool auto = false;
   @override
-  Future<void> confirmCashReceived(String bookingId) async {
-    confirmed = true;
+  Future<void> respondToPayout(
+    String bookingId,
+    String action, {
+    String? note,
+  }) async {
+    if (action == 'received') confirmed = true;
+    if (action == 'issue' && note != null) issueOpen = true;
   }
 
   @override
   Future<CollectionReview?> loadReview(String bookingId) async =>
       CollectionReview.fromMap({
         'booking_id': bookingId,
-        'booking_status': confirmed ? 'completed' : 'awaiting_customer',
+        'booking_status': confirmed || auto || method != 'cash'
+            ? 'completed'
+            : 'awaiting_customer',
         'offer_status': 'accepted',
-        'payout_method': 'cash',
+        'payout_method': method,
+        'payout_receipt': {
+          'issue_status': issueOpen ? 'open' : 'none',
+          'auto_received_at': auto ? '2026-11-30T03:00:00Z' : null,
+          'receipt_due_at': '2026-11-30T03:00:00Z',
+        },
         'payout_status': paid ? 'paid' : 'pending',
         'proposed_price': 620,
         'cash_received': confirmed,
@@ -203,6 +218,10 @@ void main() {
       await tester.tap(find.text('Refresh payment status'));
       await tester.pumpAndSettle();
       expect(find.text('Rate your visit'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Cash received · Complete collection'),
+        250,
+      );
       await tester.ensureVisible(
         find.text('Cash received · Complete collection'),
       );
@@ -215,6 +234,67 @@ void main() {
       expect(find.text('Rate your visit'), findsOneWidget);
     },
   );
+  for (final method in ['cash', 'duitnow', 'bank_transfer']) {
+    testWidgets('Customer can report missing $method from Collection review', (
+      t,
+    ) async {
+      final store = _CashHandoverStore()
+        ..paid = true
+        ..method = method;
+      await t.pumpWidget(
+        MaterialApp(
+          home: CollectionReviewPage(bookingId: 'booking-1', store: store),
+        ),
+      );
+      await t.pumpAndSettle();
+      final missing = find.text('I haven’t received the payment');
+      await t.scrollUntilVisible(missing, 240);
+      await t.ensureVisible(missing);
+      await t.pumpAndSettle();
+      await t.tap(missing);
+      await t.pumpAndSettle();
+      expect(
+        find.text(
+          method == 'cash'
+              ? 'I have not received the cash.'
+              : 'I have not received this transfer.',
+        ),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Submit'));
+      await t.pumpAndSettle();
+      expect(store.issueOpen, isTrue);
+      expect(find.text('Cash received · Complete collection'), findsNothing);
+      expect(find.text('Confirm received'), findsNothing);
+      expect(
+        find.textContaining('EcoCycle support is checking'),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets(
+    'An automatically completed cash pickup allows rating and late enquiries',
+    (t) async {
+      final store = _CashHandoverStore()
+        ..paid = true
+        ..auto = true;
+      await t.pumpWidget(
+        MaterialApp(
+          home: CollectionReviewPage(bookingId: 'booking-1', store: store),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.text('Rate your visit'), 240);
+      expect(
+        find.text('Payment automatically confirmed after 3 days.'),
+        findsOneWidget,
+      );
+      expect(find.text('I haven’t received the payment'), findsOneWidget);
+      expect(find.text('Cash received · Complete collection'), findsNothing);
+    },
+  );
+
   testWidgets('Customer can decline with a recorded reason without a sale', (
     tester,
   ) async {

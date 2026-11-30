@@ -10,6 +10,7 @@ class PickupTrackingDetails {
     this.pickupPoint,
     this.pickupTaskId,
     this.collectorName,
+    this.approvedPhoto,
     this.vehicleNo,
   });
 
@@ -21,6 +22,7 @@ class PickupTrackingDetails {
   final LatLng? pickupPoint;
   final String? pickupTaskId;
   final String? collectorName;
+  final String? approvedPhoto;
   final String? vehicleNo;
 
   bool get isInProgress =>
@@ -40,6 +42,7 @@ class PickupTrackingDetails {
           : LatLng(latitude, longitude),
       pickupTaskId: row['pickup_task_id'] as String?,
       collectorName: row['collector_name'] as String?,
+      approvedPhoto: row['approved_path'] as String?,
       vehicleNo: row['vehicle_no'] as String?,
     );
   }

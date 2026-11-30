@@ -1,3 +1,4 @@
+import '../../widgets/collector_work_photo.dart';
 import '../../models/collector_schedule.dart'
     show CustomerPickupWindow, kualaLumpurToday;
 import 'package:ecocycle/src/widgets/app_notice.dart';
@@ -771,6 +772,15 @@ class _BookingCard extends StatelessWidget {
             'Handover verified${booking.handover!.deviceSerial == null ? '' : ' · Serial ${booking.handover!.deviceSerial}'}',
           ),
         ],
+        if (booking.collectorName case final name?) ...[
+          const SizedBox(height: 12),
+          PickupCollectorIdentity(
+            name: name,
+            vehicle: booking.collectorVehicle,
+            photo: booking.collectorPhoto,
+            handover: booking.showsHandoverCode && !booking.handover!.verified,
+          ),
+        ],
         if (booking.showsHandoverCode && !booking.handover!.verified) ...[
           const SizedBox(height: 12),
           _HandoverCodeBox(
@@ -815,12 +825,14 @@ class _BookingCard extends StatelessWidget {
                         'revision_required',
                       }.contains(booking.inspectionStatus)
                     ? 'Inspection price under review'
+                    : booking.payout?.issueOpen == true
+                    ? 'View payment enquiry'
                     : booking.inspectionStatus == 'accepted' &&
                           !booking.hasFeedback &&
                           (booking.bookingStatus == 'awaiting_customer' ||
                               (booking.payout?.method == PayoutMethod.cash &&
                                   booking.payout?.paid == true &&
-                                  booking.payout?.receivedAt == null))
+                                  booking.payout?.acknowledged != true))
                     ? (booking.payout?.paid == true
                           ? 'Confirm cash received'
                           : 'View cash handover')

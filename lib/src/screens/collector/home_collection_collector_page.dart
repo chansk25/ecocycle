@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/logout_confirmation.dart';
+import '../../widgets/collector_work_photo.dart';
 import '../../widgets/staff_interactions.dart';
 import '../../widgets/inspection_photo_picker.dart';
 
@@ -386,11 +387,21 @@ class _HomeCollectionCollectorPageState
   }
 
   int _profileRequest = 0;
-  Future<CollectorAccount?> _loadProfile() async {
+  Future<CollectorAccount?> _loadProfile({bool background = false}) async {
     final request = ++_profileRequest;
+    final owner = widget.navUpdates?.owner;
     final profile = await store.loadMyCollectorProfile();
-    if (mounted && request == _profileRequest) {
+    if (mounted &&
+        request == _profileRequest &&
+        owner == widget.navUpdates?.owner) {
       widget.navUpdates?.profile(profile);
+      if (background) {
+        // The native photo picker resumes this page before returning the image.
+        // Keep its editor mounted until a fresh profile is available.
+        setState(
+          () => _profile = SynchronousFuture<CollectorAccount?>(profile),
+        );
+      }
     }
     return profile;
   }
@@ -403,9 +414,7 @@ class _HomeCollectionCollectorPageState
     final owner = widget.navUpdates?.owner;
     try {
       if (refreshProfile) {
-        final profile = _loadProfile();
-        profile.ignore();
-        setState(() => _profile = profile);
+        _loadProfile(background: true).ignore();
       }
       final today = kualaLumpurToday();
       final schedule =
@@ -1679,17 +1688,9 @@ class _HomeCollectionCollectorPageState
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: Colors.white.withValues(alpha: 0.18),
-                  child: Text(
-                    profile.name.isEmpty ? 'C' : profile.name[0].toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+                CollectorPhotoEditorButton(
+                  profile: profile,
+                  onChanged: _refresh,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1711,6 +1712,17 @@ class _HomeCollectionCollectorPageState
                           fontSize: 12,
                         ),
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        profile.photoStatus,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      if (profile.pendingPhoto != null &&
+                          profile.approvedPhoto != null)
+                        const Text(
+                          'Customers see your approved photo during review.',
+                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        ),
                     ],
                   ),
                 ),

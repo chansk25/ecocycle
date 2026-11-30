@@ -1,3 +1,4 @@
+import '../../widgets/collector_work_photo.dart';
 import '../../widgets/inspection_gallery.dart';
 import '../../services/onsite_collection_store.dart';
 import '../shared/bin_clearance_page.dart';
@@ -312,16 +313,10 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       padding: const EdgeInsets.symmetric(vertical: 7),
                       child: Row(
                         children: [
-                          Icon(
-                            option.recommended
-                                ? Icons.star_outline
-                                : option.eligible
-                                ? Icons.check_circle_outline
-                                : Icons.block,
-                            size: 19,
-                            color: option.eligible
-                                ? context.colors.green
-                                : context.colors.muted,
+                          CollectorWorkAvatar(
+                            name: option.collector.name,
+                            path: option.collector.approvedPhoto,
+                            size: 36,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -347,6 +342,18 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                                   ),
                               ],
                             ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            option.recommended
+                                ? Icons.star_outline
+                                : option.eligible
+                                ? Icons.check_circle_outline
+                                : Icons.block,
+                            size: 19,
+                            color: option.eligible
+                                ? context.colors.green
+                                : context.colors.muted,
                           ),
                         ],
                       ),

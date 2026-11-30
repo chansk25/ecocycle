@@ -1,3 +1,4 @@
+import '../../widgets/collector_work_photo.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -771,6 +772,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
                       for (final collector in visible)
                         _CollectorDirectoryRow(
                           collector: collector,
+                          onRefresh: _refresh,
                           onTimetable: () => setState(() {
                             _selectedCollector = collector.collectorId;
                             _timetable = true;
@@ -790,9 +792,11 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
 class _CollectorDirectoryRow extends StatelessWidget {
   const _CollectorDirectoryRow({
     required this.collector,
+    required this.onRefresh,
     required this.onTimetable,
   });
   final CollectorAccount collector;
+  final VoidCallback onRefresh;
   final VoidCallback onTimetable;
 
   @override
@@ -805,24 +809,36 @@ class _CollectorDirectoryRow extends StatelessWidget {
       builder: (context, constraints) {
         final identity = Row(
           children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: context.colors.greenSoft,
-              child: Text(
-                collector.name.isEmpty ? 'C' : collector.name[0].toUpperCase(),
-                style: TextStyle(
-                  color: context.colors.green,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+            CollectorWorkAvatar(
+              name: collector.name,
+              path: collector.approvedPhoto,
+              size: 40,
             ),
             const SizedBox(width: 11),
             Expanded(
-              child: Text(
-                collector.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    collector.name,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  if (collector.pendingPhoto != null)
+                    TextButton.icon(
+                      onPressed: () => reviewCollectorPhoto(
+                        context,
+                        collector,
+                        onChanged: onRefresh,
+                      ),
+                      icon: const Icon(Icons.portrait_outlined),
+                      label: const Text('Review work photo'),
+                    )
+                  else
+                    Text(
+                      collector.photoStatus,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
               ),
             ),
           ],

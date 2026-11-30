@@ -24,6 +24,9 @@ class BookingAppointment {
     this.payout,
     this.wipeConsent,
     this.handover,
+    this.collectorName,
+    this.collectorVehicle,
+    this.collectorPhoto,
     this.serviceAreaId,
   });
 
@@ -49,7 +52,7 @@ class BookingAppointment {
         bookingStatus == 'completed' && inspectionStatus == 'accepted';
     final cashOutstanding =
         payout?.method == PayoutMethod.cash &&
-        (payout?.paid != true || payout?.receivedAt == null);
+        (payout?.paid != true || payout?.acknowledged != true);
     if ((completed && !cashOutstanding) ||
         (bookingStatus == 'cancelled' && inspectionStatus == 'declined')) {
       return 'View inspection and rate';
@@ -63,6 +66,9 @@ class BookingAppointment {
   final BuybackPayout? payout;
   final DataWipeConsent? wipeConsent;
   final HandoverStatus? handover;
+  final String? collectorName;
+  final String? collectorVehicle;
+  final String? collectorPhoto;
 
   String get reference => bookingRef(bookingId);
 
@@ -87,6 +93,7 @@ class BookingAppointment {
     Map<String, dynamic>? pickupException,
     Map<String, dynamic>? payout,
     Map<String, dynamic>? wipeConsent,
+    Map<String, dynamic>? collector,
     HandoverStatus? handover,
   }) => BookingAppointment(
     bookingId: row['booking_id'] as String,
@@ -115,6 +122,9 @@ class BookingAppointment {
     payout: BuybackPayout.fromMap(payout),
     wipeConsent: DataWipeConsent.fromMap(wipeConsent),
     handover: handover,
+    collectorName: collector?['collector_name'] as String?,
+    collectorVehicle: collector?['vehicle_no'] as String?,
+    collectorPhoto: collector?['approved_path'] as String?,
     pickupPoint: row['pickup_lat'] == null || row['pickup_lng'] == null
         ? null
         : LatLng(

@@ -1,3 +1,4 @@
+import 'buyback_payment_store.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
@@ -25,7 +26,7 @@ String inspectionPriceReviewErrorMessage(Object error) =>
 
 abstract class OnsiteCollectionStore {
   Future<String> inspectionCategory(String taskId);
-  Future<void> confirmCashReceived(String bookingId);
+  Future<void> respondToPayout(String bookingId, String action, {String? note});
   Future<InspectionPricePreview> previewInspection(
     String taskId,
     Map<String, dynamic> answers,
@@ -126,12 +127,13 @@ class SupabaseOnsiteCollectionStore
   }
 
   @override
-  Future<void> confirmCashReceived(String bookingId) async {
-    await _client.rpc(
-      'customer_buyback_response',
-      params: {'p_booking_id': bookingId, 'p_action': 'received'},
-    );
-  }
+  Future<void> respondToPayout(
+    String bookingId,
+    String action, {
+    String? note,
+  }) => SupabaseBuybackPaymentStore(
+    _client,
+  ).respond(bookingId, action, note: note);
 
   String get _userId =>
       _client.auth.currentUser?.id ??

@@ -248,7 +248,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
 
   void _invalidateEstimate() => setState(_clearEstimate);
 
-  Future<void> _estimate() async {
+  Future<void> _estimate({bool revealPrice = true}) async {
     if (!_readyToEstimate) return;
     final generation = ++_previewGeneration;
     setState(() {
@@ -277,6 +277,14 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     } finally {
       if (mounted && generation == _previewGeneration) {
         setState(() => _loadingPreview = false);
+        if (revealPrice) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final target = _previewKey.currentContext;
+            if (mounted && generation == _previewGeneration && target != null) {
+              Scrollable.ensureVisible(target, alignment: .12);
+            }
+          });
+        }
       }
     }
   }
@@ -437,7 +445,10 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('On-site inspection')),
     body: AppPage(
-      onRefresh: _preview == null ? null : _estimate,
+      // Keep the same scrollable when the first estimate becomes available.
+      onRefresh: () async {
+        if (_preview != null) await _estimate(revealPrice: false);
+      },
       maxWidth: 560,
       children: [
         Text(

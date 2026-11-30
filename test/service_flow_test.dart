@@ -178,6 +178,7 @@ class _QuoteStore implements AppraisalStore {
 BookingAppointment _booking(
   String status, {
   HandoverStatus? handover,
+  Map<String, dynamic>? collector,
   Map<String, dynamic>? payout,
   Map<String, dynamic>? wipe,
 }) => BookingAppointment.fromMap(
@@ -193,6 +194,7 @@ BookingAppointment _booking(
   },
   item: {'brand': 'Apple', 'model': 'iPhone 13', 'capacity': '128GB'},
   handover: handover,
+  collector: collector,
   payout: payout,
   wipeConsent: wipe,
 );
@@ -590,6 +592,7 @@ void main() {
       _booking(
         'arrived',
         handover: const HandoverStatus(code: '482913', attemptsLeft: 5),
+        collector: {'collector_name': 'Jason', 'vehicle_no': 'J-202'},
         payout: {'payout_method': 'cash', 'payout_status': 'awaiting_offer'},
         wipe: {
           'consented_at': '2026-10-18T02:00:00Z',
@@ -610,6 +613,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('BK-1A2B3C4D'), findsOneWidget);
     expect(find.text('482 913'), findsOneWidget);
+    expect(find.text('J-202'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Jason')).dy,
+      lessThan(tester.getTopLeft(find.text('482 913')).dy),
+    );
+    expect(
+      find.textContaining('before showing your handover code'),
+      findsOneWidget,
+    );
     expect(
       find.text('Cash on collection · After you accept the final offer'),
       findsOneWidget,

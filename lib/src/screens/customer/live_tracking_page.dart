@@ -1,3 +1,4 @@
+import '../../widgets/collector_work_photo.dart';
 import '../../widgets/app_loading_indicator.dart';
 import 'dart:async';
 
@@ -261,12 +262,15 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
         SurfaceCard(
           child: Column(
             children: [
-              InfoRow(
-                label: 'Collector',
-                value: details.collectorName ?? 'Awaiting assignment',
-              ),
-              if (details.vehicleNo?.isNotEmpty == true)
-                InfoRow(label: 'Vehicle', value: details.vehicleNo!),
+              if (details.collectorName case final name?) ...[
+                PickupCollectorIdentity(
+                  name: name,
+                  vehicle: details.vehicleNo,
+                  photo: details.approvedPhoto,
+                ),
+                const Divider(height: 22),
+              ] else
+                const InfoRow(label: 'Collector', value: 'Awaiting assignment'),
               InfoRow(
                 label: 'Pickup',
                 value:

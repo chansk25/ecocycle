@@ -132,6 +132,13 @@ class CollectorNavUpdates extends NavVisits<CollectorNavFeed> {
           p.assignedArea,
           p.availabilityStatus,
           p.accountStatus,
+          if (p.approvedPhoto != null ||
+              p.pendingPhoto != null ||
+              p.photoDecision != null) ...[
+            p.approvedPhoto,
+            p.pendingPhoto,
+            p.photoDecision,
+          ],
         ]),
       },
     });
