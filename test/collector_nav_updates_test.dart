@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:ecocycle/src/app_routes.dart';
 import 'package:ecocycle/src/models/collector_schedule.dart';
 import 'package:ecocycle/src/models/home_collection_data.dart';
 import 'package:ecocycle/src/models/notification_data.dart';
 import 'package:ecocycle/src/screens/collector/collector_shell.dart';
+import 'package:ecocycle/src/screens/auth/login_screen.dart';
+import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/services/bin_clearance_store.dart';
 import 'package:ecocycle/src/services/collector_nav_updates.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'home_collection_test.dart' show FakeCollectionStore, jobWithStatus;
+import 'support/fake_auth_service.dart';
 import 'support/notification_fixtures.dart';
 import 'support/schedule_fixture.dart';
 
@@ -30,9 +34,89 @@ class LiveJobs extends FakeCollectionStore {
   }
 }
 
+class _SlowSignOut extends FakeAuthService {
+  _SlowSignOut(this.notices);
+  final NotificationFixture notices;
+  final revocation = Completer<void>();
+
+  @override
+  Future<void> signOut() async {
+    await super.signOut();
+    notices.change(null, []);
+    await revocation.future;
+  }
+}
+
+class _SessionJobs extends FakeCollectionStore {
+  _SessionJobs(this.notices) : super(jobWithStatus('assigned'));
+  final NotificationFixture notices;
+  int signedOutReads = 0;
+
+  @override
+  Stream<List<CollectionJob>> watchJobs() {
+    if (notices.notificationUserId == null) {
+      signedOutReads++;
+      throw StateError('Task subscription after logout');
+    }
+    return super.watchJobs();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'collector logout clears the task workspace before revocation finishes',
+    (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final notices = NotificationFixture();
+      final auth = _SlowSignOut(notices);
+      final jobs = _SessionJobs(notices);
+      final navigator = GlobalKey<NavigatorState>();
+      await t.pumpWidget(
+        AuthScope(
+          service: auth,
+          child: MaterialApp(
+            navigatorKey: navigator,
+            initialRoute: AppRoutes.collector,
+            routes: {
+              AppRoutes.login: (_) => const LoginScreen(),
+              AppRoutes.collector: (_) => CollectorShell(
+                collectionStore: jobs,
+                notificationStore: notices,
+                scheduleStore: MemoryScheduleStore()..onlySelf = true,
+              ),
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Me'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Log out'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Log out'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Confirm logout'));
+      await t.pumpAndSettle();
+      expect(auth.signOutCount, 1);
+      expect(jobs.signedOutReads, 0);
+      expect(find.text('Tasks'), findsNothing);
+      expect(t.takeException(), isNull);
+
+      auth.revocation.complete();
+      await t.pumpAndSettle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(navigator.currentState!.canPop(), isFalse);
+      expect(find.byType(CollectorShell, skipOffstage: false), findsNothing);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(notices.close);
+    },
+  );
 
   test(
     'removed future shifts and revised bin tasks can be acknowledged independently',

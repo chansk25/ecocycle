@@ -102,7 +102,7 @@ void main() {
           job: _job(),
           positionSource: gps,
           routingService: routes,
-          onMarkArrival: (_, {demo = false}) async => false,
+          onMarkArrival: (_) async => false,
         ),
       ),
     );
@@ -137,17 +137,15 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     var arrivalCalls = 0;
     PositionSample? arrivalReading;
-    bool? arrivalDemo;
     await tester.pumpWidget(
       MaterialApp(
         home: CollectorNavigationPage(
           job: _job(),
           positionSource: gps,
           routingService: routes,
-          onMarkArrival: (position, {demo = false}) async {
+          onMarkArrival: (position) async {
             arrivalCalls++;
             arrivalReading = position;
-            arrivalDemo = demo;
             return false;
           },
         ),
@@ -245,11 +243,10 @@ void main() {
     expect(arrivalCalls, 1);
     // The server re-checks the exact reading the Collector saw.
     expect(arrivalReading?.accuracyMeters, 8);
-    expect(arrivalDemo, isFalse);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('demo arrival requires confirmation and bypasses GPS distance', (
+  testWidgets('arrival stays locked at 201 m and unlocks at 199 m', (
     tester,
   ) async {
     final gps = _Gps();
@@ -257,16 +254,14 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     var arrivalCalls = 0;
-    var demoRequested = false;
     await tester.pumpWidget(
       MaterialApp(
         home: CollectorNavigationPage(
           job: _job(),
           positionSource: gps,
           routingService: _Routes(_route()),
-          onMarkArrival: (_, {demo = false}) async {
+          onMarkArrival: (_) async {
             arrivalCalls++;
-            demoRequested = demo;
             return false;
           },
         ),
@@ -274,28 +269,30 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Mark arrival available within 200 m'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
-      isNull,
-    );
-    expect(find.text('Demo: mark arrival'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.tap(find.text('Demo: mark arrival'));
-    await tester.pumpAndSettle();
-    expect(find.text('Demo arrival'), findsOneWidget);
-    expect(arrivalCalls, 0);
-    await tester.tap(find.byTooltip('Close dialog'));
-    await tester.pumpAndSettle();
-    expect(arrivalCalls, 0);
-
-    await tester.tap(find.text('Demo: mark arrival'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mark arrived'));
-    await tester.pumpAndSettle();
+    for (final meters in [201.0, 199.0]) {
+      gps.changes.add(
+        PositionSample(
+          point: const Distance().offset(_job().pickupPoint!, meters, 0),
+          accuracyMeters: 5,
+          sampledAt: DateTime.now(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Demo: mark arrival'), findsNothing);
+      final label = meters > 200
+          ? 'Mark arrival available within 200 m'
+          : 'Mark arrival at pickup';
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, label))
+            .enabled,
+        meters <= 200,
+      );
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(arrivalCalls, meters > 200 ? 0 : 1);
+    }
     expect(arrivalCalls, 1);
-    expect(demoRequested, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -340,7 +337,7 @@ void main() {
             job: _job(),
             positionSource: gps,
             routingService: routes,
-            onMarkArrival: (_, {demo = false}) async => true,
+            onMarkArrival: (_) async => true,
           ),
         ),
       );
@@ -400,7 +397,7 @@ void main() {
           job: _job(),
           positionSource: gps,
           routingService: _Routes(_route()),
-          onMarkArrival: (_, {demo = false}) async => false,
+          onMarkArrival: (_) async => false,
           jobsStream: jobs.stream,
           onTaskClosed: () async => stopped = true,
         ),

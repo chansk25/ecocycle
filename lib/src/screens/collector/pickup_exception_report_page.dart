@@ -19,8 +19,7 @@ const _maxPresenceDistanceMeters = 250.0;
 const _noShowWait = Duration(minutes: 10);
 const _contactSpread = Duration(minutes: 3);
 
-// Same switch as "Demo: mark arrival": debug builds only, and the server must
-// also have its demo switch on.
+// Demo reports require a debug build and the server's demo switch.
 const _demoReportEnabled = kDebugMode;
 
 /// Why [reason] cannot be reported yet, or null when it can. Mirrors the

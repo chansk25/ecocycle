@@ -175,7 +175,7 @@ void main() {
       job: collector.jobWithStatus('en_route', withPoint: true),
       positionSource: _Gps(),
       routingService: _Roads(),
-      onMarkArrival: (_, {demo = false}) async => false,
+      onMarkArrival: (_) async => false,
     ),
     'exception-report': () => PickupExceptionReportPage(
       job: collector.jobWithStatus('arrived'),

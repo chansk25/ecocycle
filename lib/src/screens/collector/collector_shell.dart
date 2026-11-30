@@ -13,6 +13,7 @@ import '../../theme/app_icons.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
+import '../auth/login_screen.dart';
 import 'home_collection_collector_page.dart';
 
 class CollectorShell extends StatefulWidget {
@@ -48,6 +49,7 @@ class _CollectorShellState extends State<CollectorShell> {
 
   void _bindAccount() {
     _accounts?.cancel();
+    _accounts = null;
     NotificationStore? store = widget.notificationStore;
     if (store == null) {
       try {
@@ -114,7 +116,13 @@ class _CollectorShellState extends State<CollectorShell> {
   ];
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) {
+    // Auth can clear the local account before the sign-out request finishes.
+    if (_accounts != null && updates.owner == null) return const LoginScreen();
+    return _workspace();
+  }
+
+  Widget _workspace() => PopScope(
     canPop: !_routeOpen,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop && _routeOpen) _select(0);

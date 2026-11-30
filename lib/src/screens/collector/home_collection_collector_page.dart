@@ -797,13 +797,8 @@ class _HomeCollectionCollectorPageState
     }
   }
 
-  /// The server checks the reading against the booked pin; [demo] skips
-  /// that only while the server's demo switch is on.
-  Future<bool> _markArrival(
-    CollectionJob job,
-    PositionSample? position, {
-    bool demo = false,
-  }) async {
+  /// The server checks the GPS reading against the booked pickup point.
+  Future<bool> _markArrival(CollectionJob job, PositionSample position) async {
     final taskId = job.pickupTaskId;
     if (taskId == null) return false;
     setState(() => _busyId = taskId);
@@ -815,7 +810,7 @@ class _HomeCollectionCollectorPageState
           // The arrival request below reports any connection problem.
         }
       }
-      await store.markArrival(taskId, position: position, demo: demo);
+      await store.markArrival(taskId, position: position);
       if (mounted) _refresh();
       return true;
     } catch (error) {
@@ -846,8 +841,7 @@ class _HomeCollectionCollectorPageState
           job: job,
           positionSource: positionSource,
           routingService: widget.routingService,
-          onMarkArrival: (position, {demo = false}) =>
-              _markArrival(job, position, demo: demo),
+          onMarkArrival: (position) => _markArrival(job, position),
           jobsStream: store.watchJobs(),
           onTaskClosed: _stopLocalSharing,
         ),
@@ -1099,11 +1093,12 @@ class _HomeCollectionCollectorPageState
         // Stopping location sharing must not block signing out when offline.
         await _pauseSharing().catchError((Object _) {});
         if (!mounted) return;
+        final navigator = Navigator.of(context);
+        final route = ModalRoute.of(context);
         await AuthScope.of(context).signOut();
-        if (!mounted) return;
-        Navigator.of(
-          context,
-        ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+        if (navigator.mounted && route?.isCurrent == true) {
+          navigator.pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+        }
       } catch (error) {
         if (mounted) _message(collectionErrorMessage(error));
       }
