@@ -34,6 +34,9 @@ class AppRadii {
   static const double md = 14;
   static const double lg = 18;
   static const double xl = 24;
+
+  /// Large panes: the hero, the sign-in form and the service cards.
+  static const double pane = 28;
   static const double pill = 999;
 }
 
@@ -118,6 +121,46 @@ class AppMotion {
       MediaQuery.maybeDisableAnimationsOf(context) ?? false
       ? Duration.zero
       : duration;
+}
+
+/// Type roles. Headings use the bundled display face; a label is the small
+/// tracked caption that names the content next to it, so the two never read
+/// as the same kind of text.
+class AppType {
+  const AppType._();
+
+  static const display = 'PlusJakartaSans';
+
+  static TextStyle heading({
+    required double size,
+    FontWeight weight = FontWeight.w700,
+    Color? color,
+    double height = 1.2,
+    double? letterSpacing,
+  }) => TextStyle(
+    fontFamily: display,
+    fontFamilyFallback: const ['Roboto'],
+    fontSize: size,
+    fontWeight: weight,
+    // The bundled file is a variable font; set its weight axis explicitly.
+    fontVariations: [FontVariation('wght', weight.value.toDouble())],
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing ?? (size >= 22 ? -0.4 : -0.1),
+  );
+
+  static TextStyle label(
+    BuildContext context, {
+    Color? color,
+    double size = 13,
+  }) => TextStyle(
+    fontFamily: 'Roboto',
+    fontSize: size,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.1,
+    height: 1.3,
+    color: color ?? context.accentDeep,
+  );
 }
 
 /// Semantic colours interpolate with AnimatedTheme; no global mutable palette.
@@ -571,6 +614,72 @@ class AppTheme {
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: accent,
         linearTrackColor: p.lineSoft,
+      ),
+    );
+  }
+
+  static final _customer = Expando<ThemeData>();
+
+  /// Controls for customer pages, layered over [base]: inset wells for text
+  /// fields, a filled segmented control and softer secondary buttons, so
+  /// every form matches the sign-in screen. The staff consoles keep [base].
+  static ThemeData customer(ThemeData base) =>
+      _customer[base] ??= _customerOverlay(base);
+
+  static ThemeData _customerOverlay(ThemeData base) {
+    final p = base.extension<AppPalette>() ?? AppPalette.light;
+    final dark = base.brightness == Brightness.dark;
+    final accent = base.colorScheme.primary;
+    final well = dark
+        ? Colors.white.withValues(alpha: .07)
+        : p.ink.withValues(alpha: .05);
+    final control = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.md + 2),
+    );
+    return base.copyWith(
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        fillColor: well,
+        // A hairline keeps a floating label seated on the field's edge.
+        border: _border(p.lineSoft),
+        enabledBorder: _border(p.lineSoft),
+        disabledBorder: _border(p.lineSoft),
+        focusedBorder: _border(accent, 1.8),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? accent : well,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected)
+                ? base.colorScheme.onPrimary
+                : p.ink,
+          ),
+          side: const WidgetStatePropertyAll(
+            BorderSide(color: Colors.transparent),
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.md),
+            ),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: base.filledButtonTheme.style?.copyWith(
+          shape: WidgetStatePropertyAll(control),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: base.outlinedButtonTheme.style?.copyWith(
+          shape: WidgetStatePropertyAll(control),
+          backgroundColor: WidgetStatePropertyAll(
+            dark
+                ? Colors.white.withValues(alpha: .05)
+                : Colors.white.withValues(alpha: .55),
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: p.lineSoft)),
+        ),
       ),
     );
   }

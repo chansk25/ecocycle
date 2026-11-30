@@ -19,6 +19,7 @@ import '../../widgets/battery_health_field.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/moments.dart';
 import '../../widgets/motion.dart';
 
 class AppraisalPage extends StatefulWidget {
@@ -261,7 +262,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
   Future<void> _openBrandPicker() async {
     if (_brands.isEmpty) return;
     String query = '';
-    final selected = await showModalBottomSheet<String>(
+    final selected = await showEcoSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -443,7 +444,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       }
       return;
     }
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showEcoSheet<ImageSource>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -1869,13 +1870,28 @@ class _EstimateResult extends StatelessWidget {
             ),
           )
         else
-          Text(
-            'RM ${(record.finalPrice ?? record.estimatedPrice)!.toStringAsFixed(0)}',
-            style: TextStyle(
-              color: context.colors.green,
-              fontSize: 34,
-              fontWeight: FontWeight.w900,
-            ),
+          Row(
+            children: [
+              Expanded(
+                // The figure counts up once when the estimate arrives.
+                child: CountUpText(
+                  value: (record.finalPrice ?? record.estimatedPrice)!,
+                  format: (value) => 'RM ${value.toStringAsFixed(0)}',
+                  style: AppType.heading(
+                    size: 36,
+                    weight: FontWeight.w800,
+                    color: context.colors.green,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+              if (record.finalPrice == null && record.factor != null)
+                FillRing(
+                  fraction: record.factor!,
+                  label: '${record.grade}',
+                  semanticLabel: 'Grade ${record.grade}',
+                ),
+            ],
           ),
         const SizedBox(height: 8),
         Text(

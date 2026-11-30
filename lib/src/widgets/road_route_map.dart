@@ -16,7 +16,12 @@ class RoadRouteMap extends StatefulWidget {
     this.height = 285,
     this.routingService,
     this.originAccuracyMeters,
+    this.radius = AppRadii.lg,
+    this.pulseMoving = false,
   });
+
+  final double radius;
+  final bool pulseMoving;
 
   final LatLng origin;
   final LatLng destination;
@@ -103,6 +108,8 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
           route: route?.points ?? const [],
           fitPins: true,
           height: widget.height,
+          radius: widget.radius,
+          pulseMoving: widget.pulseMoving,
         ),
         const SizedBox(height: 8),
         Row(

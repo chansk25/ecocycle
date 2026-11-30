@@ -1,6 +1,5 @@
 import '../../models/collector_schedule.dart'
     show CustomerPickupWindow, kualaLumpurToday;
-import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import '../shared/buyback_payment_page.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +18,7 @@ import '../../services/pickup_tracking_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/moments.dart';
 import '../../widgets/qr_code_view.dart';
 import 'collection_review_page.dart';
 import 'live_tracking_page.dart';
@@ -227,7 +227,7 @@ class _ActivityPageState extends State<ActivityPage> {
       return;
     }
     if (!mounted) return;
-    final slot = await showModalBottomSheet<String>(
+    final slot = await showEcoSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -457,7 +457,7 @@ class _ActivityPageState extends State<ActivityPage> {
       );
     }
     if (!snapshot.hasData) {
-      return const Center(child: AppLoadingIndicator());
+      return const SkeletonCards(count: 2, height: 148);
     }
     final id = widget.focusedBookingId;
     final rows = snapshot.data!
@@ -559,7 +559,7 @@ class _ActivityPageState extends State<ActivityPage> {
         );
       }
       if (!snapshot.hasData) {
-        return const Center(child: AppLoadingIndicator());
+        return const SkeletonCards(count: 2, height: 148);
       }
       if (snapshot.data!.isEmpty) {
         return _EmptyActivity(

@@ -232,6 +232,10 @@ void main() {
       320,
       scrollable: find.byType(Scrollable).first,
     );
+    // The list builds the button just past the viewport edge; bring it fully
+    // on screen before tapping.
+    await tester.ensureVisible(find.text('Decline offer'));
+    await tester.pumpAndSettle();
     await tapAfterNotice(tester, find.text('Decline offer'));
     await tester.pumpAndSettle();
     await enterAfterNotice(

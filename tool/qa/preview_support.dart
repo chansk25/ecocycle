@@ -37,6 +37,9 @@ Future<void> loadPreviewFonts() async {
         ).readAsBytes().then(ByteData.sublistView),
       ))
       .load();
+  await (FontLoader(
+    'PlusJakartaSans',
+  )..addFont(rootBundle.load('assets/fonts/PlusJakartaSans.ttf'))).load();
   await (FontLoader('packages/flutter_boxicons/Boxicons')..addFont(
         rootBundle.load('packages/flutter_boxicons/fonts/Boxicons.ttf'),
       ))

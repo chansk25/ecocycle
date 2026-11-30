@@ -6,6 +6,7 @@ import '../../models/service_flow_data.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/moments.dart';
 
 /// Shown right after a pickup request, with the booking reference.
 class BookingConfirmationPage extends StatelessWidget {
@@ -45,15 +46,22 @@ class BookingConfirmationPage extends StatelessWidget {
         maxWidth: 480,
         children: [
           Center(
-            child: Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(
-                gradient: AppGradients.brand,
-                shape: BoxShape.circle,
-                boxShadow: AppShadows.glow(AppColors.green),
+            child: CelebrateIn(
+              color: AppColors.green,
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  gradient: AppGradients.brand,
+                  shape: BoxShape.circle,
+                  boxShadow: AppShadows.glow(AppColors.green),
+                ),
+                child: const Icon(
+                  AppIcons.check,
+                  color: Colors.white,
+                  size: 52,
+                ),
               ),
-              child: const Icon(AppIcons.check, color: Colors.white, size: 52),
             ),
           ),
           const SizedBox(height: 18),
