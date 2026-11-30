@@ -30,6 +30,7 @@ import '../../services/road_routing_service.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/appraisal_evidence_button.dart';
 import '../../widgets/eco_map.dart';
 import '../../widgets/road_route_map.dart';
@@ -1296,7 +1297,7 @@ class _HomeCollectionCollectorPageState
           const SizedBox(height: 20),
           Text(
             bin != null && jobs.isEmpty ? 'Home pickups' : 'Assigned tasks',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+            style: AppType.heading(size: 19, weight: FontWeight.w800),
           ),
           const SizedBox(height: 12),
         ] else ...[
@@ -1754,7 +1755,18 @@ class _HomeCollectionCollectorPageState
             ),
           ),
           const SizedBox(height: 16),
-          const AppearanceSettings(),
+          Theme(
+            data: Theme.of(context).copyWith(
+              cardTheme: Theme.of(context).cardTheme.copyWith(
+                color: GlassStyle.of(context).fillTop,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.xl),
+                  side: BorderSide(color: GlassStyle.of(context).edge),
+                ),
+              ),
+            ),
+            child: const AppearanceSettings(),
+          ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _logout,
@@ -1823,7 +1835,20 @@ class _CollectorJobCard extends StatelessWidget {
                 : AppColors.blue,
           ),
         ),
-        Divider(height: 1, color: context.colors.line),
+        if (job.estimatedPrice != null)
+          Padding(
+            // Lines up with the device name above it.
+            padding: const EdgeInsetsDirectional.fromSTEB(68, 0, 16, 12),
+            child: Text(
+              'RM ${job.estimatedPrice!.toStringAsFixed(0)} estimated',
+              style: AppType.heading(
+                size: 16,
+                weight: FontWeight.w800,
+                color: context.colors.green,
+              ),
+            ),
+          ),
+        Divider(height: 1, color: context.colors.lineSoft),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
@@ -1838,21 +1863,13 @@ class _CollectorJobCard extends StatelessWidget {
                 value: '${formatDay(job.pickupDate)} · ${job.pickupTime}',
               ),
               InfoRow(label: 'Address', value: job.pickupAddress),
-              InfoRow(label: 'Customer', value: job.customerName),
-              if (job.estimatedPrice != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'RM ${job.estimatedPrice!.toStringAsFixed(0)} estimated',
-                  style: TextStyle(
-                    color: context.colors.green,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-              if (job.customerPhone?.isNotEmpty == true) ...[
-                const SizedBox(height: 9),
-                InfoRow(label: 'Phone', value: job.customerPhone!),
-              ],
+              // Two short facts share a line; the card is a third shorter.
+              _FactPair(
+                first: InfoRow(label: 'Customer', value: job.customerName),
+                second: job.customerPhone?.isNotEmpty == true
+                    ? InfoRow(label: 'Phone', value: job.customerPhone!)
+                    : null,
+              ),
               if (job.finalPrice != null)
                 InfoRow(
                   label: 'Final price',
@@ -1971,30 +1988,61 @@ class _CollectorJobCard extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
-                  if (onReportException != null)
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: busy ? null : onReportException,
-                        icon: const Icon(AppIcons.report),
-                        label: const Text('Unable to inspect'),
+                  if (onReportException != null &&
+                      onToggleSharing != null &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 18.5)
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _SideAction(
+                              icon: AppIcons.report,
+                              label: 'Unable to inspect',
+                              onPressed: busy ? null : onReportException,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _SideAction(
+                              icon: sharing
+                                  ? AppIcons.pause
+                                  : AppIcons.broadcast,
+                              label: sharing
+                                  ? 'Pause live location'
+                                  : 'Share live location',
+                              onPressed: busy ? null : onToggleSharing,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  if (onToggleSharing != null)
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: busy ? null : onToggleSharing,
-                        icon: Icon(
-                          sharing ? AppIcons.pause : AppIcons.broadcast,
-                        ),
-                        label: Text(
-                          sharing
-                              ? 'Pause live location'
-                              : 'Share live location',
+                    )
+                  else ...[
+                    if (onReportException != null)
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: busy ? null : onReportException,
+                          icon: const Icon(AppIcons.report),
+                          label: const Text('Unable to inspect'),
                         ),
                       ),
-                    ),
+                    if (onToggleSharing != null)
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: busy ? null : onToggleSharing,
+                          icon: Icon(
+                            sharing ? AppIcons.pause : AppIcons.broadcast,
+                          ),
+                          label: Text(
+                            sharing
+                                ? 'Pause live location'
+                                : 'Share live location',
+                          ),
+                        ),
+                      ),
+                  ],
                   if (onMarkCashPaid != null)
                     SizedBox(
                       width: double.infinity,
@@ -2033,26 +2081,35 @@ class _ShiftBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(18, 18, 18, 17),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
     decoration: BoxDecoration(
-      gradient: AppGradients.brand,
-      borderRadius: BorderRadius.circular(AppRadii.lg),
+      gradient: LinearGradient(
+        colors: [
+          Color.lerp(AppColors.green, Colors.white, .10)!,
+          AppColors.green,
+          Color.lerp(AppColors.green, AppColors.ink, .34)!,
+        ],
+        stops: const [0, .42, 1],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(AppRadii.xl),
       boxShadow: AppShadows.card,
     ),
     child: Row(
       children: [
-        const Icon(AppIcons.truck, color: Colors.white, size: 29),
-        const SizedBox(width: 13),
+        const Icon(AppIcons.truck, color: Colors.white, size: 26),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Collection shift',
-                style: TextStyle(
+                style: AppType.heading(
+                  size: 17,
+                  weight: FontWeight.w800,
                   color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
                 ),
               ),
               Text(
@@ -2113,27 +2170,54 @@ class _TaskProgress extends StatelessWidget {
       'arrived' => 3,
       _ => 1,
     };
+    const names = ['Start', 'Travel', 'Handover'];
     return Semantics(
       label: 'Pickup progress',
       value: 'Step $stage of 3',
-      child: Row(
-        children: [
-          for (var i = 1; i <= 3; i++) ...[
-            Expanded(
-              child: AnimatedContainer(
-                duration: AppMotion.of(context, AppMotion.fast),
-                height: 5,
-                decoration: BoxDecoration(
-                  color: i <= stage
-                      ? context.colors.green
-                      : context.colors.lineSoft,
-                  borderRadius: BorderRadius.circular(4),
+      child: ExcludeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 1; i <= 3; i++) ...[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AnimatedContainer(
+                      duration: AppMotion.of(context, AppMotion.medium),
+                      curve: AppMotion.curve,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: i <= stage
+                            ? context.colors.green
+                            : context.colors.lineSoft,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    // The stage in hand is the one that reads as ink.
+                    Text(
+                      names[i - 1],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.2,
+                        fontWeight: i == stage
+                            ? FontWeight.w800
+                            : FontWeight.w500,
+                        color: i == stage
+                            ? context.colors.ink
+                            : context.colors.muted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            if (i < 3) const SizedBox(width: 5),
+              if (i < 3) const SizedBox(width: 5),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -2153,6 +2237,75 @@ class _CollectorStatePanel extends StatelessWidget {
           onPressed: onRetry,
           icon: const Icon(AppIcons.refresh),
           label: const Text('Refresh'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Two short facts on one line. Falls back to one per line when the card is
+/// narrow or the text is large, or when there is only one.
+class _FactPair extends StatelessWidget {
+  const _FactPair({required this.first, this.second});
+  final Widget first;
+  final Widget? second;
+
+  @override
+  Widget build(BuildContext context) {
+    final other = second;
+    if (other == null) return first;
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 250 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18.5) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, other],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 12),
+            Expanded(child: other),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A secondary task action that shares its row: icon above a label that may
+/// take two lines, so the pair fits a narrow phone without shrinking.
+class _SideAction extends StatelessWidget {
+  const _SideAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: onPressed,
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 64),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 20),
+        const SizedBox(height: 5),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          style: const TextStyle(fontSize: 13, height: 1.2),
         ),
       ],
     ),

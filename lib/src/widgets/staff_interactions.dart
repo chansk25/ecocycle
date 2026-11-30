@@ -6,20 +6,36 @@ import '../theme/app_theme.dart';
 /// Keeps the operations palette on staff pages, including dialogs and routes
 /// opened above the shell. Shared customer screens retain their own theme.
 class StaffAppearance extends StatelessWidget {
-  const StaffAppearance({super.key, required this.child});
+  const StaffAppearance({super.key, required this.child, this.field = false});
   final Widget child;
+
+  /// The collector's phone app. It shares the customer app's surfaces, type
+  /// and controls; the administrator console keeps the classic staff look.
+  final bool field;
 
   static bool active(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_StaffScope>() != null;
+
+  /// Under the collector app's look.
+  static bool inField(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_StaffScope>()?.field ?? false;
+
+  /// Under the classic console look: staff, and not the collector app.
+  static bool classic(BuildContext context) =>
+      active(context) && !inField(context);
 
   static MaterialPageRoute<T> route<T>(
     BuildContext context, {
     required WidgetBuilder builder,
   }) {
     final staff = active(context);
+    final field = inField(context);
     return MaterialPageRoute<T>(
       builder: staff
-          ? (context) => StaffAppearance(child: Builder(builder: builder))
+          ? (context) => StaffAppearance(
+              field: field,
+              child: Builder(builder: builder),
+            )
           : builder,
     );
   }
@@ -87,19 +103,35 @@ class StaffAppearance extends StatelessWidget {
         iconButtonTheme: IconButtonThemeData(
           style: button(theme.iconButtonTheme.style),
         ),
+        // A chosen answer is unmistakable at arm's length, outdoors.
+        chipTheme: !field
+            ? null
+            : theme.chipTheme.copyWith(
+                selectedColor: p.green,
+                checkmarkColor: theme.colorScheme.onPrimary,
+                labelStyle: theme.chipTheme.labelStyle?.copyWith(
+                  color: WidgetStateColor.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? theme.colorScheme.onPrimary
+                        : p.ink,
+                  ),
+                ),
+              ),
       ),
-      child: _StaffScope(child: child),
+      child: _StaffScope(field: field, child: child),
     );
   }
 }
 
 // Material captures inherited themes for dialogs and sheets above the shell.
 class _StaffScope extends InheritedTheme {
-  const _StaffScope({required super.child});
+  const _StaffScope({required super.child, this.field = false});
+  final bool field;
   @override
-  bool updateShouldNotify(_StaffScope oldWidget) => false;
+  bool updateShouldNotify(_StaffScope oldWidget) => field != oldWidget.field;
   @override
-  Widget wrap(BuildContext context, Widget child) => _StaffScope(child: child);
+  Widget wrap(BuildContext context, Widget child) =>
+      _StaffScope(field: field, child: child);
 }
 
 /// A single hit target with a stable outline. Dense rows stay flat; only

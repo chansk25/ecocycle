@@ -124,6 +124,7 @@ class _HandoverScannerState extends State<HandoverScanner> {
 
 class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
   final _code = TextEditingController();
+  final _codeFocus = FocusNode();
   final _serial = TextEditingController();
   bool _busy = false;
   bool _scanning = false;
@@ -176,6 +177,7 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
   @override
   void dispose() {
     _code.dispose();
+    _codeFocus.dispose();
     _serial.dispose();
     super.dispose();
   }
@@ -230,7 +232,7 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
     padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
     decoration: BoxDecoration(
       color: context.colors.greenSoft.withValues(alpha: 0.35),
-      borderRadius: BorderRadius.circular(AppRadii.lg),
+      borderRadius: BorderRadius.circular(AppRadii.xl),
       border: Border.all(
         color: AppColors.green.withValues(alpha: 0.45),
         width: 1.5,
@@ -242,10 +244,10 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
         Text(
           'Enter OTP from customer',
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: AppType.heading(
+            size: 20,
+            weight: FontWeight.w800,
             color: context.colors.greenDeep,
-            fontSize: 19,
-            fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 4),
@@ -255,25 +257,62 @@ class _HandoverVerificationPanelState extends State<HandoverVerificationPanel> {
           style: TextStyle(color: context.colors.muted, fontSize: 12),
         ),
         const SizedBox(height: 14),
-        TextField(
-          key: const Key('handover-code-field'),
-          controller: _code,
-          onChanged: (_) {
-            if (_scanned) setState(() => _scanned = false);
-          },
-          enabled: !_busy && !_scanning,
-          textAlign: TextAlign.center,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: const TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 8,
-          ),
-          decoration: const InputDecoration(
-            hintText: '000000',
-            counterText: '',
+        Semantics(
+          label: 'Six-digit handover code',
+          child: SizedBox(
+            height: 58,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _busy || _scanning ? null : _codeFocus.requestFocus,
+                    child: ExcludeSemantics(
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([_code, _codeFocus]),
+                        builder: (context, _) => _CodeBoxes(
+                          code: _code.text,
+                          focused: _codeFocus.hasFocus,
+                          enabled: !_busy && !_scanning,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // The real field: typing, paste, autofill and the keyboard
+                // all work as before; only its own paint is hidden.
+                Center(
+                  child: TextField(
+                    key: const Key('handover-code-field'),
+                    controller: _code,
+                    focusNode: _codeFocus,
+                    onChanged: (_) {
+                      if (_scanned) setState(() => _scanned = false);
+                    },
+                    enabled: !_busy && !_scanning,
+                    textAlign: TextAlign.center,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    showCursor: false,
+                    enableInteractiveSelection: false,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      color: Colors.transparent,
+                    ),
+                    decoration: const InputDecoration(
+                      counterText: '',
+                      filled: false,
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -387,10 +426,10 @@ class HandoverChecklist extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Checklist',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                  style: AppType.heading(size: 18, weight: FontWeight.w800),
                 ),
               ),
               StatusBadge(
@@ -399,21 +438,150 @@ class HandoverChecklist extends StatelessWidget {
               ),
             ],
           ),
-          Divider(height: 22, color: context.colors.line),
-          InfoRow(
+          Divider(height: 22, color: context.colors.lineSoft),
+          _CheckRow(
             label: 'Customer OTP matched',
             value: matched ? 'Yes' : 'Pending',
+            done: matched,
           ),
-          InfoRow(label: 'Device serial recorded', value: serial ?? 'Pending'),
-          InfoRow(
+          _CheckRow(
+            label: 'Device serial recorded',
+            value: serial ?? 'Pending',
+            done: serial != null,
+          ),
+          _CheckRow(
             label: 'Photos uploaded',
             value: job.proofImageUrl == null ? 'At inspection' : 'Uploaded',
+            done: job.proofImageUrl != null,
           ),
-          InfoRow(
+          _CheckRow(
             label: 'Data wipe consent',
             value: job.wipeConsentedAt == null ? 'Not recorded' : 'Given',
+            done: job.wipeConsentedAt != null,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The handover code as six boxes. Display only: the text field over it
+/// owns the value and the keyboard.
+class _CodeBoxes extends StatelessWidget {
+  const _CodeBoxes({
+    required this.code,
+    required this.focused,
+    required this.enabled,
+  });
+  final String code;
+  final bool focused;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // The box the next digit will land in.
+    final cursor = code.length.clamp(0, 5);
+    return Opacity(
+      opacity: enabled ? 1 : .55,
+      child: Row(
+        children: [
+          for (var i = 0; i < 6; i++) ...[
+            if (i > 0) const SizedBox(width: 7),
+            Expanded(
+              child: AnimatedContainer(
+                duration: AppMotion.of(context, AppMotion.fast),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: dark
+                      ? Colors.white.withValues(alpha: .08)
+                      : colors.panel,
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  border: Border.all(
+                    color: focused && i == cursor
+                        ? context.accent
+                        : i < code.length
+                        ? colors.green.withValues(alpha: .45)
+                        : colors.lineSoft,
+                    width: focused && i == cursor ? 2 : 1.2,
+                  ),
+                ),
+                child: Text(
+                  i < code.length ? code[i] : '',
+                  textScaler: TextScaler.noScaling,
+                  style: AppType.heading(
+                    size: 24,
+                    weight: FontWeight.w800,
+                    color: colors.ink,
+                    height: 1,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One checklist line: a mark for its state, what is checked, and the value.
+class _CheckRow extends StatelessWidget {
+  const _CheckRow({
+    required this.label,
+    required this.value,
+    required this.done,
+  });
+  final String label;
+  final String value;
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                done ? AppIcons.checkCircleSolid : AppIcons.circle,
+                size: 20,
+                color: done ? colors.green : colors.muted,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: colors.ink,
+                    ),
+                  ),
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      fontWeight: done ? FontWeight.w700 : FontWeight.w400,
+                      color: done ? colors.greenDeep : colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

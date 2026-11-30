@@ -16,7 +16,7 @@ class EcoDialogSkin extends InheritedWidget {
   /// Decide from the widget that is opening the dialog.
   static bool resolve(BuildContext context) =>
       context.getInheritedWidgetOfExactType<EcoDialogSkin>()?.glass ??
-      !StaffAppearance.active(context);
+      !StaffAppearance.classic(context);
 
   /// Read inside a dialog or sheet.
   static bool of(BuildContext context) =>
