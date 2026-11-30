@@ -12,6 +12,7 @@ import '../../services/error_messages.dart';
 import '../../widgets/app_confirmation.dart';
 import '../../widgets/app_notice.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../customer/smart_bin_navigation_page.dart';
 import '../admin/collector_badges_page.dart';
 import '../collector/clearance_door_panel.dart';
@@ -32,64 +33,78 @@ class BinClearanceLink extends StatelessWidget {
   final VoidCallback? onReturn;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Stack(
-      children: [
-        ListTile(
-          shape: const RoundedRectangleBorder(),
-          leading: Icon(Icons.delete_outline, color: context.colors.green),
-          title: Text(
-            'Smart Bin clearances',
-            semanticsLabel: hasPending
-                ? 'Smart Bin clearances, unfinished tasks'
-                : null,
-            style: TextStyle(
-              color: context.colors.ink,
-              fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) {
+    // The administrator console keeps its inset card.
+    final classic = StaffAppearance.classic(context);
+    return Card(
+      margin: classic ? null : EdgeInsets.zero,
+      color: classic ? null : GlassStyle.of(context).fillTop,
+      shape: classic
+          ? null
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              side: BorderSide(color: GlassStyle.of(context).edge),
             ),
+      child: _tile(context),
+    );
+  }
+
+  Widget _tile(BuildContext context) => Stack(
+    children: [
+      ListTile(
+        shape: const RoundedRectangleBorder(),
+        leading: Icon(Icons.delete_outline, color: context.colors.green),
+        title: Text(
+          'Smart Bin clearances',
+          semanticsLabel: hasPending
+              ? 'Smart Bin clearances, unfinished tasks'
+              : null,
+          style: TextStyle(
+            color: context.colors.ink,
+            fontWeight: FontWeight.w700,
           ),
-          subtitle: Text(
-            admin
-                ? 'Assign a bin to a free collection shift'
-                : 'View bin stops and reports',
-            style: TextStyle(color: context.colors.muted),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            await Navigator.push(
-              context,
-              StaffAppearance.route<void>(
-                context,
-                builder: (_) => BinClearancePage(
-                  admin: admin,
-                  bin: bin,
-                  history: history,
-                  store: store,
-                ),
-              ),
-            );
-            if (context.mounted) onReturn?.call();
-          },
         ),
-        if (hasPending)
-          PositionedDirectional(
-            top: 8,
-            end: 10,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                key: const Key('pending-clearance-dot'),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.red
-                      : context.colors.red,
-                  shape: BoxShape.circle,
-                ),
-                child: const SizedBox.square(dimension: 10),
+        subtitle: Text(
+          admin
+              ? 'Assign a bin to a free collection shift'
+              : 'View bin stops and reports',
+          style: TextStyle(color: context.colors.muted),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            StaffAppearance.route<void>(
+              context,
+              builder: (_) => BinClearancePage(
+                admin: admin,
+                bin: bin,
+                history: history,
+                store: store,
               ),
             ),
+          );
+          if (context.mounted) onReturn?.call();
+        },
+      ),
+      if (hasPending)
+        PositionedDirectional(
+          top: 8,
+          end: 10,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: const Key('pending-clearance-dot'),
+              decoration: BoxDecoration(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? AppColors.red
+                    : context.colors.red,
+                shape: BoxShape.circle,
+              ),
+              child: const SizedBox.square(dimension: 10),
+            ),
           ),
-      ],
-    ),
+        ),
+    ],
   );
 }
 

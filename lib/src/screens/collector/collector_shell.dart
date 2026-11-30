@@ -11,6 +11,7 @@ import '../../services/notification_store.dart';
 import '../../services/collector_schedule_store.dart';
 import '../../theme/app_icons.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
 import 'home_collection_collector_page.dart';
 
@@ -119,31 +120,38 @@ class _CollectorShellState extends State<CollectorShell> {
       if (!didPop && _routeOpen) _select(0);
     },
     child: StaffAppearance(
-      child: Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: TabSwitchTransition(
-            index: index,
-            child: HomeCollectionCollectorPage(
-              key: ValueKey(updates.owner),
-              view: _routeOpen ? 1 : const [0, 2, 3, 4][index],
-              navUpdates: updates,
-              onOpenRoute: () => setState(() => _routeOpen = true),
-              store: widget.collectionStore,
-              clearanceStore: widget.clearanceStore,
-              notificationStore: widget.notificationStore,
-              scheduleStore: widget.scheduleStore,
-              onOpenTasks: () => _select(0),
+      field: true,
+      // One backdrop behind every tab and the floating bar.
+      child: EcoBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          // Lists run beneath the floating bar and pad themselves clear of it.
+          extendBody: true,
+          body: SafeArea(
+            bottom: false,
+            child: TabSwitchTransition(
+              index: index,
+              child: HomeCollectionCollectorPage(
+                key: ValueKey(updates.owner),
+                view: _routeOpen ? 1 : const [0, 2, 3, 4][index],
+                navUpdates: updates,
+                onOpenRoute: () => setState(() => _routeOpen = true),
+                store: widget.collectionStore,
+                clearanceStore: widget.clearanceStore,
+                notificationStore: widget.notificationStore,
+                scheduleStore: widget.scheduleStore,
+                onOpenTasks: () => _select(0),
+              ),
             ),
           ),
-        ),
-        bottomNavigationBar: ValueListenableBuilder<Set<int>>(
-          valueListenable: updates,
-          builder: (_, dots, _) => EcoBottomNav(
-            updatedTabs: dots,
-            selectedIndex: index,
-            onSelected: _select,
-            items: navItems,
+          bottomNavigationBar: ValueListenableBuilder<Set<int>>(
+            valueListenable: updates,
+            builder: (_, dots, _) => EcoBottomNav(
+              updatedTabs: dots,
+              selectedIndex: index,
+              onSelected: _select,
+              items: navItems,
+            ),
           ),
         ),
       ),

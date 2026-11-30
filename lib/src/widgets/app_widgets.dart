@@ -82,7 +82,7 @@ class AppPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final staff = StaffAppearance.active(context);
+    final staff = StaffAppearance.classic(context);
     final content = staff
         ? _content(context)
         : Theme(
@@ -214,8 +214,69 @@ class EcoBottomNav extends StatelessWidget {
   final Color activeColor;
   final Set<int> updatedTabs;
 
+  Widget _buttons() => Row(
+    children: List.generate(items.length, (index) {
+      return Expanded(
+        child: _NavButton(
+          item: items[index],
+          active: selectedIndex == index,
+          activeColor: activeColor,
+          hasUpdate: updatedTabs.contains(index) && index != selectedIndex,
+          onTap: () => onSelected(index),
+        ),
+      );
+    }),
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (StaffAppearance.inField(context)) {
+      // The collector app's bar floats as a frosted capsule, like the
+      // customer app's.
+      final dark = Theme.brightnessOf(context) == Brightness.dark;
+      const shape = BorderRadius.all(Radius.circular(AppRadii.pill));
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: shape,
+              boxShadow: dark
+                  ? null
+                  : const [
+                      BoxShadow(
+                        color: Color(0x2610281F),
+                        offset: Offset(0, 12),
+                        blurRadius: 28,
+                        spreadRadius: -10,
+                      ),
+                      BoxShadow(
+                        color: Color(0x0F10281F),
+                        offset: Offset(0, 1),
+                        blurRadius: 3,
+                      ),
+                    ],
+            ),
+            child: ClipRRect(
+              borderRadius: shape,
+              child: GlassBlur(
+                child: Container(
+                  height: 68,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: shape,
+                    color: context.colors.panel.withValues(alpha: .90),
+                    border: Border.all(color: GlassStyle.of(context).edge),
+                  ),
+                  child: _buttons(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return SafeArea(
       top: false,
       child: Container(
@@ -604,7 +665,7 @@ class SurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final staff = StaffAppearance.active(context);
+    final staff = StaffAppearance.classic(context);
     final radius = BorderRadius.circular(staff ? AppRadii.lg : AppRadii.xl);
     final content = Padding(
       padding: padding.add(const EdgeInsets.all(1)),
@@ -1252,7 +1313,7 @@ class ScreenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final staff = StaffAppearance.active(context);
+    final staff = StaffAppearance.classic(context);
     final Widget heading = staff
         ? Text(
             title,
@@ -1473,7 +1534,7 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final display = this.display ?? !StaffAppearance.active(context);
+    final display = this.display ?? !StaffAppearance.classic(context);
     final heading = Text(
       title,
       style: display
@@ -1638,7 +1699,7 @@ class DetailField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final staff = StaffAppearance.active(context);
+    final staff = StaffAppearance.classic(context);
     final caption = Text(
       label,
       textAlign: TextAlign.start,

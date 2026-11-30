@@ -814,7 +814,7 @@ class _PageGround extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => StaffAppearance.active(context)
+  Widget build(BuildContext context) => StaffAppearance.classic(context)
       ? DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

@@ -442,7 +442,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       children: [
         Text(
           widget.job.deviceName,
-          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+          style: AppType.heading(size: 22, weight: FontWeight.w800),
         ),
         const SizedBox(height: 4),
         Text(
@@ -450,6 +450,8 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
           style: TextStyle(color: context.colors.muted),
         ),
         AppraisalEvidenceButton(itemId: widget.job.itemId),
+        const SizedBox(height: 14),
+        _progressSummary(),
         const SizedBox(height: 18),
         Form(
           key: _formKey,
@@ -458,9 +460,9 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Device checks',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                  style: AppType.heading(size: 19, weight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -501,8 +503,8 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                   ('Issues found', 'no'),
                 ]),
                 if (usesBatteryHealth(widget.job.deviceName))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
+                  _checkBlock(
+                    card: true,
                     child: BatteryHealthField(
                       controller: _batteryHealth,
                       unavailable: _batteryUnavailable,
@@ -522,7 +524,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                         }
                         _invalidateEstimate();
                       },
-                      conditionPicker: _batteryChoices(),
+                      conditionPicker: _batteryChoices(card: false),
                     ),
                   )
                 else
@@ -925,19 +927,70 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
     ];
   }
 
-  Widget _batteryChoices() => _select('Battery condition', 'battery', const [
-    ('Healthy', 'healthy'),
-    ('Reduced capacity', 'reduced'),
-    ('Weak', 'weak'),
-  ]);
+  Widget _batteryChoices({bool card = true}) =>
+      _select('Battery condition', 'battery', const [
+        ('Healthy', 'healthy'),
+        ('Reduced capacity', 'reduced'),
+        ('Weak', 'weak'),
+      ], card: card);
+
+  /// The checks every inspection must record before it can be priced.
+  static const _requiredChecks = [
+    'unlocked',
+    'screen',
+    'body',
+    'biometric',
+    'functions',
+    'cameras',
+    'battery',
+    'data_removal',
+  ];
+
+  /// How far through the checks the collector is. Reads existing answers.
+  Widget _progressSummary() {
+    final done = _requiredChecks.where(_answers.containsKey).length;
+    final total = _requiredChecks.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$done of $total checks recorded',
+          style: AppType.label(context, size: 13),
+        ),
+        const SizedBox(height: 7),
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: done / total),
+          duration: AppMotion.of(context, AppMotion.medium),
+          curve: AppMotion.curve,
+          builder: (context, value, _) => LinearProgressIndicator(
+            value: value,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// One question on its own pane, or flat when it sits inside another.
+  Widget _checkBlock({required bool card, required Widget child}) => card
+      ? Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SurfaceCard(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: child,
+          ),
+        )
+      : Padding(padding: const EdgeInsets.only(bottom: 20), child: child);
 
   Widget _select(
     String title,
     String key,
     List<(String, String)> options, {
     String? helper,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 20),
+    bool card = true,
+  }) => _checkBlock(
+    card: card,
     child: FormField<String>(
       key: ValueKey('inspection-field-$key'),
       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -947,10 +1000,11 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
       builder: (field) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          // The question is a label; the chips under it are the answers.
+          Text(title, style: AppType.label(context, size: 13.5)),
           if (helper != null)
             Text(helper, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 4,

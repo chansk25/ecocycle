@@ -3,13 +3,47 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'staff_interactions.dart';
 
 /// Frosted-glass material values for the current brightness.
 class GlassStyle {
   const GlassStyle._(this.fill, this.fillTop, this.edge, this.shadow);
 
-  factory GlassStyle.of(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
+  factory GlassStyle.of(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // The collector works outdoors: near-opaque panes keep text legible in
+    // sunlight while sharing the customer app's shape and edge.
+    if (StaffAppearance.inField(context)) {
+      return dark
+          ? const GlassStyle._(
+              Color(0x1AFFFFFF),
+              Color(0x26FFFFFF),
+              Color(0x2EFFFFFF),
+              [],
+            )
+          : const GlassStyle._(
+              Color(0xEBFFFFFF),
+              Color(0xFAFFFFFF),
+              Color(0xFFFFFFFF),
+              [
+                BoxShadow(
+                  color: Color(0x14071B22),
+                  blurRadius: 28,
+                  spreadRadius: -12,
+                  offset: Offset(0, 14),
+                ),
+                BoxShadow(
+                  color: Color(0x0A071B22),
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
+                ),
+              ],
+            );
+    }
+    return _customer(dark);
+  }
+
+  static GlassStyle _customer(bool dark) => dark
       ? const GlassStyle._(
           Color(0x12FFFFFF),
           Color(0x1FFFFFFF),
@@ -138,7 +172,9 @@ class EcoBackdrop extends StatelessWidget {
         painter: _BackdropPainter(
           primary: colors.green,
           secondary: dark ? const Color(0xFF2FA98A) : const Color(0xFF7FDCC0),
-          strength: dark ? .20 : .26,
+          // Quieter behind the collector's working screens.
+          strength:
+              (dark ? .20 : .26) * (StaffAppearance.inField(context) ? .7 : 1),
           quietTop: quietTop,
         ),
         child: child == null ? null : _BackdropScope(child: child!),
