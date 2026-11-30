@@ -23,6 +23,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/customer_theme_observer.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/smart_bin_refresh_controller.dart';
 import '../../widgets/smart_bin_explorer.dart';
@@ -418,60 +419,97 @@ class _CustomerShellState extends State<CustomerShell> {
           _setIndex(0);
         }
       },
-      child: Scaffold(
-        extendBody: !hideNavigation,
-        appBar: index == 0
-            ? AppBar(
-                leading: IconButton(
-                  tooltip: 'Switch service',
-                  onPressed: _chooseService,
-                  icon: const Icon(AppIcons.arrowLeft),
-                ),
-                title: Text(isHomeCollection ? 'Home Collection' : 'Smart Bin'),
-                actions: const [ThemeToggleButton()],
-              )
-            : null,
-        body: Builder(
-          builder: (context) {
-            // Scaffold supplies the measured bar (including the system inset).
-            // Only the raised circle overlaps the scrollable viewport.
-            final media = MediaQuery.of(context);
-            final bottom = hideNavigation
-                ? media.padding.bottom
-                : (media.padding.bottom - EcoPrimaryBottomNav.rise).clamp(
-                    0.0,
-                    double.infinity,
-                  );
-            return MediaQuery(
-              data: media.copyWith(
-                padding: media.padding.copyWith(bottom: bottom),
-              ),
-              child: SafeArea(
-                child: TabSwitchTransition(
-                  index: index,
-                  child: IndexedStack(index: index, children: pages),
-                ),
-              ),
-            );
-          },
+      // One backdrop behind every tab and both frosted bars.
+      child: Theme(
+        data: AppTheme.customer(Theme.of(context)),
+        child: EcoBackdrop(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            extendBody: !hideNavigation,
+            // Home runs behind a frosted top bar, so the page backdrop is one
+            // continuous field from the status bar down.
+            extendBodyBehindAppBar: index == 0,
+            appBar: index == 0
+                ? AppBar(
+                    backgroundColor: Colors.transparent,
+                    flexibleSpace: ClipRect(
+                      child: GlassBlur(
+                        child: ColoredBox(
+                          color: context.colors.bg.withValues(alpha: .70),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                    leading: IconButton(
+                      tooltip: 'Switch service',
+                      onPressed: _chooseService,
+                      icon: const Icon(AppIcons.arrowLeft),
+                    ),
+                    title: Text(
+                      isHomeCollection ? 'Home Collection' : 'Smart Bin',
+                    ),
+                    actions: const [ThemeToggleButton()],
+                  )
+                : null,
+            body: Builder(
+              builder: (context) {
+                // Scaffold supplies the measured bar (including the system inset).
+                // Only the raised circle overlaps the scrollable viewport.
+                final media = MediaQuery.of(context);
+                final bottom = hideNavigation
+                    ? media.padding.bottom
+                    : (media.padding.bottom - EcoPrimaryBottomNav.rise).clamp(
+                        0.0,
+                        double.infinity,
+                      );
+                return MediaQuery(
+                  data: media.copyWith(
+                    padding: media.padding.copyWith(bottom: bottom),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: TabSwitchTransition(
+                      index: index,
+                      child: IndexedStack(
+                        index: index,
+                        children: [
+                          for (var i = 0; i < pages.length; i++)
+                            // Home scrolls beneath both frosted bars and pads its
+                            // own list. Every other tab stays between them.
+                            i == 0
+                                ? pages[i]
+                                : SafeArea(
+                                    left: false,
+                                    right: false,
+                                    child: pages[i],
+                                  ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            bottomNavigationBar: hideNavigation
+                ? null
+                : ValueListenableBuilder<Set<int>>(
+                    valueListenable: _navUpdates,
+                    builder: (context, updated, _) => EcoPrimaryBottomNav(
+                      updatedTabs: updated,
+                      selectedIndex: index,
+                      onSelected: _setIndex,
+                      items: destinations,
+                      centerHint: isHomeCollection
+                          ? 'Book home pickup'
+                          : 'Open disposal QR',
+                      centerKey: isHomeCollection
+                          ? const Key('primary-book-nav')
+                          : const Key('primary-dispose-nav'),
+                    ),
+                  ),
+          ),
         ),
-        bottomNavigationBar: hideNavigation
-            ? null
-            : ValueListenableBuilder<Set<int>>(
-                valueListenable: _navUpdates,
-                builder: (context, updated, _) => EcoPrimaryBottomNav(
-                  updatedTabs: updated,
-                  selectedIndex: index,
-                  onSelected: _setIndex,
-                  items: destinations,
-                  centerHint: isHomeCollection
-                      ? 'Book home pickup'
-                      : 'Open disposal QR',
-                  centerKey: isHomeCollection
-                      ? const Key('primary-book-nav')
-                      : const Key('primary-dispose-nav'),
-                ),
-              ),
       ),
     );
   }
@@ -612,6 +650,7 @@ class _CollectionHomePageState extends State<CollectionHomePage>
   Widget build(BuildContext context) {
     return AppPage(
       onRefresh: _refresh,
+      ambient: true,
       children: [
         CustomerHomeHeader(
           subtitle: 'Home collection',
@@ -635,17 +674,21 @@ class _CollectionHomePageState extends State<CollectionHomePage>
           badge: 'Home collection',
         ),
         const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: () => widget.onNavigate(2),
-          icon: const Icon(AppIcons.quote),
-          label: const Text('Estimate & book pickup'),
+        GlowAction(
+          child: FilledButton.icon(
+            onPressed: () => widget.onNavigate(2),
+            style: GlowAction.style(context),
+            icon: const Icon(AppIcons.quote),
+            label: const Text('Estimate & book pickup'),
+          ),
         ),
-        const SizedBox(height: 20),
-        const SectionTitle(title: 'How it works'),
+        const SizedBox(height: 26),
+        const SectionTitle(title: 'How it works', display: true),
         const SizedBox(height: 10),
         const _HowItWorks(),
-        const SizedBox(height: 22),
+        const SizedBox(height: 26),
         SectionTitle(
+          display: true,
           title: 'Certified Refurbished Picks',
           action: TextButton(
             onPressed: () => widget.onNavigate(1),
@@ -654,6 +697,7 @@ class _CollectionHomePageState extends State<CollectionHomePage>
         ),
         const SizedBox(height: 10),
         MarketplacePreview(
+          glass: true,
           listings: listings,
           onOpen: widget.onOpenProduct ?? (_) => widget.onNavigate(1),
         ),
@@ -797,33 +841,39 @@ class _HowItWorks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SurfaceCard(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(8, 18, 8, 16),
       child: LayoutBuilder(
         builder: (context, box) {
-          // Give each step a full line when three columns would break up words.
+          // Three columns suit an ordinary phone, including a modestly
+          // enlarged system font. Give each step a full line only when the
+          // columns would break up words.
           final stack =
               box.maxWidth <
-              MediaQuery.textScalerOf(context).scale(90) * 3 + 36;
+              MediaQuery.textScalerOf(context).scale(78) * 3 + 28;
           Widget step(int index) {
             final (icon, title, description) = _steps[index];
             final symbol = SoftIcon(
               icon: icon,
               color: AppColors.green,
-              size: 40,
+              size: 46,
             );
             final copy = Column(
               crossAxisAlignment: stack
                   ? CrossAxisAlignment.start
                   : CrossAxisAlignment.center,
               children: [
-                Text(
-                  '${index + 1}. $title',
-                  textAlign: stack ? TextAlign.start : TextAlign.center,
-                  style: TextStyle(
-                    color: context.colors.ink,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                // A step title never breaks mid-phrase in a narrow column.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${index + 1}. $title',
+                    textAlign: stack ? TextAlign.start : TextAlign.center,
+                    style: TextStyle(
+                      color: context.colors.ink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -865,11 +915,11 @@ class _HowItWorks extends StatelessWidget {
               for (var i = 0; i < _steps.length; i++) ...[
                 if (i > 0)
                   Padding(
-                    padding: const EdgeInsets.only(top: 11),
+                    padding: const EdgeInsets.only(top: 14),
                     child: Icon(
                       AppIcons.chevronRight,
                       color: context.colors.line,
-                      size: 18,
+                      size: 14,
                     ),
                   ),
                 Expanded(child: step(i)),

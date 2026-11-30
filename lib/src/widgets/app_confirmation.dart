@@ -76,11 +76,19 @@ class EcoConfirmationTarget extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-    decoration: BoxDecoration(
-      color: context.colors.field,
-      border: Border.all(color: context.colors.lineSoft),
-      borderRadius: BorderRadius.circular(14),
-    ),
+    // On a glass dialog the subject sits in an inset well, not a boxed panel.
+    decoration: EcoDialogSkin.of(context)
+        ? BoxDecoration(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: .07)
+                : context.colors.ink.withValues(alpha: .05),
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+          )
+        : BoxDecoration(
+            color: context.colors.field,
+            border: Border.all(color: context.colors.lineSoft),
+            borderRadius: BorderRadius.circular(14),
+          ),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [

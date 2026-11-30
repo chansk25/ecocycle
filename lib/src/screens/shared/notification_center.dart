@@ -12,6 +12,7 @@ import '../../services/notification_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
 import 'notification_destinations.dart';
 
@@ -415,14 +416,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
           const SizedBox(width: 8),
         ],
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [context.colors.bgTop, context.colors.bg],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
+      body: _PageGround(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -812,4 +806,24 @@ String notificationTime(DateTime at, {DateTime? now}) {
   if (diff.inHours < 24) return '${diff.inHours} h ago';
   if (diff.inHours < 48) return 'Yesterday';
   return formatDay(at, withYear: at.year != current.year);
+}
+
+/// The page background: the customer backdrop, or the plain staff gradient.
+class _PageGround extends StatelessWidget {
+  const _PageGround({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => StaffAppearance.active(context)
+      ? DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [context.colors.bgTop, context.colors.bg],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+          ),
+          child: child,
+        )
+      : EcoBackdrop(quietTop: true, child: child);
 }

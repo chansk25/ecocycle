@@ -492,21 +492,18 @@ class SmartBinLocationCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
+                    // The address takes the room the status badge leaves,
+                    // instead of being held to half the row.
                     Expanded(
                       child: Text(
                         address,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: detail,
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: StatusBadge(status, color: bin.color),
-                      ),
-                    ),
+                    StatusBadge(status, color: bin.color),
                   ],
                 ),
                 if (showFillLevel) ...[

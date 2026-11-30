@@ -1,0 +1,418 @@
+// Screenshots of every customer page with the refreshed surfaces. Production
+// widgets with isolated fixtures; no network access. Output goes to the
+// external artifact folder (see AGENTS.md).
+//
+//   flutter test tool/qa/ui_refresh_customer_pages_test.dart
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:ecocycle/src/data/marketplace_demo_data.dart';
+import 'package:ecocycle/src/models/app_models.dart';
+import 'package:ecocycle/src/models/reward_data.dart';
+import 'package:ecocycle/src/screens/customer/appraisal_page.dart';
+import 'package:ecocycle/src/screens/customer/booking_page.dart';
+import 'package:ecocycle/src/screens/customer/collection_review_page.dart';
+import 'package:ecocycle/src/screens/customer/customer_shell.dart';
+import 'package:ecocycle/src/screens/customer/marketplace_page.dart';
+import 'package:ecocycle/src/screens/customer/my_orders_page.dart';
+import 'package:ecocycle/src/screens/customer/order_detail_page.dart';
+import 'package:ecocycle/src/screens/customer/profile_page.dart';
+import 'package:ecocycle/src/screens/customer/redeem_rewards_page.dart';
+import 'package:ecocycle/src/screens/shared/buyback_payment_page.dart';
+import 'package:ecocycle/src/screens/shared/notification_center.dart';
+import 'package:ecocycle/src/services/auth_service.dart';
+import 'package:ecocycle/src/services/smart_bin_road_distances.dart';
+import 'package:ecocycle/src/models/pickup_tracking_data.dart';
+import 'package:ecocycle/src/screens/customer/live_tracking_page.dart';
+import 'package:ecocycle/src/services/pickup_tracking_store.dart';
+import 'package:ecocycle/src/services/road_routing_service.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:ecocycle/src/theme/app_theme.dart';
+import 'package:ecocycle/src/theme/appearance.dart';
+import 'package:ecocycle/src/widgets/account_avatar.dart';
+import 'package:ecocycle/src/widgets/app_notice.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../test/appraisal_page_test.dart' as appraisal;
+import '../../test/buyback_accounts_test.dart' as pay;
+import '../../test/collection_detail_layout_test.dart' as detail;
+import '../../test/inspection_typography_test.dart' as inspection;
+import '../../test/marketplace_page_test.dart' as market;
+import '../../test/order_returns_test.dart' as returns;
+import '../../test/support/fake_auth_service.dart';
+import '../../test/support/reward_fixtures.dart';
+import '../../test/support/road_distance_fixtures.dart';
+import '../../test/support/smart_bin_fixtures.dart';
+import '../../test/support/voucher_fixtures.dart';
+import 'preview_support.dart';
+import 'screenshot_fixtures.dart' as fixtures;
+
+class _LiveTracking implements PickupTrackingStore {
+  @override
+  Stream<PickupTrackingDetails?> watchDetails(String bookingId) => Stream.value(
+    PickupTrackingDetails(
+      bookingId: bookingId,
+      bookingStatus: 'en_route',
+      pickupAddress: '18 Jalan Maju, Segamat, Johor',
+      pickupDate: DateTime(2026, 11, 7),
+      pickupTime: '09:00-11:00',
+      pickupTaskId: 'task-1',
+      collectorName: 'Collector B',
+      vehicleNo: 'EC-22',
+      pickupPoint: const LatLng(2.5200, 102.8200),
+    ),
+  );
+  @override
+  Stream<PickupTrackingLocation?> watchLocation(String bookingId) =>
+      Stream.value(
+        PickupTrackingLocation(
+          bookingId: bookingId,
+          pickupTaskId: 'task-1',
+          sharingActive: true,
+          updatedAt: DateTime.now(),
+          point: const LatLng(2.5149, 102.8158),
+          accuracyMeters: 20,
+        ),
+      );
+  @override
+  Future<void> record(
+    String pickupTaskId,
+    List<PositionSample> samples,
+  ) async {}
+  @override
+  Future<void> pause(String pickupTaskId) async {}
+}
+
+class _Routes implements RoadRoutingService {
+  @override
+  Future<RoadRoute?> route(LatLng origin, LatLng destination) async =>
+      RoadRoute(
+        points: [
+          origin,
+          LatLng(origin.latitude + .001, destination.longitude - .001),
+          destination,
+        ],
+        distanceMeters: 1200,
+        durationSeconds: 240,
+      );
+  @override
+  Future<RoadRoute?> directions(LatLng origin, LatLng destination) =>
+      route(origin, destination);
+}
+
+final _boundary = GlobalKey();
+
+/// Reproduce a particular phone: logical width and the system font scale.
+final _phoneWidth =
+    double.tryParse(Platform.environment['ECOCYCLE_UI_WIDTH'] ?? '') ?? 390;
+final _textScale =
+    double.tryParse(Platform.environment['ECOCYCLE_UI_SCALE'] ?? '') ?? 1;
+final _out = Directory(
+  previewDirectory(
+    'ui-refresh-2026-11-30/'
+    '${Platform.environment['ECOCYCLE_UI_REFRESH_SET'] ?? 'pages'}',
+  ),
+);
+
+Future<void> _mount(
+  WidgetTester t,
+  Widget page,
+  ThemeMode mode, {
+  Size? size,
+  bool scaffold = true,
+  bool smartBin = false,
+}) async {
+  await t.pumpWidget(const SizedBox.shrink());
+  t.view.devicePixelRatio = 1;
+  t.view.physicalSize = size ?? Size(_phoneWidth, 1500);
+  final appearance = AppearanceController(initialMode: mode);
+  addTearDown(appearance.dispose);
+  final auth = FakeAuthService();
+  auth.profile = auth.makeProfile();
+  final dark = mode == ThemeMode.dark;
+  await t.pumpWidget(
+    RepaintBoundary(
+      key: _boundary,
+      child: AuthScope(
+        service: auth,
+        child: AppearanceScope(
+          controller: appearance,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(_textScale)),
+              child: child!,
+            ),
+            theme: smartBin
+                ? (dark ? AppTheme.smartBinDark : AppTheme.smartBinLight)
+                : (dark ? AppTheme.dark : AppTheme.light),
+            home: scaffold ? Scaffold(body: page) : page,
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+  await t.runAsync(() async {
+    final context = t.element(find.byType(MaterialApp));
+    for (final asset in const [
+      'assets/marketplace/phone_graphite.png',
+      'assets/marketplace/phone_blue.png',
+      'assets/marketplace/tablet_silver.png',
+      'assets/marketplace/tablet_graphite.png',
+    ]) {
+      await precacheImage(AssetImage(asset), context);
+    }
+    for (final width in const [42, 44, 52]) {
+      await precacheImage(
+        ResizeImage(
+          const AssetImage('assets/brand/ecocycle-mint.jpg'),
+          width: width,
+        ),
+        context,
+      );
+    }
+  });
+  await t.pumpAndSettle();
+}
+
+Future<void> _snap(WidgetTester t, String name) async {
+  await t.pumpAndSettle();
+  final error = t.takeException();
+  if (error != null) {
+    // Keep capturing: a layout note on one page should not hide the rest.
+    // ignore: avoid_print
+    print('[$name] $error');
+  }
+  final boundary =
+      _boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
+  await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1.5);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    await _out.create(recursive: true);
+    await File(
+      '${_out.path}/$name.png',
+    ).writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
+  });
+}
+
+/// Tests draw shadows as flat blocks by default; screenshots need the real
+/// blurred ones. The flag must be restored before the test body returns.
+void _case(String name, Future<void> Function(WidgetTester t) body) =>
+    testWidgets(name, (t) async {
+      addTearDown(t.view.reset);
+      debugDisableShadows = false;
+      try {
+        await body(t);
+        // Map tiles reach for platform plugins that widget tests do not have.
+        while (t.takeException() != null) {}
+      } finally {
+        debugDisableShadows = true;
+      }
+    });
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await loadPreviewFonts();
+    // The map's tile cache asks the platform for a folder; give it one.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (call) async => Directory.systemTemp.path,
+        );
+  });
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  final order = returns.order(
+    status: 'shipped',
+    courier: 'J&T Express',
+    tracking: 'MY2026112600001234567',
+  );
+  final demo = market.FakeMarketplaceStore(
+    listings: MarketplaceDemoData.products,
+  );
+  final pages = <String, Widget Function()>{
+    'confirmation': () => detail.detailPage('confirmation'),
+    'activity': () => detail.detailPage('activity'),
+    'tracking': () => detail.detailPage('tracking'),
+    'appraisal': () => AppraisalPage(store: appraisal.FakeAppraisalStore()),
+    'tracking-live': () => LiveTrackingPage(
+      bookingId: 'booking-1',
+      store: _LiveTracking(),
+      routingService: _Routes(),
+    ),
+    'booking': () => BookingPage(
+      active: true,
+      onBooked: (_) {},
+      onOpenProfile: () {},
+      requestedQuote: fixtures.quote,
+      requestVersion: 1,
+      accountStore: fixtures.ShotAccountStore(),
+      appraisalStore: fixtures.ShotAppraisalStore(),
+      bookingStore: fixtures.ShotBookingStore(),
+    ),
+    'market': () => MarketplacePage(store: demo),
+    'product': () => MarketplacePage(
+      store: demo,
+      requestedProductId: MarketplaceDemoData.products.first.productId,
+      requestVersion: 1,
+    ),
+    'orders': () =>
+        MyOrdersPage(store: market.FakeMarketplaceStore(orders: [order])),
+    'order-detail': () =>
+        OrderDetailPage(order: order, store: returns.ReturnStore(order)),
+    'profile': () => ProfilePage(
+      subsystem: Subsystem.homeCollection,
+      store: fixtures.ShotAccountStore(),
+    ),
+    'notifications': () =>
+        NotificationCenterPage(store: fixtures.ShotNotificationStore([])),
+    'payout': () => BuybackPaymentPage(
+      bookingId: pay.qaBooking,
+      store: pay.MemoryPayoutStore()..paid(),
+    ),
+    'review': () => CollectionReviewPage(
+      bookingId: 'typography-review',
+      store: inspection.TypographyReviewStore(),
+    ),
+  };
+
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    for (final entry in pages.entries) {
+      _case('${entry.key} ${mode.name}', (t) async {
+        await _mount(t, entry.value(), mode);
+        await _snap(t, '${mode.name}-${entry.key}');
+      });
+    }
+
+    _case('smart bin shell ${mode.name}', (t) async {
+      final account = fixtures.ShotAccountStore(points: 137);
+      final rewards = MemoryRewardStore()
+        ..userId = 'user-1'
+        ..account = RewardAccount.fromMap({
+          ...walletRow(points: account.points),
+          'display_name': 'Alice',
+        });
+      final disposals = MemoryDisposalStore(DateTime.now())..userId = 'user-1';
+      addTearDown(rewards.close);
+      addTearDown(disposals.close);
+      await _mount(
+        t,
+        CustomerShell(
+          subsystem: Subsystem.smartBin,
+          accountStore: account,
+          disposalStore: disposals,
+          rewardStore: rewards,
+          marketplaceStore: market.FakeMarketplaceStore(),
+          notificationStore: fixtures.ShotNotificationStore([]),
+          roadDistances: SmartBinRoadDistances(source: FixtureRoadDistances()),
+        ),
+        mode,
+        size: Size(_phoneWidth, 844),
+        scaffold: false,
+        smartBin: true,
+      );
+      await _snap(t, '${mode.name}-bin-home');
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -520));
+      await _snap(t, '${mode.name}-bin-home-scrolled');
+      await t.tap(find.text('Bins').last);
+      await _snap(t, '${mode.name}-bin-map');
+      await t.tap(find.byKey(const Key('primary-dispose-nav')));
+      await _snap(t, '${mode.name}-bin-dispose');
+      await t.tap(find.text('Rewards').last);
+      await _snap(t, '${mode.name}-bin-rewards');
+      await t.tap(find.text('Me').last);
+      await _snap(t, '${mode.name}-bin-profile');
+
+      await _mount(
+        t,
+        RedeemRewardsPage(
+          rewards: rewards,
+          vouchers: MemoryVoucherStore(rewards),
+        ),
+        mode,
+        size: Size(_phoneWidth, 1100),
+        smartBin: true,
+      );
+      await _snap(t, '${mode.name}-bin-redeem');
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+    });
+
+    _case('estimate ${mode.name}', (t) async {
+      await _mount(
+        t,
+        AppraisalPage(store: appraisal.FakeAppraisalStore()),
+        mode,
+        size: Size(_phoneWidth, 1500),
+      );
+      await appraisal.selectDevice(t);
+      await appraisal.answerAll(t);
+      await appraisal.tapSubmit(t);
+      await _snap(t, '${mode.name}-estimate');
+    });
+
+    _case('dialogs ${mode.name}', (t) async {
+      await _mount(
+        t,
+        ProfilePage(
+          subsystem: Subsystem.homeCollection,
+          store: fixtures.ShotAccountStore(),
+        ),
+        mode,
+        size: Size(_phoneWidth, 844),
+      );
+      await t.tap(find.byType(AccountAvatar).first);
+      await _snap(t, '${mode.name}-sheet-photo');
+      await t.tapAt(const Offset(195, 80));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.text('Log out'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.ensureVisible(find.text('Log out'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Log out'));
+      await _snap(t, '${mode.name}-dialog-confirm');
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      AppNotice.show(
+        t.element(find.byType(ProfilePage)),
+        'Your pickup is booked for 7 Nov, 09:00 - 11:00.',
+        kind: NoticeKind.success,
+      );
+      await _snap(t, '${mode.name}-dialog-notice');
+      await t.tap(find.text('Got it'));
+      await t.pumpAndSettle();
+    });
+
+    _case('collection shell tabs ${mode.name}', (t) async {
+      await _mount(
+        t,
+        CustomerShell(
+          subsystem: Subsystem.homeCollection,
+          accountStore: fixtures.ShotAccountStore(),
+          marketplaceStore: demo,
+          notificationStore: fixtures.ShotNotificationStore([]),
+        ),
+        mode,
+        size: Size(_phoneWidth, 844),
+        scaffold: false,
+      );
+      await t.tap(find.text('Market'));
+      await _snap(t, '${mode.name}-shell-market');
+      await t.tap(find.text('Me'));
+      await _snap(t, '${mode.name}-shell-profile');
+    });
+  }
+}

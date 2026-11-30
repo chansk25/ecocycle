@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_notice.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -6,6 +7,7 @@ import '../models/app_models.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
+import 'moments.dart';
 import 'moving_map_marker.dart';
 
 class EcoMap extends StatelessWidget {
@@ -23,7 +25,15 @@ class EcoMap extends StatelessWidget {
     this.onMapReady,
     this.selectedPinIndex,
     this.tileProvider,
+    this.radius = AppRadii.lg,
+    this.pulseMoving = false,
   });
+
+  /// Corner radius of the map itself.
+  final double radius;
+
+  /// Send rings out from the moving pin each time its position updates.
+  final bool pulseMoving;
 
   final LatLng center;
   final List<MapPinData> pins;
@@ -41,7 +51,7 @@ class EcoMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadii.lg),
+      borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
         height: height,
         width: double.infinity,
@@ -87,6 +97,25 @@ class EcoMap extends StatelessWidget {
             if (movingPinIndex case final i? when i >= 0 && i < pins.length)
               MovingMapMarker(
                 point: pins[i].point,
+                layersBehindMarker: !pulseMoving
+                    ? null
+                    : (position) => [
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: position,
+                              width: 104,
+                              height: 104,
+                              // Keyed by the reported fix, so each update
+                              // restarts the rings and a stale one is still.
+                              child: MapPulse(
+                                key: ValueKey(pins[i].point),
+                                color: context.colors.tone(pins[i].color),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                 builder: (position) =>
                     _buildMarker(context, pins[i], i, position),
               ),
@@ -156,7 +185,7 @@ class EcoMap extends StatelessWidget {
   }
 
   void _showPinSheet(BuildContext context, MapPinData pin) {
-    showModalBottomSheet<void>(
+    showEcoSheet<void>(
       context: context,
       builder: (context) {
         return Padding(

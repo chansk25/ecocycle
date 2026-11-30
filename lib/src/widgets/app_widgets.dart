@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'staff_interactions.dart';
 import 'eco_brand_mark.dart';
+import 'glass.dart';
 export '../theme/appearance.dart';
 
 import '../models/app_models.dart';
@@ -67,8 +68,12 @@ class AppPage extends StatelessWidget {
     this.scrollController,
     this.onRefresh,
     this.padding = const EdgeInsets.fromLTRB(20, 18, 20, 30),
+    this.ambient,
   });
 
+  /// Paint the soft colour field that glass surfaces rest on. Defaults to on
+  /// for customer pages and off for the staff consoles.
+  final bool? ambient;
   final List<Widget> children;
   final double maxWidth;
   final ScrollController? scrollController;
@@ -77,6 +82,21 @@ class AppPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final staff = StaffAppearance.active(context);
+    final content = staff
+        ? _content(context)
+        : Theme(
+            data: AppTheme.customer(Theme.of(context)),
+            child: Builder(builder: _content),
+          );
+    if (ambient ?? !staff) {
+      return EcoBackdrop.provided(context)
+          ? content
+          : EcoBackdrop(
+              quietTop: MediaQuery.paddingOf(context).top == 0,
+              child: content,
+            );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -85,6 +105,12 @@ class AppPage extends StatelessWidget {
           end: Alignment.bottomCenter,
         ),
       ),
+      child: content,
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    return RepaintBoundary(
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -98,7 +124,12 @@ class AppPage extends StatelessWidget {
                         parent: ClampingScrollPhysics(),
                       ),
                 controller: scrollController,
-                padding: padding,
+                // Content may run beneath frosted bars; the first and last
+                // items still rest clear of them.
+                padding: padding.copyWith(
+                  top: padding.top + MediaQuery.paddingOf(context).top,
+                  bottom: padding.bottom + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   for (var i = 0; i < children.length; i++)
                     EntranceItem(
@@ -113,7 +144,11 @@ class AppPage extends StatelessWidget {
               );
               return onRefresh == null
                   ? list
-                  : RefreshIndicator(onRefresh: onRefresh!, child: list);
+                  : RefreshIndicator(
+                      onRefresh: onRefresh!,
+                      edgeOffset: MediaQuery.paddingOf(context).top,
+                      child: list,
+                    );
             },
           ),
         ),
@@ -355,12 +390,18 @@ class EcoPrimaryBottomNav extends StatelessWidget {
 
   final Color activeColor;
   static const double rise = 22;
+
+  /// Clear space beside and below the floating bar.
+  static const double side = 16;
+  static const double gap = 10;
   final Set<int> updatedTabs;
   final Key centerKey;
   final String centerHint;
   final List<EcoNavItem> items;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  static const _barShape = BorderRadius.all(Radius.circular(AppRadii.pill));
 
   Widget _centerIcon(BuildContext context, Set<WidgetState> states) {
     final dark = Theme.brightnessOf(context) == Brightness.dark;
@@ -390,14 +431,15 @@ class EcoPrimaryBottomNav extends StatelessWidget {
             color: focused ? context.colors.ink : context.colors.panel,
             width: 2,
           ),
+          // The page's one glow belongs to its primary action, not the bar.
           boxShadow: dark
               ? null
               : const [
                   BoxShadow(
-                    color: Color(0x2410281F),
-                    offset: Offset(0, 2),
-                    blurRadius: 5,
-                    spreadRadius: -1,
+                    color: Color(0x2E10281F),
+                    offset: Offset(0, 6),
+                    blurRadius: 14,
+                    spreadRadius: -4,
                   ),
                 ],
         ),
@@ -423,45 +465,66 @@ class EcoPrimaryBottomNav extends StatelessWidget {
             (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0, 40),
         child: Stack(
           children: [
+            // A frosted capsule that floats clear of the screen edges; the
+            // page shows around it and, where the page allows, beneath it.
             Positioned(
               top: rise,
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+              bottom: gap,
+              left: side,
+              right: side,
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: context.colors.panel,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(AppRadii.xl),
-                  ),
-                  border: Border(
-                    top: BorderSide(color: context.colors.lineSoft),
-                  ),
+                  borderRadius: _barShape,
                   boxShadow: dark
                       ? null
                       : const [
                           BoxShadow(
-                            color: Color(0x0C10281F),
-                            offset: Offset(0, -2),
-                            blurRadius: 8,
-                            spreadRadius: -2,
+                            color: Color(0x2610281F),
+                            offset: Offset(0, 12),
+                            blurRadius: 28,
+                            spreadRadius: -10,
+                          ),
+                          BoxShadow(
+                            color: Color(0x0F10281F),
+                            offset: Offset(0, 1),
+                            blurRadius: 3,
                           ),
                         ],
                 ),
-                child: Row(
-                  children: List.generate(items.length, (index) {
-                    if (index == 2) return const Expanded(child: SizedBox());
-                    return Expanded(
-                      child: _NavButton(
-                        item: items[index],
-                        active: index == selectedIndex,
-                        hasUpdate: updatedTabs.contains(index),
-                        activeColor: activeColor,
-                        onTap: () => onSelected(index),
+                child: ClipRRect(
+                  borderRadius: _barShape,
+                  child: GlassBlur(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: _barShape,
+                        // More opaque than a card: labels must stay legible
+                        // over whatever scrolls underneath.
+                        color: context.colors.panel.withValues(
+                          alpha: dark ? .84 : .84,
+                        ),
+                        border: Border.all(color: GlassStyle.of(context).edge),
                       ),
-                    );
-                  }),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(
+                          children: List.generate(items.length, (index) {
+                            if (index == 2) {
+                              return const Expanded(child: SizedBox());
+                            }
+                            return Expanded(
+                              child: _NavButton(
+                                item: items[index],
+                                active: index == selectedIndex,
+                                hasUpdate: updatedTabs.contains(index),
+                                activeColor: activeColor,
+                                onTap: () => onSelected(index),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -541,12 +604,38 @@ class SurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadii.lg);
+    final staff = StaffAppearance.active(context);
+    final radius = BorderRadius.circular(staff ? AppRadii.lg : AppRadii.xl);
     final content = Padding(
       padding: padding.add(const EdgeInsets.all(1)),
       child: child,
     );
-    if (onTap != null && StaffAppearance.active(context)) {
+    if (!staff && color == null) {
+      // A translucent pane over the page backdrop. No blur: the backdrop is
+      // already smooth, and a list may hold many of these.
+      final pane = GlassStyle.of(context);
+      return Container(
+        width: double.infinity,
+        margin: margin,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: pane.gradient,
+            border: Border.all(color: pane.edge),
+            boxShadow: pane.shadow,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: radius,
+            child: onTap == null
+                ? content
+                : InkWell(borderRadius: radius, onTap: onTap, child: content),
+          ),
+        ),
+      );
+    }
+    if (onTap != null && staff) {
       return Container(
         width: double.infinity,
         margin: margin,
@@ -885,60 +974,76 @@ class ModuleHero extends StatelessWidget {
   final String badge;
   final Widget? trailing;
 
+  static const double _radius = AppRadii.pane;
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final base = dark ? Color.lerp(context.colors.panel, color, .48)! : color;
-    final deep = Color.lerp(base, AppColors.ink, dark ? .55 : .28)!;
+    final lit = Color.lerp(base, Colors.white, dark ? .06 : .10)!;
+    final deep = Color.lerp(base, AppColors.ink, dark ? .55 : .34)!;
     return LayoutBuilder(
       builder: (context, constraints) {
         final showVisual = constraints.maxWidth > 330;
         final textWidth = showVisual
-            ? constraints.maxWidth - 120
+            ? constraints.maxWidth - 124
             : constraints.maxWidth;
         return Container(
           width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 156),
+          constraints: const BoxConstraints(minHeight: 164),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadii.xl),
+            borderRadius: BorderRadius.circular(_radius),
             gradient: LinearGradient(
-              colors: [base, deep],
+              colors: [lit, base, deep],
+              stops: const [0, .42, 1],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            boxShadow: AppShadows.glow(base),
+            boxShadow: dark ? null : AppShadows.glow(base),
+          ),
+          foregroundDecoration: BoxDecoration(
+            // Hairline of light around the edge, as on a pane of glass.
+            borderRadius: BorderRadius.circular(_radius),
+            border: Border.all(color: Colors.white.withValues(alpha: .16)),
           ),
           child: Stack(
             children: [
               const Positioned(
-                right: -36,
-                top: -46,
-                child: _HeroBubble(size: 160, opacity: 0.10),
+                right: -46,
+                top: -56,
+                child: _HeroOrb(size: 190, opacity: 0.20),
               ),
               const Positioned(
-                right: 54,
-                bottom: -58,
-                child: _HeroBubble(size: 120, opacity: 0.07),
+                right: 40,
+                bottom: -78,
+                child: _HeroOrb(size: 160, opacity: 0.12),
               ),
+              const Positioned.fill(child: _HeroSheen()),
               if (showVisual)
-                Positioned(right: 20, top: 22, child: _HeroIcon(icon: icon)),
+                Positioned(right: 20, top: 22, child: _HeroIcon(icon: icon))
+              else
+                Positioned(
+                  right: 16,
+                  top: 14,
+                  child: _HeroIcon(icon: icon, size: 48),
+                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _HeroBadge(label: badge),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: textWidth),
                       child: Text(
                         title,
-                        style: const TextStyle(
+                        style: AppType.heading(
+                          size: 26,
+                          weight: FontWeight.w800,
                           color: Colors.white,
-                          fontSize: 25,
                           height: 1.14,
-                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
@@ -949,8 +1054,8 @@ class ModuleHero extends StatelessWidget {
                         subtitle,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.88),
-                          fontSize: 13,
-                          height: 1.4,
+                          fontSize: 13.5,
+                          height: 1.42,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -970,8 +1075,9 @@ class ModuleHero extends StatelessWidget {
   }
 }
 
-class _HeroBubble extends StatelessWidget {
-  const _HeroBubble({required this.size, required this.opacity});
+/// A soft pool of light: bright at the centre, gone at the rim.
+class _HeroOrb extends StatelessWidget {
+  const _HeroOrb({required this.size, required this.opacity});
 
   final double size;
   final double opacity;
@@ -982,10 +1088,61 @@ class _HeroBubble extends StatelessWidget {
     height: size,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      color: Colors.white.withValues(alpha: opacity),
+      gradient: RadialGradient(
+        colors: [
+          Colors.white.withValues(alpha: opacity),
+          Colors.white.withValues(alpha: 0),
+        ],
+      ),
     ),
   );
 }
+
+/// One pass of light across the hero when it first appears.
+class _HeroSheen extends StatelessWidget {
+  const _HeroSheen();
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = AppMotion.of(context, const Duration(milliseconds: 1300));
+    if (duration == Duration.zero) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: duration,
+        curve: Curves.easeInOutCubic,
+        builder: (context, t, _) => DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(-3 + 5 * t, -1),
+              end: Alignment(-2 + 5 * t, 1),
+              colors: [
+                Colors.white.withValues(alpha: 0),
+                Colors.white.withValues(alpha: .16),
+                Colors.white.withValues(alpha: 0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Clear glass over the hero colour: brighter where light enters at the top
+/// left, with a bright rim.
+BoxDecoration _heroGlass(BorderRadius radius) => BoxDecoration(
+  borderRadius: radius,
+  gradient: LinearGradient(
+    colors: [
+      Colors.white.withValues(alpha: 0.34),
+      Colors.white.withValues(alpha: 0.10),
+    ],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  ),
+  border: Border.all(color: Colors.white.withValues(alpha: 0.42)),
+);
 
 class _HeroBadge extends StatelessWidget {
   const _HeroBadge({required this.label});
@@ -994,24 +1151,20 @@ class _HeroBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(8, 5, 11, 5),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.18),
-      borderRadius: BorderRadius.circular(AppRadii.pill),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-    ),
+    padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
+    decoration: _heroGlass(BorderRadius.circular(AppRadii.pill)),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         const Icon(AppIcons.leaf, color: Colors.white, size: 14),
-        const SizedBox(width: 5),
+        const SizedBox(width: 6),
         Text(
           label,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 11.5,
             fontWeight: FontWeight.w800,
-            letterSpacing: 0.2,
+            letterSpacing: 0.3,
           ),
         ),
       ],
@@ -1020,9 +1173,10 @@ class _HeroBadge extends StatelessWidget {
 }
 
 class _HeroIcon extends StatelessWidget {
-  const _HeroIcon({required this.icon});
+  const _HeroIcon({required this.icon, this.size = 76});
 
   final IconData icon;
+  final double size;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
@@ -1034,14 +1188,10 @@ class _HeroIcon extends StatelessWidget {
       child: Transform.scale(scale: 0.6 + 0.4 * t, child: child),
     ),
     child: Container(
-      width: 76,
-      height: 76,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.32)),
-      ),
-      child: Icon(icon, color: Colors.white, size: 38),
+      width: size,
+      height: size,
+      decoration: _heroGlass(BorderRadius.circular(size * .34)),
+      child: Icon(icon, color: Colors.white, size: size * .47),
     ),
   );
 }
@@ -1068,11 +1218,13 @@ class CustomerHomeHeader extends StatelessWidget {
             children: [
               Text(
                 'EcoCycle',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+                style: AppType.heading(
+                  size: 22,
+                  weight: FontWeight.w800,
+                  color: context.headingColor,
+                ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               Text(
                 subtitle,
                 style: TextStyle(color: context.colors.muted, fontSize: 13),
@@ -1100,16 +1252,28 @@ class ScreenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final heading = Text(
-      title,
-      style: TextStyle(
-        color: context.headingColor,
-        fontSize: 28,
-        fontWeight: FontWeight.w900,
-        height: 1.18,
-        letterSpacing: -0.4,
-      ),
-    );
+    final staff = StaffAppearance.active(context);
+    final Widget heading = staff
+        ? Text(
+            title,
+            style: TextStyle(
+              color: context.headingColor,
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+              height: 1.18,
+              letterSpacing: -0.4,
+            ),
+          )
+        : FitHeadline(
+            title,
+            style: AppType.heading(
+              size: 29,
+              weight: FontWeight.w800,
+              color: context.headingColor,
+              height: 1.16,
+              letterSpacing: -0.7,
+            ),
+          );
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 10),
       child: Column(
@@ -1230,27 +1394,119 @@ class SoftIcon extends StatelessWidget {
   }
 }
 
+/// A headline that stays on one line on a narrow phone by easing its size
+/// down, but never below [floor] of its design size: a title too long for
+/// that wraps at full size instead.
+class FitHeadline extends StatelessWidget {
+  const FitHeadline(
+    this.text, {
+    super.key,
+    required this.style,
+    this.floor = .8,
+  });
+
+  final String text;
+  final TextStyle style;
+  final double floor;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final plain = Text(text, style: style);
+      if (!box.maxWidth.isFinite) return plain;
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final natural = painter.size;
+      painter.dispose();
+      if (natural.width <= box.maxWidth ||
+          natural.width * floor > box.maxWidth) {
+        return plain;
+      }
+      // The line keeps its full height, so nothing below it moves.
+      return SizedBox(
+        height: natural.height,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(text, style: style, maxLines: 1),
+        ),
+      );
+    },
+  );
+}
+
+/// The caption that names a field or a value. Always visibly a different
+/// kind of text from the content it describes: heavier, and in the accent
+/// tone rather than the ink the content is set in.
+class EcoLabel extends StatelessWidget {
+  const EcoLabel(this.text, {super.key, this.color, this.size = 13});
+
+  final String text;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: AppType.label(context, color: color, size: size),
+  );
+}
+
 class SectionTitle extends StatelessWidget {
-  const SectionTitle({super.key, required this.title, this.action});
+  const SectionTitle({
+    super.key,
+    required this.title,
+    this.action,
+    this.display,
+  });
 
   final String title;
   final Widget? action;
 
+  /// Set the title in the display typeface. Defaults to on for customer
+  /// pages and off for the staff consoles.
+  final bool? display;
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
+    final display = this.display ?? !StaffAppearance.active(context);
+    final heading = Text(
+      title,
+      style: display
+          ? AppType.heading(
+              size: 19,
+              weight: FontWeight.w800,
+              color: context.headingColor,
+              height: 1.3,
+            )
+          : TextStyle(
               color: context.headingColor,
               fontSize: 18,
               fontWeight: FontWeight.w900,
               letterSpacing: -0.2,
               height: 1.3,
             ),
-          ),
+    );
+    final fit = display && MediaQuery.textScalerOf(context).scale(10) <= 13;
+    return Row(
+      children: [
+        Expanded(
+          // The line keeps its full height and the text keeps its bottom
+          // edge, so easing the size down never shifts what follows.
+          child: fit
+              ? SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(19) * 1.3,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.bottomStart,
+                    child: heading,
+                  ),
+                )
+              : heading,
         ),
         ?action,
       ],
@@ -1382,19 +1638,28 @@ class DetailField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final staff = StaffAppearance.active(context);
     final caption = Text(
       label,
       textAlign: TextAlign.start,
-      style: TextStyle(
-        color: context.colors.muted,
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
-        height: 1.45,
-      ),
+      // On customer pages the label takes the accent tone and more weight,
+      // so it never reads as the same kind of text as the value under it.
+      style: staff
+          ? TextStyle(
+              color: context.colors.muted,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              height: 1.45,
+            )
+          : AppType.label(context, size: 12.5),
     );
     Widget stacked() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [caption, const SizedBox(height: 8), child],
+      children: [
+        caption,
+        SizedBox(height: staff ? 8 : 3),
+        child,
+      ],
     );
     // AlertDialog takes intrinsic measurements before imposing its final width.
     final dialog =

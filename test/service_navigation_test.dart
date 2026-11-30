@@ -284,9 +284,13 @@ void main() {
           .ancestor(of: find.text('Home'), matching: find.byType(InkWell))
           .first;
       final panelTop = t.getTopLeft(home).dy;
-      expect(viewport.bottom, closeTo(panelTop, 1));
+      // The bar floats: Home runs beneath it to the bottom of the screen.
+      expect(viewport.bottom, closeTo(690, 1));
       expect(t.getTopLeft(center).dy, lessThan(panelTop - 15));
-      expect(t.getBottomLeft(home).dy, closeTo(690 - 24, 1));
+      expect(
+        t.getBottomLeft(home).dy,
+        closeTo(690 - 24 - EcoPrimaryBottomNav.gap, 1),
+      );
       final position = t.state<ScrollableState>(list).position;
       for (final x in [40.0, 310.0]) {
         position.jumpTo(0);

@@ -7,6 +7,7 @@ import '../../services/auth_service.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
 import '../customer/customer_shell.dart';
 import 'auth_navigation.dart';
@@ -52,6 +53,7 @@ class SubsystemSelectionScreen extends StatelessWidget {
     title: 'Choose your service',
     subtitle: 'What would you like to do today?',
     focused: true,
+    card: false,
     children: [
       _ServiceChoice(
         title: 'Valuable E-Waste',
@@ -68,8 +70,9 @@ class SubsystemSelectionScreen extends StatelessWidget {
         subtitle: 'Smart Bin Collection & Rewards',
         details: 'Find bins  ·  Scan QR  ·  Earn rewards',
         icon: AppIcons.qrScan,
-        color: AppColors.green,
-        softColor: context.colors.greenSoft,
+        // Blue marks the Smart Bin service apart from Home Collection.
+        color: AppColors.blue,
+        softColor: context.colors.blueSoft,
         onTap: () => _open(context, Subsystem.smartBin),
       ),
       const SizedBox(height: 20),
@@ -117,69 +120,91 @@ class _ServiceChoice extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    pressedScale: 0.985,
-    border: Border.all(color: context.colors.lineSoft),
-    child: IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(width: 5, color: color),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+  Widget build(BuildContext context) {
+    final pane = GlassStyle.of(context);
+    final tone = context.colors.tone(color);
+    return Pressable(
+      onTap: onTap,
+      pressedScale: 0.975,
+      borderRadius: const BorderRadius.all(Radius.circular(AppRadii.pane)),
+      color: pane.fill,
+      border: Border.all(color: pane.edge),
+      shadow: pane.shadow,
+      child: GlassBlur(
+        child: Stack(
+          children: [
+            // The service colour glows through the corner of the pane.
+            Positioned(
+              left: -70,
+              top: -80,
+              child: IgnorePointer(
+                child: Container(
+                  width: 240,
+                  height: 240,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        tone.withValues(alpha: .18),
+                        tone.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      SoftIcon(icon: icon, color: color, size: 46),
+                      SoftIcon(icon: icon, color: color, size: 54),
                       const Spacer(),
                       Container(
-                        width: 34,
-                        height: 34,
+                        width: 38,
+                        height: 38,
                         decoration: BoxDecoration(
                           color: softColor,
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
-                          AppIcons.arrowRight,
-                          color: context.colors.tone(color),
-                          size: 20,
-                        ),
+                        child: Icon(AppIcons.arrowRight, color: tone, size: 20),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Text(
                     title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 19,
+                    style: AppType.heading(
+                      size: 21,
+                      weight: FontWeight.w800,
                       color: context.colors.ink,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: TextStyle(fontSize: 13, color: context.colors.muted),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: context.colors.muted,
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Text(
                     details,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: context.colors.tone(color),
+                      color: tone,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

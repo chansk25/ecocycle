@@ -308,9 +308,11 @@ class _LoginModeToggle extends StatelessWidget {
     return Container(
       height: 52,
       padding: const EdgeInsets.all(4),
+      // An inset track with a sliding thumb, like a system segmented control.
       decoration: BoxDecoration(
-        color: context.colors.field,
-        border: Border.all(color: context.colors.line),
+        color: Theme.of(context).brightness == Brightness.dark
+            ? Colors.white.withValues(alpha: .07)
+            : context.colors.ink.withValues(alpha: .05),
         borderRadius: BorderRadius.circular(AppRadii.md),
       ),
       child: LayoutBuilder(
@@ -328,6 +330,7 @@ class _LoginModeToggle extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: staff ? AppColors.blue : AppColors.green,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
+                  boxShadow: AppShadows.pressed,
                 ),
               ),
             ),
@@ -339,14 +342,14 @@ class _LoginModeToggle extends StatelessWidget {
                   'Customer',
                   AppIcons.user,
                   false,
-                  compact: constraints.maxWidth < 320,
+                  compact: constraints.maxWidth < 260,
                 ),
                 _modeButton(
                   context,
                   'Staff',
                   AppIcons.idCard,
                   true,
-                  compact: constraints.maxWidth < 320,
+                  compact: constraints.maxWidth < 260,
                 ),
               ],
             ),

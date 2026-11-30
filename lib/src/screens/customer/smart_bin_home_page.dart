@@ -21,6 +21,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_loading_indicator.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../../widgets/disposal_record_card.dart';
 import '../../widgets/realtime_sections.dart' show SmartBinLocationCard;
 import 'dispose_page.dart' show DisposalDetailPage;
@@ -253,17 +254,26 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {
-              final start = FilledButton.icon(
-                onPressed: () => widget.onNavigate(2),
-                icon: const Icon(AppIcons.qrScan),
-                label: Text(
-                  owner != null &&
-                          _disposals != null &&
-                          (_disposals!.session?.usableAt(_disposals!.now) ==
-                                  true ||
-                              _disposals!.operationOpen)
-                      ? 'Continue disposal'
-                      : 'Start disposal',
+              final start = GlowAction(
+                radius: AppRadii.md,
+                child: FilledButton.icon(
+                  onPressed: () => widget.onNavigate(2),
+                  style: GlowAction.style(context, radius: AppRadii.md)
+                      .copyWith(
+                        minimumSize: const WidgetStatePropertyAll(
+                          Size.fromHeight(52),
+                        ),
+                      ),
+                  icon: const Icon(AppIcons.qrScan),
+                  label: Text(
+                    owner != null &&
+                            _disposals != null &&
+                            (_disposals!.session?.usableAt(_disposals!.now) ==
+                                    true ||
+                                _disposals!.operationOpen)
+                        ? 'Continue disposal'
+                        : 'Start disposal',
+                  ),
                 ),
               );
               final binsButton = OutlinedButton.icon(
@@ -343,12 +353,17 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                               ),
                               const SizedBox(width: 6),
                               Expanded(
-                                child: Text(
-                                  'Available points',
-                                  style: TextStyle(
-                                    color: context.colors.greenDeep,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
+                                // One line, eased down in a narrow panel.
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(
+                                    'Available points',
+                                    style: TextStyle(
+                                      color: context.colors.greenDeep,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -424,13 +439,24 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                           vertical: 8,
                         ),
                       ),
-                      child: const Text(
-                        'Redeem rewards',
-                        textAlign: TextAlign.center,
+                      // Ease the label down rather than let the button
+                      // take the width the balance needs.
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Redeem rewards',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     );
                     final redemption = ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 185),
+                      constraints: BoxConstraints(
+                        // Beside the balance it takes just under half the
+                        // card, so the balance keeps a readable width.
+                        maxWidth: constraints.maxWidth * .47 < 185
+                            ? constraints.maxWidth * .47
+                            : 185,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -450,17 +476,47 @@ class _SmartBinHomePageState extends State<SmartBinHomePage>
                         ],
                       ),
                     );
+                    // Side by side on an ordinary phone, including a modestly
+                    // enlarged system font; stacked only for large text.
                     if (constraints.maxWidth < 255 ||
-                        MediaQuery.textScalerOf(context).scale(15) > 17) {
+                        MediaQuery.textScalerOf(context).scale(15) > 18.5) {
+                      // With room for it, the note sits beside the button so
+                      // the row reads across the card; very large text keeps
+                      // the note under the button.
+                      final across =
+                          constraints.maxWidth >= 255 &&
+                          MediaQuery.textScalerOf(context).scale(15) <= 20.5;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           balance,
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: redemption,
-                          ),
+                          const SizedBox(height: 10),
+                          if (across)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Turn your points into a voucher and save on your next order.',
+                                    style: TextStyle(
+                                      color: context.colors.muted,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth * .5,
+                                  ),
+                                  child: redeem,
+                                ),
+                              ],
+                            )
+                          else
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: redemption,
+                            ),
                         ],
                       );
                     }
