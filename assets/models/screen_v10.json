@@ -1,0 +1,16 @@
+{
+  "model_version": "screen_v10_mnv2_05_384_20261201",
+  "model_sha256": "3672e66db426aa4b445e3e1cbf00b8f27e2ff74e52111fdb68435ad3be3df004",
+  "input_size": 384,
+  "scores": [
+    "cracked",
+    "display_fault",
+    "scratches"
+  ],
+  "thresholds": {
+    "cracked": 0.75,
+    "scratches": 0.5,
+    "display_fault": 0.5453,
+    "clear": 0.1
+  }
+}
