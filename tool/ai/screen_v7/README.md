@@ -28,7 +28,7 @@ in this repository.
 6. `evaluate_v7.py` runs the model the app shipped before, exactly as the app
    ran it, beside v7; `report_v7.py` prints the comparison.
 
-`tool/qa/screen_v7_preprocess_dump.dart` writes the pixels the app itself
+`tool/qa/screen_model_preprocess_dump.dart` writes the pixels the app itself
 prepares, so the same test can be scored through the app's image code.
 
 ## Result on the frozen test photos (whole photo, as the app passes it)
@@ -57,3 +57,53 @@ Through the app's own image preparation: 48 of 61 cracked, 0 of 57 false alarms.
   that are not learnable from this data.
 - A "no obvious crack" result was still really cracked for 4 of 61 cracked
   test photos. It is advice, never proof of intact glass.
+
+## v10 (2026-12-01): real phone-camera photos
+
+**The app now ships `assets/models/screen_v10.tflite`.** v7 looked good on
+the test photos above and then failed on the owner's own phone: an intact
+screen, switched off and mirroring the photographer, was called cracked in
+three of four photos. All training photos are soft 640 px exports, so the
+model had learned that crisp fine detail on dark glass means a crack.
+
+What was tried, in order:
+
+| Attempt | Script | Owner's four clean photos flagged cracked |
+| --- | --- | --- |
+| v7 as shipped | `train_v7.py` | 3 |
+| v8: synthetic mirrored scene + haze in training | `train_v8.py`, `stress_reflection.py` | 3 |
+| v9: v8 + random sharpening in training | `train_v9.py`, `stress_veil.py` | 3 |
+| Blur the photo before the model | - | 0, but cracked recall fell from 43 to 27 of 61 |
+| v10: v9 continued with real photos added | `cv_field.py` | see below |
+
+v10 adds 18 real photos: 9 of the owner's intact phone, 5 cracked and 4
+scratched screens found on the web. Before training on all of them, a
+three-fold check trained on two thirds and scored the unseen third
+(`cv_unseen_scores_20261201.json`), so every real photo was judged once by a
+model that had never seen it:
+
+| Unseen real photos | v7 | v10 recipe, at the shipped limits |
+| --- | --- | --- |
+| Intact (9): called cracked | 4 | 0 |
+| Cracked (5): called cracked | 5 | 5 |
+| Scratched (4): called scratches | 0 | 1 (1 called cracked, 2 undecided) |
+
+Public test photos through the app's own image code, v10 at crack limit 0.75:
+cracked 36 of 61 flagged (v7: 48), clean 0 of 57 flagged. The earlier
+holdout: 16 of 18 cracked, 0 of 6 clean flagged. The crack limit was raised
+from the validation value (0.50) to 0.75 because one unseen intact photo
+scored 0.69; that costs 8 of the 44 cracked test photos caught at 0.50.
+
+Limits specific to v10:
+
+- Eighteen real photos is very few, all intact ones from one phone and one
+  photographer, and no real-camera photo of a cracked screen exists yet.
+- Scratches and cracks are both bright lines on dark glass. With four real
+  scratch photos the model separates them poorly; the questionnaire and the
+  collector still decide.
+- The nine web images have no recorded source or licence (one carries a
+  stock-photo watermark). They are not redistributed here.
+- `loo_field.py` records a mistake worth remembering: its first run skipped
+  loading the trained weights and produced meaningless numbers. A
+  no-training control exposed it.
+

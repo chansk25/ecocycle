@@ -5,12 +5,11 @@ import 'screen_photo_analyzer_stub.dart'
     if (dart.library.io) 'screen_photo_analyzer_native.dart'
     as platform;
 
-/// One model serves phones and tablets. The earlier per-device models
-/// (`surface_phone`, `surface_tablet`) remain in assets/models and are still
-/// readable by the analyzer; pointing a category back at one restores it.
+/// One model serves phones and tablets. The earlier per-device models were
+/// removed from the app on 2026-12-01 and remain in the repository history.
 String? screenPhotoModelAsset(String category) =>
     switch (category.trim().toLowerCase()) {
-      'smartphone' || 'tablet' => 'assets/models/screen_v7',
+      'smartphone' || 'tablet' => 'assets/models/screen_v10',
       _ => null,
     };
 
@@ -21,7 +20,7 @@ typedef ScreenPhotoVerdict = ({
   double confidence,
 });
 
-/// Turns the v7 model's three independent scores into the app's outcomes.
+/// Turns the screen model's three independent scores into the app's outcomes.
 ///
 /// The model scores cracked glass, a display fault and scratches separately.
 /// The app reports cracks first, then scratches. A display fault is never an

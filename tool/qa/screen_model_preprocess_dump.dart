@@ -1,8 +1,8 @@
-// Writes the exact pixels the app would feed the v7 screen model, so the
+// Writes the exact pixels the app would feed the screen model, so the
 // training-side evaluation can score them and confirm that the app's image
 // preparation gives the same results as the Python pipeline.
 //
-//   dart run tool/qa/screen_v7_preprocess_dump.dart <list.txt> <out-dir>
+//   dart run tool/qa/screen_model_preprocess_dump.dart <list.txt> <out-dir>
 //
 // <list.txt> holds one image path per line. Each output file is 384*384*3
 // raw RGB bytes, named by line number.

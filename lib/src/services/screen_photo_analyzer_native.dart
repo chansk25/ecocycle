@@ -39,25 +39,7 @@ class _MobileScreenPhotoAnalyzer implements ScreenPhotoAnalyzer {
       );
     }
     try {
-      final surface = await _runModel(jpeg, asset, '$asset.json');
-      // The earlier phone crack detector can resolve an uncertain score from
-      // the earlier phone surface model. Quality and glare rejections carry no
-      // score and never enter this fallback. The v7 model does not use it.
-      if (asset == 'assets/models/surface_phone' &&
-          surface.prediction == 'inconclusive' &&
-          surface.confidence != null) {
-        try {
-          final crack = await _runModel(
-            jpeg,
-            'assets/models/screen_damage',
-            'assets/models/screen_damage_metadata.json',
-          );
-          if (crack.prediction == 'cracked') return crack;
-        } catch (_) {
-          return surface;
-        }
-      }
-      return surface;
+      return await _runModel(jpeg, asset, '$asset.json');
     } catch (_) {
       return unavailable(
         'The photo check could not finish. Retake the photo or '
