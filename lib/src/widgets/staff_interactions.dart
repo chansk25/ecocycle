@@ -81,6 +81,17 @@ class StaffAppearance extends StatelessWidget {
 
     return Theme(
       data: theme.copyWith(
+        // Card titles in the console share the brand typeface.
+        textTheme: field
+            ? null
+            : theme.textTheme.copyWith(
+                titleLarge: AppType.heading(
+                  size: 18,
+                  weight: FontWeight.w800,
+                  color: p.ink,
+                  height: 1.25,
+                ),
+              ),
         hoverColor: p.green.withValues(alpha: .08),
         focusColor: p.green.withValues(alpha: .18),
         highlightColor: p.green.withValues(alpha: .12),

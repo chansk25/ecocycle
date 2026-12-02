@@ -281,40 +281,50 @@ class _DashboardScheduleState extends State<_DashboardSchedule> {
       return upcoming ? date.isAfter(today) : date == today;
     }).toList()..sort(CollectionJob.bySchedule);
 
+    final shown = jobs.take(expanded ? jobs.length : 5).toList();
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Pickup schedule', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 3),
+        Text(
+          '${MaterialLocalizations.of(context).formatMediumDate(today)} · MYT',
+          style: TextStyle(fontSize: 12.5, color: context.colors.muted),
+        ),
+      ],
+    );
+    final range = SegmentedButton<bool>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: false, label: Text('Today')),
+        ButtonSegment(value: true, label: Text('Upcoming')),
+      ],
+      selected: {upcoming},
+      onSelectionChanged: (s) => setState(() {
+        upcoming = s.first;
+        expanded = false;
+      }),
+    );
     return SurfaceCard(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'Pickup schedule',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text(
-                '${MaterialLocalizations.of(context).formatMediumDate(today)} · MYT',
-                style: TextStyle(fontSize: 12, color: context.colors.muted),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, bounds) => bounds.maxWidth >= 430
+                ? Row(
+                    children: [
+                      Expanded(child: heading),
+                      const SizedBox(width: 12),
+                      range,
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [heading, const SizedBox(height: 12), range],
+                  ),
           ),
-          const SizedBox(height: 14),
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, label: Text('Today')),
-              ButtonSegment(value: true, label: Text('Upcoming')),
-            ],
-            selected: {upcoming},
-            onSelectionChanged: (s) => setState(() {
-              upcoming = s.first;
-              expanded = false;
-            }),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
           if (jobs.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
@@ -329,71 +339,13 @@ class _DashboardScheduleState extends State<_DashboardSchedule> {
                 style: TextStyle(color: context.colors.muted),
               ),
             ),
-          for (final job in jobs.take(expanded ? jobs.length : 5)) ...[
-            Divider(height: 1, color: context.colors.lineSoft),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        upcoming
-                            ? '${MaterialLocalizations.of(context).formatShortMonthDay(job.pickupDate)} · ${job.pickupTime}'
-                            : job.pickupTime,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: context.colors.green,
-                        ),
-                      ),
-                      Text(
-                        collectionStatusLabel(job.bookingStatus),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.colors.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '${job.customerName} · ${job.deviceName}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    job.pickupAddress,
-                    style: TextStyle(fontSize: 13, color: context.colors.muted),
-                  ),
-                  if (job.bookingStatus == 'confirmed' &&
-                      job.collectorId == null &&
-                      widget.onAssign != null) ...[
-                    const SizedBox(height: 12),
-                    TextButton.icon(
-                      onPressed: () => widget.onAssign!(job.bookingId),
-                      icon: const Icon(AppIcons.userPlus, size: 16),
-                      label: const Text('Assign collector'),
-                    ),
-                  ] else if (job.collectorId != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Collector · ${job.collectorName ?? "Assigned"}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.colors.muted,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+          for (final (n, job) in shown.indexed)
+            _ScheduleEntry(
+              job: job,
+              upcoming: upcoming,
+              last: n == shown.length - 1,
+              onAssign: widget.onAssign,
             ),
-          ],
           if (jobs.length > 5)
             TextButton(
               onPressed: () => setState(() => expanded = !expanded),
@@ -413,6 +365,172 @@ class _DashboardScheduleState extends State<_DashboardSchedule> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One pickup on the day's timeline: when, who and what, and the one action
+/// that may be waiting on the administrator.
+class _ScheduleEntry extends StatelessWidget {
+  const _ScheduleEntry({
+    required this.job,
+    required this.upcoming,
+    required this.last,
+    required this.onAssign,
+  });
+  final CollectionJob job;
+  final bool upcoming, last;
+  final ValueChanged<String>? onAssign;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.colors;
+    final unassigned =
+        job.bookingStatus == 'confirmed' && job.collectorId == null;
+    // Amber waits on the customer, blue waits on the administrator.
+    final tone = job.bookingStatus == 'pending'
+        ? p.amber
+        : unassigned
+        ? p.blue
+        : p.green;
+    final time = Text(
+      upcoming
+          ? '${MaterialLocalizations.of(context).formatShortMonthDay(job.pickupDate)} · ${job.pickupTime}'
+          : job.pickupTime,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w800,
+        color: p.ink,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    final status = Text(
+      collectionStatusLabel(job.bookingStatus),
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: tone),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${job.customerName} · ${job.deviceName}',
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+            color: p.ink,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          job.pickupAddress,
+          style: TextStyle(fontSize: 13, color: p.muted, height: 1.35),
+        ),
+        if (job.collectorId != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Collector · ${job.collectorName ?? "Assigned"}',
+              style: TextStyle(fontSize: 12, color: p.muted),
+            ),
+          ),
+      ],
+    );
+    final assign = unassigned && onAssign != null
+        ? TextButton.icon(
+            onPressed: () => onAssign!(job.bookingId),
+            icon: const Icon(AppIcons.userPlus, size: 16),
+            label: const Text('Assign collector'),
+          )
+        : null;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth < 470 ||
+            MediaQuery.textScalerOf(context).scale(14) > 19) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Divider(height: 1, color: p.lineSoft),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [time, status],
+                    ),
+                    const SizedBox(height: 6),
+                    details,
+                    if (assign != null) ...[const SizedBox(height: 8), assign],
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: upcoming ? 156 : 108,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [time, const SizedBox(height: 3), status],
+              ),
+            ),
+            Expanded(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // The rail joins one pickup to the next and stops at the last.
+                  Container(
+                    margin: const EdgeInsets.only(left: 5),
+                    padding: EdgeInsets.fromLTRB(22, 0, 0, last ? 6 : 22),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(
+                          color: last ? Colors.transparent : p.lineSoft,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: details),
+                        if (assign != null) ...[
+                          const SizedBox(width: 12),
+                          assign,
+                        ],
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 3,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: tone,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: p.panel, width: 2.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: tone.withValues(alpha: .28),
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -463,6 +581,16 @@ class _DashboardAttention extends StatelessWidget {
           : oldest == null || known!.length != times.length
           ? 'Waiting time unavailable'
           : _wait(oldest);
+      final count = times?.length ?? 0;
+      // A queue left for a day reads as overdue; a few hours, as due.
+      final age = oldest == null
+          ? Duration.zero
+          : DateTime.now().difference(oldest);
+      final urgency = age.inHours >= 24
+          ? context.colors.red
+          : age.inHours >= 6
+          ? context.colors.amber
+          : context.colors.muted;
       return StaffActionSurface(
         onTap: onOpen == null ? null : () => onOpen!(queue),
         child: ListTile(
@@ -493,12 +621,26 @@ class _DashboardAttention extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: context.colors.muted),
               ),
               if (waiting != null)
-                Text(
-                  waiting,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: context.colors.ink,
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.schedule_rounded, size: 13, color: urgency),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          waiting,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: urgency == context.colors.muted
+                                ? context.colors.ink
+                                : urgency,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],
@@ -506,17 +648,31 @@ class _DashboardAttention extends StatelessWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                times?.length.toString() ?? '—',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: times?.isNotEmpty == true
-                      ? context.colors.ink
-                      : context.colors.muted,
+              Container(
+                constraints: const BoxConstraints(minWidth: 34),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: count > 0
+                      ? tint.withValues(alpha: .13)
+                      : context.colors.field,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Text(
+                  times?.length.toString() ?? '—',
+                  textAlign: TextAlign.center,
+                  style: AppType.heading(
+                    size: 16,
+                    weight: FontWeight.w800,
+                    color: count > 0
+                        ? context.colors.ink
+                        : context.colors.muted,
+                  ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               Icon(
                 AppIcons.chevronRight,
                 size: 16,
@@ -537,7 +693,12 @@ class _DashboardAttention extends StatelessWidget {
             'Needs attention',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 3),
+          Text(
+            'Oldest waiting item in each queue',
+            style: TextStyle(fontSize: 12.5, color: context.colors.muted),
+          ),
+          const SizedBox(height: 10),
           row(
             DashboardQueue.transfers,
             'Buyback transfers',

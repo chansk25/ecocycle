@@ -8,6 +8,7 @@ export '../theme/appearance.dart';
 import '../models/app_models.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import 'moments.dart';
 import 'motion.dart';
 
 ButtonStyle ecoActionOutline(BuildContext context, {Color? color}) {
@@ -1382,6 +1383,59 @@ class AdminHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (StaffAppearance.classic(context)) {
+      // The console: the area name sits above the title as a quiet label,
+      // and the title carries the brand typeface.
+      final compact = MediaQuery.sizeOf(context).width < 600;
+      return Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 16,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: context.colors.green,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  owner,
+                  style: AppType.label(
+                    context,
+                    size: 12,
+                  ).copyWith(letterSpacing: .5),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              style: AppType.heading(
+                size: compact ? 23 : 27,
+                weight: FontWeight.w800,
+                color: context.colors.ink,
+                height: 1.15,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              style: TextStyle(
+                color: context.colors.muted,
+                fontSize: 13.5,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 2),
       child: Row(
@@ -1544,11 +1598,10 @@ class SectionTitle extends StatelessWidget {
               color: context.headingColor,
               height: 1.3,
             )
-          : TextStyle(
+          : AppType.heading(
+              size: 18,
+              weight: FontWeight.w800,
               color: context.headingColor,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.2,
               height: 1.3,
             ),
     );
@@ -1585,19 +1638,29 @@ class StatsRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 760 ? stats.length : 2;
-        final gap = 10.0;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: stats
-              .map(
-                (stat) => SizedBox(
-                  width: width,
-                  child: StatCard(data: stat),
+        const gap = 12.0;
+        // Tiles in one row share a height, whichever label wraps.
+        return Column(
+          children: [
+            for (var start = 0; start < stats.length; start += columns) ...[
+              if (start > 0) const SizedBox(height: gap),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = start; i < start + columns; i++) ...[
+                      if (i > start) const SizedBox(width: gap),
+                      Expanded(
+                        child: i < stats.length
+                            ? StatCard(data: stats[i])
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
                 ),
-              )
-              .toList(),
+              ),
+            ],
+          ],
         );
       },
     );
@@ -1612,29 +1675,48 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = data.color ?? AppColors.green;
+    final figure = AppType.heading(
+      size: 30,
+      weight: FontWeight.w800,
+      color: context.colors.ink,
+      height: 1.05,
+    );
+    final count = int.tryParse(data.value);
+    // What is counted reads first and small; the figure is the loudest thing
+    // on the tile, with its symbol set aside.
     return SurfaceCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 15),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SoftIcon(icon: data.icon, color: color, size: 36),
-          const SizedBox(height: 12),
-          Text(
-            data.value,
-            style: TextStyle(
-              color: context.colors.ink,
-              fontSize: 21,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.3,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  data.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: context.colors.muted,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                count == null
+                    ? Text(data.value, style: figure)
+                    : CountUpText(
+                        value: count,
+                        format: (shown) => '${shown.round()}',
+                        style: figure,
+                      ),
+              ],
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            data.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: context.colors.muted, fontSize: 12),
-          ),
+          const SizedBox(width: 10),
+          SoftIcon(icon: data.icon, color: color, size: 38),
         ],
       ),
     );
@@ -1705,20 +1787,14 @@ class DetailField extends StatelessWidget {
       textAlign: TextAlign.start,
       // On customer pages the label takes the accent tone and more weight,
       // so it never reads as the same kind of text as the value under it.
-      style: staff
-          ? TextStyle(
-              color: context.colors.muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              height: 1.45,
-            )
-          : AppType.label(context, size: 12.5),
+      // The console keeps its side-by-side layout on wide screens.
+      style: AppType.label(context, size: staff ? 13 : 12.5),
     );
     Widget stacked() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         caption,
-        SizedBox(height: staff ? 8 : 3),
+        SizedBox(height: staff ? 5 : 3),
         child,
       ],
     );
