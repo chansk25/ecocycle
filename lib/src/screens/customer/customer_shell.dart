@@ -475,13 +475,18 @@ class _CustomerShellState extends State<CustomerShell> {
                         index: index,
                         children: [
                           for (var i = 0; i < pages.length; i++)
-                            // Home scrolls beneath both frosted bars and pads its
-                            // own list. Every other tab stays between them.
+                            // Home scrolls beneath both frosted bars. Every
+                            // other tab starts below the status bar and also
+                            // scrolls beneath the floating bar; each page pads
+                            // its own list by the inset it is given here.
                             i == 0
                                 ? pages[i]
                                 : SafeArea(
                                     left: false,
                                     right: false,
+                                    // Without the bar the system inset still
+                                    // has to be kept clear.
+                                    bottom: hideNavigation,
                                     child: pages[i],
                                   ),
                         ],
