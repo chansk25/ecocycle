@@ -29,9 +29,11 @@ import 'package:ecocycle/src/services/pickup_tracking_store.dart';
 import 'package:ecocycle/src/services/road_routing_service.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
-import 'package:ecocycle/src/theme/appearance.dart';
 import 'package:ecocycle/src/widgets/account_avatar.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
+import 'package:ecocycle/src/theme/app_icons.dart';
+import 'package:ecocycle/src/widgets/glass.dart';
+import 'package:ecocycle/src/widgets/app_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -204,6 +206,76 @@ Future<void> _snap(WidgetTester t, String name) async {
   });
 }
 
+/// The customer shell's frame around one tab, for tabs whose stores the shell
+/// does not let a test replace (Book and Activity read Supabase by default).
+Widget _underNav(Widget page, int selected) => Builder(
+  builder: (context) => Theme(
+    data: AppTheme.customer(Theme.of(context)),
+    child: EcoBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBody: true,
+        body: Builder(
+          builder: (context) {
+            final media = MediaQuery.of(context);
+            final bottom = (media.padding.bottom - EcoPrimaryBottomNav.rise)
+                .clamp(0.0, double.infinity);
+            return MediaQuery(
+              data: media.copyWith(
+                padding: media.padding.copyWith(bottom: bottom),
+              ),
+              child: SafeArea(
+                left: false,
+                right: false,
+                bottom: false,
+                child: page,
+              ),
+            );
+          },
+        ),
+        bottomNavigationBar: EcoPrimaryBottomNav(
+          selectedIndex: selected,
+          onSelected: (_) {},
+          items: const [
+            EcoNavItem(
+              icon: AppIcons.home,
+              activeIcon: AppIcons.homeSolid,
+              label: 'Home',
+            ),
+            EcoNavItem(
+              icon: AppIcons.store,
+              activeIcon: AppIcons.storeSolid,
+              label: 'Market',
+            ),
+            EcoNavItem(
+              icon: AppIcons.calendar,
+              activeIcon: AppIcons.calendarSolid,
+              label: 'Book',
+            ),
+            EcoNavItem(
+              icon: AppIcons.history,
+              activeIcon: AppIcons.history,
+              label: 'Activity',
+            ),
+            EcoNavItem(
+              icon: AppIcons.user,
+              activeIcon: AppIcons.userSolid,
+              label: 'Me',
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+);
+
+/// Scroll the visible tab so its content passes beneath the floating bar.
+Future<void> _snapScrolled(WidgetTester t, String name) async {
+  await _snap(t, name);
+  await t.dragFrom(Offset(_phoneWidth / 2, 420), const Offset(0, -330));
+  await _snap(t, '$name-scrolled');
+}
+
 /// Tests draw shadows as flat blocks by default; screenshots need the real
 /// blurred ones. The flag must be restored before the test body returns.
 void _case(String name, Future<void> Function(WidgetTester t) body) =>
@@ -325,13 +397,13 @@ void main() {
       await t.drag(find.byType(Scrollable).first, const Offset(0, -520));
       await _snap(t, '${mode.name}-bin-home-scrolled');
       await t.tap(find.text('Bins').last);
-      await _snap(t, '${mode.name}-bin-map');
+      await _snapScrolled(t, '${mode.name}-bin-map');
       await t.tap(find.byKey(const Key('primary-dispose-nav')));
-      await _snap(t, '${mode.name}-bin-dispose');
+      await _snapScrolled(t, '${mode.name}-bin-dispose');
       await t.tap(find.text('Rewards').last);
-      await _snap(t, '${mode.name}-bin-rewards');
+      await _snapScrolled(t, '${mode.name}-bin-rewards');
       await t.tap(find.text('Me').last);
-      await _snap(t, '${mode.name}-bin-profile');
+      await _snapScrolled(t, '${mode.name}-bin-profile');
 
       await _mount(
         t,
@@ -423,9 +495,29 @@ void main() {
         scaffold: false,
       );
       await t.tap(find.text('Market'));
-      await _snap(t, '${mode.name}-shell-market');
-      await t.tap(find.text('Me'));
-      await _snap(t, '${mode.name}-shell-profile');
+      await _snapScrolled(t, '${mode.name}-shell-market');
+      await t.tap(find.text('Me').last);
+      await _snapScrolled(t, '${mode.name}-shell-profile');
+
+      // Book and Activity, each inside the same frame the shell gives a tab.
+      await _mount(
+        t,
+        _underNav(pages['booking']!(), 2),
+        mode,
+        size: Size(_phoneWidth, 844),
+        scaffold: false,
+      );
+      await _snapScrolled(t, '${mode.name}-shell-book');
+      await _mount(
+        t,
+        _underNav(pages['activity']!(), 3),
+        mode,
+        size: Size(_phoneWidth, 844),
+        scaffold: false,
+      );
+      await _snapScrolled(t, '${mode.name}-shell-activity');
+      await t.dragFrom(Offset(_phoneWidth / 2, 420), const Offset(0, -3000));
+      await _snap(t, '${mode.name}-shell-activity-end');
     });
   }
 }
