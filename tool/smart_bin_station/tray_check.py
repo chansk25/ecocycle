@@ -380,15 +380,26 @@ class TrayCheck:
         if not views:
             return "uncertain"
         frame = working_frame(image)
-        return _tray_outcome(view._inspect_view(frame) for view in views)
+        matched_empty, saw_brightness_change = False, False
+        for view in views:
+            outcome, color_evidence = view._inspect_view(frame)
+            if color_evidence:
+                return "occupied"
+            matched_empty |= outcome == "empty"
+            saw_brightness_change |= outcome == "occupied"
+        # An empty match can explain a brightness-only difference against
+        # another view. Color evidence still takes precedence.
+        if matched_empty:
+            return "empty"
+        return "occupied" if saw_brightness_change else "uncertain"
 
     def _inspect_view(self, frame):
-        visible_item = False
+        visible_item, color_evidence = False, False
         for check in (self, self.ambient):
             if check is None or check.shape != self.shape:
                 continue
             if check.looks_clear(check._compare_frame(frame)):
-                return "empty"
+                return "empty", False
             alignment = check._align_tray_frame(frame)
             can_check_uneven_light = alignment is not None and alignment[1] >= 0.94
             if alignment is not None:
@@ -396,21 +407,24 @@ class TrayCheck:
                 # Resampling softens pixels. The fixed rim still has to pass the
                 # regular gradient and foreground checks after alignment.
                 if score >= 0.92 and check.looks_clear(check._compare_change(aligned)):
-                    return "empty"
+                    return "empty", False
                 foreground = check._foreground_under_changed_light(
                     aligned, require_color_change=score < 0.90,
                 )
                 if score >= 0.96 and check.looks_clear(foreground):
-                    return "empty"
-                visible_item |= check.has_visible_item(foreground)
+                    return "empty", False
+                if check.has_visible_item(foreground):
+                    visible_item = True
+                    color_evidence |= score < 0.90
             if can_check_uneven_light or not visible_item:
                 color_changes = check._color_foreground_with_local_rim_match(frame)
                 if can_check_uneven_light and check._clear_under_uneven_light(
                     aligned, color_changes
                 ):
-                    return "empty"
-                visible_item |= check.has_visible_item(color_changes)
-        return "occupied" if visible_item else "uncertain"
+                    return "empty", False
+                if check.has_visible_item(color_changes):
+                    visible_item = color_evidence = True
+        return ("occupied" if visible_item else "uncertain"), color_evidence
 
     def classify(self, before_photo, after_photo):
         if not before_photo or not after_photo or before_photo == after_photo:

@@ -598,7 +598,7 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
           : 'Route unavailable',
       onDispose: widget.onDispose == null
           ? null
-          : () => widget.onDispose!(bin.id),
+          : () => widget.onDispose!(bin.binCode),
     );
   }
 

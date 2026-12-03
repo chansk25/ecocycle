@@ -27,6 +27,22 @@ import 'support/fake_auth_service.dart';
 import 'support/smart_bin_fixtures.dart' as disposal;
 import 'support/reward_fixtures.dart' as reward;
 
+class _TwoBinDisposalStore extends disposal.MemoryDisposalStore {
+  _TwoBinDisposalStore(super.time);
+
+  static const otherBinCode = 'SB-JHR-002';
+
+  @override
+  Future<List<DisposalBin>> bins() async => [
+    ...await super.bins(),
+    DisposalBin.fromMap({
+      ...disposal.binRow(time),
+      'bin_code': otherBinCode,
+      'location_name': 'Library',
+    }),
+  ];
+}
+
 Future<void> _settle(WidgetTester tester) async {
   await tester.pumpAndSettle(
     const Duration(milliseconds: 100),
@@ -645,9 +661,9 @@ void main() {
     },
   );
   testWidgets(
-    'bin Dispose shortcut opens the existing tab with an empty bin selector',
+    'bin Dispose shortcut selects that bin in the existing tab',
     (tester) async {
-      final disposalStore = disposal.MemoryDisposalStore(
+      final disposalStore = _TwoBinDisposalStore(
         DateTime.now().toUtc(),
       );
       final rewardStore = reward.MemoryRewardStore();
@@ -659,6 +675,18 @@ void main() {
         disposalStore: disposalStore,
         rewardStore: rewardStore,
       );
+      final disposeTab = find.text('Dispose');
+      await tester.tap(disposeTab);
+      await _settle(tester);
+      String? selectedBin() => tester
+          .widget<DropdownButtonFormField<String>>(
+            find.byType(DropdownButtonFormField<String>),
+          )
+          .initialValue;
+      expect(selectedBin(), isNull);
+      final state = tester.state(find.byType(DisposePage));
+      await _systemBack(tester);
+
       final bins = tester.widget<SmartBinsPage>(
         find.byType(SmartBinsPage, skipOffstage: false),
       );
@@ -666,20 +694,26 @@ void main() {
       await _settle(tester);
       final page = tester.widget<DisposePage>(find.byType(DisposePage));
       expect(page.active, isTrue);
-      final state = tester.state(find.byType(DisposePage));
-      bins.onDispose!(disposal.binCode);
+      expect(selectedBin(), disposal.binCode);
+      bins.onDispose!(_TwoBinDisposalStore.otherBinCode);
       await _settle(tester);
       expect(tester.state(find.byType(DisposePage)), same(state));
-      expect(tester.takeException(), isNull);
-      expect(
-        tester
-            .widget<DropdownButtonFormField<String>>(
-              find.byType(DropdownButtonFormField<String>),
-            )
-            .initialValue,
-        isNull,
+      expect(selectedBin(), _TwoBinDisposalStore.otherBinCode);
+      bins.onDispose!(disposal.binCode);
+      await _settle(tester);
+      expect(selectedBin(), disposal.binCode);
+
+      disposalStore.session = DisposalQrSession.fromMap(
+        disposal.sessionRow(disposalStore.time),
       );
+      disposalStore.events.add(null);
+      await _settle(tester);
+      bins.onDispose!(_TwoBinDisposalStore.otherBinCode);
+      await _settle(tester);
+      expect(selectedBin(), disposal.binCode);
+      expect(tester.takeException(), isNull);
       expect(disposalStore.createCount, 0);
+      expect(disposalStore.cancelCount, 0);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     },

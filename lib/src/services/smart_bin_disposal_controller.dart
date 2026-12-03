@@ -36,6 +36,7 @@ class SmartBinDisposalController extends ChangeNotifier {
   DisposalStationState? _completion;
   DisposalStationState? get completion => _completion;
   String? _visitSessionId, _dismissedSessionId;
+  String? _requestedBinCode;
   String? _rejectedScanSessionId;
   bool _checkingRejectedScan = false;
   String? _endedBinCode;
@@ -160,6 +161,7 @@ class SmartBinDisposalController extends ChangeNotifier {
       recoveries = [];
       bins = [];
       selectedBinId = null;
+      _requestedBinCode = null;
       _limit = 30;
       hasMore = false;
       loading = busy = _refreshing = _refreshAgain = false;
@@ -244,6 +246,7 @@ class SmartBinDisposalController extends ChangeNotifier {
     _trusted = false;
     if (!active) {
       _visitSessionId = null;
+      _requestedBinCode = null;
       if (_completion != null ||
           (!busy &&
               currentSession != null &&
@@ -262,20 +265,32 @@ class SmartBinDisposalController extends ChangeNotifier {
     if (active) unawaited(refresh());
   }
 
+  void requestBinSelection(String binCode) {
+    if (store.userId == null || busy) return;
+    _requestedBinCode = binCode;
+    unawaited(refresh(background: true));
+  }
+
+  bool get _canSelectBin =>
+      !busy &&
+      _completion == null &&
+      currentSession?.usableAt(now) != true &&
+      !operationOpen;
+
   void selectBin(String? id) {
-    if (busy ||
-        _completion != null ||
-        currentSession?.usableAt(now) == true ||
-        operationOpen) {
-      return;
-    }
+    if (!_canSelectBin) return;
+    _requestedBinCode = null;
+    _selectBin(id);
+    _publish();
+  }
+
+  void _selectBin(String? id) {
     if (currentSession != null &&
         !_canResume(currentSession, currentDisposal)) {
       _clearAttempt(dismiss: true);
     }
     if (selectedBinId != id) _actionError = null;
     selectedBinId = id;
-    _publish();
   }
 
   bool _valid(int version, String? owner) =>
@@ -442,6 +457,13 @@ class SmartBinDisposalController extends ChangeNotifier {
       readError = null;
       _trusted = true;
       if (receipt != null) observeStation(candidate!.qrSessionId, receipt);
+      final requestedBinCode = _requestedBinCode;
+      _requestedBinCode = null;
+      if (requestedBinCode != null &&
+          _canSelectBin &&
+          bins.any((bin) => bin.binCode == requestedBinCode)) {
+        _selectBin(requestedBinCode);
+      }
       if (_watchedCustomer != snapshot.customerId) {
         _changes?.cancel();
         _watchedCustomer = snapshot.customerId;

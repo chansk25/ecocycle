@@ -27,11 +27,15 @@ class DisposePage extends StatefulWidget {
     this.active = true,
     this.store,
     this.historyRequestVersion = 0,
+    this.requestedBinCode,
+    this.binRequestVersion = 0,
     this.onViewRewards,
   });
   final bool active;
   final SmartBinDisposalStore? store;
   final int historyRequestVersion;
+  final String? requestedBinCode;
+  final int binRequestVersion;
   final VoidCallback? onViewRewards;
 
   @override
@@ -72,6 +76,9 @@ class _DisposePageState extends State<DisposePage>
       )..start(active: widget.active);
       _controller!.addListener(_onWorkflowChange);
       _controller!.depositCountdown.addListener(_checkDepositDeadline);
+      if (widget.requestedBinCode case final binCode?) {
+        _controller!.requestBinSelection(binCode);
+      }
     } catch (_) {
       // Also supports an unconfigured local build without fake fixtures.
     }
@@ -305,6 +312,19 @@ class _DisposePageState extends State<DisposePage>
   void didUpdateWidget(DisposePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncActivity();
+    if (widget.requestedBinCode case final binCode?
+        when oldWidget.binRequestVersion != widget.binRequestVersion) {
+      _controller?.requestBinSelection(binCode);
+      final request = widget.binRequestVersion;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.active &&
+            request == widget.binRequestVersion &&
+            _scroll.hasClients) {
+          _scroll.jumpTo(0);
+        }
+      });
+    }
     if (oldWidget.historyRequestVersion != widget.historyRequestVersion) {
       final request = widget.historyRequestVersion;
       WidgetsBinding.instance.addPostFrameCallback(

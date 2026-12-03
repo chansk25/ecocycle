@@ -738,7 +738,7 @@ void main() {
       '1.6 km away',
     );
     await tap(tester, find.widgetWithText(FilledButton, 'Dispose'));
-    expect(requested, '2');
+    expect(requested, bin(2).binCode);
     expect(find.byType(SmartBinDetailsPage), findsNothing);
     expect(tester.takeException(), isNull);
   });

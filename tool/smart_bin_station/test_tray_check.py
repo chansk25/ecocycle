@@ -130,6 +130,20 @@ class EmptyTrayTests(unittest.TestCase):
             self.assertEqual(self.check.inspect(brighten(self.before)), 'occupied')
             self.assertNotEqual(self.check.inspect(brighten(cable)), 'empty')
 
+    def test_empty_reference_match_wins_over_brightness_only_difference(self):
+        y, x = np.indices(self.surface.shape[:2])
+        light = 8 + 30 * np.exp(-(((x - 210) / 105) ** 2 + ((y - 150) / 100) ** 2))
+
+        def brighten(image):
+            shifted = np.clip(image + light[:, :, None], 0, 255).astype(np.uint8)
+            return decode(jpeg_base64(shifted))
+
+        empty = brighten(self.surface)
+        self.assertEqual(self.check.inspect(empty), "occupied")
+        self.check.previous_views = (TrayCheck(empty, self.roi),)
+        self.assertEqual(self.check.inspect(empty), "empty")
+        self.assertEqual(self.check.inspect(brighten(self.before)), "occupied")
+
     def test_weaker_rim_match_requires_color_evidence_to_confirm_an_item(self):
         def inspect_with_weaker_match(frame):
             with patch.object(self.check, '_align_tray_frame', return_value=(frame, 0.76)):

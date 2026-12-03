@@ -83,6 +83,8 @@ class _CustomerShellState extends State<CustomerShell> {
   int _marketRequestVersion = 0;
   int _homeVisits = 0;
   int _disposalHistoryRequestVersion = 0;
+  String? _disposalBinCode;
+  int _disposalBinRequestVersion = 0;
   String? _mapBinId;
   int _mapRequestVersion = 0;
   bool _mapNearby = false;
@@ -132,6 +134,7 @@ class _CustomerShellState extends State<CustomerShell> {
       _navUpdates.dispose();
       _navUpdates = CustomerNavUpdates(widget.subsystem);
       index = 0;
+      _disposalBinCode = null;
       _marketDetailVisible = false;
     }
     if (widget.subsystem != oldWidget.subsystem ||
@@ -303,7 +306,7 @@ class _CustomerShellState extends State<CustomerShell> {
       SmartBinsPage(
         onBins: _navUpdates.bins,
         roadDistances: _roads,
-        onDispose: (_) => _setIndex(2),
+        onDispose: _startDisposalAtBin,
         requestedBinId: _mapBinId,
         requestVersion: _mapRequestVersion,
         nearbyRequested: _mapNearby,
@@ -314,6 +317,8 @@ class _CustomerShellState extends State<CustomerShell> {
         active: index == 2,
         store: widget.disposalStore,
         historyRequestVersion: _disposalHistoryRequestVersion,
+        requestedBinCode: _disposalBinCode,
+        binRequestVersion: _disposalBinRequestVersion,
         onViewRewards: () => _setIndex(3),
       ),
       RewardsPage(active: index == 3, store: widget.rewardStore),
@@ -348,6 +353,12 @@ class _CustomerShellState extends State<CustomerShell> {
         _homeVisits++;
       }
     });
+  }
+
+  void _startDisposalAtBin(String binCode) {
+    _disposalBinCode = binCode;
+    _disposalBinRequestVersion++;
+    _setIndex(2);
   }
 
   void _showDisposalHistory() {
