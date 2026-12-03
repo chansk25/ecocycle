@@ -4,6 +4,7 @@
 //
 //   flutter test tool/qa/ui_refresh_customer_pages_test.dart
 // ignore_for_file: invalid_use_of_visible_for_testing_member
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -27,6 +28,7 @@ import 'package:ecocycle/src/models/pickup_tracking_data.dart';
 import 'package:ecocycle/src/screens/customer/live_tracking_page.dart';
 import 'package:ecocycle/src/services/pickup_tracking_store.dart';
 import 'package:ecocycle/src/services/road_routing_service.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:ecocycle/src/widgets/account_avatar.dart';
@@ -54,6 +56,61 @@ import '../../test/support/voucher_fixtures.dart';
 import 'preview_support.dart';
 import 'screenshot_fixtures.dart' as fixtures;
 
+/// A real road route and its map tiles, saved by `fetch_map_fixture.py` in the
+/// external artifact folder. Without them the map keeps its grey placeholder.
+class _MapFixture {
+  _MapFixture._(this.route);
+
+  static final instance = () {
+    final file = File('${previewDirectory('map-fixture')}/route.json');
+    if (!file.existsSync()) return _MapFixture._(null);
+    final json = jsonDecode(file.readAsStringSync()) as Map;
+    return _MapFixture._(
+      RoadRoute(
+        points: [
+          for (final point in json['points'] as List)
+            LatLng(
+              ((point as List)[1] as num).toDouble(),
+              (point[0] as num).toDouble(),
+            ),
+        ],
+        distanceMeters: (json['distance'] as num).toDouble(),
+        durationSeconds: (json['duration'] as num).toDouble(),
+      ),
+    );
+  }();
+
+  final RoadRoute? route;
+  final tiles = _SavedTiles();
+
+  LatLng get collector => route?.points.first ?? const LatLng(2.5149, 102.8158);
+  LatLng get pickup => route?.points.last ?? const LatLng(2.5200, 102.8200);
+}
+
+class _SavedTiles extends TileProvider {
+  static final _blank = MemoryImage(
+    base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    ),
+  );
+
+  /// Every tile handed out, so a test can wait for them to decode.
+  final used = <String, MemoryImage>{};
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    final path =
+        '${previewDirectory('map-fixture')}/tiles/'
+        '${coordinates.z}/${coordinates.x}/${coordinates.y}.png';
+    return used.putIfAbsent(path, () {
+      final file = File(path);
+      return file.existsSync()
+          ? MemoryImage(Uint8List.fromList(file.readAsBytesSync()))
+          : _blank;
+    });
+  }
+}
+
 class _LiveTracking implements PickupTrackingStore {
   @override
   Stream<PickupTrackingDetails?> watchDetails(String bookingId) => Stream.value(
@@ -66,7 +123,7 @@ class _LiveTracking implements PickupTrackingStore {
       pickupTaskId: 'task-1',
       collectorName: 'Collector B',
       vehicleNo: 'EC-22',
-      pickupPoint: const LatLng(2.5200, 102.8200),
+      pickupPoint: _MapFixture.instance.pickup,
     ),
   );
   @override
@@ -77,7 +134,7 @@ class _LiveTracking implements PickupTrackingStore {
           pickupTaskId: 'task-1',
           sharingActive: true,
           updatedAt: DateTime.now(),
-          point: const LatLng(2.5149, 102.8158),
+          point: _MapFixture.instance.collector,
           accuracyMeters: 20,
         ),
       );
@@ -93,6 +150,7 @@ class _LiveTracking implements PickupTrackingStore {
 class _Routes implements RoadRoutingService {
   @override
   Future<RoadRoute?> route(LatLng origin, LatLng destination) async =>
+      _MapFixture.instance.route ??
       RoadRoute(
         points: [
           origin,
@@ -331,6 +389,7 @@ void main() {
       bookingId: 'booking-1',
       store: _LiveTracking(),
       routingService: _Routes(),
+      tileProvider: _MapFixture.instance.tiles,
     ),
     'booking': () => BookingPage(
       active: true,
@@ -372,6 +431,15 @@ void main() {
     for (final entry in pages.entries) {
       _case('${entry.key} ${mode.name}', (t) async {
         await _mount(t, entry.value(), mode);
+        if (entry.key == 'tracking-live') {
+          // Saved map tiles decode on the engine's own clock.
+          await t.runAsync(() async {
+            final context = t.element(find.byType(MaterialApp));
+            for (final tile in _MapFixture.instance.tiles.used.values) {
+              await precacheImage(tile, context);
+            }
+          });
+        }
         await _snap(t, '${mode.name}-${entry.key}');
       });
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/app_models.dart';
@@ -18,6 +19,7 @@ class RoadRouteMap extends StatefulWidget {
     this.originAccuracyMeters,
     this.radius = AppRadii.lg,
     this.pulseMoving = false,
+    this.tileProvider,
   });
 
   final double radius;
@@ -29,6 +31,7 @@ class RoadRouteMap extends StatefulWidget {
   final double height;
   final RoadRoutingService? routingService;
   final double? originAccuracyMeters;
+  final TileProvider? tileProvider;
 
   @override
   State<RoadRouteMap> createState() => _RoadRouteMapState();
@@ -110,6 +113,7 @@ class _RoadRouteMapState extends State<RoadRouteMap> {
           height: widget.height,
           radius: widget.radius,
           pulseMoving: widget.pulseMoving,
+          tileProvider: widget.tileProvider,
         ),
         const SizedBox(height: 8),
         Row(

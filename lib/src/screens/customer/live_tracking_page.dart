@@ -3,6 +3,7 @@ import '../../widgets/app_loading_indicator.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -23,11 +24,13 @@ class LiveTrackingPage extends StatefulWidget {
     required this.bookingId,
     this.store,
     this.routingService,
+    this.tileProvider,
   });
 
   final String bookingId;
   final PickupTrackingStore? store;
   final RoadRoutingService? routingService;
+  final TileProvider? tileProvider;
 
   @override
   State<LiveTrackingPage> createState() => _LiveTrackingPageState();
@@ -225,6 +228,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                   height: mapHeight,
                   radius: AppRadii.pane,
                   pulseMoving: true,
+                  tileProvider: widget.tileProvider,
                 )
               else
                 EcoMap(
@@ -238,6 +242,7 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
                   fitPins: true,
                   radius: AppRadii.pane,
                   pulseMoving: live,
+                  tileProvider: widget.tileProvider,
                 ),
               PositionedDirectional(
                 top: 12,
