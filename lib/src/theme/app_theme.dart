@@ -540,8 +540,26 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         textColor: p.ink,
         iconColor: p.muted,
-        // Each row fills its own rectangle. Rounded panels clip at the outer edge.
-        shape: const RoundedRectangleBorder(),
+        // A press on a row is rounded like the controls around it, never a
+        // square patch inside a rounded card.
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        // A row's title reads as content and its subtitle as a quieter note,
+        // instead of two lines of the same plain body text.
+        titleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 15,
+          height: 1.35,
+          fontWeight: FontWeight.w600,
+          color: p.ink,
+        ),
+        subtitleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 13,
+          height: 1.4,
+          color: p.muted,
+        ),
       ),
       expansionTileTheme: ExpansionTileThemeData(
         shape: RoundedRectangleBorder(

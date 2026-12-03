@@ -1509,6 +1509,46 @@ class SoftIcon extends StatelessWidget {
   }
 }
 
+/// Seats an [ExpansionTile] that is the whole content of a card, or one plain
+/// row of it. The card is the surface, so the tile gives up its own fill,
+/// outline and padding instead of drawing a second box inside the first.
+///
+/// With [card], the tile is the only child of a [SurfaceCard] that has no
+/// padding of its own: its rows run edge to edge, so a press lights the card
+/// right up to its rounded outline instead of a square patch inside it.
+class PlainExpansion extends StatelessWidget {
+  const PlainExpansion({super.key, required this.child, this.card = false});
+
+  final ExpansionTile child;
+  final bool card;
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = ExpansionTileTheme(
+      data: ExpansionTileTheme.of(context).copyWith(
+        backgroundColor: Colors.transparent,
+        collapsedBackgroundColor: Colors.transparent,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: card
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 6)
+            : EdgeInsets.zero,
+        childrenPadding: card
+            ? const EdgeInsets.fromLTRB(16, 0, 16, 14)
+            : EdgeInsets.zero,
+      ),
+      child: child,
+    );
+    // The card's own outline clips the press; a row must not round it again.
+    return card
+        ? ListTileTheme.merge(
+            shape: const RoundedRectangleBorder(),
+            child: tile,
+          )
+        : tile;
+  }
+}
+
 /// A headline that stays on one line on a narrow phone by easing its size
 /// down, but never below [floor] of its design size: a title too long for
 /// that wraps at full size instead.

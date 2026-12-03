@@ -314,10 +314,16 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               (delivered != null ||
                   order.completedAt != null ||
                   order.status == 'refunded'))
-            SurfaceCard(
+            // A plain disclosure row: the delivery cards it reveals are
+            // cards already and must not sit inside another one.
+            PlainExpansion(
               child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Original delivery'),
+                tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                childrenPadding: const EdgeInsets.only(top: 4, bottom: 8),
+                title: const Text(
+                  'Original delivery',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 children: delivery,
               ),
             )

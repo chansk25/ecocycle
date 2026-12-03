@@ -1,10 +1,76 @@
 import 'dart:async';
+import 'package:ecocycle/src/models/app_models.dart';
+import 'package:ecocycle/src/services/auth_service.dart';
 import 'package:ecocycle/src/widgets/logout_confirmation.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fake_auth_service.dart';
+
 void main() {
+  for (final role in LoginRole.values) {
+    testWidgets('the dialog names the signed-in ${role.name}', (tester) async {
+      final auth = FakeAuthService();
+      auth.profile = auth.makeProfile(role);
+      await tester.pumpWidget(
+        AuthScope(
+          service: auth,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => unawaited(
+                    confirmEcoLogout(context, onConfirmed: () async {}),
+                  ),
+                  child: const Text('Log out'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Log out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Customer'), findsOneWidget);
+      expect(find.text('EcoCycle account'), findsNothing);
+    });
+  }
+
+  testWidgets('a name shown on the page wins over the session name', (
+    tester,
+  ) async {
+    final auth = FakeAuthService();
+    auth.profile = auth.makeProfile();
+    await tester.pumpWidget(
+      AuthScope(
+        service: auth,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => unawaited(
+                  confirmEcoLogout(
+                    context,
+                    name: 'Renamed Customer',
+                    onConfirmed: () async {},
+                  ),
+                ),
+                child: const Text('Log out'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed Customer'), findsOneWidget);
+    expect(find.text('Test Customer'), findsNothing);
+  });
+
   Future<void> open(
     WidgetTester tester,
     Future<void> Function() action, {

@@ -137,21 +137,8 @@ class AuthLayout extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: context.colors.bg,
-      body: EcoBackdrop(
-        child: LayoutBuilder(
-          builder: (context, page) => page.maxWidth < 960
-              ? _form(context, content, reducedMotion)
-              : Row(
-                  children: [
-                    const Expanded(flex: 5, child: _AuthBrandPanel()),
-                    Expanded(
-                      flex: 6,
-                      child: _form(context, content, reducedMotion),
-                    ),
-                  ],
-                ),
-        ),
-      ),
+      // One centred column at every width, the browser included.
+      body: EcoBackdrop(child: _form(context, content, reducedMotion)),
     );
   }
 
@@ -205,89 +192,6 @@ class AuthLayout extends StatelessWidget {
                 ),
               ),
             ),
-    );
-  }
-}
-
-/// Brand side of the wide (web) sign-in layout.
-class _AuthBrandPanel extends StatelessWidget {
-  const _AuthBrandPanel();
-
-  Widget _orb(double size, double opacity) => IgnorePointer(
-    child: Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            Colors.white.withValues(alpha: opacity),
-            Colors.white.withValues(alpha: 0),
-          ],
-        ),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final base = dark
-        ? Color.lerp(context.colors.panel, AppColors.green, .48)!
-        : AppColors.green;
-    final lit = Color.lerp(base, Colors.white, dark ? .06 : .10)!;
-    final deep = Color.lerp(base, AppColors.ink, dark ? .55 : .42)!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [lit, base, deep],
-          stops: const [0, .4, 1],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: ClipRect(
-        child: Stack(
-          children: [
-            Positioned(right: -160, top: -180, child: _orb(560, .20)),
-            Positioned(left: -200, bottom: -260, child: _orb(640, .12)),
-            Padding(
-              padding: const EdgeInsets.all(56),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const EcoBrandMark(size: 52),
-                  const Spacer(),
-                  Text(
-                    'Give every device\na second life.',
-                    style: AppType.heading(
-                      size: 46,
-                      weight: FontWeight.w800,
-                      color: Colors.white,
-                      height: 1.08,
-                      letterSpacing: -1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: Text(
-                      'Home collection, certified refurbished devices and '
-                      'Smart Bin rewards on one platform.',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .88),
-                        fontSize: 16,
-                        height: 1.5,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -477,12 +381,12 @@ class AuthNotice extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: error ? context.colors.redSoft : context.colors.blueSoft,
+        color: error ? context.colors.redSoft : context.colors.greenSoft,
         borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(
           color: error
               ? context.colors.red.withValues(alpha: .3)
-              : context.colors.blue.withValues(alpha: .3),
+              : context.colors.green.withValues(alpha: .3),
         ),
       ),
       child: Row(
@@ -491,7 +395,7 @@ class AuthNotice extends StatelessWidget {
           Icon(
             error ? AppIcons.error : AppIcons.info,
             size: 19,
-            color: error ? context.colors.red : context.colors.blue,
+            color: error ? context.colors.red : context.colors.green,
           ),
           const SizedBox(width: 10),
           Expanded(

@@ -27,6 +27,9 @@ class FakeAuthService implements AuthService {
   @override
   String? sessionNotice;
 
+  @override
+  String? get signedInName => profile?.displayName;
+
   /// Profiles made by [makeProfile] have not yet agreed to the notice.
   bool privacyConsentPending = false;
 

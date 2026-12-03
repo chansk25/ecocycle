@@ -71,8 +71,7 @@ class _DisposePageState extends State<DisposePage>
     WidgetsBinding.instance.addObserver(this);
     try {
       _controller = SmartBinDisposalController(
-        widget.store ??
-            SupabaseSmartBinDisposalStore(Supabase.instance.client),
+        widget.store ?? SupabaseSmartBinDisposalStore(Supabase.instance.client),
       )..start(active: widget.active);
       _controller!.addListener(_onWorkflowChange);
       _controller!.depositCountdown.addListener(_checkDepositDeadline);
@@ -206,8 +205,9 @@ class _DisposePageState extends State<DisposePage>
   void _checkDisposalResult(SmartBinDisposalController controller) {
     final owner = controller.store.userId;
     final session = controller.currentSession;
-    bool hasRecovery(String sessionId) =>
-        controller.recoveries.any((recovery) => recovery.sessionId == sessionId);
+    bool hasRecovery(String sessionId) => controller.recoveries.any(
+      (recovery) => recovery.sessionId == sessionId,
+    );
 
     if (owner != null &&
         controller.stationActive &&
@@ -607,7 +607,8 @@ class _DisposePageState extends State<DisposePage>
         final selectedBin = controller.bins
             .where((bin) => bin.binCode == controller.selectedBinId)
             .firstOrNull;
-        const chooseBinForNewCode = 'Choose a bin above to generate a new code.';
+        const chooseBinForNewCode =
+            'Choose a bin above to generate a new code.';
         final expiredQrAction = controller.renewingQr
             ? 'Tap Refresh QR to get a new code.'
             : chooseBinForNewCode;
@@ -921,7 +922,10 @@ class _DisposePageState extends State<DisposePage>
                           controller.observeStation(session.qrSessionId, result);
                         },
                         onScanProgressChanged: (scanning) =>
-                            _onScanProgressChanged(session.qrSessionId, scanning),
+                            _onScanProgressChanged(
+                              session.qrSessionId,
+                              scanning,
+                            ),
                         onViewRewards: widget.onViewRewards,
                         active: controller.stationActive,
                         windowOpen: controller.operationOpen,
@@ -1084,26 +1088,33 @@ class _DisposePageState extends State<DisposePage>
               (recovery) => !recovery.stage.needsTimeoutRecovery,
             )) ...[
               SurfaceCard(
-                child: ExpansionTile(
-                  key: ValueKey((controller.store.userId, recovery.sessionId)),
-                  title: Text(
-                    recovery.stage == StationStage.trayNotReceived
-                        ? 'Tray request not received'
-                        : 'Tray result missing',
-                  ),
-                  subtitle: Text(
-                    '${recovery.binCode} · ${recovery.category?.label ?? 'Item'}\n${_date(recovery.createdAt)}',
-                  ),
-                  children: [
-                    SmartBinStationPanel(
-                      store: controller.store,
-                      sessionId: recovery.sessionId,
-                      declaredCategory: recovery.category,
-                      active: controller.stationActive,
-                      windowOpen: false,
-                      onReceipt: () => controller.refresh(background: true),
+                padding: EdgeInsets.zero,
+                child: PlainExpansion(
+                  card: true,
+                  child: ExpansionTile(
+                    key: ValueKey((
+                      controller.store.userId,
+                      recovery.sessionId,
+                    )),
+                    title: Text(
+                      recovery.stage == StationStage.trayNotReceived
+                          ? 'Tray request not received'
+                          : 'Tray result missing',
                     ),
-                  ],
+                    subtitle: Text(
+                      '${recovery.binCode} · ${recovery.category?.label ?? 'Item'}\n${_date(recovery.createdAt)}',
+                    ),
+                    children: [
+                      SmartBinStationPanel(
+                        store: controller.store,
+                        sessionId: recovery.sessionId,
+                        declaredCategory: recovery.category,
+                        active: controller.stationActive,
+                        windowOpen: false,
+                        onReceipt: () => controller.refresh(background: true),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 14),

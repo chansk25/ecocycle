@@ -161,50 +161,94 @@ class _RewardsPageState extends State<RewardsPage> with WidgetsBindingObserver {
             if (account.pendingPurchases.isNotEmpty) ...[
               const SizedBox(height: 12),
               SurfaceCard(
-                child: ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.schedule),
-                  title: Text(
-                    '${account.pendingPurchases.fold<int>(0, (sum, p) => sum + p.points)} pending points',
-                  ),
-                  subtitle: Text(
-                    account.pendingPurchases.every((p) => p.held)
-                        ? 'On hold during return review'
-                        : switch (account.pendingPurchases
-                              .where((p) => !p.held && p.eligibleAt != null)
-                              .firstOrNull) {
-                            final p? =>
-                              'Next release after ${formatDay(p.eligibleAt!)}',
-                            null => 'View purchase details',
-                          },
-                  ),
-                  children: [
-                    for (final p in account.pendingPurchases)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          '${orderRef(p.orderId)} · ${p.points} points',
+                padding: EdgeInsets.zero,
+                child: PlainExpansion(
+                  card: true,
+                  child: ExpansionTile(
+                    childrenPadding: EdgeInsets.zero,
+                    leading: const SoftIcon(
+                      icon: Icons.schedule,
+                      color: AppColors.amber,
+                      size: 40,
+                    ),
+                    title: Text(
+                      '${account.pendingPurchases.fold<int>(0, (sum, p) => sum + p.points)} pending points',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                        color: context.colors.ink,
+                      ),
+                    ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        account.pendingPurchases.every((p) => p.held)
+                            ? 'On hold during return review'
+                            : switch (account.pendingPurchases
+                                  .where((p) => !p.held && p.eligibleAt != null)
+                                  .firstOrNull) {
+                                final p? =>
+                                  'Next release after ${formatDay(p.eligibleAt!)}',
+                                null => 'View purchase details',
+                              },
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.35,
+                          color: context.colors.muted,
                         ),
-                        subtitle: Text(
-                          p.held
-                              ? 'On hold during return review'
-                              : p.eligibleAt == null
-                              ? 'Waiting for delivery'
-                              : 'Eligible after ${formatDayTime(p.eligibleAt!)}',
+                      ),
+                    ),
+                    children: [
+                      for (final p in account.pendingPurchases) ...[
+                        Divider(
+                          height: 1,
+                          indent: 16,
+                          endIndent: 16,
+                          color: context.colors.lineSoft,
                         ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => CustomerOrderByIdPage(
-                              orderId: p.orderId,
-                              store: widget.marketplaceStore,
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 2,
+                          ),
+                          title: Text(
+                            '${orderRef(p.orderId)} · ${p.points} points',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: context.colors.ink,
+                            ),
+                          ),
+                          subtitle: Text(
+                            p.held
+                                ? 'On hold during return review'
+                                : p.eligibleAt == null
+                                ? 'Waiting for delivery'
+                                : 'Eligible after ${formatDayTime(p.eligibleAt!)}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.35,
+                              color: context.colors.muted,
+                            ),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right,
+                            color: context.colors.muted,
+                          ),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => CustomerOrderByIdPage(
+                                orderId: p.orderId,
+                                store: widget.marketplaceStore,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -380,7 +424,9 @@ class RewardTransactionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = transaction;
     final earnedPoints = t.points > 0;
-    final pointsColor = earnedPoints ? context.colors.green : context.colors.red;
+    final pointsColor = earnedPoints
+        ? context.colors.green
+        : context.colors.red;
     final signedPoints = '${earnedPoints ? '+' : ''}${t.points}';
     final source = rewardSourceLabel(t.sourceType);
     final itemType = t.disposalItemType?.trim();
@@ -518,6 +564,7 @@ class RewardTransactionCard extends StatelessWidget {
       return Material(
         type: MaterialType.transparency,
         child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.md),
           onTap: openTransaction,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),

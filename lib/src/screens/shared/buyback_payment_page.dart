@@ -256,7 +256,12 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
           children: [
             Text(
               p.text('device_name'),
-              style: Theme.of(context).textTheme.headlineSmall,
+              style: AppType.heading(
+                size: 24,
+                weight: FontWeight.w800,
+                color: context.colors.ink,
+                height: 1.2,
+              ),
             ),
             const SizedBox(height: 8),
             Text(bookingRef(p.bookingId)),
@@ -407,7 +412,12 @@ class _BuybackPaymentPageState extends State<BuybackPaymentPage> {
                   children: [
                     Text(
                       'Buyback payout receipt',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: AppType.heading(
+                        size: 18,
+                        weight: FontWeight.w800,
+                        color: context.colors.ink,
+                        height: 1.25,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     for (final line in buybackReceiptLines(receipt))

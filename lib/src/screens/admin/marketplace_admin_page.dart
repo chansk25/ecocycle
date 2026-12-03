@@ -1527,57 +1527,59 @@ class _AdminOrderCard extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 8),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: const EdgeInsets.only(bottom: 10),
-            expandedCrossAxisAlignment: CrossAxisAlignment.start,
-            initiallyExpanded: showDetails,
-            title: Text('Purchase details · ${formatRm(order.totalAmount)}'),
-            children: [
-              for (final item in order.items)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${item.productName} × ${item.quantity} · ${formatRm(item.subtotal)}',
+          PlainExpansion(
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 10),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              initiallyExpanded: showDetails,
+              title: Text('Purchase details · ${formatRm(order.totalAmount)}'),
+              children: [
+                for (final item in order.items)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${item.productName} × ${item.quantity} · ${formatRm(item.subtotal)}',
+                    ),
+                  ),
+                const Divider(),
+                InfoRow(
+                  label: 'Product subtotal',
+                  value: formatRm(
+                    order.subtotalCents == null
+                        ? order.totalAmount + order.discountCents / 100
+                        : order.subtotalCents! / 100,
                   ),
                 ),
-              const Divider(),
-              InfoRow(
-                label: 'Product subtotal',
-                value: formatRm(
-                  order.subtotalCents == null
-                      ? order.totalAmount + order.discountCents / 100
-                      : order.subtotalCents! / 100,
+                InfoRow(
+                  label: 'Voucher discount',
+                  value: formatRm(order.discountCents / 100),
                 ),
-              ),
-              InfoRow(
-                label: 'Voucher discount',
-                value: formatRm(order.discountCents / 100),
-              ),
-              InfoRow(
-                label: 'Amount paid',
-                value:
-                    order.paymentStatus == 'paid' ||
-                        order.paymentStatus == 'refunded'
-                    ? formatRm(order.payment!.amount)
-                    : 'Payment unconfirmed',
-              ),
-              if (order.refundedAmount case final amount?) ...[
-                InfoRow(label: 'Refunded', value: formatRm(amount)),
-                InfoRow(label: 'Net paid', value: formatRm(order.netPaid)),
-                if (order.discountCents > 0)
-                  InfoRow(
-                    label: 'Voucher after refund',
-                    value: switch (order.refundVoucherOutcome) {
-                      'restored' => 'Returned to My vouchers at refund',
-                      'expired' => 'Expired before refund',
-                      _ => 'Outcome not recorded',
-                    },
-                  ),
+                InfoRow(
+                  label: 'Amount paid',
+                  value:
+                      order.paymentStatus == 'paid' ||
+                          order.paymentStatus == 'refunded'
+                      ? formatRm(order.payment!.amount)
+                      : 'Payment unconfirmed',
+                ),
+                if (order.refundedAmount case final amount?) ...[
+                  InfoRow(label: 'Refunded', value: formatRm(amount)),
+                  InfoRow(label: 'Net paid', value: formatRm(order.netPaid)),
+                  if (order.discountCents > 0)
+                    InfoRow(
+                      label: 'Voucher after refund',
+                      value: switch (order.refundVoucherOutcome) {
+                        'restored' => 'Returned to My vouchers at refund',
+                        'expired' => 'Expired before refund',
+                        _ => 'Outcome not recorded',
+                      },
+                    ),
+                ],
+                if (order.transactionRef != null)
+                  SelectableText('Stripe: ${order.transactionRef}'),
               ],
-              if (order.transactionRef != null)
-                SelectableText('Stripe: ${order.transactionRef}'),
-            ],
+            ),
           ),
           if (request != null) ...[
             const SizedBox(height: 12),

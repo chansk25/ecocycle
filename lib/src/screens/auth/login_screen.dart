@@ -214,21 +214,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              TweenAnimationBuilder<Color?>(
-                tween: ColorTween(
-                  begin: AppColors.green,
-                  end: _staff ? AppColors.blue : AppColors.green,
-                ),
-                duration: MediaQuery.of(context).disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 240),
-                builder: (context, color, _) => AuthSubmitButton(
-                  label: 'Log in',
-                  icon: AppIcons.logIn,
-                  loading: _loading,
-                  onPressed: _login,
-                  backgroundColor: color,
-                ),
+              // Staff and customers sign in with the same green button.
+              AuthSubmitButton(
+                label: 'Log in',
+                icon: AppIcons.logIn,
+                loading: _loading,
+                onPressed: _login,
               ),
             ],
           ),
@@ -328,7 +319,7 @@ class _LoginModeToggle extends StatelessWidget {
               bottom: 0,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: staff ? AppColors.blue : AppColors.green,
+                  color: AppColors.green,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                   boxShadow: AppShadows.pressed,
                 ),
