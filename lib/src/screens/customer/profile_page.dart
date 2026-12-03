@@ -51,6 +51,9 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   AccountStore? _store;
   Future<AccountDetails>? _details;
+
+  /// The name on the page, for the logout confirmation.
+  String? _shownName;
   bool _signingOut = false;
   bool _photoBusy = false;
   bool _deleting = false;
@@ -209,6 +212,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (_signingOut) return;
     await confirmEcoLogout(
       context,
+      name: _shownName,
       onConfirmed: () async {
         if (!mounted) return;
         setState(() => _signingOut = true);
@@ -299,6 +303,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Center(child: AppLoadingIndicator()),
               );
             }
+            _shownName = snapshot.data?.user.fullName;
             if (snapshot.hasError || !snapshot.hasData) {
               return SurfaceCard(
                 child: Column(
@@ -358,31 +363,42 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         const SizedBox(height: 20),
         Divider(color: context.colors.line),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(AppIcons.swap, color: context.colors.blue),
-          title: const Text('Switch subsystem'),
-          trailing: const Icon(AppIcons.chevronRight),
-          onTap: () => Navigator.of(
-            context,
-          ).pushNamedAndRemoveUntil(AppRoutes.subsystem, (_) => false),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(AppIcons.logOut, color: context.colors.muted),
-          title: Text(_signingOut ? 'Signing out...' : 'Log out'),
-          onTap: _signingOut ? null : _signOut,
-        ),
-        ListTile(
-          key: const Key('delete-account'),
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(AppIcons.userX, color: context.colors.red),
-          title: Text(
-            _deleting ? 'Deleting account...' : 'Delete my account',
-            style: TextStyle(color: context.colors.red),
+        // A Material of their own, so a press on these rows shows over the
+        // page backdrop.
+        Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(AppIcons.swap, color: context.colors.blue),
+            title: const Text('Switch subsystem'),
+            trailing: const Icon(AppIcons.chevronRight),
+            onTap: () => Navigator.of(
+              context,
+            ).pushNamedAndRemoveUntil(AppRoutes.subsystem, (_) => false),
           ),
-          subtitle: const Text('Erase your personal details from EcoCycle'),
-          onTap: _deleting || _signingOut ? null : _deleteAccount,
+        ),
+        Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(AppIcons.logOut, color: context.colors.muted),
+            title: Text(_signingOut ? 'Signing out...' : 'Log out'),
+            onTap: _signingOut ? null : _signOut,
+          ),
+        ),
+        Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            key: const Key('delete-account'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(AppIcons.userX, color: context.colors.red),
+            title: Text(
+              _deleting ? 'Deleting account...' : 'Delete my account',
+              style: TextStyle(color: context.colors.red),
+            ),
+            subtitle: const Text('Erase your personal details from EcoCycle'),
+            onTap: _deleting || _signingOut ? null : _deleteAccount,
+          ),
         ),
       ],
     );

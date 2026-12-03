@@ -77,6 +77,10 @@ abstract class AuthService {
   /// Why the app signed this device out on its own, if it did.
   String? get sessionNotice;
 
+  /// The display name of the account signed in on this device, once its
+  /// profile has been read. Shown when asking the user to confirm a logout.
+  String? get signedInName;
+
   /// Called when the app is opened or left. Moves the idle window forward,
   /// or signs out and returns true when the window has already passed.
   Future<bool> recordAppActivity();
@@ -264,8 +268,19 @@ class SupabaseAuthService implements AuthService {
       throw const AuthFlowException('This account has no valid access role.');
     }
     await _touch(role: row['role'] as String);
-    return UserProfile.fromMap(row, privacyConsentTracked: consentTracked);
+    final profile = UserProfile.fromMap(
+      row,
+      privacyConsentTracked: consentTracked,
+    );
+    _signedInName = profile.displayName;
+    return profile;
   }
+
+  String? _signedInName;
+
+  @override
+  String? get signedInName =>
+      _client.auth.currentSession == null ? null : _signedInName;
 
   @override
   Future<UserProfile> acceptPrivacyNotice() async {
@@ -422,6 +437,7 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<void> signOut() async {
+    _signedInName = null;
     try {
       await _prefs.endSession();
     } catch (_) {}

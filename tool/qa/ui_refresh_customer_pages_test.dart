@@ -270,6 +270,16 @@ Widget _underNav(Widget page, int selected) => Builder(
 );
 
 /// Scroll the visible tab so its content passes beneath the floating bar.
+/// Holds a press on [target] and captures it, to check the shape of the press
+/// highlight. The press is cancelled, not released, so nothing is activated.
+Future<void> _snapPressed(WidgetTester t, Finder target, String name) async {
+  final gesture = await t.startGesture(t.getCenter(target));
+  await t.pump(const Duration(milliseconds: 400));
+  await _snap(t, name);
+  await gesture.cancel();
+  await t.pumpAndSettle();
+}
+
 Future<void> _snapScrolled(WidgetTester t, String name) async {
   await _snap(t, name);
   await t.dragFrom(Offset(_phoneWidth / 2, 420), const Offset(0, -330));
@@ -421,6 +431,16 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.textContaining('pending points'));
       await _snap(t, '${mode.name}-bin-rewards-pending');
+      await _snapPressed(
+        t,
+        find.textContaining('pending points'),
+        '${mode.name}-press-pending-header',
+      );
+      await _snapPressed(
+        t,
+        find.textContaining('79 points'),
+        '${mode.name}-press-pending-row',
+      );
       await t.tap(find.text('Me').last);
       await _snapScrolled(t, '${mode.name}-bin-profile');
 
@@ -486,6 +506,11 @@ void main() {
       );
       await t.ensureVisible(find.text('Log out'));
       await t.pumpAndSettle();
+      await _snapPressed(
+        t,
+        find.text('Log out'),
+        '${mode.name}-press-logout-row',
+      );
       await t.tap(find.text('Log out'));
       await _snap(t, '${mode.name}-dialog-confirm');
       await t.tap(find.text('Cancel'));

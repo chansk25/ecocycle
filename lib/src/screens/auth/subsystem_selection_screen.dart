@@ -70,9 +70,8 @@ class SubsystemSelectionScreen extends StatelessWidget {
         subtitle: 'Smart Bin Collection & Rewards',
         details: 'Find bins  ·  Scan QR  ·  Earn rewards',
         icon: AppIcons.qrScan,
-        // Blue marks the Smart Bin service apart from Home Collection.
-        color: AppColors.blue,
-        softColor: context.colors.blueSoft,
+        color: AppColors.green,
+        softColor: context.colors.greenSoft,
         onTap: () => _open(context, Subsystem.smartBin),
       ),
       const SizedBox(height: 20),

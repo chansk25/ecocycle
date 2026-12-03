@@ -381,12 +381,12 @@ class AuthNotice extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: error ? context.colors.redSoft : context.colors.blueSoft,
+        color: error ? context.colors.redSoft : context.colors.greenSoft,
         borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(
           color: error
               ? context.colors.red.withValues(alpha: .3)
-              : context.colors.blue.withValues(alpha: .3),
+              : context.colors.green.withValues(alpha: .3),
         ),
       ),
       child: Row(
@@ -395,7 +395,7 @@ class AuthNotice extends StatelessWidget {
           Icon(
             error ? AppIcons.error : AppIcons.info,
             size: 19,
-            color: error ? context.colors.red : context.colors.blue,
+            color: error ? context.colors.red : context.colors.green,
           ),
           const SizedBox(width: 10),
           Expanded(

@@ -1079,7 +1079,9 @@ class _DisposePageState extends State<DisposePage>
               (recovery) => !recovery.stage.needsTimeoutRecovery,
             )) ...[
               SurfaceCard(
+                padding: EdgeInsets.zero,
                 child: PlainExpansion(
+                  card: true,
                   child: ExpansionTile(
                     key: ValueKey((
                       controller.store.userId,

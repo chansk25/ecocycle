@@ -153,6 +153,7 @@ class _InspectionGalleryState extends State<InspectionGallery> {
           ),
           const SizedBox(height: 10),
           InkWell(
+            borderRadius: BorderRadius.circular(12),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => InspectionGallery(
@@ -200,6 +201,7 @@ class _InspectionGalleryState extends State<InspectionGallery> {
                       selected: n == index,
                       label: 'Photo ${n + 1}',
                       child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
                         onTap: () => select(n),
                         child: Container(
                           width: 54,
