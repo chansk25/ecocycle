@@ -462,17 +462,16 @@ void main() {
         'stage': 'item_uncertain',
         'detected_item': 'empty_tray',
       });
+      final addItem = find.widgetWithText(FilledButton, 'Open door & add item');
+      final noItem = find.text('No item detected');
+      final addItemGuidance = find.textContaining(
+        'Add one supported item if the tray is empty',
+      );
       await report(empty.stage, captureId: 'empty', trayEmpty: empty.trayEmpty);
-      expect(find.text('No item detected'), findsOneWidget);
+      expect(noItem, findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(
-        find.text('Open the door and place a supported item on the tray.'),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(FilledButton, 'Open door & add item'),
-        findsOneWidget,
-      );
+      expect(addItemGuidance, findsOneWidget);
+      expect(addItem, findsOneWidget);
       expect(find.text('Retake photo'), findsNothing);
       expect(find.text('Deposit item'), findsNothing);
       final unverified = DisposalStationState.fromMap({
@@ -497,18 +496,12 @@ void main() {
       expect(find.text('Retake photo'), findsNothing);
       expect(find.text('Deposit item'), findsNothing);
       await report(StationStage.itemUncertain, captureId: 'one');
-      expect(find.text('No item recognized'), findsOneWidget);
-      expect(
-        find.textContaining('Add a supported item if the tray is empty'),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(FilledButton, 'Open door to check tray'),
-        findsOneWidget,
-      );
+      expect(noItem, findsOneWidget);
+      expect(addItemGuidance, findsOneWidget);
+      expect(addItem, findsOneWidget);
       expect(find.text('Deposit item'), findsNothing);
       expect(find.text('Retake photo'), findsNothing);
-      await tester.tap(find.text('Open door to check tray'));
+      await tester.tap(addItem);
       await tester.pump();
       expect(store.stationActions.last.kind, 'open_intake');
       await report(StationStage.intakeOpen);
@@ -672,7 +665,7 @@ void main() {
       );
       final unrecognized = find.descendant(
         of: notice,
-        matching: find.text('If the tray is empty or your item wasn’t recognized'),
+        matching: find.text('If your item wasn’t recognized'),
       );
       expect(recognized.hitTestable(), findsOneWidget);
       expect(unrecognized.hitTestable(), findsOneWidget);
@@ -828,6 +821,61 @@ void main() {
     expect(tester.widget<FilledButton>(endAfterTimeout).onPressed, isNotNull);
     expect(end, findsNothing);
     expect(find.text('Close door & scan'), findsNothing);
+    expect(store.stationActions, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('confirmed empty timeout ends with the door closed', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final verifiedAt = DateTime.now().subtract(const Duration(minutes: 4));
+    Map<String, dynamic> usedSession(DateTime time) => {
+      ...sessionRow(time, status: 'used', category: null),
+      'evidence_deadline': time.add(const Duration(minutes: 6)).toIso8601String(),
+    };
+    store.session = DisposalQrSession.fromMap(usedSession(verifiedAt));
+    store.station = const DisposalStationState(
+      StationStage.itemUncertain,
+      intakeEnabled: true,
+      captureId: 'empty',
+      trayEmpty: true,
+    );
+    await open(tester);
+    expect(find.text('Open door & add item'), findsOneWidget);
+
+    final timedOut = usedSession(
+      verifiedAt.subtract(const Duration(seconds: 70)),
+    );
+    store.session = DisposalQrSession.fromMap(timedOut);
+    store.events.add(null);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Ending this disposal…'), findsOneWidget);
+    expect(find.byKey(const Key('app-notice')), findsNothing);
+    expect(find.text('Open door to retrieve item'), findsNothing);
+    expect(find.text('Open door & add item'), findsNothing);
+
+    store.station = const DisposalStationState(StationStage.expired);
+    store.session = DisposalQrSession.fromMap({
+      ...timedOut,
+      'closed_at': store.time.toIso8601String(),
+      'failure_reason': 'no_disposal_event',
+    });
+    store.records = [
+      SmartBinDisposal.fromMap({
+        ...disposalRow(store.time),
+        'disposal_status': 'rejected',
+        'qr_code_session': {'failure_reason': 'no_disposal_event'},
+      }),
+    ];
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Open door to retrieve item'), findsNothing);
+    await dismissResult(tester, 'Disposal unsuccessful');
+    expect(find.text('Session timed out'), findsOneWidget);
     expect(store.stationActions, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });

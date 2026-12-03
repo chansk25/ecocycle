@@ -62,7 +62,7 @@ class _DisposePageState extends State<DisposePage>
   bool _resultPromptOpen = false;
   (String, String)? _resultVisit, _announcedResult;
   String? _timedVisit, _warnedVisit, _notifiedVisit;
-  String? _scanningSessionId;
+  String? _scanningSessionId, _emptyTraySessionId;
   VoidCallback? _closeEnlargedQr;
 
   @override
@@ -146,7 +146,9 @@ class _DisposePageState extends State<DisposePage>
     final expired =
         seconds == 0 || session.failureReason == 'no_disposal_event';
     if (expired
-        ? _notifiedVisit == id || _scanningSessionId == id
+        ? _notifiedVisit == id ||
+              _scanningSessionId == id ||
+              _emptyTraySessionId == id
         : seconds == null || seconds > 30 || _warnedVisit == id) {
       return;
     }
@@ -162,7 +164,8 @@ class _DisposePageState extends State<DisposePage>
         }
         final currentSeconds = controller.depositCountdown.value;
         if (controller.completion != null ||
-            (expired && _scanningSessionId == id) ||
+            (expired &&
+                (_scanningSessionId == id || _emptyTraySessionId == id)) ||
             (!expired && (currentSeconds == null || currentSeconds == 0))) {
           return;
         }
@@ -547,7 +550,7 @@ class _DisposePageState extends State<DisposePage>
     if (controller == null) {
       return const AppPage(
         children: [
-          ScreenTitle(title: 'Disposal QR', subtitle: 'Smart Bin disposal'),
+          ScreenTitle(title: 'Smart Bin disposal', subtitle: ''),
           SizedBox(height: 18),
           Text('Smart Bin services are not configured in this build.'),
         ],
@@ -907,10 +910,16 @@ class _DisposePageState extends State<DisposePage>
                             ? null
                             : current?.disposalId,
                         onReceipt: () => controller.refresh(background: true),
-                        onStationState: (result) => controller.observeStation(
-                          session.qrSessionId,
-                          result,
-                        ),
+                        onStationState: (result) {
+                          if (result.trayEmpty &&
+                              result.captureId != null &&
+                              result.intakeEnabled) {
+                            _emptyTraySessionId = session.qrSessionId;
+                          } else if (_emptyTraySessionId == session.qrSessionId) {
+                            _emptyTraySessionId = null;
+                          }
+                          controller.observeStation(session.qrSessionId, result);
+                        },
                         onScanProgressChanged: (scanning) =>
                             _onScanProgressChanged(session.qrSessionId, scanning),
                         onViewRewards: widget.onViewRewards,
@@ -1209,7 +1218,7 @@ class _DisposalTimeoutGuidance extends StatelessWidget {
       ),
       SizedBox(height: 10),
       _DisposalTimeoutOption(
-        title: 'If the tray is empty or your item wasn’t recognized',
+        title: 'If your item wasn’t recognized',
         icon: Icons.door_front_door_outlined,
         guidance: TextSpan(
           children: [

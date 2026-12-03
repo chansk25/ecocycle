@@ -26,11 +26,17 @@ class RedeemRewardsPage extends StatefulWidget {
 }
 
 class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
+  static const _vouchersPerPage = 5;
+
   RewardAccount? account;
   List<RewardOffer> offers = [];
   List<RewardVoucher> owned = [];
   String? selected, error, owner;
   bool loading = false, busy = false, moreOffers = false, moreVouchers = false;
+  _VoucherFilter _voucherFilter = _VoucherFilter.all;
+  _VoucherExpirySort _voucherSort = _VoucherExpirySort.soonest;
+  int _voucherPage = 0;
+  final _voucherSection = GlobalKey();
   int epoch = 0;
   late final StreamSubscription<String?> auth;
   @override
@@ -48,6 +54,11 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
         selected = null;
         loading = false;
         busy = false;
+        moreOffers = false;
+        moreVouchers = false;
+        _voucherFilter = _VoucherFilter.all;
+        _voucherSort = _VoucherExpirySort.soonest;
+        _voucherPage = 0;
       });
       load();
     });
@@ -79,10 +90,10 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
       error = null;
     });
     try {
-      final wallet = await widget.rewards.wallet().timeout(
-        const Duration(seconds: 15),
-      );
-      final catalogue = nextVouchers
+      final wallet = nextVouchers
+          ? null
+          : await widget.rewards.wallet().timeout(const Duration(seconds: 15));
+      final catalogue = nextVouchers || widget.ownedOnly
           ? null
           : await widget.vouchers!.offers(
               after: nextOffers ? offers.last.offerId : null,
@@ -94,7 +105,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
             );
       if (!mounted || request != epoch) return;
       setState(() {
-        account = wallet;
+        if (wallet != null) account = wallet;
         if (catalogue != null) {
           offers = nextOffers ? [...offers, ...catalogue.rows] : catalogue.rows;
           moreOffers = catalogue.hasMore;
@@ -102,6 +113,7 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
         if (vouchers != null) {
           owned = nextVouchers ? [...owned, ...vouchers.rows] : vouchers.rows;
           moreVouchers = vouchers.hasMore;
+          if (!nextVouchers) _voucherPage = 0;
         }
         if (!offers.any((o) => o.offerId == selected)) selected = null;
       });
@@ -111,6 +123,193 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
       }
     }
     if (mounted && request == epoch) setState(() => loading = false);
+  }
+
+  Iterable<RewardVoucher> get _filteredVouchers =>
+      owned.where(_voucherFilter.matches);
+
+  void _showVoucherPage(int page) {
+    setState(() => _voucherPage = page);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _voucherPage != page) return;
+      if (_voucherSection.currentContext case final section?) {
+        Scrollable.ensureVisible(section, alignment: .04);
+      }
+    });
+  }
+
+  Future<void> _loadMoreVouchers() async {
+    final filter = _voucherFilter;
+    final page = _voucherPage;
+    final loaded = owned.length;
+    final request = epoch + 1;
+    await load(nextVouchers: true);
+    if (!mounted ||
+        epoch != request ||
+        _voucherFilter != filter ||
+        _voucherPage != page) {
+      return;
+    }
+    if (owned.length > loaded) _showVoucherPage(0);
+  }
+
+  List<Widget> _myVouchers(BuildContext context) {
+    final colors = context.colors;
+    final available = owned.where((voucher) => voucher.usable).length;
+    final matches = _filteredVouchers.toList()..sort(_voucherSort.compare);
+    final start = _voucherPage * _vouchersPerPage;
+    final visible = matches.skip(start).take(_vouchersPerPage).toList();
+    final canShowNext = matches.length > start + visible.length;
+    return [
+      Column(
+        key: _voucherSection,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!widget.ownedOnly)
+            Text(
+              'My vouchers',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          if (owned.isNotEmpty) ...[
+            if (!widget.ownedOnly) const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _VoucherCount(
+                    count: available,
+                    label: 'Available',
+                    icon: Icons.confirmation_number_outlined,
+                    highlighted: true,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _VoucherCount(
+                    count: owned.length,
+                    label: moreVouchers ? 'Loaded' : 'Total vouchers',
+                    icon: Icons.layers_outlined,
+                  ),
+                ),
+              ],
+            ),
+            if (moreVouchers)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Counts and sorting cover the vouchers loaded so far.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            if (available > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Use available vouchers at Marketplace checkout.',
+                style: TextStyle(color: colors.muted),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final filter in _VoucherFilter.values)
+                  ChoiceChip(
+                    label: Text(filter.label),
+                    selected: _voucherFilter == filter,
+                    onSelected: (selected) {
+                      if (selected) {
+                        setState(() {
+                          _voucherFilter = filter;
+                          _voucherPage = 0;
+                        });
+                      }
+                    },
+                  ),
+              ],
+            ),
+            if (owned.length > 1 || moreVouchers) ...[
+              const SizedBox(height: 8),
+              ecoSelectField<_VoucherExpirySort>(
+                context,
+                key: ValueKey(_voucherSort),
+                initialValue: _voucherSort,
+                decoration: const InputDecoration(labelText: 'Sort by expiry'),
+                items: [
+                  for (final sort in _VoucherExpirySort.values)
+                    DropdownMenuItem(value: sort, child: Text(sort.label)),
+                ],
+                onChanged: (sort) {
+                  if (sort == null || sort == _voucherSort) return;
+                  setState(() {
+                    _voucherSort = sort;
+                    _voucherPage = 0;
+                  });
+                },
+              ),
+            ],
+          ],
+        ],
+      ),
+      if (visible.isEmpty && !loading)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Text(
+            moreVouchers
+                ? 'No matches in the vouchers loaded so far.'
+                : owned.isEmpty
+                ? 'Your redeemed vouchers will appear here.'
+                : _voucherFilter.emptyMessage,
+          ),
+        ),
+      for (final voucher in visible)
+        Padding(
+          key: ValueKey(voucher.redemptionId),
+          padding: const EdgeInsets.only(top: 10),
+          child: OwnedVoucherCard(voucher: voucher),
+        ),
+      if (_voucherPage > 0 || canShowNext || moreVouchers) ...[
+        if (visible.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              'Showing ${start + 1}–${start + visible.length} of ${matches.length}${moreVouchers ? ' loaded' : ''}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (_voucherPage > 0)
+              OutlinedButton(
+                style: ecoActionOutline(context),
+                onPressed: loading || busy
+                    ? null
+                    : () => _showVoucherPage(_voucherPage - 1),
+                child: const Text('Previous'),
+              ),
+            if (canShowNext)
+              OutlinedButton(
+                style: ecoActionOutline(context),
+                onPressed: loading || busy
+                    ? null
+                    : () => _showVoucherPage(_voucherPage + 1),
+                child: const Text('Next'),
+              ),
+            if (moreVouchers)
+              OutlinedButton(
+                style: ecoActionOutline(context),
+                onPressed: loading || busy ? null : _loadMoreVouchers,
+                child: const Text('Load more vouchers'),
+              ),
+          ],
+        ),
+      ],
+    ];
   }
 
   Future<void> redeem(RewardOffer offer) async {
@@ -309,33 +508,99 @@ class _RedeemRewardsPageState extends State<RedeemRewardsPage> {
               ),
             const SizedBox(height: 20),
           ],
-          if (!widget.ownedOnly)
-            const Text(
-              'My vouchers',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-          if (owned.isEmpty && !loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Text('Your redeemed vouchers will appear here.'),
-            ),
-          for (final voucher in owned)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: OwnedVoucherCard(voucher: voucher),
-            ),
-          if (moreVouchers)
-            OutlinedButton(
-              style: ecoActionOutline(context),
-              onPressed: loading || busy
-                  ? null
-                  : () => load(nextVouchers: true),
-              child: const Text('More vouchers'),
-            ),
+          ..._myVouchers(context),
         ],
       ],
     );
   }
+}
+
+class _VoucherCount extends StatelessWidget {
+  const _VoucherCount({
+    required this.count,
+    required this.label,
+    required this.icon,
+    this.highlighted = false,
+  });
+
+  final int count;
+  final String label;
+  final IconData icon;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = highlighted ? colors.greenDeep : colors.ink;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: highlighted ? colors.greenSoft : colors.field,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: colors.lineSoft),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Icon(icon, color: color, size: 17),
+                Text(
+                  '$count',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _VoucherExpirySort {
+  soonest('Expires sooner'),
+  latest('Expires later');
+
+  const _VoucherExpirySort(this.label);
+  final String label;
+
+  int compare(RewardVoucher a, RewardVoucher b) {
+    final expiryOrder = a.expiresAt.compareTo(b.expiresAt);
+    if (expiryOrder == 0) return a.redemptionId.compareTo(b.redemptionId);
+    return this == soonest ? expiryOrder : -expiryOrder;
+  }
+}
+
+enum _VoucherFilter {
+  all('All', 'Your redeemed vouchers will appear here.'),
+  available('Available', 'You have no available vouchers.'),
+  used('Used', 'You have no used vouchers yet.'),
+  expired('Expired', 'You have no expired vouchers.');
+
+  const _VoucherFilter(this.label, this.emptyMessage);
+  final String label, emptyMessage;
+
+  bool matches(RewardVoucher voucher) => switch (this) {
+    all => true,
+    available => voucher.usable,
+    used => ownedVoucherStatus(voucher) == 'used',
+    expired => ownedVoucherStatus(voucher) == 'expired',
+  };
 }
 
 class _VoucherOption extends StatelessWidget {

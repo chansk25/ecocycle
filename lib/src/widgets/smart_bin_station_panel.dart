@@ -138,6 +138,8 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     if (_captureId != result.captureId) _photo = null;
     _captureId = result.captureId;
     _detected = result.detectedItem;
+    final emptyAttemptExpired =
+        _trayEmpty && result.stage == StationStage.expired;
     _trayEmpty = result.trayEmpty && result.captureId != null;
     _itemVisible = result.itemVisible && result.captureId != null;
     _blockReason = result.trayBlockReason;
@@ -177,7 +179,7 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
       result.stage == StationStage.captureRequested ||
           result.stage == StationStage.capturing,
     );
-    if ((firstReceipt || endedNow || recoveryStarted) &&
+    if ((firstReceipt || endedNow || recoveryStarted || emptyAttemptExpired) &&
         widget.recordId == null) {
       widget.onReceipt?.call();
     }
@@ -417,6 +419,11 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         _error ?? 'Your deposit is recorded in Disposal history.',
       );
     }
+    final endingEmptyAttempt =
+        stage == StationStage.itemUncertain &&
+        _trayEmpty &&
+        _intakeEnabled &&
+        !widget.allowCapture;
     final stageText = switch (stage) {
       null when widget.recordId != null => 'Checking your disposal record…',
       null => 'Checking bin status…',
@@ -443,12 +450,11 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
             : 'The bin camera is getting ready to take a photo.',
       StationStage.capturing =>
         'Please wait while the bin identifies your item.',
-      StationStage.itemUncertain when _trayEmpty =>
-        !widget.allowCapture
-            ? 'Open the deposit door to end this disposal.'
-            : _intakeEnabled
-            ? 'Open the door and place a supported item on the tray.'
-            : 'Place one supported item on the tray, then tap Retake photo.',
+      StationStage.itemUncertain when endingEmptyAttempt =>
+        'The tray is empty. Please wait while the disposal ends.',
+      StationStage.itemUncertain
+          when _intakeEnabled && !widget.allowCapture && !_itemVisible =>
+        'The scan couldn’t confirm the tray was empty. Open the door to check and remove anything left inside.',
       StationStage.itemUncertain when _itemVisible && widget.allowCapture =>
         _intakeEnabled
             ? 'Open the door to reposition your item or remove it if it isn’t supported.'
@@ -470,7 +476,7 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
       StationStage.itemUncertain =>
         widget.declaredCategory == null
             ? (_intakeEnabled
-                  ? 'Open the door. Add a supported item if the tray is empty, or reposition the item inside. Close the door and scan again.'
+                  ? 'Open the door. Add one supported item if the tray is empty, or reposition the item inside. Close the door and scan again.'
                   : 'Check the tray, then add or reposition one supported item and tap Retake photo.')
             : _intakeEnabled
             ? 'Open the door and check the tray. If it’s empty, place the item you selected on it. If there’s a different item, replace it with the one you selected. If the correct item is already there, centre it. Then close the door and scan again.'
@@ -550,6 +556,8 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
               'Closing the deposit door…',
             StationStage.captureRequested => 'Getting ready to scan…',
             StationStage.capturing => 'Scanning your item…',
+            StationStage.itemUncertain when endingEmptyAttempt =>
+              'Ending this disposal…',
             StationStage.trayRequested => 'Starting your deposit…',
             StationStage.trayOpening => 'Depositing your item…',
             _ => null,
@@ -558,10 +566,11 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
         switch (stage) {
           StationStage.itemMatched => 'Item recognized',
           StationStage.itemMismatch => 'Item doesn’t match your selection',
-          StationStage.itemUncertain when _trayEmpty => 'No item detected',
           StationStage.itemUncertain when _itemVisible =>
             'Unsupported item detected',
-          StationStage.itemUncertain => 'No item recognized',
+          StationStage.itemUncertain when _intakeEnabled && !widget.allowCapture =>
+            'Check the tray',
+          StationStage.itemUncertain => 'No item detected',
           StationStage.captureFailed => 'Scan couldn’t finish',
           _ => null,
         };
@@ -576,10 +585,8 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
     final openDoorLabel = switch (stage) {
       StationStage.intakeOpenFailed => 'Retry opening door',
       StationStage.itemMatched => 'Open door & remove item',
-      StationStage.itemUncertain when _trayEmpty =>
-        widget.allowCapture ? 'Open door & add item' : 'Open deposit door',
       _ when !widget.allowCapture => 'Open door to retrieve item',
-      StationStage.itemUncertain when !_itemVisible => 'Open door to check tray',
+      StationStage.itemUncertain when !_itemVisible => 'Open door & add item',
       _ => 'Open door to adjust or remove item',
     };
     final VoidCallback? openDoor =
@@ -596,6 +603,7 @@ class _SmartBinStationPanelState extends State<SmartBinStationPanel> {
             (stage == StationStage.itemUncertain && !_intakeEnabled));
     final showOpenDoor =
         _intakeEnabled &&
+        !endingEmptyAttempt &&
         {
           StationStage.itemMismatch,
           StationStage.itemUncertain,
