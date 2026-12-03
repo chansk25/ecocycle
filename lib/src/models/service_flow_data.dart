@@ -204,6 +204,8 @@ class BuybackPayout {
     this.payoutRef,
     this.paidAt,
     this.receivedAt,
+    this.autoReceivedAt,
+    this.issueOpen = false,
   });
 
   final PayoutMethod method;
@@ -214,7 +216,9 @@ class BuybackPayout {
   final String? bankName;
   final String? payoutRef;
   final DateTime? paidAt;
-  final DateTime? receivedAt;
+  final DateTime? receivedAt, autoReceivedAt;
+  final bool issueOpen;
+  bool get acknowledged => receivedAt != null || autoReceivedAt != null;
 
   bool get paid => status == 'paid';
 
@@ -239,6 +243,8 @@ class BuybackPayout {
       payoutRef: row['payout_ref'] as String?,
       paidAt: _date(row['paid_at']),
       receivedAt: _date(row['received_at']),
+      autoReceivedAt: _date(row['auto_received_at']),
+      issueOpen: row['issue_status'] == 'open',
     );
   }
 }

@@ -19,6 +19,7 @@ import '../../widgets/battery_health_field.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/moments.dart';
 import '../../widgets/motion.dart';
 
 class AppraisalPage extends StatefulWidget {
@@ -261,7 +262,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
   Future<void> _openBrandPicker() async {
     if (_brands.isEmpty) return;
     String query = '';
-    final selected = await showModalBottomSheet<String>(
+    final selected = await showEcoSheet<String>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -443,7 +444,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       }
       return;
     }
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showEcoSheet<ImageSource>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -1158,24 +1159,26 @@ class _AppraisalPageState extends State<AppraisalPage> {
         ],
       ),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: 14),
     Text(
       '${_answers.length + (_issuesAnswered ? 1 : 0)} of 8 answered',
-      style: TextStyle(
-        color: context.colors.muted,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
+      style: AppType.label(context, size: 13),
+    ),
+    const SizedBox(height: 7),
+    // The bar glides to each new answer instead of jumping.
+    TweenAnimationBuilder<double>(
+      tween: Tween(end: (_answers.length + (_issuesAnswered ? 1 : 0)) / 8),
+      duration: AppMotion.of(context, AppMotion.medium),
+      curve: AppMotion.curve,
+      builder: (context, value, _) => LinearProgressIndicator(
+        value: value,
+        minHeight: 6,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        backgroundColor: context.colors.lineSoft,
+        color: AppColors.green,
       ),
     ),
-    const SizedBox(height: 6),
-    LinearProgressIndicator(
-      value: (_answers.length + (_issuesAnswered ? 1 : 0)) / 8,
-      minHeight: 5,
-      borderRadius: BorderRadius.circular(AppRadii.md),
-      backgroundColor: context.colors.line,
-      color: AppColors.green,
-    ),
-    const SizedBox(height: 12),
+    const SizedBox(height: 16),
     _question(
       number: '01',
       title: 'Is your device free of account and activation locks?',
@@ -1226,65 +1229,87 @@ class _AppraisalPageState extends State<AppraisalPage> {
     ),
     if (_device!.brand.toLowerCase() == 'apple' &&
         usesBatteryHealth(_device!.model)) ...[
-      Divider(height: 30, color: context.colors.line),
-      const _FieldLabel('07', 'What is the battery health?'),
-      const SizedBox(height: 12),
-      BatteryHealthField(
-        controller: _batteryHealth,
-        unavailable: _batteryUnavailable,
-        onUnavailableChanged: (value) => setState(() {
-          _batteryUnavailable = value;
-          _batteryHealth.clear();
-          _answers.remove('battery');
-        }),
-        onChanged: (band) => setState(() {
-          if (band == null) {
-            _answers.remove('battery');
-          } else {
-            _answers['battery'] = band;
-          }
-        }),
-        conditionPicker: _batteryChoices(showHeading: false),
+      _QuestionCard(
+        number: '07',
+        title: 'What is the battery health?',
+        answered: _answers.containsKey('battery'),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: BatteryHealthField(
+            controller: _batteryHealth,
+            unavailable: _batteryUnavailable,
+            onUnavailableChanged: (value) => setState(() {
+              _batteryUnavailable = value;
+              _batteryHealth.clear();
+              _answers.remove('battery');
+            }),
+            onChanged: (band) => setState(() {
+              if (band == null) {
+                _answers.remove('battery');
+              } else {
+                _answers['battery'] = band;
+              }
+            }),
+            conditionPicker: _batteryChoices(showHeading: false),
+          ),
+        ),
       ),
     ] else
       _batteryChoices(),
-    Divider(height: 30, color: context.colors.line),
-    const _FieldLabel('08', 'Does the device have any of these issues?'),
-    const SizedBox(height: 10),
-    Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final issue in const [
-          ('Swollen battery', 'swollen_battery'),
-          ('Liquid damage', 'liquid_damage'),
-          ('Does not power on', 'no_power'),
-          ('Missing / non-genuine parts', 'non_genuine_parts'),
-          ('Rooted / jailbroken', 'rooted'),
-        ])
-          FilterChip(
-            label: Text(issue.$1),
-            selected: _issues.contains(issue.$2),
-            onSelected: (selected) => setState(() {
-              _issuesAnswered = true;
-              if (selected) {
-                _issues.add(issue.$2);
-              } else {
-                _issues.remove(issue.$2);
-              }
-            }),
-          ),
-        ChoiceChip(
-          label: const Text('None of these'),
-          selected: _issuesAnswered && _issues.isEmpty,
-          onSelected: (_) => setState(() {
-            _issuesAnswered = true;
-            _issues.clear();
-          }),
+    _QuestionCard(
+      number: '08',
+      title: 'Does the device have any of these issues?',
+      answered: _issuesAnswered,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final issue in const [
+              ('Swollen battery', 'swollen_battery'),
+              ('Liquid damage', 'liquid_damage'),
+              ('Does not power on', 'no_power'),
+              ('Missing / non-genuine parts', 'non_genuine_parts'),
+              ('Rooted / jailbroken', 'rooted'),
+            ])
+              FilterChip(
+                label: Text(issue.$1),
+                selected: _issues.contains(issue.$2),
+                selectedColor: context.accent,
+                checkmarkColor: Theme.of(context).colorScheme.onPrimary,
+                labelStyle: _answerStyle(_issues.contains(issue.$2)),
+                shape: _answerShape,
+                side: _answerSide(_issues.contains(issue.$2)),
+                padding: _answerPadding,
+                onSelected: (selected) => setState(() {
+                  _issuesAnswered = true;
+                  if (selected) {
+                    _issues.add(issue.$2);
+                  } else {
+                    _issues.remove(issue.$2);
+                  }
+                }),
+              ),
+            ChoiceChip(
+              label: const Text('None of these'),
+              selected: _issuesAnswered && _issues.isEmpty,
+              selectedColor: context.accent,
+              checkmarkColor: Theme.of(context).colorScheme.onPrimary,
+              labelStyle: _answerStyle(_issuesAnswered && _issues.isEmpty),
+              shape: _answerShape,
+              side: _answerSide(_issuesAnswered && _issues.isEmpty),
+              padding: _answerPadding,
+              onSelected: (_) => setState(() {
+                _issuesAnswered = true;
+                _issues.clear();
+              }),
+            ),
+          ],
         ),
-      ],
+      ),
     ),
-    const SizedBox(height: 28),
+    const SizedBox(height: 16),
     const _SectionHeader(
       title: 'Screen photo check',
       subtitle:
@@ -1471,33 +1496,91 @@ class _AppraisalPageState extends State<AppraisalPage> {
     required String title,
     required String keyName,
     required List<(String, String)> options,
-  }) => Column(
-    key: Key('question-$keyName'),
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (showHeading) ...[
-        Divider(height: 30, color: context.colors.line),
-        _FieldLabel(number, title),
+  }) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (keyName == 'screen') const ScreenConditionGuide(),
+        if (keyName == 'body') const BodyConditionGuide(),
+        const SizedBox(height: 12),
+        _answerOptions(keyName, options),
       ],
-      if (keyName == 'screen') const ScreenConditionGuide(),
-      if (keyName == 'body') const BodyConditionGuide(),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: options
-            .map(
-              (option) => ChoiceChip(
-                label: Text(option.$1),
-                selected: _answers[keyName] == option.$2,
-                onSelected: (_) =>
-                    setState(() => _answers[keyName] = option.$2),
-              ),
-            )
-            .toList(),
-      ),
-    ],
+    );
+    // Without a heading the choices sit inside another question's card.
+    if (!showHeading) {
+      return KeyedSubtree(key: Key('question-$keyName'), child: body);
+    }
+    return _QuestionCard(
+      key: Key('question-$keyName'),
+      number: number,
+      title: title,
+      answered: _answers.containsKey(keyName),
+      child: body,
+    );
+  }
+
+  static const _answerPadding = EdgeInsets.symmetric(
+    horizontal: 8,
+    vertical: 9,
   );
+  static final _answerShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppRadii.md),
+  );
+
+  TextStyle _answerStyle(bool selected) => TextStyle(
+    fontSize: 14,
+    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+    color: selected
+        ? Theme.of(context).colorScheme.onPrimary
+        : context.colors.ink,
+  );
+
+  BorderSide _answerSide(bool selected) => BorderSide(
+    color: selected ? Colors.transparent : context.colors.lineSoft,
+  );
+
+  /// The answers to one question. A two-way choice becomes two equal
+  /// buttons across the card; longer lists wrap.
+  Widget _answerOptions(String keyName, List<(String, String)> options) {
+    final pair =
+        options.length == 2 && MediaQuery.textScalerOf(context).scale(14) <= 21;
+    Widget chip((String, String) option) {
+      final selected = _answers[keyName] == option.$2;
+      return ChoiceChip(
+        label: pair
+            ? SizedBox(
+                width: double.infinity,
+                child: Text(option.$1, textAlign: TextAlign.center),
+              )
+            : Text(option.$1),
+        selected: selected,
+        // Two wide buttons need no tick; the filled colour says it.
+        showCheckmark: !pair,
+        selectedColor: context.accent,
+        checkmarkColor: Theme.of(context).colorScheme.onPrimary,
+        labelStyle: _answerStyle(selected),
+        shape: _answerShape,
+        side: _answerSide(selected),
+        padding: _answerPadding,
+        onSelected: (_) => setState(() => _answers[keyName] = option.$2),
+      );
+    }
+
+    if (pair) {
+      return Row(
+        children: [
+          Expanded(child: chip(options[0])),
+          const SizedBox(width: 10),
+          Expanded(child: chip(options[1])),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [for (final option in options) chip(option)],
+    );
+  }
 
   List<Widget> _quoteStep() => [
     if (_pendingSubmission != null)
@@ -1763,10 +1846,10 @@ class _SectionHeader extends StatelessWidget {
     children: [
       Text(
         title,
-        style: TextStyle(
+        style: AppType.heading(
+          size: 21,
+          weight: FontWeight.w800,
           color: context.colors.ink,
-          fontSize: 21,
-          fontWeight: FontWeight.w900,
         ),
       ),
       if (subtitle != null) ...[
@@ -1789,28 +1872,131 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SizedBox(
-        width: 28,
+      // The same numbered tile as the question cards on the next step.
+      Container(
+        width: 30,
+        height: 30,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: context.accentSoft,
+          borderRadius: BorderRadius.circular(10),
+        ),
         child: Text(
           number,
+          textScaler: TextScaler.noScaling,
           style: TextStyle(
-            color: context.colors.green,
-            fontWeight: FontWeight.w900,
+            color: context.accentDeep,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
           ),
         ),
       ),
+      const SizedBox(width: 12),
       Expanded(
-        child: Text(
-          title,
-          style: TextStyle(
-            color: context.colors.ink,
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            title,
+            style: TextStyle(
+              color: context.colors.ink,
+              fontSize: 15.5,
+              height: 1.35,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),
     ],
   );
+}
+
+/// One question on its own pane. The number turns into a tick once the
+/// question has an answer, so progress is visible at a glance while scrolling.
+class _QuestionCard extends StatelessWidget {
+  const _QuestionCard({
+    super.key,
+    required this.number,
+    required this.title,
+    required this.answered,
+    required this.child,
+  });
+  final String number;
+  final String title;
+  final bool answered;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final time = AppMotion.of(context, AppMotion.medium);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SurfaceCard(
+        padding: const EdgeInsets.fromLTRB(15, 15, 15, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AnimatedContainer(
+                  duration: time,
+                  curve: AppMotion.curve,
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: answered ? colors.green : context.accentSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: time,
+                    transitionBuilder: (child, animation) => ScaleTransition(
+                      scale: animation,
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: answered
+                        ? Icon(
+                            AppIcons.check,
+                            key: const ValueKey('done'),
+                            size: 17,
+                            color: Theme.of(context).colorScheme.onPrimary,
+                          )
+                        : Text(
+                            number,
+                            key: const ValueKey('number'),
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              color: context.accentDeep,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: colors.ink,
+                        fontSize: 15.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _InlineNotice extends StatelessWidget {
@@ -1869,13 +2055,28 @@ class _EstimateResult extends StatelessWidget {
             ),
           )
         else
-          Text(
-            'RM ${(record.finalPrice ?? record.estimatedPrice)!.toStringAsFixed(0)}',
-            style: TextStyle(
-              color: context.colors.green,
-              fontSize: 34,
-              fontWeight: FontWeight.w900,
-            ),
+          Row(
+            children: [
+              Expanded(
+                // The figure counts up once when the estimate arrives.
+                child: CountUpText(
+                  value: (record.finalPrice ?? record.estimatedPrice)!,
+                  format: (value) => 'RM ${value.toStringAsFixed(0)}',
+                  style: AppType.heading(
+                    size: 36,
+                    weight: FontWeight.w800,
+                    color: context.colors.green,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+              if (record.finalPrice == null && record.factor != null)
+                FillRing(
+                  fraction: record.factor!,
+                  label: '${record.grade}',
+                  semanticLabel: 'Grade ${record.grade}',
+                ),
+            ],
           ),
         const SizedBox(height: 8),
         Text(

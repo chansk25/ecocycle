@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_widgets.dart' show EcoLabel, FitHeadline;
 import '../../widgets/eco_brand_mark.dart';
+import '../../widgets/glass.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_icons.dart';
@@ -16,7 +18,12 @@ class AuthLayout extends StatelessWidget {
     this.step,
     this.focused = false,
     this.animateSubtitle = false,
+    this.card = true,
   });
+
+  /// Seat the children on one frosted pane. Pages whose children are already
+  /// cards of their own turn this off.
+  final bool card;
   final String title;
   final String subtitle;
   final List<Widget> children;
@@ -47,10 +54,10 @@ class AuthLayout extends StatelessWidget {
               children: [
                 Text(
                   'EcoCycle',
-                  style: TextStyle(
+                  style: AppType.heading(
+                    size: 22,
+                    weight: FontWeight.w800,
                     color: context.colors.ink,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
@@ -59,6 +66,7 @@ class AuthLayout extends StatelessWidget {
                     color: context.colors.muted,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ],
@@ -68,13 +76,14 @@ class AuthLayout extends StatelessWidget {
         ],
       ),
       SizedBox(height: focused ? 28 : 32),
-      Text(
+      FitHeadline(
         title,
-        style: TextStyle(
+        style: AppType.heading(
+          size: 32,
+          weight: FontWeight.w800,
           color: context.colors.ink,
-          fontSize: 28,
-          height: 1.2,
-          fontWeight: FontWeight.w800,
+          height: 1.14,
+          letterSpacing: -0.8,
         ),
       ),
       const SizedBox(height: 8),
@@ -112,62 +121,172 @@ class AuthLayout extends StatelessWidget {
         RecoverySteps(current: step!),
         const SizedBox(height: 28),
       ],
-      ...children,
+      if (card)
+        GlassCard(
+          radius: AppRadii.pane,
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        )
+      else
+        ...children,
     ];
 
     return Scaffold(
       backgroundColor: context.colors.bg,
-      body: SafeArea(
-        child: focused
-            ? LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
+      body: EcoBackdrop(
+        child: LayoutBuilder(
+          builder: (context, page) => page.maxWidth < 960
+              ? _form(context, content, reducedMotion)
+              : Row(
+                  children: [
+                    const Expanded(flex: 5, child: _AuthBrandPanel()),
+                    Expanded(
+                      flex: 6,
+                      child: _form(context, content, reducedMotion),
                     ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(begin: 0, end: 1),
-                            duration: reducedMotion
-                                ? Duration.zero
-                                : const Duration(milliseconds: 280),
-                            curve: Curves.easeOutCubic,
-                            builder: (context, progress, child) => Opacity(
-                              opacity: progress,
-                              child: Transform.translate(
-                                offset: Offset(0, 12 * (1 - progress)),
-                                child: child,
-                              ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, List<Widget> content, bool reducedMotion) {
+    return SafeArea(
+      child: focused
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: 1),
+                          duration: reducedMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, progress, child) => Opacity(
+                            opacity: progress,
+                            child: Transform.translate(
+                              offset: Offset(0, 12 * (1 - progress)),
+                              child: child,
                             ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: content,
-                            ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: content,
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              )
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    children: content,
-                  ),
+              ),
+            )
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  children: content,
                 ),
               ),
+            ),
+    );
+  }
+}
+
+/// Brand side of the wide (web) sign-in layout.
+class _AuthBrandPanel extends StatelessWidget {
+  const _AuthBrandPanel();
+
+  Widget _orb(double size, double opacity) => IgnorePointer(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: opacity),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final base = dark
+        ? Color.lerp(context.colors.panel, AppColors.green, .48)!
+        : AppColors.green;
+    final lit = Color.lerp(base, Colors.white, dark ? .06 : .10)!;
+    final deep = Color.lerp(base, AppColors.ink, dark ? .55 : .42)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [lit, base, deep],
+          stops: const [0, .4, 1],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: ClipRect(
+        child: Stack(
+          children: [
+            Positioned(right: -160, top: -180, child: _orb(560, .20)),
+            Positioned(left: -200, bottom: -260, child: _orb(640, .12)),
+            Padding(
+              padding: const EdgeInsets.all(56),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const EcoBrandMark(size: 52),
+                  const Spacer(),
+                  Text(
+                    'Give every device\na second life.',
+                    style: AppType.heading(
+                      size: 46,
+                      weight: FontWeight.w800,
+                      color: Colors.white,
+                      height: 1.08,
+                      letterSpacing: -1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Text(
+                      'Home collection, certified refurbished devices and '
+                      'Smart Bin rewards on one platform.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .88),
+                        fontSize: 16,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -240,6 +359,28 @@ class _AuthFieldState extends State<AuthField> {
 
   @override
   Widget build(BuildContext context) {
+    // The label stays outside the field so an entered value can never be
+    // mistaken for it; assistive technology still hears it on the input.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 8),
+          child: ExcludeSemantics(child: EcoLabel(widget.label)),
+        ),
+        Semantics(label: widget.label, child: _field(context)),
+      ],
+    );
+  }
+
+  Widget _field(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    OutlineInputBorder edge(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          borderSide: BorderSide(color: color, width: width),
+        );
     return TextFormField(
       key: ValueKey(widget.editingRevision),
       controller: widget.controller,
@@ -259,9 +400,16 @@ class _AuthFieldState extends State<AuthField> {
       onFieldSubmitted: (_) => widget.onSubmitted?.call(),
       onChanged: widget.onChanged,
       decoration: InputDecoration(
-        labelText: widget.label,
         hintText: widget.hint,
-        fillColor: context.colors.panel,
+        // An inset well, the same material as the mode switch above it. The
+        // outline only appears with focus.
+        fillColor: dark
+            ? Colors.white.withValues(alpha: .07)
+            : context.colors.ink.withValues(alpha: .05),
+        border: edge(Colors.transparent),
+        enabledBorder: edge(Colors.transparent),
+        disabledBorder: edge(Colors.transparent),
+        focusedBorder: edge(context.accent, 1.8),
         errorMaxLines: 3,
         prefixIcon: Icon(widget.icon, size: 21),
         suffixIcon: widget.password
@@ -291,14 +439,22 @@ class AuthSubmitButton extends StatelessWidget {
   final VoidCallback onPressed;
   final Color? backgroundColor;
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
+  Widget build(BuildContext context) => GlowAction(
+    enabled: !loading,
+    color: backgroundColor,
+    child: _button(context),
+  );
+
+  Widget _button(BuildContext context) => FilledButton.icon(
     onPressed: loading ? null : onPressed,
-    style: backgroundColor == null
-        ? null
-        : FilledButton.styleFrom(
-            backgroundColor: backgroundColor,
-            foregroundColor: Colors.white,
-          ),
+    style: GlowAction.style(context).copyWith(
+      foregroundColor: backgroundColor == null
+          ? null
+          : WidgetStateProperty.resolveWith(
+              (states) =>
+                  states.contains(WidgetState.disabled) ? null : Colors.white,
+            ),
+    ),
     icon: loading
         ? const SizedBox(
             width: 19,
@@ -387,11 +543,14 @@ class PasswordRequirements extends StatelessWidget {
         color: met ? context.colors.green : context.colors.muted,
       ),
       const SizedBox(width: 5),
-      Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          color: met ? context.colors.green : context.colors.muted,
+      // Wrap instead of overflowing at large text sizes on narrow phones.
+      Flexible(
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: met ? context.colors.green : context.colors.muted,
+          ),
         ),
       ),
     ],

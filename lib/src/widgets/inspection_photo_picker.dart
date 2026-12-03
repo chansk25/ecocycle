@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'app_notice.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import '../services/home_collection_store.dart';
@@ -9,7 +10,7 @@ Future<List<Uint8List>> pickInspectionPhotos(
   int remaining,
 ) async {
   if (remaining < 1) return [];
-  final source = await showModalBottomSheet<ImageSource>(
+  final source = await showEcoSheet<ImageSource>(
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(

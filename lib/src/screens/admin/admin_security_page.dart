@@ -162,8 +162,8 @@ class _AdminSecurityPageState extends State<AdminSecurityPage> {
                         ),
                         subtitle: Text(
                           demo
-                              ? 'ON — collectors see Demo buttons for arrival, '
-                                    'early start, visit problems and handover. '
+                              ? 'ON — collectors see Demo buttons for early '
+                                    'start, visit problems and handover. '
                                     'Approved Smart Bin test accounts can run '
                                     'test deposits with normal wallet points. Turn off before real use.'
                               : 'Off — arrival needs GPS within 200 m, pickups '

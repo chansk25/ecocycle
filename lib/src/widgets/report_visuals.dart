@@ -117,10 +117,10 @@ class ReportGroupHeading extends StatelessWidget {
                 header: true,
                 child: Text(
                   group.title,
-                  style: const TextStyle(
-                    fontSize: 21,
-                    height: 1.2,
-                    fontWeight: FontWeight.w800,
+                  style: AppType.heading(
+                    size: 22,
+                    weight: FontWeight.w800,
+                    color: context.colors.ink,
                   ),
                 ),
               ),
@@ -162,10 +162,11 @@ class ReportPanel extends StatelessWidget {
                 header: true,
                 child: Text(
                   section.title,
-                  style: const TextStyle(
-                    fontSize: 18,
+                  style: AppType.heading(
+                    size: 17.5,
+                    weight: FontWeight.w800,
+                    color: context.colors.ink,
                     height: 1.25,
-                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
@@ -187,19 +188,36 @@ class ReportPanel extends StatelessWidget {
         child,
         if (insight != null) ...[
           const SizedBox(height: 16),
+          // The takeaway, marked so it is not read as another caption.
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
             decoration: BoxDecoration(
-              color: context.colors.green.withValues(alpha: .065),
+              color: context.colors.green.withValues(alpha: .07),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              insight!,
-              style: TextStyle(
-                fontSize: 13,
-                color: context.colors.ink,
-                height: 1.5,
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.lightbulb_outline_rounded,
+                    size: 17,
+                    color: context.colors.green,
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    insight!,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: context.colors.ink,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -245,21 +263,15 @@ class ReportMetric extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: context.colors.muted,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        Text(label, style: AppType.label(context, size: 12.5)),
         const SizedBox(height: 10),
         Text(
           value,
-          style: TextStyle(
-            fontSize: 27,
-            fontWeight: FontWeight.w800,
+          style: AppType.heading(
+            size: 31,
+            weight: FontWeight.w800,
             color: color ?? context.colors.green,
+            height: 1.1,
           ),
         ),
         const SizedBox(height: 6),
@@ -303,9 +315,10 @@ class ReportRing extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       center,
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
+                      style: AppType.heading(
+                        size: 27,
+                        weight: FontWeight.w800,
+                        color: context.colors.ink,
                       ),
                     ),
                   ),

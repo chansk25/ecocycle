@@ -107,6 +107,9 @@ Future<void> checkConsole(
             .descendant(of: sidebar, matching: find.byType(Scrollable))
             .first,
       );
+      // A link that was only partly in view has just been scrolled; lay the
+      // list out again before aiming at it.
+      await t.pumpAndSettle();
       await t.tap(link);
       await t.pumpAndSettle();
     }

@@ -10,6 +10,7 @@ import '../models/collector_schedule.dart';
 import '../models/pickup_tracking_data.dart';
 import '../models/service_flow_data.dart';
 import 'error_messages.dart';
+import 'collector_work_photo_store.dart';
 
 enum CollectionRole { admin, collector }
 
@@ -180,21 +181,17 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
     _userId;
     final result =
         await _client.rpc('home_collection_collectors') as List<dynamic>;
-    return result
-        .map(
-          (row) =>
-              CollectorAccount.fromMap(Map<String, dynamic>.from(row as Map)),
-        )
-        .toList();
+    final rows = await CollectorWorkPhotoStore(_client).staffRows(result);
+    return rows.map(CollectorAccount.fromMap).toList();
   }
 
   @override
   Future<CollectorAccount?> loadMyCollectorProfile() async {
     _userId;
     final result = await _client.rpc('home_collection_my_profile');
-    return result == null
-        ? null
-        : CollectorAccount.fromMap(Map<String, dynamic>.from(result as Map));
+    if (result == null) return null;
+    final rows = await CollectorWorkPhotoStore(_client).staffRows([result]);
+    return CollectorAccount.fromMap(rows.single);
   }
 
   @override
@@ -208,13 +205,8 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
               params: {'p_booking_id': bookingId},
             )
             as List;
-    return rows
-        .map(
-          (row) => CollectorAssignmentOption.fromMap(
-            Map<String, dynamic>.from(row as Map),
-          ),
-        )
-        .toList();
+    final collectors = await CollectorWorkPhotoStore(_client).staffRows(rows);
+    return collectors.map(CollectorAssignmentOption.fromMap).toList();
   }
 
   @override

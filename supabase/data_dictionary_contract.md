@@ -82,7 +82,7 @@ and no remaining cancellations among the matching receipts.
 ## Inspection evidence and receipt confirmation · 27 November 2026
 
 - `inspection_gallery_20261127.sql` retains `pickup_inspection.proof_image_url` as the selected screen photo linked to the AI check. New `pickup_inspection.evidence_photos` (JSONB array, default empty) stores up to five supporting records, each with a private object path, capture stage (inspection or handover) and server attachment time. The primary photo remains available on legacy records.
-- `receipt_deadlines_20261127.sql` adds nullable `receipt_due_at` and `auto_received_at` (timestamptz) to `buyback_payout` and `orders`. The existing `buyback_payout.received_at` and `orders.customer_received_at` continue to identify a manual customer acknowledgement. New financial and delivery transitions start the timer. Cash retains the manual handover workflow.
+- `receipt_deadlines_20261127.sql` adds nullable `receipt_due_at` and `auto_received_at` (timestamptz) to `buyback_payout` and `orders`. The existing `buyback_payout.received_at` and `orders.customer_received_at` continue to identify a manual customer acknowledgement. New financial and delivery transitions start the timer. `buyback_receipt_all_methods_20261130.sql` extends the same window to recorded cash handovers. An open payment enquiry suspends confirmation. Resolving an enquiry restarts 72 hours for an unconfirmed paid payout. Automatic cash completion closes the accepted pickup and booking without writing a manual customer acknowledgement. Existing paid cash pickups still waiting for receipt receive a full window from installation. No new attributes.
 - `orders.parcel_issue_at`, `orders.parcel_resolved_at` (timestamptz) and `orders.parcel_resolution` (text) record the latest delivery enquiry. Audit events retain the investigation history. Open enquiries suspend automatic acknowledgement. Delivery, return eligibility and reward timing continue to use the original fulfilment fields.
 - The server job `ecocycle-confirm-due-receipts` processes eligible unconfirmed rows every minute. Historical records have no deadline until a new eligible transition. Deploy `notification-email` after the receipt migration to include the confirmation source on a generated buyback PDF.
 
@@ -1875,6 +1875,22 @@ The profile photo feature adds `profiles.avatar_path` to `user`. It contains
 the private Supabase Storage object path, not image bytes or a public URL.
 All nine original `user` attributes remain in place. A short-lived signed
 URL is derived when the app displays the photo.
+
+### Collector work photos
+
+`collector_work_photos_20261130.sql` extends the Section 4.2.2 Collector entity with a private, optional one-to-one record in `private.collector_work_photo`. Existing Collector and Pickup_Task attributes are retained. Work photos are immutable PNG files (up to 2 MiB) in the private `collector-work-photos` Storage bucket.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| collector_id | uuid, PK/FK | References `collector.collector_id`. |
+| approved_path | text, nullable, unique | Work photo approved for active customer pickups. |
+| pending_path | text, nullable, unique | New submission visible to the owner and administrators during review. |
+| submitted_at | timestamptz | Time of the most recent submission. |
+| last_decision | text, nullable | Most recent decision, `approved` or `rejected`. |
+| reviewed_at | timestamptz, nullable | Time of the most recent administrative decision. |
+| reviewed_by | uuid, nullable FK | Administrator's `profiles.id` for that decision. |
+
+The customer identity query joins the current pickup assignment to the approved photo, collector name and vehicle. A replacement awaiting review preserves the previously approved photo. The app downloads protected images with the current session.
 
 `supabase/schema.sql` predates the Project 1 dictionary and is not a complete
 implementation of these 20 entities. Reconcile each later module against this

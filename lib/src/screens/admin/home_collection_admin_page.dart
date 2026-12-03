@@ -1,3 +1,4 @@
+import '../../widgets/collector_work_photo.dart';
 import '../../widgets/inspection_gallery.dart';
 import '../../services/onsite_collection_store.dart';
 import '../shared/bin_clearance_page.dart';
@@ -312,16 +313,10 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       padding: const EdgeInsets.symmetric(vertical: 7),
                       child: Row(
                         children: [
-                          Icon(
-                            option.recommended
-                                ? Icons.star_outline
-                                : option.eligible
-                                ? Icons.check_circle_outline
-                                : Icons.block,
-                            size: 19,
-                            color: option.eligible
-                                ? context.colors.green
-                                : context.colors.muted,
+                          CollectorWorkAvatar(
+                            name: option.collector.name,
+                            path: option.collector.approvedPhoto,
+                            size: 36,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -347,6 +342,18 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                                   ),
                               ],
                             ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            option.recommended
+                                ? Icons.star_outline
+                                : option.eligible
+                                ? Icons.check_circle_outline
+                                : Icons.block,
+                            size: 19,
+                            color: option.eligible
+                                ? context.colors.green
+                                : context.colors.muted,
                           ),
                         ],
                       ),
@@ -1034,28 +1041,58 @@ class _CountChip extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 148),
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    decoration: BoxDecoration(
-      color: context.colors.panel,
-      borderRadius: BorderRadius.circular(AppRadii.lg),
-      border: Border(left: BorderSide(color: color, width: 4)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$count',
-          style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
-        ),
-        Text(
-          label,
-          style: TextStyle(color: context.colors.muted, fontSize: 12),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final tone = context.colors.tone(color);
+    // The same tile as the dashboard's figures, kept compact: this row is a
+    // summary above the queue, not the page's subject.
+    return Container(
+      constraints: const BoxConstraints(minWidth: 156),
+      padding: const EdgeInsets.fromLTRB(14, 11, 16, 12),
+      decoration: BoxDecoration(
+        color: context.colors.panel,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: context.colors.lineSoft),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 7),
+              // Large text on a narrow screen wraps instead of running out.
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: context.colors.muted,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            '$count',
+            style: AppType.heading(
+              size: 25,
+              weight: FontWeight.w800,
+              color: context.colors.ink,
+              height: 1.05,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _QueueRow extends StatelessWidget {

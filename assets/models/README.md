@@ -1,6 +1,26 @@
 # Android screen photo checks
 
-Customer appraisals and collector inspections select `surface_phone` for Smartphone and `surface_tablet` for Tablet. Each TFLite file has a matching JSON label order, confidence thresholds and SHA-256. Both are experimental MobileNetV2 models. The two heads use device-weighted training. Tablet scratch supervision comes from phone/source examples. The training manifest is in `surface_training_attribution.json`.
+## Current model: `screen_v10` (2026-12-01)
+
+Customer appraisals and collector inspections use `screen_v10.tflite` for both Smartphone and Tablet. It is a MobileNetV2 (alpha 0.5) fine-tuned end to end at 384 x 384, and returns three independent scores: cracked glass, display fault and scratches. `screen_v10.json` holds the input size, score order, thresholds and SHA-256.
+
+The app turns the scores into the outcomes it already had:
+
+1. cracked score at or above its threshold (0.75): `cracked`
+2. otherwise scratches score at or above its threshold: `scratches` (the questionnaire still decides light or heavy)
+3. otherwise a display-fault score at or above its threshold: `inconclusive`, with advice to retake the photo with the screen off
+4. otherwise a cracked score below the `clear` limit (0.10): `no_obvious_crack`
+5. otherwise: `inconclusive`
+
+A display fault is never shown as a result of its own. The glare veto and the phone crack fallback described below apply only to the earlier models.
+
+v10 replaces v7, which called an intact, switched-off screen cracked on real phone photos. v10 was trained with 18 real photos added. Judged by models that had not seen them, none of 9 intact real photos was called cracked (v7: 4), all 5 cracked ones were, and 1 of 4 scratched ones was called scratches. On the public test photos it flags 36 of 61 cracked screens with 0 false alarms on 57 clean ones. `no_obvious_crack` is advice, not proof of intact glass. The full history, comparison and limits are in `tool/ai/screen_v7/README.md`; sources and licences are in `screen_v10_training_attribution.json`.
+
+## Earlier models (removed from the app on 2026-12-01)
+
+`surface_phone`, `surface_tablet` and `screen_damage` were deleted from this folder together with the phone crack fallback in the analyzer. They remain in the repository history. Their attribution files (`surface_training_attribution.json`, `training_attribution.json`) are kept as the record of what they were trained on. The notes below describe them as they were.
+
+Until 2026-12-01 customer appraisals and collector inspections selected `surface_phone` for Smartphone and `surface_tablet` for Tablet. Each TFLite file has a matching JSON label order, confidence thresholds and SHA-256. Both are experimental MobileNetV2 models. The two heads use device-weighted training. Tablet scratch supervision comes from phone/source examples. The training manifest is in `surface_training_attribution.json`.
 
 The pilot reports scratches as one visual class. Light and heavy grades come from the questionnaire. A scratch prediction maps flawless to light and cracked to heavy, retaining a declared scratch severity or a non-working display. The original and priced answers are saved separately. Glare and uncertain results retain the questionnaire grade. A flawless prediction is disabled. These models have no independent scratch holdout for either device.
 

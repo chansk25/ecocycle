@@ -210,7 +210,7 @@ class SupabaseBookingStore implements BookingStore {
                 .from('buyback_payout')
                 .select(
                   'booking_id,payout_method,payout_status,amount,'
-                  'account_name,account_ref,bank_name,payout_ref,paid_at,received_at',
+                  'account_name,account_ref,bank_name,payout_ref,paid_at,received_at,auto_received_at,issue_status',
                 )
                 .inFilter('booking_id', bookingIds),
           );
@@ -240,6 +240,29 @@ class SupabaseBookingStore implements BookingStore {
               : const <Map<String, dynamic>>[];
           final itemsById = {
             for (final item in items) item['item_id'] as String: item,
+          };
+          final activeIds = [
+            for (final row in rows)
+              if (const {
+                'assigned',
+                'en_route',
+                'arrived',
+                'awaiting_customer',
+              }.contains(row['booking_status']))
+                row['booking_id'] as String,
+          ];
+          final collectors = activeIds.isEmpty
+              ? const <Map<String, dynamic>>[]
+              : await _optional(
+                  () async =>
+                      await _client.rpc(
+                            'customer_pickup_collectors',
+                            params: {'p_bookings': activeIds},
+                          )
+                          as List<dynamic>,
+                );
+          final byBooking = {
+            for (final row in collectors) row['booking_id']: row,
           };
           final latestAppraisals = <String, Map<String, dynamic>>{};
           final inspectionsByBooking = {
@@ -282,6 +305,7 @@ class SupabaseBookingStore implements BookingStore {
               payout: payoutsByBooking[row['booking_id'] as String],
               wipeConsent: consentsByBooking[row['booking_id'] as String],
               handover: handoversByBooking[row['booking_id'] as String],
+              collector: byBooking[row['booking_id']],
             );
           }).toList();
         });

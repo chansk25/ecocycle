@@ -68,7 +68,14 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Include Demo'),
+                Text(
+                  'Include Demo',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.muted,
+                  ),
+                ),
                 const SizedBox(width: 8),
                 Switch(
                   value: includeDemo,
@@ -193,9 +200,9 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
                                         const SizedBox(width: 6),
                                         Text(
                                           '${total(m)}',
-                                          style: TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.w800,
+                                          style: AppType.heading(
+                                            size: 21,
+                                            weight: FontWeight.w800,
                                             color: metric == m
                                                 ? context.colors.green
                                                 : context.colors.ink,
@@ -345,12 +352,12 @@ class _WeekChart extends StatelessWidget {
                                       ClipRRect(
                                         borderRadius:
                                             const BorderRadius.vertical(
-                                              top: Radius.circular(4),
+                                              top: Radius.circular(7),
                                             ),
                                         child: SizedBox(
                                           width: math.min(
-                                            38,
-                                            bounds.maxWidth / 14,
+                                            46,
+                                            bounds.maxWidth / 13,
                                           ),
                                           child: Column(
                                             children: [

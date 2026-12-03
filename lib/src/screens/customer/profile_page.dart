@@ -16,6 +16,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/account_avatar.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
 import '../auth/auth_navigation.dart';
 import 'profile_edit_screens.dart';
 import 'profile_photo_editor.dart';
@@ -128,7 +129,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _changePhoto(AccountDetails details) async {
     if (_photoBusy) return;
-    final action = await showModalBottomSheet<_PhotoAction>(
+    final action = await showEcoSheet<_PhotoAction>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -342,7 +343,19 @@ class _ProfilePageState extends State<ProfilePage> {
           },
         ),
         const SizedBox(height: 20),
-        const AppearanceSettings(),
+        // The shared settings card takes the same pane as the cards above.
+        Theme(
+          data: Theme.of(context).copyWith(
+            cardTheme: Theme.of(context).cardTheme.copyWith(
+              color: GlassStyle.of(context).fillTop,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.xl),
+                side: BorderSide(color: GlassStyle.of(context).edge),
+              ),
+            ),
+          ),
+          child: const AppearanceSettings(),
+        ),
         const SizedBox(height: 20),
         Divider(color: context.colors.line),
         ListTile(
@@ -480,11 +493,29 @@ class _ProfileContent extends StatelessWidget {
       children: [
         Container(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? context.accentSoft
-                : context.accent,
-            borderRadius: BorderRadius.circular(AppRadii.md),
+          // The same lit-to-deep surface as the home hero.
+          decoration: Theme.of(context).brightness == Brightness.dark
+              ? BoxDecoration(
+                  color: context.accentSoft,
+                  borderRadius: BorderRadius.circular(AppRadii.xl),
+                )
+              : BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color.lerp(context.accent, Colors.white, .10)!,
+                      context.accent,
+                      Color.lerp(context.accent, AppColors.ink, .34)!,
+                    ],
+                    stops: const [0, .42, 1],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadii.xl),
+                  boxShadow: AppShadows.glow(context.accent, strength: .6),
+                ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            border: Border.all(color: Colors.white.withValues(alpha: .16)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -701,12 +732,19 @@ class _AccountShortcut extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: context.colors.panel,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadii.md),
-      side: BorderSide(color: context.colors.lineSoft),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(AppRadii.lg + 2),
+      gradient: GlassStyle.of(context).gradient,
+      border: Border.all(color: GlassStyle.of(context).edge),
+      boxShadow: GlassStyle.of(context).shadow,
     ),
+    child: _tile(context),
+  );
+
+  Widget _tile(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    borderRadius: BorderRadius.circular(AppRadii.lg + 2),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,

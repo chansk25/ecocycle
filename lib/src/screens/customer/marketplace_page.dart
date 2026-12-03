@@ -21,6 +21,8 @@ import '../../services/marketplace_cart.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/glass.dart';
+import '../../widgets/moments.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/marketplace_product_image.dart';
 import '../../widgets/marketplace_order_card.dart';
@@ -891,7 +893,10 @@ class _MarketplacePageState extends State<_AccountMarket>
             : _showCart
             ? _cartView()
             : _selected != null
-            ? _detailView(_selected!)
+            ? ZoomIn(
+                key: ValueKey('market-zoom-${_selected!.productId}'),
+                child: _detailView(_selected!),
+              )
             : _catalogView(),
       ),
     );
@@ -1187,7 +1192,7 @@ class _MarketplacePageState extends State<_AccountMarket>
       ),
       const SizedBox(height: 14),
       if (_loading)
-        const Center(child: AppLoadingIndicator())
+        const SkeletonCards(columns: 2, height: 250)
       else if (_error != null)
         _MarketEmpty(
           icon: AppIcons.offline,
@@ -1735,7 +1740,11 @@ class MarketplacePreview extends StatefulWidget {
     this.store,
     this.listings,
     this.refreshKey = 0,
+    this.glass = false,
   });
+
+  /// Frosted cards for the home page, which shows only two of them.
+  final bool glass;
   final ValueChanged<MarketplaceProduct> onOpen;
   final MarketplaceStore? store;
   final Future<List<MarketplaceProduct>>? listings;
@@ -1773,10 +1782,7 @@ class _MarketplacePreviewState extends State<MarketplacePreview> {
         );
       }
       if (!snapshot.hasData) {
-        return const SizedBox(
-          height: 80,
-          child: Center(child: AppLoadingIndicator()),
-        );
+        return const SkeletonCards(columns: 2, height: 250);
       }
       final visible = snapshot.data!.take(2).toList();
       if (visible.isEmpty) {
@@ -1785,22 +1791,209 @@ class _MarketplacePreviewState extends State<MarketplacePreview> {
           style: TextStyle(color: context.colors.muted),
         );
       }
-      return _ProductGrid(products: visible, onOpen: widget.onOpen);
+      return _ProductGrid(
+        products: visible,
+        onOpen: widget.onOpen,
+        glass: widget.glass,
+      );
     },
   );
 }
 
 class _ProductGrid extends StatelessWidget {
-  const _ProductGrid({required this.products, required this.onOpen});
+  const _ProductGrid({
+    required this.products,
+    required this.onOpen,
+    this.glass = false,
+  });
   final List<MarketplaceProduct> products;
   final ValueChanged<MarketplaceProduct> onOpen;
+
+  /// Blur is costly per card, so the full market grid keeps solid cards.
+  final bool glass;
+
+  static const _shape = BorderRadius.all(Radius.circular(AppRadii.xl));
+
+  Widget _card(
+    BuildContext context,
+    Widget content,
+    VoidCallback onTap,
+    Key key,
+  ) {
+    final pane = GlassStyle.of(context);
+    if (!glass) {
+      // The same pane without the blur, which a long grid cannot afford.
+      return Pressable(
+        key: key,
+        onTap: onTap,
+        borderRadius: _shape,
+        gradient: pane.gradient,
+        border: Border.all(color: pane.edge),
+        shadow: pane.shadow,
+        child: content,
+      );
+    }
+    return Pressable(
+      key: key,
+      onTap: onTap,
+      borderRadius: _shape,
+      color: pane.fill,
+      border: Border.all(color: pane.edge),
+      shadow: pane.shadow,
+      child: GlassBlur(child: content),
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    MarketplaceProduct product,
+    bool twoColumns,
+    double scaledTitle,
+  ) {
+    final colors = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // "RM" steps back so the figure is what the eye lands on.
+    final amount = product.priceLabel.startsWith('RM ')
+        ? product.priceLabel.substring(3)
+        : product.priceLabel;
+    // The photo runs to the card edge; the card's own clip rounds it.
+    final photo = Stack(
+      children: [
+        AspectRatio(
+          aspectRatio: 1,
+          child: MarketplaceProductImage(product: product),
+        ),
+        // A soft shade under the photo seats it on the card body
+        // without a hard dividing line.
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 36,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    AppColors.ink.withValues(alpha: 0),
+                    AppColors.ink.withValues(alpha: dark ? .22 : .07),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        PositionedDirectional(
+          top: 10,
+          start: 10,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(7, 4, 10, 4),
+            decoration: BoxDecoration(
+              color: colors.panel.withValues(alpha: .94),
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              boxShadow: AppShadows.pressed,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  AppIcons.shieldCheckSolid,
+                  size: 14,
+                  color: context.accent,
+                ),
+                const SizedBox(width: 4),
+                EcoLabel('Grade ${product.grade}', size: 12),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    final details = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: twoColumns ? scaledTitle * 1.35 * 2 : 0,
+            ),
+            child: Text(
+              product.productName,
+              maxLines: twoColumns ? 2 : null,
+              overflow: twoColumns ? TextOverflow.ellipsis : null,
+              style: const TextStyle(
+                fontSize: 13.5,
+                height: 1.35,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${product.warrantyMonths}-month warranty',
+            style: TextStyle(color: colors.muted, fontSize: 12.5, height: 1.3),
+          ),
+          const SizedBox(height: 12),
+          // The figure closes the card on its own line, so a longer
+          // price never has to share the width.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  if (amount != product.priceLabel)
+                    TextSpan(
+                      text: 'RM ',
+                      style: TextStyle(
+                        fontFamily: 'Roboto',
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
+                        color: colors.muted,
+                      ),
+                    ),
+                  TextSpan(text: amount),
+                ],
+              ),
+              maxLines: 1,
+              style: AppType.heading(
+                size: 21,
+                weight: FontWeight.w800,
+                color: context.accentDeep,
+                height: 1.1,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (twoColumns) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [photo, details],
+      );
+    }
+    // One card per row (very large text): photo beside the details, so the
+    // card stays compact instead of becoming a screen-high picture.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(width: 132, child: photo),
+        Expanded(child: details),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = 12.0;
       final scaledTitle = MediaQuery.textScalerOf(context).scale(14);
-      final twoColumns = constraints.maxWidth >= (scaledTitle / 14) * 270 + gap;
+      final twoColumns = constraints.maxWidth >= (scaledTitle / 14) * 244 + gap;
       final width = twoColumns
           ? (constraints.maxWidth - gap) / 2
           : constraints.maxWidth;
@@ -1811,58 +2004,11 @@ class _ProductGrid extends StatelessWidget {
           for (final product in products)
             SizedBox(
               width: width,
-              child: Pressable(
-                key: Key('market-product-${product.productId}'),
-                onTap: () => onOpen(product),
-                border: Border.all(color: context.colors.lineSoft),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadii.sm),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: MarketplaceProductImage(product: product),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: twoColumns ? scaledTitle * 1.4 * 2 : 0,
-                        ),
-                        child: Text(
-                          product.productName,
-                          maxLines: twoColumns ? 2 : null,
-                          overflow: twoColumns ? TextOverflow.ellipsis : null,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            height: 1.4,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Grade ${product.grade} · ${product.warrantyMonths}-month warranty',
-                        style: TextStyle(
-                          color: context.colors.muted,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        product.priceLabel,
-                        style: TextStyle(
-                          color: context.colors.green,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              child: _card(
+                context,
+                _content(context, product, twoColumns, scaledTitle),
+                () => onOpen(product),
+                Key('market-product-${product.productId}'),
               ),
             ),
         ],

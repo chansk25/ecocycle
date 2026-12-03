@@ -8,6 +8,7 @@ class AccountAvatar extends StatelessWidget {
     super.key,
     required this.name,
     this.imageUrl,
+    this.image,
     this.size = 48,
     this.onTap,
     this.light = false,
@@ -16,6 +17,7 @@ class AccountAvatar extends StatelessWidget {
 
   final String name;
   final String? imageUrl;
+  final ImageProvider? image;
   final double size;
   final VoidCallback? onTap;
   final bool light;
@@ -37,6 +39,8 @@ class AccountAvatar extends StatelessWidget {
       ),
     );
     final url = imageUrl;
+    final provider =
+        image ?? (url == null || url.isEmpty ? null : NetworkImage(url));
     return Semantics(
       button: onTap != null,
       label:
@@ -50,10 +54,10 @@ class AccountAvatar extends StatelessWidget {
           child: SizedBox.square(
             dimension: size,
             child: ClipOval(
-              child: url == null || url.isEmpty
+              child: provider == null
                   ? fallback
-                  : Image.network(
-                      url,
+                  : Image(
+                      image: provider,
                       fit: BoxFit.cover,
                       width: size,
                       height: size,

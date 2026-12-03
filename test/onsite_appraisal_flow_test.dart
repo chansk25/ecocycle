@@ -221,6 +221,10 @@ void main() {
       await fillInspection(t);
       await inspectionTap(t, find.text('Add screen photo'));
       await inspectionTap(t, find.text('Estimate buyback price'));
+      expect(
+        find.text('Rule-based suggested price').hitTestable(),
+        findsOneWidget,
+      );
       final price = t
           .widget<TextFormField>(find.byKey(const Key('inspection-price')))
           .controller!;

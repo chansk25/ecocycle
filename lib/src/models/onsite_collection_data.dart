@@ -2,6 +2,7 @@ import 'service_flow_data.dart';
 import 'dart:typed_data';
 
 import 'appraisal_data.dart';
+import 'buyback_payment.dart';
 import 'inspection_pricing_data.dart';
 
 class OnsiteInspectionSubmission {
@@ -79,6 +80,7 @@ class CollectionReview {
     this.payoutMethod,
     this.payoutStatus,
     this.cashReceived = false,
+    this.payoutReceipt = const {},
   });
 
   final String bookingId;
@@ -110,8 +112,20 @@ class CollectionReview {
   final String? priceReviewNote;
   final String? payoutMethod, payoutStatus;
   final bool cashReceived;
+  final Map<String, dynamic> payoutReceipt;
+  BuybackPayment get payment => BuybackPayment({
+    ...payoutReceipt,
+    'booking_id': bookingId,
+    'status': payoutStatus,
+    'method': payoutMethod,
+    'amount': proposedPrice,
+    'cash_received': cashReceived,
+  });
   bool get awaitingCashReceipt =>
-      offerStatus == 'accepted' && payoutMethod == 'cash' && !cashReceived;
+      offerStatus == 'accepted' &&
+      payoutMethod == 'cash' &&
+      !cashReceived &&
+      !payment.automaticallyConfirmed;
   bool get awaitingPriceApproval =>
       offerStatus == 'pending_admin' || offerStatus == 'revision_required';
 
@@ -138,6 +152,9 @@ class CollectionReview {
         payoutMethod: row['payout_method'] as String?,
         payoutStatus: row['payout_status'] as String?,
         cashReceived: row['cash_received'] == true,
+        payoutReceipt: Map<String, dynamic>.from(
+          row['payout_receipt'] as Map? ?? const {},
+        ),
         priceReviewStatus:
             row['price_review_status'] as String? ?? 'not_required',
         quoteVersion: (row['quote_version'] as num?)?.toInt() ?? 1,

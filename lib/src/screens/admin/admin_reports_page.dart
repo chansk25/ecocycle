@@ -326,16 +326,22 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Report period',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                        style: AppType.label(context, size: 12.5),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        _periodLabel,
+                        style: AppType.heading(
+                          size: 20,
+                          weight: FontWeight.w800,
+                          color: context.colors.ink,
                         ),
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '$_periodLabel · Malaysia time',
+                        'Malaysia time',
                         style: TextStyle(
                           color: context.colors.muted,
                           fontSize: 12,
@@ -363,11 +369,15 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
               ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Include Sandbox payments'),
+                title: const Text(
+                  'Include Sandbox payments',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                ),
                 subtitle: Text(
                   _includeDemo
                       ? 'Marketplace totals and order exports include live and Sandbox transactions.'
                       : 'Marketplace totals and order exports use verified live transactions only.',
+                  style: TextStyle(fontSize: 13, color: context.colors.muted),
                 ),
                 value: _includeDemo,
                 onChanged: _busyExport != null

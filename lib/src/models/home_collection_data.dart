@@ -231,6 +231,9 @@ class CollectorAccount {
     this.vehicleNo,
     this.assignedArea,
     this.accountStatus = 'active',
+    this.approvedPhoto,
+    this.pendingPhoto,
+    this.photoDecision,
   });
 
   final String collectorId;
@@ -242,6 +245,15 @@ class CollectorAccount {
 
   /// Existing profiles.status, returned with timetable data.
   final String accountStatus;
+  final String? approvedPhoto;
+  final String? pendingPhoto;
+  final String? photoDecision;
+
+  String get photoStatus {
+    if (pendingPhoto != null) return 'Awaiting photo review';
+    if (photoDecision == 'rejected') return 'New photo requested';
+    return approvedPhoto == null ? 'Photo missing' : 'Approved work photo';
+  }
 
   List<String> get missingAssignmentDetails => [
     if (accountStatus != 'active') 'account activation is incomplete',
@@ -261,6 +273,9 @@ class CollectorAccount {
         availabilityStatus: row['availability_status'] as String,
         assignedArea: row['assigned_area'] as String?,
         accountStatus: row['account_status'] as String? ?? 'active',
+        approvedPhoto: row['approved_path'] as String?,
+        pendingPhoto: row['pending_path'] as String?,
+        photoDecision: row['last_decision'] as String?,
       );
 }
 

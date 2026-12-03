@@ -1,3 +1,4 @@
+import '../../widgets/collector_work_photo.dart';
 import '../../widgets/app_loading_indicator.dart';
 import 'dart:async';
 
@@ -170,10 +171,83 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
           color: AppColors.green,
         ),
     ];
+    final showMap =
+        mapPoint != null &&
+        !const {
+          'awaiting_customer',
+          'exception_review',
+          'completed',
+          'cancelled',
+          'rejected',
+        }.contains(details.bookingStatus);
+    // The map leads the page: where the collector is comes before who it is.
+    final mapHeight = (MediaQuery.sizeOf(context).height * .42).clamp(
+      260.0,
+      400.0,
+    );
+    final steps = [
+      ('Assigned', details.pickupTaskId != null),
+      (
+        'On the way',
+        const {
+          'en_route',
+          'arrived',
+          'awaiting_customer',
+          'exception_review',
+          'completed',
+        }.contains(details.bookingStatus),
+      ),
+      (
+        'Arrived',
+        const {
+          'arrived',
+          'awaiting_customer',
+          'exception_review',
+          'completed',
+        }.contains(details.bookingStatus),
+      ),
+      ('Collected', details.bookingStatus == 'completed'),
+    ];
     return AppPage(
       onRefresh: _pullToRefresh,
       maxWidth: 520,
       children: [
+        if (showMap) ...[
+          Stack(
+            children: [
+              if (routeReady && pickupPoint != null && collectorPoint != null)
+                RoadRouteMap(
+                  origin: collectorPoint,
+                  destination: pickupPoint,
+                  pins: pins,
+                  originAccuracyMeters: accuracy,
+                  routingService: widget.routingService,
+                  height: mapHeight,
+                  radius: AppRadii.pane,
+                  pulseMoving: true,
+                )
+              else
+                EcoMap(
+                  center: _mapCenter(pickupPoint, lastPoint) ?? mapPoint,
+                  pins: pins,
+                  movingPinIndex: live && lastPoint != null
+                      ? pins.length - 1
+                      : null,
+                  height: mapHeight,
+                  zoom: pickupPoint != null && lastPoint != null ? 12.8 : 14,
+                  fitPins: true,
+                  radius: AppRadii.pane,
+                  pulseMoving: live,
+                ),
+              PositionedDirectional(
+                top: 12,
+                start: 12,
+                child: _SignalChip(live: live, tracking: lastPoint != null),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
         ScreenTitle(
           title: 'Your collector',
           subtitle: 'Home collection progress',
@@ -182,16 +256,21 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
             color: live ? AppColors.green : AppColors.blue,
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
+        _locationStatus(details, location, live, now),
+        const SizedBox(height: 14),
         SurfaceCard(
           child: Column(
             children: [
-              InfoRow(
-                label: 'Collector',
-                value: details.collectorName ?? 'Awaiting assignment',
-              ),
-              if (details.vehicleNo?.isNotEmpty == true)
-                InfoRow(label: 'Vehicle', value: details.vehicleNo!),
+              if (details.collectorName case final name?) ...[
+                PickupCollectorIdentity(
+                  name: name,
+                  vehicle: details.vehicleNo,
+                  photo: details.approvedPhoto,
+                ),
+                const Divider(height: 22),
+              ] else
+                const InfoRow(label: 'Collector', value: 'Awaiting assignment'),
               InfoRow(
                 label: 'Pickup',
                 value:
@@ -201,68 +280,25 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        _locationStatus(details, location, live, now),
-        const SizedBox(height: 18),
-        if (mapPoint != null &&
-            !const {
-              'awaiting_customer',
-              'exception_review',
-              'completed',
-              'cancelled',
-              'rejected',
-            }.contains(details.bookingStatus)) ...[
-          if (routeReady && pickupPoint != null && collectorPoint != null)
-            RoadRouteMap(
-              origin: collectorPoint,
-              destination: pickupPoint,
-              pins: pins,
-              originAccuracyMeters: accuracy,
-              routingService: widget.routingService,
-            )
-          else
-            EcoMap(
-              center: _mapCenter(pickupPoint, lastPoint) ?? mapPoint,
-              pins: pins,
-              movingPinIndex: live && lastPoint != null
-                  ? pins.length - 1
-                  : null,
-              height: 285,
-              zoom: pickupPoint != null && lastPoint != null ? 12.8 : 14,
-              fitPins: true,
-            ),
-          const SizedBox(height: 14),
-        ],
+        const SizedBox(height: 14),
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Collection progress',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                style: AppType.heading(size: 18, weight: FontWeight.w800),
               ),
-              const SizedBox(height: 12),
-              _progressRow('Assigned', details.pickupTaskId != null),
-              _progressRow(
-                'On the way',
-                const {
-                  'en_route',
-                  'arrived',
-                  'awaiting_customer',
-                  'exception_review',
-                  'completed',
-                }.contains(details.bookingStatus),
-              ),
-              _progressRow(
-                'Arrived',
-                const {
-                  'arrived',
-                  'awaiting_customer',
-                  'exception_review',
-                  'completed',
-                }.contains(details.bookingStatus),
-              ),
-              _progressRow('Collected', details.bookingStatus == 'completed'),
+              const SizedBox(height: 14),
+              for (var i = 0; i < steps.length; i++)
+                _TimelineRow(
+                  label: steps[i].$1,
+                  done: steps[i].$2,
+                  // The first step not yet reached is the one in progress.
+                  current: !steps[i].$2 && (i == 0 || steps[i - 1].$2),
+                  last: i == steps.length - 1,
+                  nextDone: i < steps.length - 1 && steps[i + 1].$2,
+                ),
             ],
           ),
         ),
@@ -342,21 +378,6 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     );
   }
 
-  Widget _progressRow(String label, bool done) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      children: [
-        Icon(
-          done ? AppIcons.checkCircleSolid : AppIcons.circle,
-          size: 20,
-          color: done ? context.colors.green : context.colors.muted,
-        ),
-        const SizedBox(width: 10),
-        Text(label),
-      ],
-    ),
-  );
-
   LatLng? _mapCenter(LatLng? pickup, LatLng? collector) {
     if (pickup == null) return collector;
     if (collector == null) return pickup;
@@ -384,4 +405,138 @@ class _LiveTrackingPageState extends State<LiveTrackingPage> {
     'rejected' => 'Declined',
     _ => status,
   };
+}
+
+/// Says at a glance whether the pin on the map is current.
+class _SignalChip extends StatelessWidget {
+  const _SignalChip({required this.live, required this.tracking});
+  final bool live;
+  final bool tracking;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = live ? context.colors.green : context.colors.amber;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: context.colors.panel.withValues(alpha: .94),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        boxShadow: AppShadows.pressed,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            live
+                ? 'Live'
+                : tracking
+                ? 'Signal delayed'
+                : 'Pickup point',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: context.colors.ink,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One step of the collection timeline: a node, the rail to the next step,
+/// and its label. The rail fills when the following step has been reached.
+class _TimelineRow extends StatelessWidget {
+  const _TimelineRow({
+    required this.label,
+    required this.done,
+    required this.current,
+    required this.last,
+    required this.nextDone,
+  });
+
+  final String label;
+  final bool done;
+  final bool current;
+  final bool last;
+  final bool nextDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final time = AppMotion.of(context, AppMotion.slow);
+    const rail = 20.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            AnimatedContainer(
+              duration: time,
+              curve: AppMotion.curve,
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? colors.green : Colors.transparent,
+                border: Border.all(
+                  color: done || current ? colors.green : colors.line,
+                  width: current ? 2.4 : 1.6,
+                ),
+              ),
+              child: done
+                  ? Icon(
+                      AppIcons.check,
+                      size: 14,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.35,
+                  fontWeight: done || current
+                      ? FontWeight.w700
+                      : FontWeight.w400,
+                  color: done || current ? colors.ink : colors.muted,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (!last)
+          Padding(
+            padding: const EdgeInsets.only(left: 10, top: 3, bottom: 3),
+            child: SizedBox(
+              width: 2,
+              height: rail,
+              child: Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  Container(color: colors.lineSoft),
+                  // The rail fills once the step below has been reached.
+                  AnimatedContainer(
+                    duration: time,
+                    curve: AppMotion.curve,
+                    width: 2,
+                    height: nextDone ? rail : 0,
+                    color: colors.green,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

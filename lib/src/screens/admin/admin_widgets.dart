@@ -22,16 +22,22 @@ class AdminCardTitle extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
+                style: AppType.heading(
+                  size: 17,
+                  weight: FontWeight.w800,
+                  color: context.colors.ink,
+                  height: 1.25,
                 ),
               ),
               if (subtitle != null) ...[
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   subtitle!,
-                  style: TextStyle(color: context.colors.muted, fontSize: 12),
+                  style: TextStyle(
+                    color: context.colors.muted,
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ],

@@ -1,0 +1,107 @@
+[
+ [
+  "cracked",
+  61,
+  "cracked",
+  32,
+  46
+ ],
+ [
+  "no crack, no display fault",
+  57,
+  "cracked",
+  6,
+  0
+ ],
+ [
+  "display fault only",
+  25,
+  "cracked",
+  3,
+  1
+ ],
+ [
+  "display fault only",
+  25,
+  "display_fault",
+  0,
+  9
+ ],
+ [
+  "no crack, no display fault",
+  57,
+  "display_fault",
+  0,
+  1
+ ],
+ [
+  "scratch, no crack",
+  22,
+  "scratches",
+  10,
+  19
+ ],
+ [
+  "scratch, no crack",
+  22,
+  "cracked",
+  0,
+  3
+ ],
+ [
+  "crack",
+  116,
+  "cracked",
+  32,
+  96
+ ],
+ [
+  "neither",
+  87,
+  "cracked",
+  2,
+  4
+ ],
+ [
+  "neither",
+  87,
+  "scratches",
+  0,
+  0
+ ],
+ [
+  "cracked",
+  18,
+  "cracked",
+  11,
+  17
+ ],
+ [
+  "no obvious crack",
+  6,
+  "cracked",
+  0,
+  0
+ ],
+ [
+  "scratches",
+  6,
+  "scratches",
+  0,
+  0
+ ],
+ [
+  "scratches",
+  6,
+  "cracked",
+  1,
+  2
+ ],
+ [
+  "no obvious crack",
+  6,
+  "scratches",
+  0,
+  0
+ ]
+]

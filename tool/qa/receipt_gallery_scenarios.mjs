@@ -7,7 +7,7 @@ export async function receiptGalleryScenarios({db,q,scalar,actor,ids,rpc,fixture
   await db.exec(await migration('marketplace_customer_actions_20261125.sql'));
   // The embedded PostgreSQL runner has no cron worker. Exercise the scheduled SQL directly.
   await db.exec("create schema if not exists cron; create or replace function cron.schedule(text,text,text) returns bigint language sql as 'select 1::bigint'");
-  for (const file of ['inspection_gallery_20261127.sql','receipt_deadlines_20261127.sql']) {
+  for (const file of ['inspection_gallery_20261127.sql','receipt_deadlines_20261127.sql','buyback_receipt_all_methods_20261130.sql']) {
     const sql=(await migration(file)).replace('create extension if not exists pg_cron;','');
     await db.exec(sql); await db.exec(sql);
   }
@@ -43,21 +43,46 @@ export async function receiptGalleryScenarios({db,q,scalar,actor,ids,rpc,fixture
   for(const method of ['cash','bank_transfer','duitnow']) await test('72-hour payment deadline, customer dispute, timeout and retry: '+method,async()=>{
     const f=await fixture();await actor();
     await q("insert into buyback_payout(booking_id,customer_id,payout_method,account_name,account_ref,bank_name,amount,payout_status) values($1,$2,$3,$4,$5,$6,450,'pending')",[f.booking,customer,method,method==='cash'?null:'QA holder',method==='cash'?null:'12345678',method==='bank_transfer'?'QA Bank':null]);
-    await q("update buyback_payout set payout_status='paid',paid_at=now(),paid_by=$2,payout_ref='QA-TEST',transferred_at=now()-interval '5 days' where booking_id=$1",[f.booking,ids.admin]);
+    await actor(ids.collector);
+    await rpc('collector_submit_inspection_v2',await submission(f));
+    await actor(ids.customer);
+    await rpc('customer_respond_inspection',{p_booking_id:f.booking,p_accept:true});
+    await actor();
+    await q("update buyback_payout set payout_status='paid',paid_at=now()-interval '5 days',paid_by=$2,payout_ref='QA-TEST',transferred_at=now()-interval '5 days' where booking_id=$1",[f.booking,ids.admin]);
     const state=async()=> (await q('select *,receipt_due_at>now()+interval \'71 hours\' as full_window from buyback_payout where booking_id=$1',[f.booking]))[0];
-    if(method==='cash'){assert.equal((await state()).receipt_due_at,null);await tick();assert.equal((await state()).auto_received_at,null);return;}
+    const bookingStatus=()=>scalar('select booking_status from booking_appointment where booking_id=$1',[f.booking]);
+    if(method==='cash') {
+      assert.equal(await bookingStatus(),'awaiting_customer');
+      // An existing open cash handover gets a fresh window, even if recorded days ago.
+      await q("update buyback_payout set receipt_due_at=null where booking_id=$1",[f.booking]);
+      const upgrade=(await migration('buyback_receipt_all_methods_20261130.sql')).replace(/^begin;$/m,'').replace(/^commit;$/m,'');
+      await db.exec(upgrade);
+      const deadline=(await state()).receipt_due_at;
+      await db.exec(upgrade);
+      assert.deepEqual((await state()).receipt_due_at,deadline);
+    }
     assert.equal((await state()).full_window,true);await tick();assert.equal((await state()).auto_received_at,null);
     await db.exec('savepoint manual_receipt');
     await actor(ids.customer);await rpc('customer_buyback_response',{p_booking_id:f.booking,p_action:'received'});
     await actor();await q("update buyback_payout set receipt_due_at=now()-interval '1 second' where booking_id=$1",[f.booking]);
-    await tick();assert.ok((await state()).received_at);assert.equal((await state()).auto_received_at,null);
+    await tick();assert.equal(await bookingStatus(),'completed');assert.ok((await state()).received_at);assert.equal((await state()).auto_received_at,null);
     await db.exec('rollback to manual_receipt; release manual_receipt');
     const issue=()=>rpc('customer_buyback_response',{p_booking_id:f.booking,p_action:'issue',p_note:'The transfer has not arrived.'});
-    await actor(ids.customer);await issue();await actor();await tick();assert.equal((await state()).receipt_due_at,null);
+    await actor(ids.otherCustomer);await rejects(issue,/No payment/);
+    await actor(ids.customer);await issue();
+    await rejects(()=>rpc('customer_buyback_response',{p_booking_id:f.booking,p_action:'received'}),/enquiry is open/);
+    await actor();await tick();assert.equal((await state()).receipt_due_at,null);
     await actor(ids.admin);await rpc('admin_resolve_buyback_issue',{p_booking_id:f.booking,p_note:'Reference and recipient checked.'});
     await actor();assert.equal((await state()).full_window,true);
     await q("update buyback_payout set receipt_due_at=now()-interval '1 second' where booking_id=$1",[f.booking]);
     await tick();await tick();assert.ok((await state()).auto_received_at);assert.equal((await state()).received_at,null);
+    assert.equal(await bookingStatus(),'completed');
+    assert.equal(await scalar('select task_status from pickup_task where pickup_task_id=$1',[f.task]),'completed');
+    await actor(ids.customer);
+    const review=await rpc('customer_collection_review',{p_booking_id:f.booking});
+    assert.ok(review.payout_receipt.auto_received_at);assert.equal(review.payout_receipt.received_at,null);
+    if(method==='cash') await rpc('customer_rate_collection',{p_booking_id:f.booking,p_process_rating:5,p_collector_rating:5});
+    await actor();
     assert.equal(await scalar("select count(*) from notification where related_id=$1 and event_key='payout_auto_received'",[f.booking]),1);
     await actor(ids.customer);await issue();await actor();assert.equal((await state()).issue_status,'open');
   });

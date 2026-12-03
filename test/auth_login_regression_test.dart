@@ -189,6 +189,9 @@ void main() {
       await tester.tap(find.byTooltip('Hide password'));
       await tester.pumpAndSettle();
       auth.signInError = null;
+      // With the error notice showing, the button sits below the test viewport.
+      await tester.ensureVisible(find.text('Log in'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Log in'));
       await tester.pumpAndSettle();
       expect(auth.loginCount, 2);

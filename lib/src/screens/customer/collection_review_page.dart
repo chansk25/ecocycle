@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/onsite_collection_data.dart';
+import '../../models/service_flow_data.dart' show formatMalaysiaDayTime;
 import '../../services/onsite_collection_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -117,18 +118,11 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
     }
   }
 
-  Future<void> _confirmCash(CollectionReview review) async {
-    if (_busy ||
-        !await confirmCashHandover(
-          context,
-          'RM ${review.proposedPrice.toStringAsFixed(2)}',
-        ) ||
-        !mounted) {
-      return;
-    }
+  Future<void> _respondToPayout(String action, String? note) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
-      await store.confirmCashReceived(widget.bookingId);
+      await store.respondToPayout(widget.bookingId, action, note: note);
       if (mounted) await _refresh();
     } catch (error) {
       _showError(error);
@@ -234,6 +228,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
   );
 
   Widget _content(CollectionReview review) {
+    final payment = review.payment;
     final pending = review.offerStatus == 'pending_customer';
     final priceWaiting = review.awaitingPriceApproval;
     if (priceWaiting && !widget.staffView) {
@@ -485,31 +480,58 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               label: const Text('Decline offer'),
             ),
           ),
-        ] else if (review.awaitingCashReceipt &&
+        ],
+        if (review.offerStatus == 'accepted' &&
+            payment.paid &&
+            !widget.staffView) ...[
+          if (payment.issueOpen)
+            const Text(
+              'EcoCycle support is checking your payment. See Payment progress & receipt for updates.',
+            )
+          else ...[
+            if (payment.automaticallyConfirmed)
+              const Text('Payment automatically confirmed after 3 days.')
+            else if (!payment.received) ...[
+              Text(
+                payment.cash
+                    ? 'Your collector recorded the cash payment. Count the cash before confirming.'
+                    : 'Your transfer was recorded. Check your bank account before confirming.',
+              ),
+              if (payment.receiptDeadline case final due?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Automatic confirmation after 3 days: ${formatMalaysiaDayTime(due)}. Report a missing payment to pause confirmation.',
+                  ),
+                ),
+            ],
+            const SizedBox(height: 12),
+            BuybackReceiptActions(
+              payment: payment,
+              busy: _busy,
+              collectionReview: true,
+              respond: _respondToPayout,
+            ),
+          ],
+          const SizedBox(height: 16),
+        ],
+        if (review.awaitingCashReceipt &&
             !widget.staffView &&
-            review.processRating == null) ...[
-          Text(
-            review.payoutStatus == 'paid'
-                ? 'Your collector has recorded the cash payment. Count the cash before confirming.'
-                : 'Your price is accepted. Wait for the collector to hand you the cash and record payment.',
+            review.payoutStatus != 'paid') ...[
+          const Text(
+            'Your price is accepted. Wait for the collector to hand you the cash and record payment.',
           ),
           const SizedBox(height: 12),
-          if (review.payoutStatus == 'paid')
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _confirmCash(review),
-              icon: const Icon(Icons.payments_outlined),
-              label: const Text('Cash received · Complete collection'),
-            )
-          else
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _refresh,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Refresh payment status'),
-            ),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _refresh,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh payment status'),
+          ),
         ] else if (const {
               'accepted',
               'declined',
             }.contains(review.offerStatus) &&
+            !review.awaitingCashReceipt &&
             (review.bookingStatus == 'completed' ||
                 review.offerStatus == 'declined') &&
             review.processRating == null &&

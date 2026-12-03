@@ -82,6 +82,13 @@ flutter:
     - assets/models/
     - supabase/functions/_shared/pdf/fonts/
 
+  # Heading typeface (SIL OFL 1.1, licence beside the file). One variable
+  # file; weights are selected with the wght axis in AppType.heading.
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans.ttf
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

@@ -341,7 +341,7 @@ class _DashboardBinAlertsCardState extends State<DashboardBinAlertsCard> {
             );
     }
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -352,9 +352,7 @@ class _DashboardBinAlertsCardState extends State<DashboardBinAlertsCard> {
             children: [
               Text(
                 'Smart Bin alerts',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                style: Theme.of(context).textTheme.titleLarge,
               ),
               if (primary != null)
                 StatusBadge(
@@ -369,7 +367,7 @@ class _DashboardBinAlertsCardState extends State<DashboardBinAlertsCard> {
           if (primary == null || primary.isEmpty) stateMessage(),
           if (primary != null)
             for (final alert in primary.take(3)) ...[
-              const Divider(height: 1),
+              Divider(height: 1, color: context.colors.lineSoft),
               row(alert),
             ],
           if (setup != null && setup.isNotEmpty)

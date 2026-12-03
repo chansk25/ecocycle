@@ -13,7 +13,8 @@ class BuybackPayment {
   bool get issueOpen => text('issue_status') == 'open';
   bool get automaticallyConfirmed => data['auto_received_at'] != null;
   DateTime? get receiptDeadline => DateTime.tryParse(text('receipt_due_at'));
-  bool get received => data['received_at'] != null;
+  bool get received =>
+      data['received_at'] != null || data['cash_received'] == true;
   double get amount => (data['amount'] as num?)?.toDouble() ?? 0;
   String get amountLabel =>
       data['amount'] == null ? 'Awaiting final offer' : formatRm(amount);

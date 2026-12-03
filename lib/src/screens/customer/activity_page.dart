@@ -1,6 +1,6 @@
+import '../../widgets/collector_work_photo.dart';
 import '../../models/collector_schedule.dart'
     show CustomerPickupWindow, kualaLumpurToday;
-import '../../widgets/app_loading_indicator.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import '../shared/buyback_payment_page.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +19,7 @@ import '../../services/pickup_tracking_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
+import '../../widgets/moments.dart';
 import '../../widgets/qr_code_view.dart';
 import 'collection_review_page.dart';
 import 'live_tracking_page.dart';
@@ -227,7 +228,7 @@ class _ActivityPageState extends State<ActivityPage> {
       return;
     }
     if (!mounted) return;
-    final slot = await showModalBottomSheet<String>(
+    final slot = await showEcoSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -457,7 +458,7 @@ class _ActivityPageState extends State<ActivityPage> {
       );
     }
     if (!snapshot.hasData) {
-      return const Center(child: AppLoadingIndicator());
+      return const SkeletonCards(count: 2, height: 148);
     }
     final id = widget.focusedBookingId;
     final rows = snapshot.data!
@@ -559,7 +560,7 @@ class _ActivityPageState extends State<ActivityPage> {
         );
       }
       if (!snapshot.hasData) {
-        return const Center(child: AppLoadingIndicator());
+        return const SkeletonCards(count: 2, height: 148);
       }
       if (snapshot.data!.isEmpty) {
         return _EmptyActivity(
@@ -771,6 +772,15 @@ class _BookingCard extends StatelessWidget {
             'Handover verified${booking.handover!.deviceSerial == null ? '' : ' · Serial ${booking.handover!.deviceSerial}'}',
           ),
         ],
+        if (booking.collectorName case final name?) ...[
+          const SizedBox(height: 12),
+          PickupCollectorIdentity(
+            name: name,
+            vehicle: booking.collectorVehicle,
+            photo: booking.collectorPhoto,
+            handover: booking.showsHandoverCode && !booking.handover!.verified,
+          ),
+        ],
         if (booking.showsHandoverCode && !booking.handover!.verified) ...[
           const SizedBox(height: 12),
           _HandoverCodeBox(
@@ -815,12 +825,14 @@ class _BookingCard extends StatelessWidget {
                         'revision_required',
                       }.contains(booking.inspectionStatus)
                     ? 'Inspection price under review'
+                    : booking.payout?.issueOpen == true
+                    ? 'View payment enquiry'
                     : booking.inspectionStatus == 'accepted' &&
                           !booking.hasFeedback &&
                           (booking.bookingStatus == 'awaiting_customer' ||
                               (booking.payout?.method == PayoutMethod.cash &&
                                   booking.payout?.paid == true &&
-                                  booking.payout?.receivedAt == null))
+                                  booking.payout?.acknowledged != true))
                     ? (booking.payout?.paid == true
                           ? 'Confirm cash received'
                           : 'View cash handover')

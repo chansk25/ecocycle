@@ -147,6 +147,14 @@ gallery or camera, cropped and resized, replaced or removed. The added
 `avatar_path` attribute is outside the Project 1 section 4.2.2 `User` table;
 none of the original attributes are removed.
 
+For Collector work photos, run `collector_work_photos_20261130.sql` after the
+Home Collection and live tracking setup. The script creates the private
+`collector-work-photos` bucket and photo review functions. Collectors submit
+a photo from Me. Administrators review submissions in Collectors → Team.
+An active pickup grants the customer access to the assigned collector's
+approved image in Activity and Live tracking. A pending replacement leaves
+the approved image in use. No Edge Function deployment is required.
+
 ## AI-Based Price Appraisal (self-developed rule-based prototype)
 
 After `auth_setup.sql` and `profile_setup.sql`, run these files in the **same**
@@ -358,12 +366,9 @@ distance and approximate ETA with fresh GPS accuracy up to 500 metres. At
 100 metres or better it also shows the next visual turn. The Collector can
 recenter, view the whole route, or refresh manually. Old guidance is hidden
 if GPS becomes stale, the Collector leaves the road route, routing fails, or
-the task becomes inactive. Arrival can be marked from navigation when GPS
-accuracy is at most 200 metres and the reported position is within 200 metres
-of the pin. Debug builds also show **Demo: mark arrival** below the normal
-button. After confirmation, this skips the client-side GPS distance check but
-still records `arrived` through the existing Supabase task transition. It is
-hidden in release builds and must not be used as proof of physical arrival.
+the task becomes inactive. **Mark arrival at pickup** becomes available when
+a fresh GPS reading is within 200 metres of the pickup pin and accurate to
+100 metres or better. Supabase verifies the reading before recording arrival.
 There is no voice guidance, lane guidance, traffic data or offline routing;
 the Collector must still follow road signs. Starting a journey publishes live
 device GPS to Supabase for the customer. The route and turn steps are computed
@@ -635,8 +640,8 @@ older arrival rule that skipped the GPS check.
   (at most 2 minutes old) with 100 m accuracy or better, within 200 m of the
   booked pickup point. `pickup_task.arrival_method`, `arrival_distance_m` and
   `arrival_accuracy_m` record how each arrival was verified.
-- The debug-build "Demo: mark arrival" and "Demo: submit report" buttons
-  still work while the server switch is on. The demo report skips the GPS,
+- The debug-build "Demo: submit report" button is available while the
+  server switch is on. The demo report skips the GPS,
   distance, 10-minute and contact-attempt checks for a visit exception. The
   switch is on after this migration. Turn it off before real use:
 
@@ -694,6 +699,7 @@ every Project 1 section 4.2.2 attribute.
   must type it and the device serial or IMEI before the inspection can be
   submitted. Five wrong codes lock it until the customer taps **New code**.
   The debug-build "Demo: skip code check" also follows the demo switch.
+- **Buyback receipt confirmation.** Run `buyback_receipt_all_methods_20261130.sql` after `receipt_deadlines_20261127.sql` and `inspection_gallery_20261127.sql`. The existing minute-based receipt job confirms paid Cash, DuitNow and Bank payouts after 72 hours. Reporting a missing payment alerts Admin and pauses the timer. An unresolved cash pickup closes only after manual or automatic confirmation. Already-open eligible cash pickups get a full window from installation.
 - **Buyback payout.** `buyback_payout` stores the method chosen at booking:
   cash on collection, DuitNow or bank transfer. It becomes payable with the
   accepted final price; the collector records cash, an admin records a

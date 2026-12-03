@@ -1,7 +1,5 @@
-import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -13,10 +11,8 @@ import '../../services/road_routing_service.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 
-/// Marks arrival with the reading shown on screen. [demo] asks the server to
-/// skip the distance check (debug builds only, while the server allows it).
-typedef ArrivalCallback =
-    Future<bool> Function(PositionSample? position, {bool demo});
+/// Marks arrival with the GPS reading shown on screen.
+typedef ArrivalCallback = Future<bool> Function(PositionSample position);
 
 class CollectorNavigationPage extends StatefulWidget {
   const CollectorNavigationPage({
@@ -45,7 +41,6 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
   // Same limits the server applies in collector_mark_arrival.
   static const _arrivalRadiusMeters = 200.0;
   static const _arrivalAccuracyMeters = maxPreciseNavigationAccuracyMeters;
-  static const _demoArrivalEnabled = kDebugMode;
   final _mapController = MapController();
   StreamSubscription<PositionSample>? _positionSubscription;
   StreamSubscription<List<CollectionJob>>? _jobsSubscription;
@@ -250,40 +245,20 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
     );
   }
 
-  Future<void> _markArrival({bool demo = false}) async {
-    if (widget.onMarkArrival == null || _arriving || _taskClosed) return;
+  Future<void> _markArrival() async {
+    if (widget.onMarkArrival == null ||
+        _arriving ||
+        _taskClosed ||
+        !_nearPickup) {
+      return;
+    }
     setState(() => _arriving = true);
     try {
-      final success = await widget.onMarkArrival!(_position, demo: demo);
+      final success = await widget.onMarkArrival!(_position!);
       if (success && mounted) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _arriving = false);
     }
-  }
-
-  Future<void> _confirmDemoArrival() async {
-    if (widget.onMarkArrival == null || _arriving || _taskClosed) return;
-    final confirmed = await showEcoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => EcoDialog(
-        cancelAction: TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Cancel'),
-        ),
-        title: const Text('Demo arrival'),
-        content: const Text(
-          'This skips the GPS distance check and marks this pickup as arrived '
-          'in Supabase. Use only for a demo.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Mark arrived'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) await _markArrival(demo: true);
   }
 
   double? get _directDistance {
@@ -492,11 +467,7 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
           ),
           Positioned(
             right: 15,
-            bottom: widget.onMarkArrival == null || _taskClosed
-                ? 205
-                : _demoArrivalEnabled
-                ? 365
-                : 300,
+            bottom: widget.onMarkArrival == null || _taskClosed ? 205 : 300,
             child: Column(
               children: [
                 FloatingActionButton.small(
@@ -644,19 +615,6 @@ class _CollectorNavigationPageState extends State<CollectorNavigationPage> {
                                 ),
                               ),
                             ),
-                            if (_demoArrivalEnabled) ...[
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton.icon(
-                                  onPressed: _arriving
-                                      ? null
-                                      : _confirmDemoArrival,
-                                  icon: const Icon(AppIcons.science),
-                                  label: const Text('Demo: mark arrival'),
-                                ),
-                              ),
-                            ],
                           ],
                         ],
                       ),

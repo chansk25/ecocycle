@@ -1,3 +1,4 @@
+import '../../widgets/collector_work_photo.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -249,7 +250,7 @@ class _AdminShellState extends State<AdminShell> {
             ],
           ),
           drawer: Drawer(
-            width: 250,
+            width: 244,
             child: SafeArea(
               child: AdminSideNav(
                 selectedIndex: index,
@@ -283,36 +284,51 @@ class AdminSideNav extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final VoidCallback onLogout;
 
+  static const _rule = Color(0xFF2B4447);
+
+  /// The bar is dark in both themes, so its accent does not follow them.
+  static const _mint = Color(0xFF7BDDB4);
+  static const _quiet = Color(0xFF8FA8A9);
+
   @override
   Widget build(BuildContext context) => Container(
-    width: 236,
-    color: const Color(0xFF152A2E),
+    width: 244,
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        colors: [Color(0xFF17302F), Color(0xFF10232A)],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ),
+    ),
     child: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 22, 16, 20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 16, 18),
           child: Row(
             children: [
               const EcoBrandMark(size: 38),
-              const SizedBox(width: 10),
+              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'EcoCycle',
-                      style: TextStyle(
+                      style: AppType.heading(
+                        size: 19,
+                        weight: FontWeight.w800,
                         color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
+                        height: 1.15,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       'OPERATIONS PORTAL',
                       style: TextStyle(
-                        color: context.colors.tone(Color(0xFF9EB2B4)),
-                        fontSize: 9,
+                        color: context.colors.tone(_quiet),
+                        fontSize: 9.5,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
                       ),
                     ),
                   ],
@@ -321,10 +337,10 @@ class AdminSideNav extends StatelessWidget {
             ],
           ),
         ),
-        const Divider(color: Color(0xFF365052), height: 1),
+        const Divider(color: _rule, height: 1),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(11, 13, 11, 12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             itemCount: items.length,
             itemBuilder: (context, position) {
               // Keep stable page indices while grouping payouts with collection.
@@ -332,6 +348,7 @@ class AdminSideNav extends StatelessWidget {
                   ? const [0, 1, 13, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
                   : List.generate(items.length, (i) => i);
               final i = order[position];
+              final selected = i == selectedIndex;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -340,21 +357,22 @@ class AdminSideNav extends StatelessWidget {
                   if (i == 6) const _NavSection('SMART BIN & REWARD'),
                   if (i == 9) const _NavSection('SYSTEM'),
                   Semantics(
-                    selected: i == selectedIndex,
+                    selected: selected,
                     child: StaffActionSurface(
-                      fill: i == selectedIndex ? const Color(0xFF214E45) : null,
+                      radius: AppRadii.md,
+                      fill: selected ? const Color(0xFF1F4A42) : null,
                       focusColor: const Color(0xFF94E5C3),
                       onTap: () => onSelected(i),
                       child: SizedBox(
-                        height: 42,
+                        height: 40,
                         child: Row(
                           children: [
                             AnimatedContainer(
                               duration: AppMotion.of(context, AppMotion.medium),
                               width: 3,
-                              height: i == selectedIndex ? 26 : 0,
+                              height: selected ? 20 : 0,
                               decoration: BoxDecoration(
-                                color: AppColors.green2,
+                                color: _mint,
                                 borderRadius: BorderRadius.circular(
                                   AppRadii.pill,
                                 ),
@@ -364,13 +382,13 @@ class AdminSideNav extends StatelessWidget {
                             Icon(
                               items[i].icon,
                               size: 19,
-                              color: context.colors.tone(
-                                i == selectedIndex
-                                    ? Colors.white
-                                    : const Color(0xFFAFBEC0),
-                              ),
+                              color: selected
+                                  ? _mint
+                                  : context.colors.tone(
+                                      const Color(0xFFA9BABC),
+                                    ),
                             ),
-                            const SizedBox(width: 11),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Text(
                                 items[i].label,
@@ -378,13 +396,13 @@ class AdminSideNav extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: context.colors.tone(
-                                    i == selectedIndex
+                                    selected
                                         ? Colors.white
                                         : const Color(0xFFCFDADB),
                                   ),
-                                  fontSize: 13,
-                                  fontWeight: i == selectedIndex
-                                      ? FontWeight.w800
+                                  fontSize: 13.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
                                       : FontWeight.w500,
                                 ),
                               ),
@@ -396,39 +414,75 @@ class AdminSideNav extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                 ],
               );
             },
           ),
         ),
-        const Divider(color: Color(0xFF365052), height: 1),
-        ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-          leading: const CircleAvatar(
-            radius: 17,
-            backgroundColor: Color(0xFF305852),
-            child: Icon(AppIcons.user, color: Colors.white, size: 20),
-          ),
-          title: const Text(
-            'Administrator',
-            style: TextStyle(color: Colors.white, fontSize: 12),
-          ),
-          subtitle: Text(
-            'Signed in',
-            style: TextStyle(
-              color: context.colors.tone(Color(0xFF9EB2B4)),
-              fontSize: 10,
-            ),
-          ),
-          trailing: IconButton(
-            tooltip: 'Log out',
-            onPressed: onLogout,
-            icon: Icon(
-              AppIcons.logOut,
-              color: context.colors.tone(Color(0xFFCFDADB)),
-              size: 19,
-            ),
+        const Divider(color: _rule, height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF28504A),
+                  borderRadius: BorderRadius.circular(AppRadii.sm + 2),
+                ),
+                child: const Icon(AppIcons.user, color: Colors.white, size: 19),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Administrator',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: _mint,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Signed in',
+                          style: TextStyle(
+                            color: context.colors.tone(_quiet),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Log out',
+                onPressed: onLogout,
+                icon: Icon(
+                  AppIcons.logOut,
+                  color: context.colors.tone(const Color(0xFFCFDADB)),
+                  size: 19,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -463,13 +517,14 @@ class _NavSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 13, 0, 7),
+    padding: const EdgeInsets.fromLTRB(14, 14, 0, 6),
     child: Text(
       title,
       style: TextStyle(
-        color: context.colors.tone(Color(0xFF91A9AA)),
+        color: context.colors.tone(Color(0xFF7F9A9C)),
         fontSize: 10,
         fontWeight: FontWeight.w800,
+        letterSpacing: 1,
       ),
     ),
   );
@@ -521,7 +576,11 @@ class _MalaysiaDateLabelState extends State<_MalaysiaDateLabel>
     final now = _day;
     return Text(
       '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
-      style: TextStyle(color: context.colors.muted, fontSize: 12),
+      style: TextStyle(
+        color: context.colors.muted,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
     );
   }
 }
@@ -538,44 +597,82 @@ class _AdminTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.colors;
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 28),
+      height: 60,
+      padding: const EdgeInsets.only(left: 26, right: 16),
       decoration: BoxDecoration(
-        color: context.colors.panel,
-        border: Border(bottom: BorderSide(color: context.colors.line)),
+        color: p.panel,
+        border: Border(bottom: BorderSide(color: p.lineSoft)),
       ),
       child: Row(
         children: [
-          Icon(AppIcons.home, size: 18, color: context.colors.muted),
+          Icon(AppIcons.home, size: 17, color: p.muted),
           const SizedBox(width: 8),
-          Icon(AppIcons.chevronRight, size: 16, color: context.colors.muted),
+          Icon(AppIcons.chevronRight, size: 15, color: p.muted),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               section,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: context.colors.ink,
-                fontSize: 13,
+                color: p.ink,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const _MalaysiaDateLabel(),
-          const SizedBox(width: 12),
+          // Today's date, set apart as a quiet capsule.
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              color: p.field,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              border: Border.all(color: p.lineSoft),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(AppIcons.calendar, size: 14, color: p.muted),
+                const SizedBox(width: 6),
+                const _MalaysiaDateLabel(),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
           NotificationBell(
             store: notificationStore,
             role: LoginRole.admin,
-            color: context.colors.muted,
+            color: p.muted,
           ),
           const ThemeToggleButton(),
           const SizedBox(width: 8),
-          Container(width: 1, height: 22, color: context.colors.line),
-          const SizedBox(width: 14),
-          Icon(AppIcons.shield, color: context.colors.green, size: 19),
-          const SizedBox(width: 6),
-          const Text('Admin', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(width: 8),
+          Container(width: 1, height: 22, color: p.line),
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
+            decoration: BoxDecoration(
+              color: p.greenSoft,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(AppIcons.shield, color: p.green, size: 17),
+                const SizedBox(width: 6),
+                Text(
+                  'Admin',
+                  style: TextStyle(
+                    color: context.accentDeep,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Log out',
             onPressed: onLogout,
@@ -771,6 +868,7 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
                       for (final collector in visible)
                         _CollectorDirectoryRow(
                           collector: collector,
+                          onRefresh: _refresh,
                           onTimetable: () => setState(() {
                             _selectedCollector = collector.collectorId;
                             _timetable = true;
@@ -790,9 +888,11 @@ class _AdminCollectorsPageState extends State<_AdminCollectorsPage> {
 class _CollectorDirectoryRow extends StatelessWidget {
   const _CollectorDirectoryRow({
     required this.collector,
+    required this.onRefresh,
     required this.onTimetable,
   });
   final CollectorAccount collector;
+  final VoidCallback onRefresh;
   final VoidCallback onTimetable;
 
   @override
@@ -805,24 +905,36 @@ class _CollectorDirectoryRow extends StatelessWidget {
       builder: (context, constraints) {
         final identity = Row(
           children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: context.colors.greenSoft,
-              child: Text(
-                collector.name.isEmpty ? 'C' : collector.name[0].toUpperCase(),
-                style: TextStyle(
-                  color: context.colors.green,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+            CollectorWorkAvatar(
+              name: collector.name,
+              path: collector.approvedPhoto,
+              size: 40,
             ),
             const SizedBox(width: 11),
             Expanded(
-              child: Text(
-                collector.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    collector.name,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  if (collector.pendingPhoto != null)
+                    TextButton.icon(
+                      onPressed: () => reviewCollectorPhoto(
+                        context,
+                        collector,
+                        onChanged: onRefresh,
+                      ),
+                      icon: const Icon(Icons.portrait_outlined),
+                      label: const Text('Review work photo'),
+                    )
+                  else
+                    Text(
+                      collector.photoStatus,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
               ),
             ),
           ],
