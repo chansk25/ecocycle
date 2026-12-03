@@ -121,8 +121,12 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
                       Expanded(
                         child: Text(
                           'RM ${(v.offer.discountCents / 100).toStringAsFixed(2)} off',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(color: context.accentDeep),
+                          style: AppType.heading(
+                            size: 21,
+                            weight: FontWeight.w800,
+                            color: context.accentDeep,
+                            height: 1.25,
+                          ),
                         ),
                       ),
                       if (widget.selectedId == v.redemptionId)
@@ -146,17 +150,24 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
                     style: TextStyle(color: context.colors.muted),
                   ),
                   if (v.offer.terms.isNotEmpty)
-                    ExpansionTile(
-                      key: PageStorageKey(v.redemptionId),
-                      tilePadding: EdgeInsets.zero,
-                      title: const Text('Voucher terms'),
-                      expandedAlignment: Alignment.centerLeft,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(v.offer.terms),
+                    PlainExpansion(
+                      child: ExpansionTile(
+                        key: PageStorageKey(v.redemptionId),
+                        title: const Text(
+                          'Voucher terms',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ],
+                        expandedAlignment: Alignment.centerLeft,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(v.offer.terms),
+                          ),
+                        ],
+                      ),
                     ),
                   const SizedBox(height: 8),
                   if (v.checkoutRestriction(widget.subtotalCents)

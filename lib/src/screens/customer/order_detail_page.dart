@@ -315,10 +315,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   order.completedAt != null ||
                   order.status == 'refunded'))
             SurfaceCard(
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Original delivery'),
-                children: delivery,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: PlainExpansion(
+                child: ExpansionTile(
+                  title: const Text(
+                    'Original delivery',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  children: delivery,
+                ),
               ),
             )
           else

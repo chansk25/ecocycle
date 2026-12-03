@@ -1509,6 +1509,31 @@ class SoftIcon extends StatelessWidget {
   }
 }
 
+/// Seats an [ExpansionTile] that is the whole content of a card, or one plain
+/// row of it. The card is the surface, so the tile gives up its own fill,
+/// outline and padding instead of drawing a second box inside the first.
+class PlainExpansion extends StatelessWidget {
+  const PlainExpansion({super.key, required this.child});
+
+  final ExpansionTile child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: ExpansionTileTheme(
+      data: ExpansionTileTheme.of(context).copyWith(
+        backgroundColor: Colors.transparent,
+        collapsedBackgroundColor: Colors.transparent,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+      ),
+      child: child,
+    ),
+  );
+}
+
 /// A headline that stays on one line on a narrow phone by easing its size
 /// down, but never below [floor] of its design size: a title too long for
 /// that wraps at full size instead.

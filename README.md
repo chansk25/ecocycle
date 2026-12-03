@@ -4,6 +4,34 @@
 
 EcoCycle is a final-year project for electronic waste collection and device reuse in Malaysia. A customer can sell a used phone or tablet through a home pickup, buy a refurbished device, or take a small electronic item to a connected Smart Bin. The same system lets collectors carry out the work and administrators manage the journey from booking to payout, resale or recycling.
 
+![Customer app: home, buyback estimate, refurbished market and live pickup tracking](docs/screenshots/customer-home-collection.jpg)
+
+## Team and roles
+
+EcoCycle is a two-person final-year project at Tunku Abdul Rahman University of Management and Technology (TAR UMT). It is built with Flutter and Supabase.
+
+| Area | Built by |
+| --- | --- |
+| **Valuable E-Waste · Home Collection & Marketplace**: buyback estimate and screen-photo check, pickup booking, collector handover and inspection, payouts, Marketplace, orders and returns | Chan Soon Kit |
+| **Smart Bin Reward · Disposal & Rewards**: bin map, QR deposit, station software, ESP32 firmware, item recognition and bin clearances | Goh Jia Zhe |
+| **Shared modules**: accounts and roles, admin portal, notifications and the reward wallet | Both |
+
+## Screens
+
+**Customer app · Smart Bin Reward**
+
+![Smart Bin home, disposal QR steps and reward wallet, in light and dark themes](docs/screenshots/customer-smart-bin.jpg)
+
+**Collector app**
+
+![Collector tasks, handover code check, on-site inspection and weekly schedule](docs/screenshots/collector.jpg)
+
+**Admin web portal**
+
+![Admin dashboard with pickup schedule, queues and Smart Bin alerts](docs/screenshots/admin-dashboard.jpg)
+
+![Admin reports and audit page](docs/screenshots/admin-reports.jpg)
+
 ## Who uses EcoCycle?
 
 | Role | How to sign in | What they do |
@@ -14,7 +42,7 @@ EcoCycle is a final-year project for electronic waste collection and device reus
 
 ## Valuable E-Waste · Home Collection & Marketplace
 
-1. **Estimate and book.** The customer selects a device model and storage size, answers condition questions and can submit a screen photo. Pricing rules produce the buyback estimate. On Android, separate experimental phone and tablet models check the screen photo for visible scratches or cracks. The questionnaire supplies scratch severity and the app shows the grade used for the estimate. The customer confirms the pickup address and map pin, chooses an available slot and selects a payout method.
+1. **Estimate and book.** The customer selects a device model and storage size, answers condition questions and can submit a screen photo. Pricing rules produce the buyback estimate. On Android, an experimental on-device model checks the screen photo for visible scratches or cracks. The questionnaire supplies scratch severity and the app shows the grade used for the estimate. The customer confirms the pickup address and map pin, chooses an available slot and selects a payout method.
 2. **Collect and inspect.** An administrator confirms the booking and assigns a collector. The customer can follow the trip. At handover, the collector verifies the customer's code or QR and the device serial number, inspects the device and records photo evidence. The saved pricing rules produce an on-site recommendation. A collector explains any adjustment, and larger adjustments go to an administrator for approval.
 3. **Accept the offer and record payment.** The customer reviews the findings and accepts or declines the final offer. For an accepted offer, the collector records a cash payout, or an administrator records the reference after completing a DuitNow or bank transfer. The customer can view the payout receipt, rate the collection and receive a requested data-wipe certificate once the wipe is recorded as complete.
 4. **Refurbish and sell.** An administrator lists an eligible collected device with its photo, condition grade, diagnostics, price and warranty. Shoppers select cart items, apply an eligible voucher, review the total in RM and pay through Stripe Checkout.

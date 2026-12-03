@@ -373,6 +373,21 @@ void main() {
         ..account = RewardAccount.fromMap({
           ...walletRow(points: account.points),
           'display_name': 'Alice',
+          'lifetime_earned_points': 436,
+          // One purchase still inside its return window and one on hold.
+          'pending_purchases': [
+            {
+              'order_id': '7c1d2a44-1b0e-4c1f-9a51-2f6f0b7f8e21',
+              'points': 120,
+              'eligible_at': '2026-12-09T10:00:00+08:00',
+              'held': false,
+            },
+            {
+              'order_id': 'a90b0c8b-0c9a-474a-8f3e-5d2c1b7a6e10',
+              'points': 79,
+              'held': true,
+            },
+          ],
         });
       final disposals = MemoryDisposalStore(DateTime.now())..userId = 'user-1';
       addTearDown(rewards.close);
@@ -402,6 +417,10 @@ void main() {
       await _snapScrolled(t, '${mode.name}-bin-dispose');
       await t.tap(find.text('Rewards').last);
       await _snapScrolled(t, '${mode.name}-bin-rewards');
+      await t.drag(find.byType(Scrollable).first, const Offset(0, 330));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('pending points'));
+      await _snap(t, '${mode.name}-bin-rewards-pending');
       await t.tap(find.text('Me').last);
       await _snapScrolled(t, '${mode.name}-bin-profile');
 
