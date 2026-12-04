@@ -289,6 +289,7 @@ class _NotificationEmailAdminPanelState
                         : context.colors.green,
                   ),
                 ),
+              if (delivery.canRetry) const SizedBox(height: 8),
               if (delivery.canRetry)
                 Align(
                   alignment: Alignment.centerLeft,

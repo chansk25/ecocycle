@@ -7,7 +7,8 @@ import 'app_loading_indicator.dart';
 import 'app_widgets.dart';
 
 String disposalItemTitle(SmartBinDisposal record) =>
-    (record.timedOut || record.endedByCustomer) && record.itemType == 'unclassified'
+    (record.timedOut || record.endedByCustomer) &&
+        record.itemType == 'unclassified'
     ? 'Disposal attempt'
     : disposalItemTypeTitle(record.itemType);
 
@@ -153,7 +154,9 @@ class DisposalHistoryCard extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Text(
-                record.endedByCustomer ? 'Cancelled by you' : 'Session timed out',
+                record.endedByCustomer
+                    ? 'Cancelled by you'
+                    : 'Session timed out',
                 style: detailStyle,
               ),
             ),
@@ -254,11 +257,15 @@ class StationDisposalReceipt extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     const Expanded(
-                      child: Text('The bin is taking the additional tray photo…'),
+                      child: Text(
+                        'The bin is taking the additional tray photo…',
+                      ),
                     ),
                   ],
                 ),
-                'available' => const Text('The additional photo is available for review.'),
+                'available' => const Text(
+                  'The additional photo is available for review.',
+                ),
                 'failed' || 'expired' => const Text(
                   'The additional photo was unavailable. The original disposal is still under review.',
                 ),
@@ -340,7 +347,8 @@ class _MouseRecheckButtonState extends State<_MouseRecheckButton> {
             : const Icon(Icons.add_a_photo_outlined),
         label: Text(_busy ? 'Requesting photo…' : 'Take one more tray photo'),
       ),
-      if (_error case final message?) Text(message),
+      if (_error case final message?)
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(message)),
     ],
   );
 }

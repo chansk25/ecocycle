@@ -103,6 +103,7 @@ Future<void> _snap(WidgetTester t, String name) async {
   expect(t.takeException(), isNull, reason: name);
   final boundary =
       _boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
+  noteCrampedSpots(boundary, _out.path, name);
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 2);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);

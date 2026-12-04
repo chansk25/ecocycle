@@ -465,9 +465,7 @@ class _AdminSmartBinWorkspaceState extends State<_AdminSmartBinWorkspace> {
             children: [
               Expanded(
                 child: AdminHeader(
-                  title: directory
-                      ? 'Existing Smart Bins'
-                      : 'Disposal records',
+                  title: directory ? 'Existing Smart Bins' : 'Disposal records',
                   subtitle: directory
                       ? 'Bin locations, fill levels and latest updates'
                       : 'Disposal records and QR activity',
@@ -1260,7 +1258,8 @@ class _DispatchSummary extends StatelessWidget {
             ),
         ] else if (!failed)
           const LinearProgressIndicator(),
-        if (failed)
+        if (failed) ...[
+          if (tasks != null) const SizedBox(height: 8),
           OutlinedButton.icon(
             style: ecoActionOutline(context),
             onPressed: retry,
@@ -1271,6 +1270,7 @@ class _DispatchSummary extends StatelessWidget {
                   : 'Update last known counts',
             ),
           ),
+        ],
       ],
     );
     return SurfaceCard(

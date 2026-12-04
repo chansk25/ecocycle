@@ -728,7 +728,11 @@ class _HistoryDialogState extends State<_HistoryDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (error != null) Text(error!),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(error!),
+              ),
             if (rows.isEmpty && !loading && error == null)
               const Text('No reward transactions yet.'),
             for (final row in rows)

@@ -932,6 +932,10 @@ class _SmartBinNavigationPageState extends State<SmartBinNavigationPage>
                               ),
                             ),
                           if (_locationError != null ||
+                              (position != null && !_routeGps(position)) ||
+                              (_routeError != null && routeGps))
+                            const SizedBox(height: 8),
+                          if (_locationError != null ||
                               (position != null && !_routeGps(position)))
                             OutlinedButton.icon(
                               style: ecoActionOutline(context),

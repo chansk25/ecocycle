@@ -875,7 +875,7 @@ class _WipeConsentCard extends StatelessWidget {
               StatusBadge('Required', color: AppColors.amber),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Text(
             'Your personal data must not reach the next owner.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),

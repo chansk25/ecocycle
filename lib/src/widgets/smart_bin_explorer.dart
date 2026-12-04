@@ -800,6 +800,8 @@ class _SmartBinExplorerState extends State<SmartBinExplorer> {
             'Save a map location in your profile home address to see distances.',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
+        if (matches.isEmpty && _bins.isNotEmpty && widget.pickupPoint == null)
+          const SizedBox(height: 8),
         if (matches.isEmpty && _bins.isNotEmpty)
           OutlinedButton(
             style: ecoActionOutline(context),

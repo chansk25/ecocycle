@@ -45,19 +45,27 @@ class ReturnParcelDetails extends StatelessWidget {
     if (r.isCancel || !{'approved', 'refunded'}.contains(r.status)) {
       return const SizedBox.shrink();
     }
+    final heading = TextStyle(
+      color: context.colors.ink,
+      fontSize: 15,
+      fontWeight: FontWeight.w800,
+    );
+    final note = TextStyle(
+      color: context.colors.muted,
+      fontSize: 13,
+      height: 1.4,
+    );
+    final showInstructions = r.returnAddress != null && r.receivedAt == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(height: 22),
-        if (r.returnAddress != null && r.receivedAt == null) ...[
-          Text(
-            'Return instructions',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
+        const Divider(height: 28),
+        if (showInstructions) ...[
+          Text('Return instructions', style: heading),
+          const SizedBox(height: 8),
           SelectableText(r.returnAddress!),
-          const SizedBox(height: 6),
-          if (r.shipBy != null && r.returnSentAt == null)
+          if (r.shipBy != null && r.returnSentAt == null) ...[
+            const SizedBox(height: 10),
             Text(
               'Post by ${formatMalaysiaDayTime(r.shipBy!)}',
               style: TextStyle(
@@ -65,14 +73,21 @@ class ReturnParcelDetails extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-          if (r.returnSentAt == null)
-            const Text(
+          ],
+          if (r.returnSentAt == null) ...[
+            const SizedBox(height: 4),
+            Text(
               'Pack all devices and accessories securely. Keep the postage receipt.',
+              style: note,
             ),
-          if (r.adminNote != null && onChanged != null) Text(r.adminNote!),
+          ],
+          if (r.adminNote != null && onChanged != null) ...[
+            const SizedBox(height: 6),
+            Text(r.adminNote!),
+          ],
         ],
         if (r.returnSentAt != null) ...[
-          const SizedBox(height: 10),
+          if (showInstructions) const SizedBox(height: 18),
           Row(
             children: [
               Icon(
@@ -81,12 +96,10 @@ class ReturnParcelDetails extends StatelessWidget {
                 color: context.colors.blue,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Return parcel',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+              Text('Return parcel', style: heading),
             ],
           ),
+          const SizedBox(height: 10),
           Material(
             color: context.colors.blueSoft,
             clipBehavior: Clip.antiAlias,
@@ -114,7 +127,11 @@ class ReturnParcelDetails extends StatelessWidget {
               ),
             ),
           ),
-          Text('Posted · ${formatMalaysiaDayTime(r.returnSentAt!)}'),
+          const SizedBox(height: 8),
+          Text(
+            'Posted · ${formatMalaysiaDayTime(r.returnSentAt!)}',
+            style: note,
+          ),
           if (r.shippingProofPath != null)
             Align(
               alignment: Alignment.centerLeft,
@@ -125,15 +142,21 @@ class ReturnParcelDetails extends StatelessWidget {
               ),
             ),
         ],
-        if (r.receivedAt != null)
+        if (r.receivedAt != null) ...[
+          const SizedBox(height: 6),
           Text(
             'Received by EcoCycle · ${formatMalaysiaDayTime(r.receivedAt!)}',
           ),
+        ],
         if (r.inspectedAt != null) ...[
+          const SizedBox(height: 6),
           Text(
             '${r.inspectionPassed == true ? 'Inspection passed' : 'Inspection needs follow-up'} · ${formatMalaysiaDayTime(r.inspectedAt!)}',
           ),
-          if (r.inspectionNote != null) Text(r.inspectionNote!),
+          if (r.inspectionNote != null) ...[
+            const SizedBox(height: 2),
+            Text(r.inspectionNote!, style: note),
+          ],
         ],
         if (onChanged != null &&
             r.status == 'approved' &&
@@ -146,7 +169,7 @@ class ReturnParcelDetails extends StatelessWidget {
             ),
           if (r.returnAddress != null && !r.postingExpired)
             Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: 14),
               child: OutlinedButton.icon(
                 key: const Key('add-return-tracking'),
                 onPressed: () async {

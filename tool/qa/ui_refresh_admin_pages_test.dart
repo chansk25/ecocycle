@@ -49,6 +49,11 @@ void main() {
               );
               await t.pump(const Duration(milliseconds: 900));
               final view = t.binding.renderViews.first;
+              noteCrampedSpots(
+                view,
+                _out.path,
+                '${size.width.toInt()}-${mode.name}-$section',
+              );
               final layer = view.debugLayer! as OffsetLayer;
               await t.runAsync(() async {
                 final image = await layer.toImage(

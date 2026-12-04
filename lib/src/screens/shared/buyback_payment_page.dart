@@ -763,7 +763,13 @@ class _RecordBuybackTransferDialogState
                 ),
               ],
               if (error != null)
-                Text(error!, style: TextStyle(color: context.colors.red)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    error!,
+                    style: TextStyle(color: context.colors.red),
+                  ),
+                ),
             ],
           ),
         ),

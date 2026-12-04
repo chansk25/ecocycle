@@ -449,7 +449,7 @@ class AdminRewardOffersPageState extends State<AdminRewardOffersPage> {
                   );
                 },
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 12),
               Material(
                 type: MaterialType.transparency,
                 child: ExpansionTile(

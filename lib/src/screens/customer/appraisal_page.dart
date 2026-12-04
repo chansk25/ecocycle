@@ -1315,6 +1315,7 @@ class _AppraisalPageState extends State<AppraisalPage> {
       subtitle:
           'Optional. Compare visible scratches and cracks with your screen answer.',
     ),
+    const SizedBox(height: 10),
     const AppraisalPhotoGuide(),
     const SizedBox(height: 10),
     Row(

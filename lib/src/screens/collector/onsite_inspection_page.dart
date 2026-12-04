@@ -1037,7 +1037,10 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
             ],
           ),
           if (field.errorText case final message?)
-            Text(message, style: TextStyle(color: context.colors.red)),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(message, style: TextStyle(color: context.colors.red)),
+            ),
         ],
       ),
     ),

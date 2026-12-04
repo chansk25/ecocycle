@@ -732,8 +732,11 @@ class _DisposePageState extends State<DisposePage>
                       _SelectedBinDetails(bin: selectedBin),
                     ],
                     if (controller.bins.isEmpty && !controller.loading)
-                      const Text(
-                        'No Smart Bins could be loaded. Use Reload to try again.',
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'No Smart Bins could be loaded. Use Reload to try again.',
+                        ),
                       ),
                     Align(
                       alignment: AlignmentDirectional.centerEnd,

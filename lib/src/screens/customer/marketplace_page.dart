@@ -1279,7 +1279,11 @@ class _MarketplacePageState extends State<_AccountMarket>
       children: [
         _MarketSubHeader(title: 'Cart', onBack: _back),
         const SizedBox(height: 16),
-        if (_storageNotice case final message?) Text(message),
+        if (_storageNotice case final message?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(message),
+          ),
         if (_pendingCheckout case final payment?)
           _paymentActions(payment, catalog: false),
         if (_loading)

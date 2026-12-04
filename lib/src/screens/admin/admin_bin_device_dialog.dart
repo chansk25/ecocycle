@@ -200,6 +200,7 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                     style: ecoActionOutline(context),
                     onPressed: busy ? null : load,

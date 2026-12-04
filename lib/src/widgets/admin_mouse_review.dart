@@ -136,6 +136,7 @@ class _AdminMouseReviewState extends State<AdminMouseReview> {
         if (_error case final error?) ...[
           const SizedBox(height: 12),
           Text(error, style: TextStyle(color: context.colors.red)),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _working ? null : _load,
             icon: const Icon(Icons.refresh),

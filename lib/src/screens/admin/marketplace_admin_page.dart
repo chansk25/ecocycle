@@ -216,6 +216,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
                                 'Grade ${product.grade} · ${product.productStatus} · 1 physical unit'
                                 '${product.listedAt == null ? '' : ' · listed ${product.listedAt!.day}/${product.listedAt!.month}/${product.listedAt!.year}'}',
@@ -224,6 +225,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                                   fontSize: 12,
                                 ),
                               ),
+                              const SizedBox(height: 8),
                               Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
@@ -247,6 +249,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                                     ),
                                 ],
                               ),
+                              const SizedBox(height: 8),
                               Text(
                                 product.priceLabel,
                                 style: TextStyle(
@@ -1767,43 +1770,52 @@ class _RequestPanel extends StatelessWidget {
               StatusBadge(request.statusLabel, color: color),
             ],
           ),
-          const SizedBox(height: 6),
-          const SizedBox(height: 6),
+          const SizedBox(height: 14),
           Text(
             'Customer note',
             style: Theme.of(
               context,
             ).textTheme.labelMedium?.copyWith(color: context.colors.muted),
           ),
+          const SizedBox(height: 2),
           SelectableText(request.details),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             'Requested ${formatMalaysiaDayTime(request.requestedAt)}'
             '${request.adminNote == null ? '' : ' · Note: ${request.adminNote}'}',
             style: TextStyle(color: context.colors.muted, fontSize: 12),
           ),
-          if (request.status == 'refunded')
+          if (request.status == 'refunded') ...[
+            const SizedBox(height: 4),
             Text(
               '${formatRm(request.refundAmount ?? 0)} refunded · '
               'ref ${request.refundRef}'
               '${request.refundedAt == null ? '' : ' · ${formatMalaysiaDayTime(request.refundedAt!)}'}',
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
-          if (request.refundState != 'none')
+          ],
+          if (request.refundState != 'none') ...[
+            const SizedBox(height: 4),
             Text(
               'Stripe refund: ${request.refundState}${request.stripeRefundId == null ? '' : ' · ${request.stripeRefundId}'}',
             ),
-          if (request.refundError != null)
+          ],
+          if (request.refundError != null) ...[
+            const SizedBox(height: 4),
             Text(
               request.refundError!,
               style: TextStyle(color: context.colors.red),
             ),
+          ],
           if (!request.isCancel &&
               {'approved', 'refunded'}.contains(request.status)) ...[
             ReturnParcelDetails(request: request, store: () => store),
-            if (request.status == 'refunded' && request.receivedAt == null)
+            if (request.status == 'refunded' && request.receivedAt == null) ...[
+              const SizedBox(height: 6),
               const Text('Return: awaiting physical receipt'),
-            if (request.needsInstructions)
+            ],
+            if (request.needsInstructions) ...[
+              const SizedBox(height: 14),
               OutlinedButton(
                 onPressed: busy ? null : () => onDecide(true),
                 child: Text(
@@ -1812,7 +1824,9 @@ class _RequestPanel extends StatelessWidget {
                       : 'Send return instructions',
                 ),
               ),
-            if (request.receivedAt == null)
+            ],
+            if (request.receivedAt == null) ...[
+              SizedBox(height: request.needsInstructions ? 10 : 14),
               OutlinedButton(
                 key: ValueKey('receive-${request.returnId}'),
                 onPressed:
@@ -1823,15 +1837,17 @@ class _RequestPanel extends StatelessWidget {
                     ? null
                     : onReceive,
                 child: const Text('Record all devices received'),
-              )
-            else if (request.inspectionPassed != true ||
+              ),
+            ] else if (request.inspectionPassed != true ||
                 (request.status != 'refunded' &&
-                    request.refundStartedAt == null))
+                    request.refundStartedAt == null)) ...[
+              const SizedBox(height: 14),
               OutlinedButton(
                 key: ValueKey('inspect-${request.returnId}'),
                 onPressed: busy ? null : onInspect,
                 child: const Text('Check returned devices'),
               ),
+            ],
           ],
           if (request.status == 'requested') ...[
             const SizedBox(height: 10),

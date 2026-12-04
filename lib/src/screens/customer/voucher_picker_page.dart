@@ -92,7 +92,11 @@ class _VoucherPickerPageState extends State<VoucherPickerPage> {
           style: TextStyle(color: context.colors.muted),
         ),
         const SizedBox(height: 18),
-        if (error != null) Text(error!),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(error!),
+          ),
         if (rows.isEmpty && !loading && error == null)
           const Text(
             'No vouchers yet. Redeem one from your Reward Wallet first.',

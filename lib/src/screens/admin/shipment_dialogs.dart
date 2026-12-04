@@ -271,9 +271,12 @@ class _DeliveryConfirmationDialogState
             label: Text(formatMalaysiaDayTime(when)),
           ),
           if (!valid)
-            Text(
-              'Choose a time between shipment and now.',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Choose a time between shipment and now.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           const SizedBox(height: 14),
           const Text('How was delivery confirmed?'),

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 String previewDirectory(String group) {
@@ -44,4 +45,140 @@ Future<void> loadPreviewFonts() async {
         rootBundle.load('packages/flutter_boxicons/fonts/Boxicons.ttf'),
       ))
       .load();
+}
+
+class _Visual {
+  _Visual(this.box, this.rect, this.label);
+  final bool box;
+  final Rect rect;
+  final String label;
+}
+
+/// Where a line of text sits right against a button, field or filled box in a
+/// column or list, with less than [gap] logical pixels between them. Each
+/// entry names the two neighbours, top first.
+List<String> crampedSpots(RenderObject root, {double gap = 6}) {
+  Rect rectOf(RenderBox node) => MatrixUtils.transformRect(
+    node.getTransformTo(null),
+    Offset.zero & node.size,
+  );
+
+  String textIn(RenderObject node) {
+    var text = '';
+    void find(RenderObject child) {
+      if (text.isNotEmpty) return;
+      if (child is RenderParagraph) {
+        final plain = child.text.toPlainText().trim();
+        // Icons are private-use glyphs, not words.
+        if (plain.runes.any((rune) => rune < 0xE000)) text = plain;
+      }
+      child.visitChildren(find);
+    }
+
+    find(node);
+    return text.length > 36 ? '${text.substring(0, 36)}…' : text;
+  }
+
+  bool paints(RenderObject node) {
+    if (node.runtimeType.toString() == '_RenderDecoration') return true;
+    if (node is RenderDecoratedBox) {
+      final decoration = node.decoration;
+      if (decoration is ShapeDecoration) return true;
+      return decoration is BoxDecoration &&
+          ((decoration.color?.a ?? 0) > .05 ||
+              decoration.gradient != null ||
+              decoration.image != null ||
+              (decoration.border?.top.width ?? 0) > 0 &&
+                  (decoration.border?.bottom.width ?? 0) > 0);
+    }
+    if (node is RenderPhysicalModel) return node.color.a > .05;
+    if (node is RenderPhysicalShape) {
+      if (node.color.a > .05) return true;
+      final clipper = node.clipper;
+      if (clipper is ShapeBorderClipper) {
+        final shape = clipper.shape;
+        return shape is OutlinedBorder &&
+            shape.side.style != BorderStyle.none &&
+            shape.side.width > 0;
+      }
+    }
+    return false;
+  }
+
+  List<_Visual> visuals(RenderObject node) {
+    final found = <_Visual>[];
+    void walk(RenderObject child) {
+      if (child is RenderOffstage && child.offstage) return;
+      if (child is RenderOpacity && child.opacity == 0) return;
+      if (child is! RenderBox || !child.hasSize || child.size.isEmpty) {
+        if (child is! RenderBox) child.visitChildren(walk);
+        return;
+      }
+      if (paints(child)) {
+        // A hairline is a divider, not a box.
+        if (child.size.height > 6) {
+          found.add(_Visual(true, rectOf(child), textIn(child)));
+        }
+        return;
+      }
+      if (child is RenderParagraph || child is RenderEditable) {
+        found.add(_Visual(false, rectOf(child), textIn(child)));
+        return;
+      }
+      child.visitChildren(walk);
+    }
+
+    walk(node);
+    return found;
+  }
+
+  final spots = <String>{};
+  void check(List<RenderObject> children) {
+    _Visual? above;
+    for (final child in children) {
+      final inside = visuals(child);
+      if (inside.isEmpty) continue;
+      final top = inside.reduce((a, b) => a.rect.top <= b.rect.top ? a : b);
+      final previous = above;
+      if (previous != null &&
+          previous.box != top.box &&
+          top.rect.top - previous.rect.bottom < gap &&
+          top.rect.top - previous.rect.bottom > -2 &&
+          previous.rect.overlaps(
+            top.rect.translate(0, previous.rect.bottom - top.rect.top - 1),
+          )) {
+        final space = (top.rect.top - previous.rect.bottom).toStringAsFixed(0);
+        String name(_Visual v) =>
+            '${v.box ? '[box] ' : ''}${v.label.isEmpty ? '(no text)' : v.label}';
+        spots.add('${name(previous)}  ↕$space  ${name(top)}');
+      }
+      above = inside.reduce((a, b) => a.rect.bottom >= b.rect.bottom ? a : b);
+    }
+  }
+
+  void visit(RenderObject node) {
+    if (node is RenderOffstage && node.offstage) return;
+    if ((node is RenderFlex && node.direction == Axis.vertical) ||
+        node is RenderSliverMultiBoxAdaptor) {
+      final children = <RenderObject>[];
+      node.visitChildren(children.add);
+      check(children);
+    }
+    node.visitChildren(visit);
+  }
+
+  visit(root);
+  return spots.toList();
+}
+
+/// Adds what [crampedSpots] finds on the current page to `cramped.txt` in
+/// [folder], under the capture's [name].
+void noteCrampedSpots(RenderObject root, String folder, String name) {
+  final spots = crampedSpots(root);
+  if (spots.isEmpty) return;
+  Directory(folder).createSync(recursive: true);
+  File('$folder/cramped.txt').writeAsStringSync(
+    '$name\n${spots.map((spot) => '  $spot').join('\n')}\n',
+    mode: FileMode.append,
+  );
 }

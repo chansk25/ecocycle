@@ -648,6 +648,7 @@ class _NearbySmartBins extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(message),
+        if (action != null) const SizedBox(height: 8),
         if (action != null)
           Align(
             alignment: Alignment.centerRight,

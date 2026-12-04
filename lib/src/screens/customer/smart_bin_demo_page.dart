@@ -389,6 +389,7 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
               if (selected != null) ...[
                 const SizedBox(height: 10),
                 Text(selected['email'] as String),
+                const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: demo.busy || demo.loading
                       ? null
@@ -481,8 +482,11 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
                   : (value) => setState(() => bin = value),
             ),
             if (eligible.isEmpty)
-              const Text(
-                'No current Normal or Almost full bin has space. Update a test bin first.',
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'No current Normal or Almost full bin has space. Update a test bin first.',
+                ),
               ),
             if (selectedBin != null) ...[
               const SizedBox(height: 12),
@@ -693,10 +697,13 @@ class _SmartBinDemoPageState extends State<SmartBinDemoPage> {
               label: const Text('Demo: Deposit item'),
             ),
             if (s != null)
-              Text(
-                current != null
-                    ? 'Disposal: ${current.statusLabel}'
-                    : s.labelAt(demo.now),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  current != null
+                      ? 'Disposal: ${current.statusLabel}'
+                      : s.labelAt(demo.now),
+                ),
               ),
           ],
         ),
