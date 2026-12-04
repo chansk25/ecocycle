@@ -177,7 +177,7 @@ void main() {
         );
         await t.tap(find.byKey(const Key('primary-dispose-nav')));
         await _settle(t);
-        expectGreen(find.text('Disposal QR'));
+        expectGreen(find.text('Smart Bin disposal'));
         await t.tap(find.text('Me').last);
         await _settle(t);
         final me = t.element(find.text('My account'));

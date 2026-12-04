@@ -173,11 +173,13 @@ class _MarketplacePageState extends State<_AccountMarket>
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => RedeemRewardsPage(
-          rewards: rewards,
-          vouchers:
-              page.voucherStore ??
-              SupabaseRewardVoucherStore(Supabase.instance.client),
+        builder: (_) => Scaffold(
+          body: RedeemRewardsPage(
+            rewards: rewards,
+            vouchers:
+                page.voucherStore ??
+                SupabaseRewardVoucherStore(Supabase.instance.client),
+          ),
         ),
       ),
     );

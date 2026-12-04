@@ -401,7 +401,9 @@ class TrayCheck:
             if check.looks_clear(check._compare_frame(frame)):
                 return "empty", False
             alignment = check._align_tray_frame(frame)
-            can_check_uneven_light = alignment is not None and alignment[1] >= 0.94
+            # This path also requires a separate local rim match, clear
+            # color comparison and no new sharp boundaries inside the tray.
+            can_check_uneven_light = alignment is not None and alignment[1] >= 0.92
             if alignment is not None:
                 aligned, score = alignment
                 # Resampling softens pixels. The fixed rim still has to pass the

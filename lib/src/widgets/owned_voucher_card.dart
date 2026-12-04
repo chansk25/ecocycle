@@ -4,27 +4,33 @@ import '../models/service_flow_data.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
 
+String ownedVoucherStatus(RewardVoucher voucher) =>
+    voucher.displayStatus == 'issued' && !voucher.usable
+    ? 'expired'
+    : voucher.displayStatus;
+
 class OwnedVoucherCard extends StatelessWidget {
   const OwnedVoucherCard({super.key, required this.voucher});
   final RewardVoucher voucher;
 
   @override
   Widget build(BuildContext context) {
-    final status = switch (voucher.displayStatus) {
+    final displayStatus = ownedVoucherStatus(voucher);
+    final status = switch (displayStatus) {
       'issued' => 'Available',
       'used' => 'Used',
       'expired' => 'Expired',
       'reserved' => 'Reserved',
       'cancelled' => 'Cancelled',
-      _ => voucher.displayStatus,
+      _ => displayStatus,
     };
     final color = voucher.usable
         ? AppColors.green
-        : ['expired', 'cancelled'].contains(voucher.displayStatus)
+        : ['expired', 'cancelled'].contains(displayStatus)
         ? AppColors.red
         : AppColors.blue;
     return SurfaceCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -36,8 +42,8 @@ class OwnedVoucherCard extends StatelessWidget {
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
+                  horizontal: 10,
+                  vertical: 6,
                 ),
                 decoration: BoxDecoration(
                   color: context.accentSoft,
@@ -48,14 +54,14 @@ class OwnedVoucherCard extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.local_offer_outlined,
-                      size: 21,
+                      size: 17,
                       color: context.accentDeep,
                     ),
                     const SizedBox(width: 9),
                     Text(
                       'RM ${(voucher.offer.discountCents / 100).toStringAsFixed(2)}',
                       style: TextStyle(
-                        fontSize: 23,
+                        fontSize: 18,
                         fontWeight: FontWeight.w800,
                         color: context.accentDeep,
                       ),
@@ -75,29 +81,27 @@ class OwnedVoucherCard extends StatelessWidget {
               StatusBadge(status, color: color),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           Text(
             voucher.offer.title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 14),
-          _VoucherLine(
-            icon: Icons.shopping_bag_outlined,
-            text:
-                'Minimum order RM ${(voucher.offer.minimumSpendCents / 100).toStringAsFixed(2)}',
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 14,
+            runSpacing: 5,
+            children: [
+              _VoucherLine(
+                icon: Icons.shopping_bag_outlined,
+                text:
+                    'Min. order RM ${(voucher.offer.minimumSpendCents / 100).toStringAsFixed(2)}',
+              ),
+              _VoucherLine(
+                icon: Icons.schedule_outlined,
+                text: '${displayStatus == 'expired' ? 'Expired' : 'Expires'} ${formatMalaysiaDayTime(voucher.expiresAt)}',
+              ),
+            ],
           ),
-          const SizedBox(height: 9),
-          _VoucherLine(
-            icon: Icons.schedule_outlined,
-            text: 'Expires ${formatMalaysiaDayTime(voucher.expiresAt)}',
-          ),
-          if (voucher.usable) ...[
-            Divider(height: 28, color: context.colors.lineSoft),
-            Text(
-              'Apply at Marketplace checkout.',
-              style: TextStyle(fontSize: 12, color: context.colors.muted),
-            ),
-          ],
         ],
       ),
     );
@@ -110,11 +114,12 @@ class _VoucherLine extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Icon(icon, size: 17, color: context.colors.muted),
       const SizedBox(width: 8),
-      Expanded(
+      Flexible(
         child: Text(
           text,
           style: TextStyle(fontSize: 12, color: context.colors.muted),

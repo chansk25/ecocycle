@@ -5,11 +5,26 @@ import 'package:ecocycle/src/screens/customer/redeem_rewards_page.dart';
 import 'package:ecocycle/src/screens/customer/voucher_picker_page.dart';
 import 'package:ecocycle/src/services/reward_store.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
+import 'package:ecocycle/src/widgets/app_widgets.dart' show StatusBadge;
+import 'package:ecocycle/src/widgets/owned_voucher_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/reward_fixtures.dart';
 import 'support/voucher_fixtures.dart';
+
+class _PagedVoucherStore extends MemoryVoucherStore {
+  _PagedVoucherStore(super.rewards);
+
+  @override
+  Future<RewardPage<RewardVoucher>> vouchers({String? after}) async {
+    final start = after == null
+        ? 0
+        : owned.indexWhere((voucher) => voucher.redemptionId == after) + 1;
+    final rows = owned.skip(start).take(5).toList();
+    return RewardPage(rows, start + rows.length < owned.length);
+  }
+}
 
 void main() {
   late MemoryRewardStore rewards;
@@ -47,6 +62,7 @@ void main() {
     int points = 2000,
     String tier = 'basic',
     int? earned,
+    bool ownedOnly = false,
   }) async {
     rewards.account = RewardAccount.fromMap({
       ...walletRow(points: points, earned: earned),
@@ -56,12 +72,91 @@ void main() {
       MaterialApp(
         theme: AppTheme.light,
         home: Scaffold(
-          body: RedeemRewardsPage(rewards: rewards, vouchers: vouchers),
+          body: RedeemRewardsPage(
+            rewards: rewards,
+            vouchers: vouchers,
+            ownedOnly: ownedOnly,
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('voucher counts, filters and pagination work on a narrow page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    vouchers = _PagedVoucherStore(rewards)..owned = List.generate(
+      8,
+      (index) => RewardVoucher.fromMap({
+        ...voucherRow(),
+        'redemption_id': 'owned-$index',
+        'expires_at': (index == 7
+            ? DateTime.utc(2026, 1, 2)
+            : DateTime.utc(2099, 1, 9 - index)).toIso8601String(),
+        'display_status': switch (index) {
+          6 => 'used',
+          7 => 'expired',
+          _ => 'issued',
+        },
+      }),
+    );
+    await open(tester, ownedOnly: true);
+    expect(find.text('Loaded'), findsOneWidget);
+    expect(find.text('5'), findsNWidgets(2));
+    expect(
+      find.text('Counts and sorting cover the vouchers loaded so far.'),
+      findsOneWidget,
+    );
+    expect(find.byType(OwnedVoucherCard), findsNWidgets(5));
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Used'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matches in the vouchers loaded so far.'), findsOneWidget);
+    await tester.tap(find.text('Load more vouchers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Total vouchers'), findsOneWidget);
+    expect(find.text('6'), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    expect(find.byKey(const ValueKey('owned-6')), findsOneWidget);
+    expect(find.byType(OwnedVoucherCard), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OwnedVoucherCard), findsNWidgets(5));
+    expect(
+      tester.widget<Padding>(find.byKey(const ValueKey('owned-7'))).child,
+      isA<OwnedVoucherCard>(),
+    );
+    expect(find.byKey(const ValueKey('owned-0')), findsNothing);
+    await tester.scrollUntilVisible(find.text('Next'), 120);
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 1–5 of 8'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OwnedVoucherCard), findsNWidgets(3));
+    await tester.scrollUntilVisible(find.text('Previous'), 120);
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 6–8 of 8'), findsOneWidget);
+    await tester.tap(find.text('Previous'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OwnedVoucherCard), findsNWidgets(5));
+
+    await tester.tap(find.text('Expires sooner').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expires later').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('owned-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('owned-7')), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('owned-0'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const ValueKey('owned-1'))).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   Future<void> choose(WidgetTester tester) async {
     await tester.tap(find.text('RM5 Marketplace voucher').first);
@@ -188,8 +283,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(vouchers.redemptions, 1);
       expect(find.text('1500 points'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Available'), 120);
-      expect(find.text('Available'), findsOneWidget);
+      final available = find.widgetWithText(StatusBadge, 'Available');
+      await tester.scrollUntilVisible(available, 120);
+      expect(available, findsOneWidget);
+      final heading = find.text('My vouchers');
+      await tester.ensureVisible(heading);
+      expect(tester.widget<Text>(heading).style?.fontWeight, FontWeight.w800);
     },
   );
   testWidgets(

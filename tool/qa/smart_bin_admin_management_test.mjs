@@ -830,6 +830,52 @@ try {
     await checkCloseHistory(id,'no_disposal_event');
   });
   await db.exec(reasonFix);
+  await db.exec(await readFile(new URL('supabase/smart_bin_empty_tray_timeout_20261203.sql',root),'utf8'));
+  for (const scenario of ['empty before timeout', 'empty after timeout', 'door reopened after empty scan']) {
+    await test(`${scenario} uses the latest confirmed intake state`,async()=>{
+      const s=await timeoutSession();
+      await s.moveDeadline(20);
+      const capture=randomUUID();
+      await s.request('capture',capture);
+      assert.equal((await s.claim()).command.id,capture);
+      if(scenario==='empty after timeout') {
+        await actor();
+        await q("update public.qr_code_session set verified_at=clock_timestamp()-interval '5 minutes 1 second' where qr_session_id=$1",[s.qr.qr_session_id]);
+        assert.equal((await s.owner('smart_bin_station_state')).stage,'capturing');
+      }
+      const photo=Buffer.from([255,216,255,225,1,2,255,217]).toString('base64');
+      const recognition=JSON.stringify({label:'empty_tray',confidence:0,model_version:timeoutModel.version});
+      assert.equal((await s.result(capture,{p_photo_base64:photo,p_recognition:recognition})).ok,true);
+      if(scenario!=='empty after timeout') {
+        const scan=await s.owner('smart_bin_station_state');
+        assert.equal(scan.detected_item,'empty_tray');
+        await actor();
+        assert.equal(await scalar("select evidence_deadline=verified_at+interval '5 minutes' from public.qr_code_session where qr_session_id=$1",[s.qr.qr_session_id]),true);
+      }
+      if(scenario==='door reopened after empty scan') {
+        const reopen=randomUUID();
+        await s.request('open_intake',reopen);
+        assert.equal((await s.claim()).command.id,reopen);
+        assert.equal((await s.result(reopen)).ok,true);
+        await s.moveDeadline(-1);
+        assert.equal((await s.owner('smart_bin_station_state')).stage,'timeout_end');
+        return;
+      }
+      if(scenario==='empty before timeout') await s.moveDeadline(-1);
+      assert.equal((await s.owner('smart_bin_station_state')).stage,'expired');
+      assert.deepEqual(await rpc('my_smart_bin_tray_recoveries',{p_include_timeout:true}),[]);
+      assert.equal((await s.request('open_intake')).code,'session_closed');
+      assert.equal((await s.recovery()).command,null);
+      await actor();
+      assert.equal(await reasonFor(s.qr.qr_session_id),'no_disposal_event');
+      assert.deepEqual(await q('select disposal_status from public.disposal_record where qr_session_id=$1',[s.qr.qr_session_id]),
+        [{disposal_status:'rejected'}]);
+      assert.equal(await scalar("select count(*)::int from public.notification where event_key='sb_intake_timeout'"),0);
+      assert.equal(await scalar("select count(*)::int from smart_bin_private.station_command where qr_session_id=$1 and kind in ('open_intake','end_intake')",[s.qr.qr_session_id]),1);
+      await actor(customer);
+      assert.ok((await rpc('create_smart_bin_qr_session',{p_bin_code:bin,p_declared_category:null})).qr_session_id);
+    });
+  }
   await test('a close requested during finishing grace is recorded as a timeout',async()=>{
     const id=await closeDuringFinishingWindow(true);
     await checkCloseHistory(id,'no_disposal_event');

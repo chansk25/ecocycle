@@ -33,6 +33,17 @@ and Flutter maps it to `trayEmpty`. The validated capture still uses the
 `item_uncertain` stage. There are no new database attributes, item categories,
 disposal records or reward effects for an empty scan.
 
+## Confirmed empty tray at disposal timeout
+
+`smart_bin_empty_tray_timeout_20261203.sql` uses the latest successful intake
+capture and its existing `recognition.label` to end an empty attempt at the
+public deadline or when a scan already underway finishes. A later door
+command supersedes the capture. The timeout uses the existing
+`qr_code_session.evidence_deadline`, closure reason and rejected disposal
+receipt. The six QR session attributes and seven disposal record attributes
+in Project 1 section 4.2.2 retain their mappings, including `bin_id` to
+`bin_code`. The migration adds no stored attributes.
+
 ## Customer-ended disposal attempts · applied 28 November 2026
 
 A verified Smart Bin attempt ended by the customer before a deposit was

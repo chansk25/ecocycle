@@ -123,8 +123,17 @@ class EmptyTrayTests(unittest.TestCase):
         _, cols = self.check.area
         cable = self.surface.copy()
         cv2.line(cable, (cols.start + 6, 82), (cols.start + 6, 207), (25, 25, 25), 7)
-        with patch.object(
-            self.check, '_color_foreground_with_local_rim_match', return_value=color_changes
+        align = self.check._align_tray_frame
+
+        def borderline_alignment(frame):
+            aligned, score = align(frame)
+            return aligned, min(score, 0.935)
+
+        with (
+            patch.object(self.check, '_align_tray_frame', side_effect=borderline_alignment),
+            patch.object(
+                self.check, '_color_foreground_with_local_rim_match', return_value=color_changes
+            ),
         ):
             self.assertEqual(self.check.inspect(empty), 'empty')
             self.assertEqual(self.check.inspect(brighten(self.before)), 'occupied')

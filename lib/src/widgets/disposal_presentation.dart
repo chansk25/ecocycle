@@ -10,7 +10,7 @@ class DisposalPageHeader extends StatelessWidget {
     required this.loading,
     this.onRefresh,
     this.reloadTooltip = 'Reload disposal data',
-    this.title = 'Disposal QR',
+    this.title = 'Smart Bin disposal',
     this.subtitle = 'Choose a bin, then show your code to its scanner.',
   });
   final bool loading;
