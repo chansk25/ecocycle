@@ -2723,3 +2723,12 @@ Install `appraisal_battery_health_20261124.sql` after the image-check migration.
 | Return_Request | withdrawn_at | timestamptz, nullable | Time the owner withdrew a physical return while it was awaiting review. The status is withdrawn. |
 
 The original request, details and ID remain available for audit. A customer may submit a fresh return within the original seven-day window after withdrawing. One non-withdrawn request of each type is allowed per order. Acknowledgement and withdrawal do not issue refunds, spend a voucher or award points. Both RPCs require an active customer and check order ownership.
+
+### Customer may keep a declared cracked screen (5 December 2026)
+
+`appraisal_keep_cracked_20261205.sql` changes one validation rule in the
+customer appraisal save function. When the photo check reports `scratches` and
+the customer declared `cracked`, `appraisal_image_check.confirmed_screen_condition`
+may now stay `cracked` with the existing `user_decision` value `kept_answer`.
+All other declared grades keep the scratch mapping. No entity, attribute or
+allowed value is added, renamed or removed.

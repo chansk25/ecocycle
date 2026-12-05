@@ -1,13 +1,81 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 String previewDirectory(String group) {
   final root =
       Platform.environment['ECOCYCLE_QA_ARTIFACT_ROOT'] ??
       '${Directory.current.parent.path}/EcoCycle_Local_Artifacts';
   return '$root/$group';
+}
+
+/// Report captures: set ECOCYCLE_UI_HEIGHT (for example 844) and the phone
+/// runners draw one phone screen instead of one tall page, then one more
+/// capture per further screenful of the page (`-p2`, `-p3`, ...).
+final double? previewViewportHeight = double.tryParse(
+  Platform.environment['ECOCYCLE_UI_HEIGHT'] ?? '',
+);
+
+Size previewSize(Size normal) => previewViewportHeight == null
+    ? normal
+    : Size(normal.width, previewViewportHeight!);
+
+double previewPixelRatio(double normal) =>
+    previewViewportHeight == null ? normal : 2;
+
+/// Report mode: opens [page] on top of an empty first screen, as the app opens
+/// a page from a tab, so its app bar draws the back arrow.
+Future<void> pushForReport(WidgetTester tester, Widget page) async {
+  tester
+      .state<NavigatorState>(find.byType(Navigator).first)
+      .push(MaterialPageRoute<void>(builder: (_) => page));
+  await tester.pumpAndSettle();
+}
+
+/// Runs [capture] for [name], and in report mode again after each screenful of
+/// the longest vertical scroll view. The page ends where it started.
+Future<void> captureScreenfuls(
+  WidgetTester tester,
+  String name,
+  Future<void> Function(String name) capture,
+) async {
+  await capture(name);
+  if (previewViewportHeight == null) return;
+  // Looked up again for every screenful: a page may rebuild its scroll view.
+  ScrollPosition? longest() {
+    ScrollPosition? main;
+    for (final state in tester.stateList<ScrollableState>(
+      find.byType(Scrollable),
+    )) {
+      final position = state.position;
+      if (position.axis != Axis.vertical || !position.hasContentDimensions) {
+        continue;
+      }
+      if (main == null || position.maxScrollExtent > main.maxScrollExtent) {
+        main = position;
+      }
+    }
+    return main;
+  }
+
+  var main = longest();
+  if (main == null || main.maxScrollExtent - main.pixels < 40) return;
+  final start = main.pixels;
+  for (var page = 2; page <= 6; page++) {
+    main = longest();
+    if (main == null || main.pixels >= main.maxScrollExtent - 1) break;
+    main.jumpTo(
+      math.min(main.pixels + main.viewportDimension - 90, main.maxScrollExtent),
+    );
+    await tester.pumpAndSettle();
+    await capture('$name-p$page');
+  }
+  longest()?.jumpTo(start);
+  await tester.pumpAndSettle();
 }
 
 /// Read the SDK this checkout actually resolved, including FVM and custom SDKs.

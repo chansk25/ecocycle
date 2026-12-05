@@ -39,9 +39,11 @@ import 'screenshot_fixtures.dart' as fixtures;
 import 'preview_support.dart';
 
 class _Gps implements CollectorPositionSource {
+  _Gps([this.point = const LatLng(2.5149, 102.8158)]);
+  final LatLng point;
   @override
   Future<PositionSample> current() async => PositionSample(
-    point: const LatLng(2.5149, 102.8158),
+    point: point,
     accuracyMeters: 10,
     sampledAt: DateTime.now(),
   );
@@ -86,9 +88,11 @@ final _out = Directory(
 Future<void> _mount(WidgetTester t, Widget page, ThemeMode mode) async {
   await t.pumpWidget(const SizedBox.shrink());
   t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(_phoneWidth, 1500);
+  t.view.physicalSize = previewSize(Size(_phoneWidth, 1500));
   final appearance = AppearanceController(initialMode: mode);
   addTearDown(appearance.dispose);
+  final pushed = previewViewportHeight != null;
+  final screen = StaffAppearance(field: true, child: Scaffold(body: page));
   await t.pumpWidget(
     RepaintBoundary(
       key: _boundary,
@@ -105,16 +109,20 @@ Future<void> _mount(WidgetTester t, Widget page, ThemeMode mode) async {
               child: child!,
             ),
             theme: mode == ThemeMode.dark ? AppTheme.dark : AppTheme.light,
-            home: StaffAppearance(field: true, child: Scaffold(body: page)),
+            home: pushed ? const SizedBox.shrink() : screen,
           ),
         ),
       ),
     ),
   );
   await t.pumpAndSettle();
+  if (pushed) await pushForReport(t, screen);
 }
 
-Future<void> _snap(WidgetTester t, String name) async {
+Future<void> _snap(WidgetTester t, String name) =>
+    captureScreenfuls(t, name, (name) => _shoot(t, name));
+
+Future<void> _shoot(WidgetTester t, String name) async {
   await t.pumpAndSettle();
   final error = t.takeException();
   if (error != null) {
@@ -125,7 +133,7 @@ Future<void> _snap(WidgetTester t, String name) async {
       _boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
   noteCrampedSpots(boundary, _out.path, name);
   await t.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 1.5);
+    final image = await boundary.toImage(pixelRatio: previewPixelRatio(1.5));
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     await _out.create(recursive: true);
     await File(
@@ -161,6 +169,14 @@ void main() {
         ),
         trackingStore: collector.FakeTrackingStore(),
       ),
+    if (previewViewportHeight != null)
+      'history-filled': () => HomeCollectionCollectorPage(
+        view: 3,
+        store: collector.FakeCollectionStore(
+          collector.jobWithStatus('completed'),
+        ),
+        trackingStore: collector.FakeTrackingStore(),
+      ),
     'tasks-arrived': () => HomeCollectionCollectorPage(
       view: 0,
       store: collector.FakeCollectionStore(collector.jobWithStatus('arrived')),
@@ -178,10 +194,16 @@ void main() {
       routingService: _Roads(),
       onMarkArrival: (_) async => false,
     ),
+    // The report set shows the collector standing at a booked map point.
     'exception-report': () => PickupExceptionReportPage(
-      job: collector.jobWithStatus('arrived'),
+      job: collector.jobWithStatus(
+        'arrived',
+        withPoint: previewViewportHeight != null,
+      ),
       store: _Exceptions(),
-      positionSource: _Gps(),
+      positionSource: previewViewportHeight == null
+          ? _Gps()
+          : _Gps(const LatLng(2.5200, 102.8200)),
     ),
     'bin-clearances': () => BinClearancePage(
       admin: false,

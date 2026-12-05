@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:ecocycle/src/data/marketplace_demo_data.dart';
 import 'package:ecocycle/src/models/app_models.dart';
+import 'package:ecocycle/src/models/notification_data.dart';
 import 'package:ecocycle/src/models/reward_data.dart';
 import 'package:ecocycle/src/screens/customer/appraisal_page.dart';
 import 'package:ecocycle/src/screens/customer/booking_page.dart';
@@ -43,12 +44,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../test/appraisal_page_test.dart' as appraisal;
+import '../../test/appraisal_photo_flow_test.dart' as photo;
 import '../../test/buyback_accounts_test.dart' as pay;
 import '../../test/collection_detail_layout_test.dart' as detail;
 import '../../test/inspection_typography_test.dart' as inspection;
 import '../../test/marketplace_page_test.dart' as market;
 import '../../test/order_returns_test.dart' as returns;
 import '../../test/support/fake_auth_service.dart';
+import '../../test/support/notice_helpers.dart';
 import '../../test/support/reward_fixtures.dart';
 import '../../test/support/road_distance_fixtures.dart';
 import '../../test/support/smart_bin_fixtures.dart';
@@ -189,12 +192,13 @@ Future<void> _mount(
 }) async {
   await t.pumpWidget(const SizedBox.shrink());
   t.view.devicePixelRatio = 1;
-  t.view.physicalSize = size ?? Size(_phoneWidth, 1500);
+  t.view.physicalSize = previewSize(size ?? Size(_phoneWidth, 1500));
   final appearance = AppearanceController(initialMode: mode);
   addTearDown(appearance.dispose);
   final auth = FakeAuthService();
   auth.profile = auth.makeProfile();
   final dark = mode == ThemeMode.dark;
+  final pushed = scaffold && previewViewportHeight != null;
   await t.pumpWidget(
     RepaintBoundary(
       key: _boundary,
@@ -213,13 +217,16 @@ Future<void> _mount(
             theme: smartBin
                 ? (dark ? AppTheme.smartBinDark : AppTheme.smartBinLight)
                 : (dark ? AppTheme.dark : AppTheme.light),
-            home: scaffold ? Scaffold(body: page) : page,
+            home: scaffold
+                ? (pushed ? const SizedBox.shrink() : Scaffold(body: page))
+                : page,
           ),
         ),
       ),
     ),
   );
   await t.pumpAndSettle();
+  if (pushed) await pushForReport(t, Scaffold(body: page));
   await t.runAsync(() async {
     final context = t.element(find.byType(MaterialApp));
     for (final asset in const [
@@ -243,7 +250,10 @@ Future<void> _mount(
   await t.pumpAndSettle();
 }
 
-Future<void> _snap(WidgetTester t, String name) async {
+Future<void> _snap(WidgetTester t, String name) =>
+    captureScreenfuls(t, name, (name) => _shoot(t, name));
+
+Future<void> _shoot(WidgetTester t, String name) async {
   await t.pumpAndSettle();
   final error = t.takeException();
   if (error != null) {
@@ -255,7 +265,7 @@ Future<void> _snap(WidgetTester t, String name) async {
       _boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
   noteCrampedSpots(boundary, _out.path, name);
   await t.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 1.5);
+    final image = await boundary.toImage(pixelRatio: previewPixelRatio(1.5));
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     await _out.create(recursive: true);
     await File(
@@ -334,8 +344,20 @@ Widget _underNav(Widget page, int selected) => Builder(
 Future<void> _snapPressed(WidgetTester t, Finder target, String name) async {
   final gesture = await t.startGesture(t.getCenter(target));
   await t.pump(const Duration(milliseconds: 400));
-  await _snap(t, name);
+  await _shoot(t, name);
   await gesture.cancel();
+  await t.pumpAndSettle();
+}
+
+/// Decodes the images now on the page, so a picked photo is in the capture.
+Future<void> _decodeImages(WidgetTester t) async {
+  final images = t.widgetList<Image>(find.byType(Image)).toList();
+  final context = t.element(find.byType(MaterialApp));
+  await t.runAsync(() async {
+    for (final widget in images) {
+      await precacheImage(widget.image, context);
+    }
+  });
   await t.pumpAndSettle();
 }
 
@@ -376,7 +398,10 @@ void main() {
   final order = returns.order(
     status: 'shipped',
     courier: 'J&T Express',
-    tracking: 'MY2026112600001234567',
+    // The report set uses a tracking number that fits on one line.
+    tracking: previewViewportHeight == null
+        ? 'MY2026112600001234567'
+        : '630012345678',
   );
   final demo = market.FakeMarketplaceStore(
     listings: MarketplaceDemoData.products,
@@ -428,6 +453,118 @@ void main() {
     ),
   };
 
+  // Pages for the report set: light only, each a state the list above lacks.
+  _case('notification centre with messages', (t) async {
+    AppNotification notice(
+      String id,
+      String event,
+      String title,
+      String body,
+      int minutesAgo, {
+      String category = 'collection',
+      bool read = false,
+    }) => AppNotification(
+      id: id,
+      category: category,
+      eventKey: event,
+      title: title,
+      body: body,
+      createdAt: DateTime.now().subtract(Duration(minutes: minutesAgo)),
+      readAt: read ? DateTime.now() : null,
+    );
+    await _mount(
+      t,
+      NotificationCenterPage(
+        store: fixtures.ShotNotificationStore([
+          notice(
+            'n1',
+            'collector_en_route',
+            'Your collector is on the way',
+            'Collector B is heading to 18 Jalan Maju. Open live tracking to follow the route.',
+            4,
+          ),
+          notice(
+            'n2',
+            'booking_confirmed',
+            'Your pickup is confirmed',
+            'Your home collection is booked for 7 Nov, 09:00-11:00.',
+            95,
+          ),
+          notice(
+            'n3',
+            'order_shipped',
+            'Your order has been shipped',
+            'J&T Express is delivering your Apple iPhone 13 128GB.',
+            60 * 26,
+            category: 'marketplace',
+            read: true,
+          ),
+          notice(
+            'n4',
+            'payout_paid',
+            'Buyback payment sent',
+            'RM 1,317.00 was paid to your bank account for your collected device.',
+            60 * 50,
+            read: true,
+          ),
+        ]),
+      ),
+      ThemeMode.light,
+    );
+    await _snap(t, 'light-notifications-filled');
+  });
+
+  for (final prediction in ['cracked', 'scratches']) {
+    _case('photo check $prediction', (t) async {
+      final jpeg = photo.testPhoneJpeg(cracked: prediction == 'cracked');
+      await _mount(
+        t,
+        AppraisalPage(
+          store: photo.PhotoFlowStore(),
+          photoAnalyzer: photo.TestOnlyPhotoAnalyzer(prediction: prediction),
+          choosePhoto: () async => jpeg,
+          onContinue: (_) {},
+        ),
+        ThemeMode.light,
+      );
+      await appraisal.selectDevice(t);
+      await appraisal.answerAll(t);
+      await appraisal.tapAfterScroll(t, find.text('Add photo'));
+      await photo.checkPhoto(t);
+      await photo.rewindQuestionnaire(t);
+      await appraisal.tapAfterScroll(t, photo.screenChip('Cracked'));
+      await t.scrollUntilVisible(
+        find.text('Your answer: Cracked'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _decodeImages(t);
+      await _shoot(t, 'light-photo-$prediction-result');
+      if (prediction != 'scratches') return;
+      await appraisal.tapSubmit(t);
+      await _shoot(t, 'light-photo-grade-choice');
+    });
+  }
+
+  _case('cart and order review', (t) async {
+    await _mount(t, MarketplacePage(store: demo), ThemeMode.light);
+    final id = MarketplaceDemoData.products.first.productId;
+    await market.tapVisible(t, find.byKey(Key('market-product-$id')));
+    await market.tapVisible(t, find.byKey(const Key('market-add-cart')));
+    await _shoot(t, 'light-cart-added');
+    await dismissNotice(t);
+    await t.scrollUntilVisible(
+      find.byTooltip('Open cart').hitTestable(),
+      -180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tapAfterNotice(t, find.byTooltip('Open cart'));
+    await _snap(t, 'light-cart');
+    await market.tapVisible(t, find.byKey(const Key('market-checkout')));
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await _snap(t, 'light-order-review');
+  });
+
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     for (final entry in pages.entries) {
       _case('${entry.key} ${mode.name}', (t) async {
@@ -468,6 +605,18 @@ void main() {
             },
           ],
         });
+      if (previewViewportHeight != null) {
+        // The report set shows a wallet with some history.
+        rewards.transactions = [
+          for (final (i, day) in const ['04', '02', '01'].indexed)
+            RewardTransaction.fromMap({
+              ...transactionRow(3 - i),
+              'points': const [15, 10, 12][i],
+              'balance_after': const [137, 122, 112][i],
+              'created_at': '2026-12-${day}T03:20:00Z',
+            }),
+        ];
+      }
       final disposals = MemoryDisposalStore(DateTime.now())..userId = 'user-1';
       addTearDown(rewards.close);
       addTearDown(disposals.close);

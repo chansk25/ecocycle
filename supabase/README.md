@@ -1021,3 +1021,7 @@ separate scope of hosted verification.
 ## Screen scratches · 26 November 2026
 
 Run [screen_scratches_20261126.sql](screen_scratches_20261126.sql) after the appraisal and inspection price approval migrations, before releasing the matching Android app. It extends the two photo evidence prediction checks and validates the grade used for a scratches result. No Edge Function deployment is needed.
+
+## Keep a declared crack · 5 December 2026
+
+Run [appraisal_keep_cracked_20261205.sql](appraisal_keep_cracked_20261205.sql) after `screen_scratches_20261126.sql`, before releasing the matching Android app. A customer who declared a cracked screen may keep that answer when the photo check reports scratches; the decision is stored as `kept_answer`. Without this migration the server rejects that choice when the estimate is saved. No table or column changes and no Edge Function deployment.

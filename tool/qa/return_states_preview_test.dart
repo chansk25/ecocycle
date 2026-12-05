@@ -72,6 +72,7 @@ Future<void> _mount(
   Brightness brightness,
   Size size, {
   double textScale = 1,
+  bool pushed = false,
 }) async {
   await t.pumpWidget(const SizedBox.shrink());
   t.view.devicePixelRatio = 1;
@@ -89,21 +90,25 @@ Future<void> _mount(
           child: child!,
         ),
         theme: brightness == Brightness.dark ? AppTheme.dark : AppTheme.light,
-        home: page,
+        home: pushed ? const SizedBox.shrink() : page,
       ),
     ),
   );
   await t.pumpAndSettle();
+  if (pushed) await pushForReport(t, page);
 }
 
-Future<void> _snap(WidgetTester t, String name) async {
+Future<void> _snap(WidgetTester t, String name) =>
+    captureScreenfuls(t, name, (name) => _shoot(t, name));
+
+Future<void> _shoot(WidgetTester t, String name) async {
   await t.pumpAndSettle();
   while (t.takeException() != null) {}
   final boundary =
       _boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
   noteCrampedSpots(boundary, _out.path, name);
   await t.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 1.5);
+    final image = await boundary.toImage(pixelRatio: previewPixelRatio(1.5));
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     await _out.create(recursive: true);
     await File(
@@ -161,8 +166,12 @@ void main() {
             onChanged: () {},
           ),
           brightness,
-          const Size(360, 2600),
-          textScale: 1.15,
+          // Report mode draws a 390dp phone screen at the default font size.
+          previewViewportHeight == null
+              ? const Size(360, 2600)
+              : Size(390, previewViewportHeight!),
+          textScale: previewViewportHeight == null ? 1.15 : 1,
+          pushed: previewViewportHeight != null,
         );
         await _snap(t, 'customer-${brightness.name}-$step');
       });

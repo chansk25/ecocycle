@@ -11,6 +11,8 @@ import 'dart:ui' as ui;
 import 'package:ecocycle/src/data/marketplace_demo_data.dart';
 import 'package:ecocycle/src/models/app_models.dart';
 import 'package:ecocycle/src/screens/auth/login_screen.dart';
+import 'package:ecocycle/src/screens/auth/password_recovery_screens.dart';
+import 'package:ecocycle/src/screens/auth/register_screen.dart';
 import 'package:ecocycle/src/screens/auth/subsystem_selection_screen.dart';
 import 'package:ecocycle/src/screens/customer/customer_shell.dart';
 import 'package:ecocycle/src/services/auth_service.dart';
@@ -179,6 +181,29 @@ void main() {
       await _snap(t, 'login-${mode.name}-staff');
     });
   }
+
+  _case('register and password recovery', (t) async {
+    addTearDown(t.view.reset);
+    await _mount(t, const RegisterScreen(), ThemeMode.light, size: phone);
+    await captureScreenfuls(t, 'register-light', (name) => _snap(t, name));
+    await _mount(
+      t,
+      const ForgotPasswordScreen(email: 'customer@example.com'),
+      ThemeMode.light,
+      size: phone,
+    );
+    await _snap(t, 'forgot-light');
+    await _mount(
+      t,
+      const OtpVerificationScreen(
+        email: 'customer@example.com',
+        purpose: VerificationPurpose.passwordRecovery,
+      ),
+      ThemeMode.light,
+      size: phone,
+    );
+    await _snap(t, 'otp-light');
+  });
 
   _case('login desktop', (t) async {
     addTearDown(t.view.reset);

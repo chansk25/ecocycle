@@ -354,6 +354,59 @@ void main() {
     },
   );
 
+  testWidgets('a declared crack can stand against a scratch result', (
+    tester,
+  ) async {
+    final store = PhotoFlowStore();
+    await preparePhotoQuestionnaire(
+      tester,
+      store: store,
+      analyzer: TestOnlyPhotoAnalyzer(prediction: 'scratches'),
+      choosePhoto: () async => original,
+    );
+    await checkPhoto(tester);
+    await rewindQuestionnaire(tester);
+    await page.tapAfterScroll(tester, screenChip('Cracked'));
+    await tester.scrollUntilVisible(
+      find.textContaining('You choose the grade when you continue'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('Grade used for pricing'), findsNothing);
+    await page.tapSubmit(tester);
+    await tester.tap(find.text('Keep Cracked'));
+    await tester.pumpAndSettle();
+    final quote = store.previews.single;
+    expect(quote.answers.screenCondition, 'cracked');
+    expect(quote.imageCheck?.declaredScreenCondition, 'cracked');
+    expect(quote.imageCheck?.confirmedScreenCondition, 'cracked');
+    expect(quote.imageCheck?.userDecision, 'kept_answer');
+    expect(
+      quote.imageCheck?.toJson()['consistency_status'],
+      'possible_mismatch',
+    );
+  });
+
+  testWidgets('a scratch result still lowers a Flawless answer', (
+    tester,
+  ) async {
+    final store = PhotoFlowStore();
+    await preparePhotoQuestionnaire(
+      tester,
+      store: store,
+      analyzer: TestOnlyPhotoAnalyzer(prediction: 'scratches'),
+      choosePhoto: () async => original,
+    );
+    await checkPhoto(tester);
+    await rewindQuestionnaire(tester);
+    await page.tapAfterScroll(tester, screenChip('Flawless'));
+    await page.tapSubmit(tester);
+    expect(find.text('Keep Flawless'), findsNothing);
+    await tester.tap(find.text('Use Light scratches'));
+    await tester.pumpAndSettle();
+    expect(store.previews.single.answers.screenCondition, 'minor_scratches');
+  });
+
   testWidgets(
     'mismatch stays advisory; Keep preserves answer and saves only on Continue',
     (tester) async {
@@ -1082,6 +1135,12 @@ void main() {
                 .widget<CheckboxListTile>(find.byType(CheckboxListTile))
                 .value,
             isTrue,
+          );
+          // The photo sits above the confirmation in a lazily built list.
+          await tester.scrollUntilVisible(
+            find.byType(Image),
+            -120,
+            scrollable: find.byType(Scrollable).first,
           );
           final photos = tester.widgetList<Image>(find.byType(Image));
           expect(photos, isNotEmpty);

@@ -596,20 +596,39 @@ class _AppraisalPageState extends State<AppraisalPage> {
     if (result.prediction == 'scratches') {
       final grade = result.screenForPricing(screen);
       if (grade == screen) return 'not_needed';
+      // A photo can miss a crack, so the customer's own Cracked answer may
+      // stand. Raising a grade the customer reported needs their choice.
+      final canKeep = screen == 'cracked';
       return showEcoDialog<String>(
         context: context,
         builder: (dialogContext) => EcoDialog(
           title: const Text('Screen grade for this estimate'),
           scrollable: true,
           content: Text(
-            'Your answer: ${_screenLabel(screen)}. The photo indicates scratches. '
-            'The estimate will use ${_screenLabel(grade)}.',
+            canKeep
+                ? 'Your answer: ${_screenLabel(screen)}. The photo shows '
+                      'scratches but no clear crack, and a photo can miss a '
+                      'crack. Choose the grade for this estimate. The '
+                      'collector checks the screen at pickup.'
+                : 'Your answer: ${_screenLabel(screen)}. The photo indicates scratches. '
+                      'The estimate will use ${_screenLabel(grade)}.',
           ),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, 'changed_answer'),
-              child: Text('Use ${_screenLabel(grade)}'),
+              child: Text(
+                'Use ${_screenLabel(grade)}',
+                textAlign: TextAlign.center,
+              ),
             ),
+            if (canKeep)
+              OutlinedButton(
+                onPressed: () => Navigator.pop(dialogContext, 'kept_answer'),
+                child: Text(
+                  'Keep ${_screenLabel(screen)}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
             OutlinedButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Edit answers or retake'),
@@ -717,7 +736,11 @@ class _AppraisalPageState extends State<AppraisalPage> {
     });
     try {
       final declared = _answers['screen']!;
-      final confirmed = _photoResult?.screenForPricing(declared) ?? declared;
+      // Only a kept Cracked answer reaches here as kept_answer with a scratch
+      // result; every other kept answer already prices as declared.
+      final confirmed = photoDecision == 'kept_answer'
+          ? declared
+          : _photoResult?.screenForPricing(declared) ?? declared;
       final submission = AppraisalSubmission(
         device: device,
         answers: AppraisalAnswers(
@@ -1414,12 +1437,17 @@ class _AppraisalPageState extends State<AppraisalPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // The outcome is what the customer came for: it leads the card.
               Text(
                 result.title,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: AppType.heading(
+                  size: 21,
+                  weight: FontWeight.w800,
+                  color: context.colors.ink,
+                ),
               ),
               if (result.confidence != null) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   'Experimental check · visible screen damage',
                   style: TextStyle(fontSize: 12, color: context.colors.muted),
@@ -1433,7 +1461,13 @@ class _AppraisalPageState extends State<AppraisalPage> {
                   'Your answer: ${_screenLabel(screen)}',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                if (result.prediction == 'scratches' && screen != 'not_working')
+                if (result.prediction == 'scratches' && screen == 'cracked')
+                  Text(
+                    'The photo suggests ${_screenLabel(result.screenForPricing(screen))}. '
+                    'You choose the grade when you continue.',
+                  )
+                else if (result.prediction == 'scratches' &&
+                    screen != 'not_working')
                   Text(
                     'Grade used for pricing: ${_screenLabel(result.screenForPricing(screen))}',
                   )

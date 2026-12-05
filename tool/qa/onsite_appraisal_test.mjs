@@ -75,6 +75,9 @@ try {
   const scratchesMigration = await readFile(new URL('supabase/screen_scratches_20261126.sql', root), 'utf8');
   await db.exec(scratchesMigration);
   await db.exec(scratchesMigration);
+  const keepCrackedMigration = await readFile(new URL('supabase/appraisal_keep_cracked_20261205.sql', root), 'utf8');
+  await db.exec(keepCrackedMigration);
+  await db.exec(keepCrackedMigration);
   const after=await q("select table_name,column_name,data_type from information_schema.columns where table_schema='public'");
   for(const col of columns) assert.ok(after.some(x=>JSON.stringify(x)===JSON.stringify(col)));
   console.log('PASS migration applies twice with all latest modules; every existing column retained');passed++;
@@ -136,6 +139,25 @@ try {
     const row = await one('select declared_screen_condition, confirmed_screen_condition from appraisal_image_check where appraisal_id=$1',[id]);
     assert.deepEqual(row, {declared_screen_condition:'cracked',confirmed_screen_condition:'heavy_scratches'});
     assert.equal(await scalar("select condition_answers->>'screen_condition' from price_appraisal where appraisal_id=$1",[id]), 'heavy_scratches');
+  });
+
+  await test('a customer may keep a declared crack against a scratch result', async () => {
+    const path = ids.customer + '/' + randomUUID() + '.jpg';
+    await q("insert into storage.objects(bucket_id,name) values('ecocycle-appraisals',$1)", [path]);
+    await actor(ids.customer);
+    const check = {prediction:'scratches', model_version:'fixture_surface', image_sha256:'cd'.repeat(32),
+      reason:'Fixture photo', declared_screen_condition:'cracked', confirmed_screen_condition:'cracked',
+      consistency_status:'possible_mismatch', user_decision:'kept_answer'};
+    const args = {p_reference_id:reference,p_unlocked:true,p_screen_condition:'cracked',p_body_condition:'flawless',
+      p_battery:'healthy',p_biometric_ok:true,p_core_functions_ok:true,p_cameras_ok:true,p_issues:[],p_image_path:path,p_image_check:check};
+    const save = 'create_customer_appraisal_with_image_check';
+    // Only Cracked may stand; a Flawless answer still follows the photo.
+    await rejects(() => rpc(save, {...args,p_screen_condition:'flawless',
+      p_image_check:{...check,declared_screen_condition:'flawless',confirmed_screen_condition:'flawless'}}), /scratch assessment/);
+    const id = await rpc(save, args);
+    const row = await one('select declared_screen_condition, confirmed_screen_condition, user_decision from appraisal_image_check where appraisal_id=$1',[id]);
+    assert.deepEqual(row, {declared_screen_condition:'cracked',confirmed_screen_condition:'cracked',user_decision:'kept_answer'});
+    assert.equal(await scalar("select condition_answers->>'screen_condition' from price_appraisal where appraisal_id=$1",[id]), 'cracked');
   });
   await test('booked tablet category and scratch grade reach the assigned collector', async () => {
     const tabletRef = await scalar("select reference_id from appraisal_price_reference where category='Tablet' and active limit 1");
