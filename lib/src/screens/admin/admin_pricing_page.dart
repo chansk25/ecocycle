@@ -181,6 +181,8 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const _FactorColumns(),
+                  Divider(height: 1, color: context.colors.line),
                   for (final group in groups.values) ...[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 2),
@@ -201,15 +203,19 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              rule.factor.toStringAsFixed(3),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
+                            SizedBox(
+                              width: _factorWidth,
+                              child: Text(
+                                rule.factor.toStringAsFixed(3),
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             SizedBox(
-                              width: 74,
+                              width: _effectWidth,
                               child: Text(
                                 _factorEffect(rule.factor),
                                 textAlign: TextAlign.right,
@@ -354,6 +360,54 @@ class _AdminPricingPageState extends State<AdminPricingPage> {
       ),
     ),
   );
+}
+
+const _factorWidth = 64.0;
+const _effectWidth = 88.0;
+
+/// Names the three columns of the condition factor list.
+class _FactorColumns extends StatelessWidget {
+  const _FactorColumns();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      color: context.colors.ink,
+      fontSize: 12,
+      fontWeight: FontWeight.w800,
+    );
+    return ListTile(
+      key: const Key('factor-columns'),
+      dense: true,
+      title: Text('Answer', style: style),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: _factorWidth,
+            child: Tooltip(
+              message: 'Estimate = reference price × factor',
+              child: Text('Factor', textAlign: TextAlign.right, style: style),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: _effectWidth,
+            child: Tooltip(
+              message: 'How much this answer takes off the price',
+              child: Text(
+                'Price effect',
+                textAlign: TextAlign.right,
+                style: style,
+              ),
+            ),
+          ),
+          // Keeps the labels above their values: the rows end with an icon.
+          const SizedBox(width: 21),
+        ],
+      ),
+    );
+  }
 }
 
 String _factorEffect(double factor) {

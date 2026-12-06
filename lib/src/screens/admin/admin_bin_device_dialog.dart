@@ -171,6 +171,7 @@ class _AdminBinDeviceDialogState extends State<AdminBinDeviceDialog> {
   Widget build(BuildContext context) => EcoDialog(
     form: true,
     scrollable: true,
+    constraints: EcoDialog.wide(560),
     title: const Text('Manage device'),
     cancelAction: TextButton(
       onPressed: busy ? null : () => Navigator.pop(context, false),

@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/app_confirmation.dart';
 import '../../widgets/notification_email_admin_panel.dart';
+import 'admin_widgets.dart';
 
 /// Notification composer (Project 1 Figure 4.45), sent notices and the
 /// switches for automatic notifications.
@@ -540,7 +541,22 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
                           ('market', 'Marketplace'),
                         ])
                           ChoiceChip(
-                            label: Text(category.$2),
+                            label: FilterCountLabel(
+                              category.$2,
+                              snapshot.data!
+                                  .where(
+                                    (s) =>
+                                        const {
+                                          'customer',
+                                          'collector',
+                                          'admin',
+                                        }.contains(s.audience) &&
+                                        (category.$1 == 'all' ||
+                                            s.category == category.$1),
+                                  )
+                                  .length,
+                              selected: _settingsCategory == category.$1,
+                            ),
                             selected: _settingsCategory == category.$1,
                             onSelected: (_) =>
                                 setState(() => _settingsCategory = category.$1),

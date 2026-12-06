@@ -19,8 +19,16 @@ class ActivityCounts {
     : real = row['real'] as int,
       demo = row['demo'] as int,
       unknown = row['unknown'] as int;
+
+  /// [demo] holds records made with a demo shortcut or seeded for a demo and,
+  /// for orders, every order paid in Stripe test mode.
   final int real, demo, unknown;
-  int visible(bool includeDemo) => real + (includeDemo ? demo : 0);
+
+  /// What the dashboard counts. This project takes payments in Stripe test
+  /// mode only, so an order paid there is a paid order; pickups and deposits
+  /// made with a demo shortcut stay out.
+  int counted(WeeklyMetric metric) =>
+      metric == WeeklyMetric.orders ? real + demo : real;
 }
 
 class ActivityDay {

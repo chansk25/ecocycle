@@ -103,3 +103,90 @@ Future<bool> confirmAdminAction(
       ),
     ) ==
     true;
+
+/// A filter's name followed by a small pill holding how many records it
+/// lists, for the label of a chip or a segment. [count] is null while the
+/// list is still loading, and the name then stands alone.
+///
+/// The pill has three looks so the eye lands on work first: solid on the
+/// selected filter, tinted where there are records, an outline at zero.
+class FilterCountLabel extends StatelessWidget {
+  const FilterCountLabel(
+    this.label,
+    this.count, {
+    super.key,
+    required this.selected,
+  });
+
+  final String label;
+  final int? count;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = this.count;
+    if (count == null) return Text(label);
+    final c = context.colors;
+    final (fill, ink, edge) = selected
+        ? (c.green, Theme.of(context).colorScheme.onPrimary, c.green)
+        : count == 0
+        ? (c.field, c.muted, c.lineSoft)
+        : (context.accentSoft, context.accentDeep, context.accentSoft);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 24, minHeight: 20),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: fill,
+              shape: StadiumBorder(side: BorderSide(color: edge)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 11.5,
+                    height: 1.25,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// [FilterCountLabel] counting a list that is still being read. It listens
+/// to the page's own future, so it adds no read.
+class FilterListCount extends StatelessWidget {
+  const FilterListCount(
+    this.label,
+    this.list, {
+    super.key,
+    required this.selected,
+  });
+
+  final String label;
+  final Future<List<Object?>> list;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Object?>>(
+    future: list,
+    builder: (context, snapshot) =>
+        FilterCountLabel(label, snapshot.data?.length, selected: selected),
+  );
+}

@@ -22,7 +22,7 @@ DashboardWeek weekFixture() => DashboardWeek.fromMap({
 
 void main() {
   testWidgets(
-    'weekly totals start real-only, switch sources and metric without extra reads',
+    'weekly totals count test-mode orders, leave out demo pickups and switch metric without extra reads',
     (t) async {
       t.view.physicalSize = const Size(1000, 800);
       t.view.devicePixelRatio = 1;
@@ -46,26 +46,28 @@ void main() {
       }
 
       await draw(0);
-      expect(t.widget<Switch>(find.byType(Switch)).value, isFalse);
+      // Demo records are never added, and there is no switch to add them.
+      expect(find.byType(Switch), findsNothing);
+      expect(find.textContaining('Demo'), findsNothing);
       Finder total(String metric, String n) => find.descendant(
         of: find.widgetWithText(InkWell, metric),
         matching: find.text(n),
       );
       expect(total('Completed pickups', '1'), findsOneWidget);
-      await t.tap(find.byType(Switch));
-      await t.pumpAndSettle();
-      expect(total('Completed pickups', '5'), findsOneWidget);
       await t.tap(find.text('Paid orders'));
       await t.pumpAndSettle();
+      // Orders paid in Stripe test mode arrive as demo and are counted:
+      // 2 real on the 18th plus 4 test-mode on the 12th.
       expect(total('Paid orders', '6'), findsOneWidget);
+      // Pickups and deposits made with a demo shortcut stay out.
+      expect(total('Completed pickups', '1'), findsOneWidget);
+      expect(total('Accepted deposits', '3'), findsOneWidget);
       expect(find.textContaining('unverified source'), findsOneWidget);
       expect(reads, 1);
       await draw(1);
       expect(reads, 2);
-      expect(t.widget<Switch>(find.byType(Switch)).value, isTrue);
-      await t.tap(find.byType(Switch));
-      await t.pumpAndSettle();
-      expect(total('Paid orders', '2'), findsOneWidget);
+      // The chosen metric survives a refresh.
+      expect(total('Paid orders', '6'), findsOneWidget);
       expect(t.takeException(), isNull);
     },
   );
@@ -88,7 +90,6 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Weekly activity could not be loaded.'), findsOneWidget);
-      expect(t.widget<Switch>(find.byType(Switch)).onChanged, isNull);
       online = true;
       await t.tap(find.text('Retry activity'));
       await t.pumpAndSettle();

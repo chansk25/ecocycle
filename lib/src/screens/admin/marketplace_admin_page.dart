@@ -1,6 +1,7 @@
 import '../../widgets/return_parcel.dart';
 import 'shipment_dialogs.dart';
 import 'checkout_review_panel.dart';
+import 'admin_widgets.dart';
 import '../../widgets/motion.dart';
 import 'package:ecocycle/src/widgets/app_notice.dart';
 import 'dart:typed_data';
@@ -108,16 +109,24 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SegmentedButton<int>(
-          segments: const [
+          segments: [
             ButtonSegment(
               value: 0,
-              icon: Icon(AppIcons.package),
-              label: Text('Inventory'),
+              icon: const Icon(AppIcons.package),
+              label: FilterListCount(
+                'Inventory',
+                _products,
+                selected: _tab == 0,
+              ),
             ),
             ButtonSegment(
               value: 1,
-              icon: Icon(AppIcons.wrench),
-              label: Text('Ready to refurbish'),
+              icon: const Icon(AppIcons.wrench),
+              label: FilterListCount(
+                'Ready to refurbish',
+                _candidates,
+                selected: _tab == 1,
+              ),
             ),
           ],
           selected: {_tab},
@@ -140,6 +149,11 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
             if (products.isEmpty) {
               return const _AdminEmpty('No products have been published yet.');
             }
+            bool listed(MarketplaceProduct p, String status) =>
+                status == 'all' ||
+                (status == 'returns'
+                    ? p.returnState != 'none'
+                    : p.productStatus == status);
             return Column(
               children: [
                 StatsRow(
@@ -177,12 +191,16 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                     ])
                       ChoiceChip(
                         key: ValueKey('inventory-filter-$status'),
-                        label: Text(switch (status) {
-                          'all' => 'All',
-                          'returns' => 'Return inspection',
-                          _ =>
-                            '${status[0].toUpperCase()}${status.substring(1)}',
-                        }),
+                        label: FilterCountLabel(
+                          switch (status) {
+                            'all' => 'All',
+                            'returns' => 'Return inspection',
+                            _ =>
+                              '${status[0].toUpperCase()}${status.substring(1)}',
+                          },
+                          products.where((p) => listed(p, status)).length,
+                          selected: _inventoryFilter == status,
+                        ),
                         selected: _inventoryFilter == status,
                         onSelected: (_) =>
                             setState(() => _inventoryFilter = status),
@@ -191,11 +209,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                 ),
                 const SizedBox(height: 16),
                 for (final product in products.where(
-                  (p) =>
-                      _inventoryFilter == 'all' ||
-                      (_inventoryFilter == 'returns'
-                          ? p.returnState != 'none'
-                          : p.productStatus == _inventoryFilter),
+                  (p) => listed(p, _inventoryFilter),
                 )) ...[
                   SurfaceCard(
                     child: Row(
@@ -606,6 +620,7 @@ class _ListingEditorState extends State<_ListingEditor> {
   @override
   Widget build(BuildContext context) => EcoDialog(
     form: true,
+    constraints: EcoDialog.wide(560),
     cancelAction: TextButton(
       onPressed: _saving ? null : () => Navigator.pop(context),
       child: const Text('Cancel'),
@@ -725,6 +740,7 @@ class _ListingEditorState extends State<_ListingEditor> {
   void _viewPhoto() => showEcoDialog<void>(
     context: context,
     builder: (_) => EcoDialog(
+      constraints: EcoDialog.wide(720),
       title: const Text('Product photo'),
       content: SizedBox(
         width: 720,
@@ -972,6 +988,16 @@ class _AdminMarketplaceOrdersPageState
           order.returnRequest?.status == 'approved',
     _ => true,
   };
+
+  /// Whether [order] is listed under [filter] with the current search text.
+  bool _listed(MarketplaceOrder order, String filter) =>
+      _matches(order, filter) &&
+      [
+        orderRef(order.orderId),
+        order.orderId,
+        order.trackingNo ?? '',
+        order.returnRequest?.returnTracking ?? '',
+      ].any((v) => v.toLowerCase().contains(_query));
 
   /// Runs [action] for [order]; shows [done] (when not empty) or the error.
   /// Returns whether it succeeded.
@@ -1286,10 +1312,12 @@ class _AdminMarketplaceOrdersPageState
                   ))
                     ChoiceChip(
                       key: ValueKey('order-filter-${entry.key}'),
-                      label: Text(
-                        entry.key == 'all' || !snapshot.hasData
-                            ? entry.value
-                            : '${entry.value} (${orders.where((o) => _matches(o, entry.key)).length})',
+                      label: FilterCountLabel(
+                        entry.value,
+                        snapshot.hasData
+                            ? orders.where((o) => _listed(o, entry.key)).length
+                            : null,
+                        selected: _filter == entry.key,
                       ),
                       selected: _filter == entry.key,
                       onSelected: (_) => setState(() => _filter = entry.key),
@@ -1336,13 +1364,7 @@ class _AdminMarketplaceOrdersPageState
             final orders = snapshot.data!
                 .where(
                   (o) => widget.orderId == null
-                      ? _matches(o, _filter) &&
-                            [
-                              orderRef(o.orderId),
-                              o.orderId,
-                              o.trackingNo ?? '',
-                              o.returnRequest?.returnTracking ?? '',
-                            ].any((v) => v.toLowerCase().contains(_query))
+                      ? _listed(o, _filter)
                       : o.orderId == widget.orderId,
                 )
                 .toList();

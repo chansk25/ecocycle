@@ -105,6 +105,19 @@ class EcoDialog extends StatelessWidget {
     ),
   });
 
+  /// A dialog without its own width stays a readable column in a browser
+  /// window instead of stretching one sentence across the screen. On a wide
+  /// window a short form also gets a comfortable minimum width.
+  static BoxConstraints defaultConstraints(BuildContext context) =>
+      BoxConstraints(
+        minWidth: MediaQuery.sizeOf(context).width >= 720 ? 420 : 280,
+        maxWidth: 560,
+      );
+
+  /// Room for content laid out [contentWidth] wide.
+  static BoxConstraints wide(double contentWidth) =>
+      BoxConstraints(minWidth: 280, maxWidth: contentWidth + 48);
+
   final BoxConstraints? constraints;
   final Widget? title;
   final Widget? content;
@@ -149,7 +162,7 @@ class EcoDialog extends StatelessWidget {
                 height: 1.25,
               )
             : null,
-        constraints: constraints,
+        constraints: constraints ?? defaultConstraints(context),
         insetPadding: insetPadding,
         scrollable: scrollable,
         titlePadding: EdgeInsets.fromLTRB(24, 16, form ? 24 : 12, 12),

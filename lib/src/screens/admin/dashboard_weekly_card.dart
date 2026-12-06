@@ -24,7 +24,6 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
   @override
   bool get wantKeepAlive => true;
   WeeklyMetric metric = WeeklyMetric.pickups;
-  bool includeDemo = false;
   late Future<DashboardWeek> week = _load();
   Future<DashboardWeek> _load() async => widget.load();
 
@@ -64,46 +63,10 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
                 ),
             ],
           );
-          final toggle = MergeSemantics(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Include Demo',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: context.colors.muted,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Switch(
-                  value: includeDemo,
-                  onChanged: data == null
-                      ? null
-                      : (v) => setState(() => includeDemo = v),
-                ),
-              ],
-            ),
-          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              LayoutBuilder(
-                builder: (_, bounds) =>
-                    bounds.maxWidth < 420 ||
-                        MediaQuery.textScalerOf(context).scale(14) > 21
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [header, toggle],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(child: header),
-                          toggle,
-                        ],
-                      ),
-              ),
+              header,
               if (snapshot.hasError) ...[
                 const SizedBox(height: 14),
                 Wrap(
@@ -133,7 +96,7 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
                         MediaQuery.textScalerOf(context).scale(14) > 21;
                     int total(WeeklyMetric m) => data.days.fold(
                       0,
-                      (sum, d) => sum + d.metrics[m]!.visible(includeDemo),
+                      (sum, d) => sum + d.metrics[m]!.counted(m),
                     );
                     if (narrow) {
                       return ecoSelectField<WeeklyMetric>(
@@ -221,21 +184,7 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
                   },
                 ),
                 const SizedBox(height: 18),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 4,
-                  children: [
-                    _legend(context, 'Real', context.colors.green),
-                    if (includeDemo)
-                      _legend(context, 'Demo', context.colors.blue),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _WeekChart(
-                  days: data.days,
-                  metric: metric,
-                  includeDemo: includeDemo,
-                ),
+                _WeekChart(days: data.days, metric: metric),
                 if (data.days.any((d) => d.metrics[metric]!.unknown > 0))
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -254,40 +203,18 @@ class _DashboardWeeklyCardState extends State<DashboardWeeklyCard>
       ),
     );
   }
-
-  Widget _legend(BuildContext context, String text, Color color) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(3),
-        ),
-      ),
-      const SizedBox(width: 6),
-      Text(text, style: TextStyle(color: context.colors.muted, fontSize: 12)),
-    ],
-  );
 }
 
 class _WeekChart extends StatelessWidget {
-  const _WeekChart({
-    required this.days,
-    required this.metric,
-    required this.includeDemo,
-  });
+  const _WeekChart({required this.days, required this.metric});
   final List<ActivityDay> days;
   final WeeklyMetric metric;
-  final bool includeDemo;
   @override
   Widget build(BuildContext context) {
     final dates = MaterialLocalizations.of(context);
     final peak = days.fold(
       1,
-      (highest, d) =>
-          math.max(highest, d.metrics[metric]!.visible(includeDemo)),
+      (highest, d) => math.max(highest, d.metrics[metric]!.counted(metric)),
     );
     final muted = TextStyle(color: context.colors.muted, fontSize: 12);
     return LayoutBuilder(
@@ -304,7 +231,7 @@ class _WeekChart extends StatelessWidget {
                       Expanded(
                         child: Text(dates.formatShortMonthDay(day.date)),
                       ),
-                      Text('${day.metrics[metric]!.visible(includeDemo)}'),
+                      Text('${day.metrics[metric]!.counted(metric)}'),
                     ],
                   ),
                 ),
@@ -318,12 +245,8 @@ class _WeekChart extends StatelessWidget {
               Expanded(
                 child: Builder(
                   builder: (context) {
-                    final counts = day.metrics[metric]!;
-                    final demo = includeDemo ? counts.demo : 0;
-                    final total = counts.real + demo;
-                    final demoLabel = includeDemo ? ' · $demo demo' : '';
-                    final label =
-                        '${dates.formatFullDate(day.date)} · ${counts.real} real$demoLabel';
+                    final total = day.metrics[metric]!.counted(metric);
+                    final label = '${dates.formatFullDate(day.date)} · $total';
                     return Semantics(
                       label: label,
                       child: ExcludeSemantics(
@@ -359,20 +282,9 @@ class _WeekChart extends StatelessWidget {
                                             46,
                                             bounds.maxWidth / 13,
                                           ),
-                                          child: Column(
-                                            children: [
-                                              if (demo > 0)
-                                                Container(
-                                                  height: 78 * demo / peak,
-                                                  color: context.colors.blue,
-                                                ),
-                                              if (counts.real > 0)
-                                                Container(
-                                                  height:
-                                                      78 * counts.real / peak,
-                                                  color: context.colors.green,
-                                                ),
-                                            ],
+                                          height: 78 * total / peak,
+                                          child: ColoredBox(
+                                            color: context.colors.green,
                                           ),
                                         ),
                                       ),

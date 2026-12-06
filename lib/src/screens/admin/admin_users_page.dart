@@ -83,11 +83,13 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
 
   void _message(String text) => AppNotice.show(context, text);
 
-  bool _visible(AdminUser user) {
-    final matchesFilter = switch (_filter) {
+  /// Whether [user] is listed under [filter] with the current search text.
+  bool _visible(AdminUser user, [String? filter]) {
+    filter ??= _filter;
+    final matchesFilter = switch (filter) {
       'all' => true,
       'inactive' => !user.isActive,
-      _ => user.role == _filter && user.isActive,
+      _ => user.role == filter && user.isActive,
     };
     if (!matchesFilter) return false;
     final query = _search.text.trim().toLowerCase();
@@ -240,17 +242,27 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final entry in _filters.entries)
-                      ChoiceChip(
-                        label: Text(entry.value),
-                        selected: _filter == entry.key,
-                        onSelected: (_) => setState(() => _filter = entry.key),
-                      ),
-                  ],
+                child: FutureBuilder<List<AdminUser>>(
+                  future: _users,
+                  builder: (context, snapshot) => Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final entry in _filters.entries)
+                        ChoiceChip(
+                          label: FilterCountLabel(
+                            entry.value,
+                            snapshot.data
+                                ?.where((u) => _visible(u, entry.key))
+                                .length,
+                            selected: _filter == entry.key,
+                          ),
+                          selected: _filter == entry.key,
+                          onSelected: (_) =>
+                              setState(() => _filter = entry.key),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               Divider(height: 1, color: context.colors.line),
@@ -263,7 +275,9 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
                     );
                   }
                   if (!snapshot.hasData) return const AdminLoading();
-                  final users = snapshot.data!.where(_visible).toList();
+                  final users = snapshot.data!
+                      .where((u) => _visible(u))
+                      .toList();
                   if (users.isEmpty) {
                     return const AdminPanelMessage('No accounts match.');
                   }

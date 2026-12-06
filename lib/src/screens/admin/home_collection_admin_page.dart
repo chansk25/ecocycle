@@ -21,6 +21,7 @@ import '../../widgets/app_widgets.dart';
 import '../../widgets/appraisal_evidence_button.dart';
 import '../shared/buyback_payment_page.dart';
 import '../../services/buyback_payment_store.dart';
+import 'admin_widgets.dart';
 
 class HomeCollectionAdminPage extends StatefulWidget {
   const HomeCollectionAdminPage({
@@ -821,6 +822,28 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
         builder: (context) {
           final jobs = _feed.jobs;
           if (jobs == null) return const SizedBox.shrink();
+          bool inTab(CollectionJob job, int tab) => switch (tab) {
+            0 =>
+              job.bookingStatus == 'pending' ||
+                  job.bookingStatus == 'confirmed',
+            1 => job.isActive || job.bookingStatus == 'exception_review',
+            _ => const {
+              'completed',
+              'cancelled',
+              'rejected',
+            }.contains(job.bookingStatus),
+          };
+          // What each tab lists with the current search text.
+          final found = jobs
+              .where(
+                (job) =>
+                    _query.isEmpty ||
+                    job.customerName.toLowerCase().contains(_query) ||
+                    job.deviceName.toLowerCase().contains(_query) ||
+                    job.pickupAddress.toLowerCase().contains(_query),
+              )
+              .toList();
+          int inTabCount(int tab) => found.where((j) => inTab(j, tab)).length;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -862,10 +885,20 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                 builder: (context, constraints) {
                   final tabs = SegmentedButton<int>(
                     showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('Queue')),
-                      ButtonSegment(value: 1, label: Text('Active')),
-                      ButtonSegment(value: 2, label: Text('History')),
+                    segments: [
+                      for (final (tab, name) in const [
+                        (0, 'Queue'),
+                        (1, 'Active'),
+                        (2, 'History'),
+                      ])
+                        ButtonSegment(
+                          value: tab,
+                          label: FilterCountLabel(
+                            name,
+                            inTabCount(tab),
+                            selected: _filter == tab,
+                          ),
+                        ),
                     ],
                     selected: {_filter},
                     onSelectionChanged: (value) => setState(() {
@@ -892,7 +925,18 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                       children: [tabs, const SizedBox(height: 12), search],
                     );
                   }
-                  return Row(children: [tabs, const Spacer(), search]);
+                  // Tabs left, search right; with large text the search
+                  // moves to its own line instead of running out.
+                  return SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 12,
+                      children: [tabs, search],
+                    ),
+                  );
                 },
               ),
               const SizedBox(height: 18),
@@ -900,7 +944,15 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: FilterChip(
-                    label: const Text('Awaiting wipe confirmation'),
+                    label: FilterCountLabel(
+                      'Awaiting wipe confirmation',
+                      found
+                          .where(
+                            (j) => inTab(j, 2) && j.canIssueWipeCertificate,
+                          )
+                          .length,
+                      selected: _certificatesOnly,
+                    ),
                     selected: _certificatesOnly,
                     onSelected: (value) =>
                         setState(() => _certificatesOnly = value),
@@ -910,33 +962,12 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
               FutureBuilder<List<CollectorAccount>>(
                 future: _collectors,
                 builder: (context, collectorSnapshot) {
-                  final visible = jobs
+                  final visible = found
                       .where(
                         (job) =>
                             !_certificatesOnly || job.canIssueWipeCertificate,
                       )
-                      .where(
-                        (job) => switch (_filter) {
-                          0 =>
-                            job.bookingStatus == 'pending' ||
-                                job.bookingStatus == 'confirmed',
-                          1 =>
-                            job.isActive ||
-                                job.bookingStatus == 'exception_review',
-                          _ => const {
-                            'completed',
-                            'cancelled',
-                            'rejected',
-                          }.contains(job.bookingStatus),
-                        },
-                      )
-                      .where(
-                        (job) =>
-                            _query.isEmpty ||
-                            job.customerName.toLowerCase().contains(_query) ||
-                            job.deviceName.toLowerCase().contains(_query) ||
-                            job.pickupAddress.toLowerCase().contains(_query),
-                      )
+                      .where((job) => inTab(job, _filter))
                       .toList();
                   if (visible.isEmpty) {
                     return _StatePanel(

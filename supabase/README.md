@@ -192,12 +192,12 @@ factors are FYP assumptions, **not** CompAsia's unpublished quote schedule.
 | --- | --- |
 | Account unlocked | Yes 100%; No 6% |
 | Screen | Flawless 100%; light scratches 96%; heavy scratches 85%; cracked 62%; not working 40% |
-| Body | Flawless 100%; light scratches 98%; heavy scratches 88%; dented 78%; cracked 68% |
-| Battery | Healthy 100%; reduced 90%; weak 75% |
+| Body | Flawless 100%; light scratches 98%; heavy scratches 88%; dented 78%; cracked 75% |
+| Battery | Healthy 100%; reduced 90%; weak 80% |
 | Fingerprint / face unlock | Works 100%; fails 83% |
 | Sound, buttons, Wi-Fi, Bluetooth | Work 100%; fail 72% |
 | Cameras | Work 100%; fail 82% |
-| Issues | None of these 100%; swollen battery 55%; liquid damage 55%; no power 28%; non-genuine parts 87%; rooted/jailbroken 80% |
+| Issues | None of these 100%; swollen battery 55%; liquid damage 55%; no power 28%; non-genuine parts 87%; rooted/jailbroken 90% |
 
 Selected factors multiply rather than add; the minimum combined factor is 3%
 of the reference value. If a device does not power on, untestable camera,
@@ -1025,3 +1025,29 @@ Run [screen_scratches_20261126.sql](screen_scratches_20261126.sql) after the app
 ## Keep a declared crack · 5 December 2026
 
 Run [appraisal_keep_cracked_20261205.sql](appraisal_keep_cracked_20261205.sql) after `screen_scratches_20261126.sql`, before releasing the matching Android app. A customer who declared a cracked screen may keep that answer when the photo check reports scratches; the decision is stored as `kept_answer`. Without this migration the server rejects that choice when the estimate is saved. No table or column changes and no Edge Function deployment.
+
+## Pricing tune · 6 December 2026
+
+Run [appraisal_pricing_tune_20261206.sql](appraisal_pricing_tune_20261206.sql) once, after `appraisal_catalog_seed.sql`, `appraisal_all_estimates.sql` and `admin_operations_setup.sql`. Data only; no table, column, function or app changes.
+
+- The 282 catalogue models with a trade-in reference under RM 50 stop receiving new estimates (`active = false`). They stay in the catalogue as "Not offered" and an administrator can offer them again on the AI Pricing page.
+- Three condition factors change: body cracked 0.680 to 0.750, battery weak 0.750 to 0.800, rooted/jailbroken 0.800 to 0.900. The table in the appraisal section above shows the values after this file; `appraisal_all_estimates.sql` still seeds the earlier ones.
+- Saved estimates keep the factors recorded with them. Each change is written to the audit log with the role `system`.
+- Running the file again repeats nothing, but it would undo a later change an administrator made to these same values.
+
+
+## Demo records removed, collection records added · 6 December 2026
+
+Two data-only files, run in this order after the pricing tune above. Neither changes a table, column or function.
+
+1. [remove_demo_records_20261206.sql](remove_demo_records_20261206.sql) removes the three seeded `[DEMO]` listings and the `[QA DEMO]` / `QA DEMO` test fixtures, each with everything recorded under it (estimate, pickup, task, handover, inspection, payout, wipe record, refurbishment, listing, checkout, order, payment, return, and the notifications that point at them). [tool/qa/demo_records_inventory.sql](../tool/qa/demo_records_inventory.sql) lists the same records as groups A and B.
+   - Run it as it is first: the deletion is carried out and rolled back, and the result lists what would go. Then change `false` to `true` on the `apply` line and run it again. The second run cannot be undone, so take a backup first.
+   - It stops without deleting if a real listing was sold in the same order as a demo listing, or if a row in a table outside its list depends on a demo record. [tool/qa/demo_shared_orders.sql](../tool/qa/demo_shared_orders.sql) shows such an order. Setting `shared_orders` to `'remove'` removes the whole order (both lines, its payment and any return) and puts the real listing back on sale.
+   - Kept: audit log entries, reward points already credited for a removed order, and records only finished with a Demo shortcut.
+   - Do not run `marketplace_demo_seed.sql` afterwards; it adds the `[DEMO]` listings back. Without them the Customer "Skip 7 days (demo)" button no longer appears, because it only acts on `[DEMO]` listings.
+2. [collection_records_20261206.sql](collection_records_20261206.sql) adds 22 completed home collections, each from estimate to marketplace listing: 16 smartphones and 6 tablets, listing grades A x10, B x10, C x1, D x1.
+   - Accounts: customer `sunranchan8@gmail.com`, collector `chansoonkit1225@gmail.com`, administrator `ecocycle081@gmail.com` (or `admin@ecocycle.com`). Edit the e-mails at the top of the file if these differ.
+   - Estimates and final offers are worked out by `private.condition_quote` from the catalogue reference, so they follow the live pricing rules. In three records the collector's findings differ from the customer's answers and the final offer is lower.
+   - Pickup dates run back from three days before the run, one visit every second day, never on a Sunday. Addresses are in the Segamat service area.
+   - The rows are written directly, without an app session: no notification or e-mail is sent, every payout is cash on collection, and there are no photos. A pickup shows no proof photo, and a listing shows the placeholder until an administrator adds one under Marketplace > Edit listing > Product photo.
+   - Running it again adds nothing; a record already there is skipped.

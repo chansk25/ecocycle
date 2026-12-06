@@ -8,6 +8,7 @@ import '../../services/error_messages.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../shared/buyback_payment_page.dart';
+import 'admin_widgets.dart';
 
 class BuybackPayoutsPage extends StatefulWidget {
   const BuybackPayoutsPage({super.key, this.store, this.transfersOnly = false});
@@ -26,6 +27,19 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
   void refresh() => setState(() {
     rows = store.load();
   });
+
+  /// Whether [p] is listed under [filter] with the current search text.
+  bool _listed(BuybackPayment p, String filter) =>
+      "${p.text('customer_name')} ${p.text('device_name')} ${bookingRef(p.bookingId)}"
+          .toLowerCase()
+          .contains(query) &&
+      switch (filter) {
+        'all' => true,
+        'transfers' => p.status == 'pending' && !p.cash,
+        'issues' => p.issueOpen,
+        _ => p.status == filter,
+      };
+
   @override
   Widget build(BuildContext context) => AppPage(
     maxWidth: 1240,
@@ -56,23 +70,32 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
         ),
       ),
       const SizedBox(height: 16),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final f in [
-            ('pending', 'To pay'),
-            ('transfers', 'Transfers to pay'),
-            ('paid', 'Recorded'),
-            ('issues', 'Payment issues'),
-            ('all', 'All'),
-          ])
-            ChoiceChip(
-              label: Text(f.$2),
-              selected: filter == f.$1,
-              onSelected: (_) => setState(() => filter = f.$1),
-            ),
-        ],
+      FutureBuilder<List<BuybackPayment>>(
+        future: rows,
+        builder: (context, snapshot) => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final f in [
+              ('pending', 'To pay'),
+              ('transfers', 'Transfers to pay'),
+              ('paid', 'Recorded'),
+              ('issues', 'Payment issues'),
+              ('all', 'All'),
+            ])
+              ChoiceChip(
+                label: FilterCountLabel(
+                  f.$2,
+                  snapshot.connectionState == ConnectionState.done
+                      ? snapshot.data?.where((p) => _listed(p, f.$1)).length
+                      : null,
+                  selected: filter == f.$1,
+                ),
+                selected: filter == f.$1,
+                onSelected: (_) => setState(() => filter = f.$1),
+              ),
+          ],
+        ),
       ),
       const SizedBox(height: 20),
       FutureBuilder<List<BuybackPayment>>(
@@ -85,22 +108,8 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
             return Text(friendlyErrorMessage(snapshot.error!));
           }
           final all = snapshot.data!;
-          final matching = all.where(
-            (p) =>
-                "${p.text('customer_name')} ${p.text('device_name')} ${bookingRef(p.bookingId)}"
-                    .toLowerCase()
-                    .contains(query),
-          );
-          final visible = matching
-              .where(
-                (p) => switch (filter) {
-                  'all' => true,
-                  'transfers' => p.status == 'pending' && !p.cash,
-                  'issues' => p.issueOpen,
-                  _ => p.status == filter,
-                },
-              )
-              .toList();
+          final matching = all.where((p) => _listed(p, 'all'));
+          final visible = all.where((p) => _listed(p, filter)).toList();
           final cashPending = matching
               .where((p) => p.cash && p.status == 'pending')
               .length;
@@ -113,7 +122,7 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
               Text(switch (filter) {
                 'transfers' => '${visible.length} awaiting transfer$otherCash',
                 'pending' => '${visible.length} awaiting payment',
-                  'issues' => '${visible.length} open payment issues',
+                'issues' => '${visible.length} open payment issues',
                 'paid' => '${visible.length} recorded payments',
                 _ => '${visible.length} payouts',
               }, style: TextStyle(color: context.colors.muted)),
