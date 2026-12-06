@@ -67,6 +67,15 @@ class FakeMarketplaceStore implements MarketplaceStore {
   final List<MarketplaceOrder> orders;
   int checkoutCalls = 0;
   int cancelCalls = 0;
+  RefurbishmentNotes? notes;
+  int noteReads = 0;
+
+  @override
+  Future<RefurbishmentNotes?> loadRefurbishmentNotes(String productId) async {
+    noteReads++;
+    return notes;
+  }
+
   int? lastExpectedTotalCents;
   String? lastVoucher;
   Map<String, int>? lastCart;
@@ -589,7 +598,7 @@ void main() {
       'battery_health_pct': 90,
       'diagnostics': 'All checks passed',
     });
-    expect(product.priceLabel, 'RM 1199.50');
+    expect(product.priceLabel, 'RM 1,199.50');
   });
 
   test('One-to-one payment payload maps to a paid order', () {
@@ -648,7 +657,7 @@ void main() {
     await tapAfterNotice(tester, find.byTooltip('Open cart'));
     await tester.pumpAndSettle();
     expect(find.text('Cart'), findsOneWidget);
-    expect(find.text('RM 1199.00'), findsNWidgets(2));
+    expect(find.text('RM 1,199.00'), findsNWidgets(2));
     final review = tester.widget<FilledButton>(
       find.byKey(const Key('market-checkout')),
     );
@@ -777,6 +786,44 @@ void main() {
     await showMarket(tester, FakeMarketplaceStore(), requestedProductId: 'p2');
     expect(find.text('Product detail'), findsOneWidget);
     expect(find.text('Samsung Galaxy Tab S7'), findsOneWidget);
+  });
+
+  testWidgets('Product detail shows what was done to the device', (
+    tester,
+  ) async {
+    // Tall enough to lay out the whole detail page.
+    tester.view.physicalSize = const Size(500, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = FakeMarketplaceStore()
+      ..notes = const RefurbishmentNotes(
+        conditionAfter: 'Screen and body cleaned, no marks',
+        repairNote: 'Battery replaced and ports tested',
+      );
+    await showMarket(tester, store, requestedProductId: 'p2');
+    expect(find.text('Condition after refurbishment'), findsOneWidget);
+    expect(find.text('Screen and body cleaned, no marks'), findsOneWidget);
+    expect(find.text('Repair work'), findsOneWidget);
+    expect(find.text('Battery replaced and ports tested'), findsOneWidget);
+    // Rebuilding the page does not ask again.
+    await tester.pump();
+    expect(store.noteReads, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Product detail has no empty refurbishment block', (
+    tester,
+  ) async {
+    // Tall enough to lay out the whole detail page.
+    tester.view.physicalSize = const Size(500, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await showMarket(tester, FakeMarketplaceStore(), requestedProductId: 'p2');
+    expect(find.text('Condition & inspection'), findsOneWidget);
+    expect(find.byKey(const Key('refurbishment-notes')), findsNothing);
+    expect(find.text('Repair work'), findsNothing);
   });
 
   testWidgets('Orders show paid-only empty state', (tester) async {

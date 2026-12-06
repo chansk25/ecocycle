@@ -1,3 +1,5 @@
+import 'service_flow_data.dart';
+
 /// Bundled photos for the three seeded demo listings, including sold orders.
 String marketplaceDemoImage(String productId) => switch (productId) {
   'ec0c0000-0000-4000-8000-000000000601' =>
@@ -20,6 +22,39 @@ class MarketplaceListingDraft {
   final String conditionAfter;
   final String repairNote;
   final double refurbishmentCost;
+}
+
+/// The refurbishment_record fields a buyer may read on the product page.
+class RefurbishmentNotes {
+  const RefurbishmentNotes({
+    required this.conditionAfter,
+    required this.repairNote,
+  });
+  factory RefurbishmentNotes.fromMap(Map<String, dynamic> row) =>
+      RefurbishmentNotes(
+        conditionAfter: (row['condition_after'] as String? ?? '').trim(),
+        repairNote: (row['repair_note'] as String? ?? '').trim(),
+      );
+  final String conditionAfter;
+  final String repairNote;
+  bool get isEmpty => conditionAfter.isEmpty && repairNote.isEmpty;
+}
+
+/// What a listed device cost EcoCycle. Admin only.
+class ListingCost {
+  const ListingCost({required this.refurbishmentCost, this.buybackPrice});
+  factory ListingCost.fromMap(Map<String, dynamic> row) => ListingCost(
+    buybackPrice: (row['buyback_price'] as num?)?.toDouble(),
+    refurbishmentCost: (row['refurbishment_cost'] as num? ?? 0).toDouble(),
+  );
+
+  /// Null for a device that did not come through a home collection.
+  final double? buybackPrice;
+  final double refurbishmentCost;
+
+  /// Resale price less what was paid for the device and spent on it.
+  double margin(double price) =>
+      price - (buybackPrice ?? 0) - refurbishmentCost;
 }
 
 const demoIphoneId = 'ec0c0000-0000-4000-8000-000000000601';
@@ -109,7 +144,7 @@ class MarketplaceProduct {
     _ => null,
   };
   bool get available => productStatus == 'available' && stockQuantity > 0;
-  String get priceLabel => 'RM ${price.toStringAsFixed(2)}';
+  String get priceLabel => formatRm(price);
 
   factory MarketplaceProduct.fromMap(
     Map<String, dynamic> row, {

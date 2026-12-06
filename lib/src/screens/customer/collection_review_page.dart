@@ -7,7 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/onsite_collection_data.dart';
-import '../../models/service_flow_data.dart' show formatMalaysiaDayTime;
+import '../../models/service_flow_data.dart'
+    show formatMalaysiaDayTime, formatRm;
 import '../../services/onsite_collection_store.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
@@ -284,7 +285,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'RM ${review.proposedPrice.toStringAsFixed(2)}',
+                formatRm(review.proposedPrice),
                 style: TextStyle(
                   fontSize: 29,
                   fontWeight: FontWeight.w900,
@@ -309,7 +310,7 @@ class _CollectionReviewPageState extends State<CollectionReviewPage> {
               if (review.estimatedPrice != null)
                 InfoRow(
                   label: 'Earlier estimate',
-                  value: 'RM ${review.estimatedPrice!.toStringAsFixed(2)}',
+                  value: formatRm(review.estimatedPrice!),
                 ),
               InfoRow(
                 label: 'Collector',

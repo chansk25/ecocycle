@@ -28,6 +28,13 @@ abstract class MarketplaceStore {
   Future<List<MarketplaceProduct>> loadProducts({bool admin = false});
   Future<List<RefurbishmentCandidate>> loadCandidates();
   Future<MarketplaceListingDraft?> loadListingDraft(String itemId);
+
+  /// What was done to the device, for the product page. Null when there is
+  /// nothing to show.
+  Future<RefurbishmentNotes?> loadRefurbishmentNotes(String productId);
+
+  /// Buyback price and refurbishment cost by product id. Admin only.
+  Future<Map<String, ListingCost>> loadListingCosts();
   Future<String> uploadPhoto(Uint8List bytes);
   Future<void> publish({
     required String itemId,
@@ -228,6 +235,45 @@ class SupabaseMarketplaceStore
       refurbishmentCost: (refurbishment['refurbishment_cost'] as num)
           .toDouble(),
     );
+  }
+
+  /// PostgREST's answer while refurbishment_visibility_20261206.sql has not
+  /// been run yet. The pages then show what they showed before.
+  static bool _notInstalled(PostgrestException error) =>
+      error.code == 'PGRST202';
+
+  @override
+  Future<RefurbishmentNotes?> loadRefurbishmentNotes(String productId) async {
+    _userId;
+    try {
+      final row = await client.rpc(
+        'marketplace_refurbishment_notes',
+        params: {'p_product_id': productId},
+      );
+      if (row == null) return null;
+      final notes = RefurbishmentNotes.fromMap(
+        Map<String, dynamic>.from(row as Map),
+      );
+      return notes.isEmpty ? null : notes;
+    } on PostgrestException catch (error) {
+      if (_notInstalled(error)) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Map<String, ListingCost>> loadListingCosts() async {
+    _userId;
+    try {
+      final rows = await client.rpc('admin_marketplace_costs') as List<dynamic>;
+      return {
+        for (final row in rows.map((r) => Map<String, dynamic>.from(r as Map)))
+          row['product_id'] as String: ListingCost.fromMap(row),
+      };
+    } on PostgrestException catch (error) {
+      if (_notInstalled(error)) return const {};
+      rethrow;
+    }
   }
 
   @override

@@ -682,6 +682,7 @@ IconData _auditIcon(AuditEntry entry) => switch (entry.targetType) {
   'user' => AppIcons.user,
   'booking' => AppIcons.truck,
   'order' => AppIcons.receipt,
+  'product' => AppIcons.store,
   'announcement' => AppIcons.broadcast,
   'setting' => AppIcons.tune,
   _ => AppIcons.priceCheck,
@@ -690,6 +691,7 @@ IconData _auditIcon(AuditEntry entry) => switch (entry.targetType) {
 Color _auditColor(AuditEntry entry) {
   if (entry.action.endsWith('refunded') ||
       entry.action.endsWith('rejected') ||
+      entry.action.endsWith('declined') ||
       entry.action.endsWith('cancelled') ||
       entry.action == 'user.account_deleted') {
     return AppColors.red;

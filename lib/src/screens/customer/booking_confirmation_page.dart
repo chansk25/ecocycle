@@ -106,7 +106,7 @@ class BookingConfirmationPage extends StatelessWidget {
                 if (estimatedPrice != null)
                   InfoRow(
                     label: 'Estimated value',
-                    value: formatRm(estimatedPrice!),
+                    value: formatRmWhole(estimatedPrice!),
                   ),
                 InfoRow(
                   label: 'Pickup',

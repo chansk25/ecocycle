@@ -21,6 +21,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_widgets.dart';
 import '../../widgets/moments.dart';
 import '../../widgets/motion.dart';
+import '../../models/service_flow_data.dart';
 
 class AppraisalPage extends StatefulWidget {
   const AppraisalPage({
@@ -1131,12 +1132,13 @@ class _AppraisalPageState extends State<AppraisalPage> {
                     ],
                   ),
                 ),
+                const SizedBox(width: 12),
                 Text(
                   record.finalPrice != null
-                      ? 'RM ${record.finalPrice!.toStringAsFixed(0)}'
+                      ? formatRmWhole(record.finalPrice!)
                       : record.estimatedPrice == null
                       ? 'Reappraise'
-                      : 'RM ${record.estimatedPrice!.toStringAsFixed(0)}',
+                      : formatRmWhole(record.estimatedPrice!),
                   style: TextStyle(
                     color: context.colors.green,
                     fontWeight: FontWeight.w900,
@@ -2096,7 +2098,7 @@ class _EstimateResult extends StatelessWidget {
                 // The figure counts up once when the estimate arrives.
                 child: CountUpText(
                   value: (record.finalPrice ?? record.estimatedPrice)!,
-                  format: (value) => 'RM ${value.toStringAsFixed(0)}',
+                  format: (value) => formatRmWhole(value.toDouble()),
                   style: AppType.heading(
                     size: 36,
                     weight: FontWeight.w800,
@@ -2127,13 +2129,13 @@ class _EstimateResult extends StatelessWidget {
           if (record.finalPrice != null)
             InfoRow(
               label: 'Original estimate',
-              value: 'RM ${record.estimatedPrice!.toStringAsFixed(0)}',
+              value: formatRmWhole(record.estimatedPrice!),
             ),
           if (record.conditionAnswers['battery_health_pct'] case final int pct)
             InfoRow(label: 'Battery health', value: '$pct%'),
           InfoRow(
             label: 'Model reference',
-            value: 'RM ${record.referencePrice.toStringAsFixed(0)}',
+            value: formatRmWhole(record.referencePrice),
           ),
           if (record.factor != null)
             InfoRow(
@@ -2166,7 +2168,7 @@ class _EstimateResult extends StatelessWidget {
         ],
         const SizedBox(height: 14),
         Text(
-          'FYP estimate in RM, not a guaranteed offer. The final buyback price is confirmed after physical inspection. Marketplace resale pricing is separate.',
+          'Estimate in RM, not a guaranteed offer. The final buyback price is confirmed after physical inspection. Marketplace resale pricing is separate.',
           style: TextStyle(
             color: context.colors.muted,
             fontSize: 12,

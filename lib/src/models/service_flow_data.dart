@@ -93,6 +93,16 @@ String formatRm(double amount) {
   return 'RM $grouped${fixed.substring(fixed.length - 3)}';
 }
 
+/// Estimates are whole ringgit: `RM 1,091`.
+String formatRmWhole(double amount) {
+  final text = formatRm(amount.roundToDouble());
+  return text.substring(0, text.length - 3);
+}
+
+/// A result that can be a loss, for example "-RM 120.00".
+String formatRmSigned(double amount) =>
+    amount < 0 ? '-${formatRm(-amount)}' : formatRm(amount);
+
 /// A saved estimate can be booked for 7 days (enforced again by the server).
 const quoteValidity = Duration(days: 7);
 
@@ -186,7 +196,7 @@ String maskAccount(String? value) {
 }
 
 String payoutStatusLabel(String status) => switch (status) {
-  'awaiting_offer' => 'After you accept the final offer',
+  'awaiting_offer' => 'After the final offer is accepted',
   'pending' => 'Payment pending',
   'paid' => 'Paid',
   'cancelled' => 'Not payable',

@@ -16,8 +16,11 @@ class BuybackPayment {
   bool get received =>
       data['received_at'] != null || data['cash_received'] == true;
   double get amount => (data['amount'] as num?)?.toDouble() ?? 0;
-  String get amountLabel =>
-      data['amount'] == null ? 'Awaiting final offer' : formatRm(amount);
+  String get amountLabel => data['amount'] != null
+      ? formatRm(amount)
+      : status == 'cancelled'
+      ? 'Booking cancelled'
+      : 'Awaiting final offer';
   String get methodLabel =>
       PayoutMethod.fromDb(text('method'))?.label ?? text('method');
   Map<String, dynamic>? get receipt => data['receipt'] is Map

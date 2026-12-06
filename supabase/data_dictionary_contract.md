@@ -2077,6 +2077,14 @@ Add `Collection_Feedback` (at most one per `Booking_Appointment`):
 | `comment` | text, nullable | Optional customer feedback, at most 1000 characters. |
 | `created_at` | timestamptz | Server time the feedback was submitted. |
 
+Where the feedback is read back (no attribute is added, renamed or removed):
+the two ratings appear in the customer's collection review, on the Collector's
+task card and in the Admin booking detail ("Customer ratings"), and feed the
+average ratings in Reports. `comment` appears in the customer's own review and
+in the Admin booking detail ("Customer comment"), read from
+`collection_feedback` under its existing admin read policy; it is not shown to
+the Collector. Purpose: service-quality follow-up by the administrator.
+
 The class diagram should add `PickupInspection` and `CollectionFeedback`
 with one-to-one links to their booking/task, plus `submitInspection()`,
 `respondToOffer()` and `rateVisit()` operations. The map route is computed
@@ -2156,6 +2164,21 @@ Project 1 `orders`, `order_item` and `payment` records and changes product
 stock to sold. One `marketplace_product` represents one refurbished physical
 device, so `stock_quantity` is 1 until sold and 0 afterward. Repeated
 webhooks return the same `order_id` without duplicate rows.
+
+Where each `refurbishment_record` attribute is read back
+(`refurbishment_visibility_20261206.sql`; no attribute is added, renamed or
+removed):
+
+| Attribute | Shown or used in | Why it is recorded |
+| --- | --- | --- |
+| `condition_before` | Admin Marketplace, "Ready to refurbish" row and the listing form | The collector's inspection report, so the admin knows the starting state. |
+| `condition_after`, `repair_note` | Customer product page ("Condition after refurbishment", "Repair work"); Admin listing form on relist and, read only, in "Edit listing"; resale margin CSV | Tells the buyer what was done to a second-hand device. |
+| `refurbishment_cost` | Admin Marketplace listing row (buyback, refurbishment, margin) and, read only, in "Edit listing"; Reports "Resale margin"; resale margin CSV and PDF. Admin only, never sent to a customer. | Margin = sale price - buyback price - refurbishment cost. |
+| `refurbishment_status`, `admin_id`, `item_id` | Listing and relist rules in `admin_publish_marketplace_product` | Links the record to the device and the admin who listed it. |
+
+The buyback price in the margin is the accepted `pickup_inspection.proposed_price`
+of the device's collection. A listing with no collection behind it (demo seed)
+has none and counts as RM 0.00, which the report states.
 
 `marketplace_product.price` is set by Admin after refurbishment and is not
 copied from the earlier buyback `price_appraisal.final_price`. Product photos
@@ -2364,7 +2387,7 @@ Add `Audit_Log` (system record; many per User as actor):
 | `actor_id` | UUID, FK to `profiles.id`, nullable | Person who acted (null for system actions). |
 | `actor_role` | text | Role at the time, or `system`. |
 | `action` | text | Event, e.g. `user.role_changed`, `order.shipped`, `pricing.factor_changed`. |
-| `target_type`, `target_id` | text | What changed (user, booking, order, setting, pricing rule, ...). |
+| `target_type`, `target_id` | text | What changed (user, booking, order, product, setting, pricing rule, ...). |
 | `summary` | text | Readable description shown to admins. |
 | `details` | JSONB | Before and after values. |
 | `created_at` | timestamptz | Server time. |

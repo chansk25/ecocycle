@@ -85,7 +85,7 @@ class MarketplaceOrderCard extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          'Total RM ${order.totalAmount.toStringAsFixed(2)}',
+          'Total ${formatRm(order.totalAmount)}',
           style: TextStyle(
             color: context.colors.green,
             fontWeight: FontWeight.w900,

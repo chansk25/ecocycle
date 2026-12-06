@@ -206,6 +206,14 @@ class FakeAdminStore implements AdminStore {
       'new_customers': 6,
       'avg_process_rating': 4.5,
       'avg_collector_rating': null,
+      'resale': {
+        'devices': 3,
+        'sales': 3897,
+        'buyback_cost': 2100,
+        'refurbishment_cost': 240,
+        'gross_margin': 1557,
+        'without_buyback': 0,
+      },
     });
   }
 

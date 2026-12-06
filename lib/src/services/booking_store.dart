@@ -163,6 +163,24 @@ class SupabaseBookingStore implements BookingStore {
     );
   }
 
+  /// The stream appends a new booking twice when its realtime INSERT arrives
+  /// after the first read already returned it, and later updates then reach
+  /// only one copy. The repeated bookings are read again so one current row
+  /// is shown.
+  Future<List<Map<String, dynamic>>> _oneRowPerBooking(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final repeated = repeatedBookingIds(rows);
+    if (repeated.isEmpty) return rows;
+    final current = await _client
+        .from('booking_appointment')
+        .select()
+        .inFilter('booking_id', repeated.toList());
+    return oneRowPerBooking(rows, {
+      for (final row in current) row['booking_id'] as String: row,
+    });
+  }
+
   @override
   Stream<List<BookingAppointment>> watch({String? bookingId}) {
     _userId;
@@ -171,8 +189,9 @@ class SupabaseBookingStore implements BookingStore {
         .stream(primaryKey: ['booking_id']);
     return (bookingId == null ? stream : stream.eq('booking_id', bookingId))
         .order('created_at', ascending: false)
-        .asyncMap((rows) async {
-          if (rows.isEmpty) return <BookingAppointment>[];
+        .asyncMap((streamed) async {
+          if (streamed.isEmpty) return <BookingAppointment>[];
+          final rows = await _oneRowPerBooking(streamed);
           final itemIds = rows
               .map((row) => row['item_id'] as String)
               .toSet()
@@ -310,6 +329,29 @@ class SupabaseBookingStore implements BookingStore {
           }).toList();
         });
   }
+}
+
+/// Booking ids that [rows] holds more than once.
+Set<String> repeatedBookingIds(List<Map<String, dynamic>> rows) {
+  final seen = <String>{};
+  return {
+    for (final row in rows)
+      if (!seen.add(row['booking_id'] as String)) row['booking_id'] as String,
+  };
+}
+
+/// Keeps the first row of each booking, replaced by its [current] row when
+/// one was read.
+List<Map<String, dynamic>> oneRowPerBooking(
+  List<Map<String, dynamic>> rows,
+  Map<String, Map<String, dynamic>> current,
+) {
+  final seen = <String>{};
+  return [
+    for (final row in rows)
+      if (seen.add(row['booking_id'] as String))
+        current[row['booking_id']] ?? row,
+  ];
 }
 
 String _dateOnly(DateTime date) =>

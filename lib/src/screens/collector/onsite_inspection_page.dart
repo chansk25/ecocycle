@@ -18,6 +18,7 @@ import '../../widgets/appraisal_evidence_button.dart';
 import '../../widgets/appraisal_photo_guidance.dart';
 import '../../widgets/battery_health_field.dart';
 import '../../widgets/inspection_pricing_summary.dart';
+import '../../models/service_flow_data.dart';
 
 class OnsiteInspectionPage extends StatefulWidget {
   const OnsiteInspectionPage({
@@ -386,8 +387,8 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         ),
         content: Text(
           _requiresApproval
-              ? 'RM ${price.toStringAsFixed(2)} differs from the on-site recommendation by more than 10% or RM 100. An administrator must approve it before the customer can decide.'
-              : 'Offer RM ${price.toStringAsFixed(2)} to the customer. '
+              ? '${formatRm(price)} differs from the on-site recommendation by more than 10% or RM 100. An administrator must approve it before the customer can decide.'
+              : 'Offer ${formatRm(price)} to the customer. '
                     'The booking stays open until the customer accepts or declines. '
                     'Do not take the device before acceptance.',
         ),
@@ -457,7 +458,7 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Customer estimate: RM ${widget.job.estimatedPrice?.toStringAsFixed(2) ?? '—'}',
+          'Customer estimate: ${widget.job.estimatedPrice == null ? 'RM —' : formatRm(widget.job.estimatedPrice!)}',
           style: TextStyle(color: context.colors.muted),
         ),
         AppraisalEvidenceButton(itemId: widget.job.itemId),
@@ -684,9 +685,9 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
                       maxLength: 1000,
                       autovalidateMode: AutovalidateMode.onUserInteraction,
                       decoration: const InputDecoration(
-                        labelText: 'Physical screen verification',
+                        labelText: 'Screen note (required)',
                         helperText:
-                            'Explain what you saw in person when the photo is unclear or disagrees. This note appears in the inspection review.',
+                            'The photo check did not confirm your screen answer. Describe what you saw in person. This note appears in the inspection review.',
                       ),
                       validator: (v) => (v?.trim().length ?? 0) < 10
                           ? 'Physical screen check: explain in at least 10 characters.'
@@ -1088,9 +1089,11 @@ class _OnsiteInspectionPageState extends State<OnsiteInspectionPage> {
         answers: _conditionMap,
       );
     }
-    return const SurfaceCard(
+    return SurfaceCard(
       child: Text(
-        'Complete the device checks and add a screen photo, then tap Estimate buyback price.',
+        _readyToEstimate
+            ? 'Checks complete. Tap Estimate buyback price to see the suggested price.'
+            : 'Complete the device checks and add a screen photo, then tap Estimate buyback price.',
       ),
     );
   }

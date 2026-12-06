@@ -34,6 +34,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
       widget.store ?? SupabaseMarketplaceStore(Supabase.instance.client);
   late Future<List<MarketplaceProduct>> _products;
   late Future<List<RefurbishmentCandidate>> _candidates;
+  late Future<Map<String, ListingCost>> _costs;
   int _tab = 0;
   String _inventoryFilter = 'all';
   String? _openingItemId;
@@ -47,6 +48,10 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
   void _refresh() => setState(() {
     _products = store.loadProducts(admin: true);
     _candidates = store.loadCandidates();
+    // The inventory stays usable when the cost line cannot be read.
+    _costs = Future.sync(
+      store.loadListingCosts,
+    ).then((costs) => costs, onError: (_) => const <String, ListingCost>{});
   });
 
   void _message(String text) => AppNotice.show(context, text);
@@ -76,6 +81,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
         product: product,
         candidate: candidate,
         draft: draft,
+        costs: _costs,
       ),
     );
     if (saved == true && mounted) {
@@ -271,6 +277,7 @@ class _AdminMarketplacePageState extends State<AdminMarketplacePage> {
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
+                              _ListingCostLine(product: product, costs: _costs),
                             ],
                           ),
                         ),
@@ -375,11 +382,15 @@ class _ListingEditor extends StatefulWidget {
     this.product,
     this.candidate,
     this.draft,
+    this.costs,
   });
   final MarketplaceStore store;
   final MarketplaceProduct? product;
   final RefurbishmentCandidate? candidate;
   final MarketplaceListingDraft? draft;
+
+  /// Costs already loaded for the inventory list.
+  final Future<Map<String, ListingCost>>? costs;
 
   @override
   State<_ListingEditor> createState() => _ListingEditorState();
@@ -432,11 +443,33 @@ class _ListingEditorState extends State<_ListingEditor> {
   bool _archived = false;
   bool _saving = false;
   String? _error;
+  final _errorKey = GlobalKey();
+
+  /// The message sits under the last field, so bring it into view.
+  void _showError(String message) {
+    setState(() => _error = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _errorKey.currentContext;
+      if (target == null) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 200),
+      );
+    });
+  }
+
+  /// The refurbishment record of a published listing, shown read only.
+  Future<RefurbishmentNotes?>? _notes;
 
   @override
   void initState() {
     super.initState();
     _archived = widget.product?.productStatus == 'archived';
+    if (widget.product case final product?) {
+      _notes = Future.sync(
+        () => widget.store.loadRefurbishmentNotes(product.productId),
+      ).then<RefurbishmentNotes?>((notes) => notes, onError: (_) => null);
+    }
   }
 
   @override
@@ -476,9 +509,7 @@ class _ListingEditorState extends State<_ListingEditor> {
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _error = 'Could not open this photo. Choose a valid image.',
-        );
+        _showError('Could not open this photo. Choose a valid image.');
       }
     } finally {
       if (mounted) setState(() => _pickingPhoto = false);
@@ -497,9 +528,7 @@ class _ListingEditorState extends State<_ListingEditor> {
       final availableCover = _photo == null && !_hasExistingPhoto ? 1 : 0;
       if (_extras.length + files.length >
           maxAdditionalListingPhotos + availableCover) {
-        setState(
-          () => _error = 'Choose up to five additional photos in total.',
-        );
+        _showError('Choose up to five additional photos in total.');
         return;
       }
       final added = <_AdditionalPhoto>[];
@@ -522,10 +551,7 @@ class _ListingEditorState extends State<_ListingEditor> {
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _error =
-              'Could not open the selected photos. Choose valid images.',
-        );
+        _showError('Could not open the selected photos. Choose valid images.');
       }
     } finally {
       if (mounted) setState(() => _pickingPhoto = false);
@@ -556,9 +582,8 @@ class _ListingEditorState extends State<_ListingEditor> {
                 cost < 0 ||
                 _conditionAfter.text.trim().length < 10 ||
                 _repairNote.text.trim().length < 10))) {
-      setState(
-        () => _error =
-            'Complete all required fields with valid values and a product photo.',
+      _showError(
+        'Complete all required fields with valid values and a product photo.',
       );
       return;
     }
@@ -611,7 +636,7 @@ class _ListingEditorState extends State<_ListingEditor> {
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() => _error = marketplaceErrorMessage(error));
+      if (mounted) _showError(marketplaceErrorMessage(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -657,10 +682,27 @@ class _ListingEditorState extends State<_ListingEditor> {
                 _conditionAfter,
                 'Condition after refurbishment',
                 maxLines: 2,
+                helper: 'Shown to buyers on the product page.',
               ),
-              _field(_repairNote, 'Repair work and notes', maxLines: 2),
-              _field(_cost, 'Refurbishment cost (RM)', numeric: true),
+              _field(
+                _repairNote,
+                'Repair work and notes',
+                maxLines: 2,
+                helper: 'Shown to buyers on the product page.',
+              ),
+              _field(
+                _cost,
+                'Refurbishment cost (RM)',
+                numeric: true,
+                helper: 'Internal. Used for the margin here and in Reports.',
+              ),
             ],
+            if (widget.product case final product?)
+              _RefurbishmentRecord(
+                product: product,
+                notes: _notes!,
+                costs: widget.costs,
+              ),
             _field(_name, 'Product name'),
             _field(_price, 'Resale price (RM)', numeric: true),
             _field(_diagnostics, 'Diagnostics summary', maxLines: 2),
@@ -702,6 +744,7 @@ class _ListingEditorState extends State<_ListingEditor> {
               ),
             if (_error != null)
               Padding(
+                key: _errorKey,
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   _error!,
@@ -905,6 +948,7 @@ class _ListingEditorState extends State<_ListingEditor> {
     String label, {
     bool numeric = false,
     int maxLines = 1,
+    String? helper,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 20),
     child: TextField(
@@ -913,8 +957,121 @@ class _ListingEditorState extends State<_ListingEditor> {
       keyboardType: numeric
           ? const TextInputType.numberWithOptions(decimal: true)
           : null,
-      decoration: InputDecoration(labelText: label),
+      decoration: InputDecoration(labelText: label, helperText: helper),
     ),
+  );
+}
+
+/// What was recorded when the device was listed. It belongs to the
+/// refurbishment record, so editing the listing does not change it.
+class _RefurbishmentRecord extends StatelessWidget {
+  const _RefurbishmentRecord({
+    required this.product,
+    required this.notes,
+    required this.costs,
+  });
+  final MarketplaceProduct product;
+  final Future<RefurbishmentNotes?> notes;
+  final Future<Map<String, ListingCost>>? costs;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<RefurbishmentNotes?>(
+    future: notes,
+    builder: (context, noteSnapshot) => FutureBuilder<Map<String, ListingCost>>(
+      future: costs,
+      builder: (context, costSnapshot) {
+        final record = noteSnapshot.data;
+        final cost = costSnapshot.data?[product.productId];
+        if ((record == null || record.isEmpty) && cost == null) {
+          return const SizedBox.shrink();
+        }
+        return Container(
+          key: const ValueKey('refurbishment-record'),
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 18),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: context.colors.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Refurbishment record',
+                style: TextStyle(
+                  color: context.colors.ink,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Recorded when the device was listed. Read only.',
+                style: TextStyle(color: context.colors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              if (record != null && record.conditionAfter.isNotEmpty)
+                InfoRow(
+                  label: 'Condition after refurbishment',
+                  value: record.conditionAfter,
+                ),
+              if (record != null && record.repairNote.isNotEmpty)
+                InfoRow(
+                  label: 'Repair work and notes',
+                  value: record.repairNote,
+                ),
+              if (cost != null)
+                InfoRow(
+                  label: 'Refurbishment cost',
+                  value: formatRm(cost.refurbishmentCost),
+                ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// What the device cost and what is left of the resale price.
+class _ListingCostLine extends StatelessWidget {
+  const _ListingCostLine({required this.product, required this.costs});
+  final MarketplaceProduct product;
+  final Future<Map<String, ListingCost>> costs;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, ListingCost>>(
+    future: costs,
+    builder: (context, snapshot) {
+      final cost = snapshot.data?[product.productId];
+      if (cost == null) return const SizedBox.shrink();
+      final margin = cost.margin(product.price);
+      final muted = TextStyle(color: context.colors.muted, fontSize: 12);
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text.rich(
+          key: ValueKey('listing-cost-${product.productId}'),
+          TextSpan(
+            style: muted,
+            children: [
+              TextSpan(
+                text:
+                    '${cost.buybackPrice == null ? 'No buyback record' : 'Buyback ${formatRm(cost.buybackPrice!)}'}'
+                    ' · Refurbishment ${formatRm(cost.refurbishmentCost)} · '
+                    '${product.productStatus == 'sold' ? 'Margin' : 'Expected margin'} ',
+              ),
+              TextSpan(
+                text: formatRmSigned(margin),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: margin < 0 ? context.colors.red : context.colors.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 

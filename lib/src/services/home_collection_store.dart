@@ -86,16 +86,21 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
   @override
   Stream<List<CollectionJob>> watchJobs() {
     _userId;
-    return _client
-        .from(
-          role == CollectionRole.admin ? 'booking_appointment' : 'pickup_task',
-        )
-        .stream(
-          primaryKey: [
-            role == CollectionRole.admin ? 'booking_id' : 'pickup_task_id',
-          ],
-        )
-        .asyncMap((_) => loadJobs());
+    if (role == CollectionRole.admin) {
+      return _client
+          .from('booking_appointment')
+          .stream(primaryKey: ['booking_id'])
+          .asyncMap((_) => loadJobs());
+    }
+    // The customer's answer to an offer changes pickup_inspection and leaves
+    // the task row as it was, so the collector listens to both.
+    return eitherChanges(
+      _client.from('pickup_task').stream(primaryKey: ['pickup_task_id']),
+      _client
+          .from('pickup_inspection')
+          .stream(primaryKey: ['pickup_task_id'])
+          .skip(1),
+    ).asyncMap((_) => loadJobs());
   }
 
   @override
@@ -155,8 +160,10 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
     final byBooking = {
       for (final row in exceptionRows) row['booking_id'] as String: row,
     };
+    final comments = await _ratingComments(result);
     return result.map((row) {
       final map = Map<String, dynamic>.from(row as Map);
+      map['rating_comment'] = comments[map['booking_id']];
       final exception = byBooking[map['booking_id'] as String];
       if (exception != null) {
         map.addAll({
@@ -174,6 +181,31 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
       }
       return CollectionJob.fromMap(map);
     }).toList();
+  }
+
+  /// The comment a customer left with their ratings, by booking id. It is
+  /// shown to administrators; the job list still loads when it cannot be read.
+  Future<Map<String, String>> _ratingComments(List<dynamic> jobs) async {
+    if (role != CollectionRole.admin) return const {};
+    final rated = [
+      for (final row in jobs)
+        if ((row as Map)['process_rating'] != null) row['booking_id'] as String,
+    ];
+    if (rated.isEmpty) return const {};
+    try {
+      final rows = await _client
+          .from('collection_feedback')
+          .select('booking_id,comment')
+          .inFilter('booking_id', rated);
+      return {
+        for (final row in rows)
+          if ((row['comment'] as String?)?.trim() case final text?
+              when text.isNotEmpty)
+            row['booking_id'] as String: text,
+      };
+    } catch (_) {
+      return const {};
+    }
   }
 
   @override
@@ -383,6 +415,36 @@ class SupabaseHomeCollectionStore implements HomeCollectionStore {
       'p_booking_id': bookingId,
     });
   }
+}
+
+/// One event whenever [main] or [extra] emits. An error on [extra] is
+/// ignored: it only makes the list refresh sooner.
+Stream<void> eitherChanges(Stream<Object?> main, Stream<Object?> extra) {
+  late final StreamController<void> changes;
+  StreamSubscription<Object?>? first, second;
+  changes = StreamController<void>(
+    onListen: () {
+      first = main.listen(
+        (_) => changes.add(null),
+        onError: changes.addError,
+        onDone: changes.close,
+      );
+      second = extra.listen((_) => changes.add(null), onError: (_) {});
+    },
+    onPause: () {
+      first?.pause();
+      second?.pause();
+    },
+    onResume: () {
+      first?.resume();
+      second?.resume();
+    },
+    onCancel: () async {
+      await first?.cancel();
+      await second?.cancel();
+    },
+  );
+  return changes.stream;
 }
 
 class CollectionException implements Exception {

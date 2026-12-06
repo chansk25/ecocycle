@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/admin_data.dart';
 import '../../services/report_insights.dart';
 import '../../services/operational_report_section.dart';
-import '../../models/service_flow_data.dart' show formatRm;
+import '../../models/service_flow_data.dart' show formatRm, formatRmSigned;
 import '../../theme/app_theme.dart';
 import '../../widgets/report_visuals.dart';
 import '../../widgets/report_chart_variants.dart';
@@ -50,7 +50,10 @@ class AdminCollectionMarketReport extends StatelessWidget {
             child: ReportDistribution(
               center: s.bookings == 0
                   ? '—'
-                  : reportPercent(s.bookingsByStatus['completed'] ?? 0, s.bookings),
+                  : reportPercent(
+                      s.bookingsByStatus['completed'] ?? 0,
+                      s.bookings,
+                    ),
               caption: 'completed bookings',
               rows: [
                 for (final e in bookings)
@@ -122,45 +125,86 @@ class AdminCollectionMarketReport extends StatelessWidget {
             ),
           ),
           right: ReportPanel(
-            section: OperationalReportSection.service,
+            section: OperationalReportSection.resale,
             download: download,
-            child: Column(
-              children: [
-                ReportFactTiles(
-                  maxColumns: 3,
-                  facts: [
-                    ReportFact(
-                      'New customers',
-                      '${s.newCustomers}',
-                      Icons.person_add_alt_outlined,
-                      context.colors.blue,
-                    ),
-                    ReportFact(
-                      'Orders placed',
-                      '${s.orders}',
-                      Icons.shopping_bag_outlined,
-                      context.colors.green,
-                    ),
-                    ReportFact(
-                      'Visit exceptions',
-                      '${s.visitExceptions}',
-                      Icons.report_problem_outlined,
-                      context.colors.amber,
-                    ),
-                  ],
+            insight: resaleInsight(s),
+            child: ReportFactTiles(
+              maxColumns: 2,
+              facts: [
+                ReportFact(
+                  'Sales · devices sold',
+                  s.resale == null ? '—' : formatRm(s.resale!.sales),
+                  Icons.sell_outlined,
+                  context.colors.blue,
                 ),
-                const SizedBox(height: 14),
-                Divider(color: context.colors.line),
-                ReportRating(
-                  label: 'Collection process rating',
-                  value: s.avgProcessRating,
+                ReportFact(
+                  'Buyback cost',
+                  s.resale == null ? '—' : formatRm(s.resale!.buybackCost),
+                  Icons.handshake_outlined,
+                  context.colors.amber,
                 ),
-                ReportRating(
-                  label: 'Collector rating',
-                  value: s.avgCollectorRating,
+                ReportFact(
+                  'Refurbishment cost',
+                  s.resale == null
+                      ? '—'
+                      : formatRm(s.resale!.refurbishmentCost),
+                  Icons.build_outlined,
+                  context.colors.amber,
+                ),
+                ReportFact(
+                  'Gross margin',
+                  s.resale == null
+                      ? '—'
+                      : formatRmSigned(s.resale!.grossMargin),
+                  Icons.trending_up,
+                  (s.resale?.grossMargin ?? 0) < 0
+                      ? context.colors.red
+                      : context.colors.green,
                 ),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        ReportPanel(
+          section: OperationalReportSection.service,
+          download: download,
+          child: Column(
+            children: [
+              ReportFactTiles(
+                maxColumns: 3,
+                facts: [
+                  ReportFact(
+                    'New customers',
+                    '${s.newCustomers}',
+                    Icons.person_add_alt_outlined,
+                    context.colors.blue,
+                  ),
+                  ReportFact(
+                    'Orders placed',
+                    '${s.orders}',
+                    Icons.shopping_bag_outlined,
+                    context.colors.green,
+                  ),
+                  ReportFact(
+                    'Visit exceptions',
+                    '${s.visitExceptions}',
+                    Icons.report_problem_outlined,
+                    context.colors.amber,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Divider(color: context.colors.line),
+              ReportRating(
+                label: 'Collection process rating',
+                value: s.avgProcessRating,
+              ),
+              ReportRating(
+                label: 'Collector rating',
+                value: s.avgCollectorRating,
+              ),
+            ],
           ),
         ),
       ],

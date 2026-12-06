@@ -341,6 +341,11 @@ void main() {
       expect(find.text('Assign collector'), findsOneWidget);
       expect(store.loads, 1);
       expect(store.watches, 1);
+
+      // The line confirms that one action; it goes when the booking moves on.
+      store.updates.add([hc.jobWithStatus('assigned')]);
+      await tester.pumpAndSettle();
+      expect(find.text('Booking confirmed.'), findsNothing);
     },
   );
 

@@ -63,6 +63,9 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   Future<List<CollectorAccount>>? _collectors;
   final _busy = <String, String>{};
   final _success = <String, String>{};
+
+  /// Where each booking stood when its last action was confirmed.
+  final _successStage = <String, String>{};
   final _errors = <String, String>{};
   final _needsRefresh = <String>{};
   String? _selectedId;
@@ -138,6 +141,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
     setState(() {
       _busy[bookingId] = progress;
       _success.remove(bookingId);
+      _successStage.remove(bookingId);
       _errors.remove(bookingId);
     });
     try {
@@ -151,7 +155,13 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
       await _feed.refreshAfterChange();
       if (!mounted) return;
       if (_feed.error == null) {
-        setState(() => _needsRefresh.remove(bookingId));
+        setState(() {
+          _needsRefresh.remove(bookingId);
+          final job = _feed.jobs
+              ?.where((j) => j.bookingId == bookingId)
+              .firstOrNull;
+          if (job != null) _successStage[bookingId] = _stage(job);
+        });
       } else {
         setState(
           () =>
@@ -168,6 +178,17 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
   }
 
   void _message(String text) => AppNotice.show(context, text);
+
+  static String _stage(CollectionJob job) =>
+      '${job.bookingStatus}/${job.taskStatus}/${job.inspectionStatus}/'
+      '${job.payout?.status}/${job.wipeStartedAt}/${job.wipeCertifiedAt}';
+
+  /// The line under a booking confirms the last action taken here. It goes
+  /// once the booking has moved on, so it never describes an earlier step.
+  String? _freshSuccess(CollectionJob job) {
+    final seen = _successStage[job.bookingId];
+    return seen != null && seen != _stage(job) ? null : _success[job.bookingId];
+  }
 
   Future<void> _markPayoutPaid(CollectionJob job) async {
     await Navigator.push(
@@ -469,7 +490,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${job.deviceName} · Estimated RM ${job.estimatedPrice?.toStringAsFixed(0) ?? '—'}',
+                    '${job.deviceName} · Estimated ${job.estimatedPrice == null ? 'RM —' : formatRmWhole(job.estimatedPrice!)}',
                   ),
                   const SizedBox(height: 14),
                   TextField(
@@ -736,7 +757,7 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
         _busy.containsKey(job.bookingId) ||
         _needsRefresh.contains(job.bookingId),
     progress: _busy[job.bookingId],
-    success: _success[job.bookingId],
+    success: _freshSuccess(job),
     error: _errors[job.bookingId],
     onConfirm: () => _run(
       job.bookingId,
@@ -1017,11 +1038,15 @@ class _HomeCollectionAdminPageState extends State<HomeCollectionAdminPage> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      const Padding(
-                                        padding: EdgeInsets.all(18),
+                                      Padding(
+                                        padding: const EdgeInsets.all(18),
                                         child: Text(
-                                          'Pickup assignment queue',
-                                          style: TextStyle(
+                                          switch (_filter) {
+                                            0 => 'Pickup assignment queue',
+                                            1 => 'Active pickups',
+                                            _ => 'Pickup history',
+                                          },
+                                          style: const TextStyle(
                                             fontSize: 16,
                                             fontWeight: FontWeight.w900,
                                           ),
@@ -1197,7 +1222,18 @@ class _QueueRow extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 collectionStatusLabel(job.bookingStatus),
-                style: TextStyle(color: context.colors.green, fontSize: 11),
+                style: TextStyle(
+                  // Same colours as the badge in the detail panel: waiting is
+                  // amber, and a booking that ended without a collection is
+                  // not green.
+                  color: switch (job.bookingStatus) {
+                    'pending' || 'exception_review' => context.colors.amber,
+                    'cancelled' => context.colors.muted,
+                    'rejected' => context.colors.red,
+                    _ => context.colors.green,
+                  },
+                  fontSize: 11,
+                ),
               ),
             ],
           ),
@@ -1347,6 +1383,8 @@ class _AdminJobCard extends StatelessWidget {
                   ? AppColors.amber
                   : job.bookingStatus == 'rejected'
                   ? AppColors.red
+                  : job.bookingStatus == 'cancelled'
+                  ? context.colors.muted
                   : AppColors.green,
             ),
           ],
@@ -1366,10 +1404,7 @@ class _AdminJobCard extends StatelessWidget {
         ),
         InfoRow(label: 'Address', value: job.pickupAddress),
         if (job.estimatedPrice != null)
-          InfoRow(
-            label: 'Estimate',
-            value: 'RM ${job.estimatedPrice!.toStringAsFixed(0)}',
-          ),
+          InfoRow(label: 'Estimate', value: formatRmWhole(job.estimatedPrice!)),
         if (job.collectorName != null)
           InfoRow(label: 'Collector', value: job.collectorName!),
         AppraisalEvidenceButton(itemId: job.itemId),
@@ -1378,15 +1413,9 @@ class _AdminJobCard extends StatelessWidget {
         if (job.completedAt != null)
           InfoRow(label: 'Completed', value: formatDayTime(job.completedAt!)),
         if (job.finalPrice != null)
-          InfoRow(
-            label: 'Final buyback',
-            value: 'RM ${job.finalPrice!.toStringAsFixed(2)}',
-          ),
+          InfoRow(label: 'Final buyback', value: formatRm(job.finalPrice!)),
         if (job.proposedPrice != null && job.finalPrice == null)
-          InfoRow(
-            label: 'On-site offer',
-            value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
-          ),
+          InfoRow(label: 'On-site offer', value: formatRm(job.proposedPrice!)),
         if (job.inspectionStatus != null)
           InspectionReviewButton(
             bookingId: job.bookingId,
@@ -1410,6 +1439,8 @@ class _AdminJobCard extends StatelessWidget {
             value:
                 'Visit ${job.processRating}/5 · Collector ${job.collectorRating}/5',
           ),
+        if (job.ratingComment case final comment?)
+          InfoRow(label: 'Customer comment', value: comment),
         if (job.handoverVerified)
           InfoRow(
             label: 'Handover',

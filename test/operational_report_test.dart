@@ -2,6 +2,7 @@ import 'package:ecocycle/src/models/admin_data.dart';
 import 'package:ecocycle/src/models/smart_bin_report_data.dart';
 import 'package:ecocycle/src/screens/admin/admin_reports_page.dart';
 import 'package:ecocycle/src/services/operational_report_pdf.dart';
+import 'package:ecocycle/src/services/operational_report_section.dart';
 import 'package:ecocycle/src/services/report_insights.dart';
 import 'package:ecocycle/src/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -54,6 +55,59 @@ void main() {
     final s = ReportSummary.fromMap({'revenue': 10, 'refunds_amount': 30});
     expect(paymentInsight(s), contains('RM 20.00'));
     expect(paymentInsight(s), contains('earlier period'));
+  });
+  test('resale margin states what is left and what it leaves out', () async {
+    final text = resaleInsight(await summary());
+    expect(text, contains('3 devices sold'));
+    expect(text, contains('RM 1,557.00 remained'));
+    expect(text, contains('40% of sales'));
+    expect(text, contains('Delivery and payment fees are not included'));
+
+    ReportSummary withResale(Map<String, Object> resale) =>
+        ReportSummary.fromMap({'resale': resale});
+    expect(
+      resaleInsight(withResale({'devices': 0})),
+      'No device was sold in this period.',
+    );
+    final loss = resaleInsight(
+      withResale({
+        'devices': 1,
+        'sales': 300,
+        'buyback_cost': 0,
+        'refurbishment_cost': 420,
+        'gross_margin': -120,
+        'without_buyback': 1,
+      }),
+    );
+    expect(loss, contains('1 device sold'));
+    expect(loss, contains('-RM 120.00'));
+    expect(loss, contains('1 had no buyback record'));
+    // An older database does not send the figures.
+    expect(ReportSummary.fromMap({}).resale, isNull);
+    expect(resaleInsight(ReportSummary.fromMap({})), contains('Not available'));
+  });
+  test('resale margin section prints with and without figures', () async {
+    for (final collection in [await summary(), ReportSummary.fromMap({})]) {
+      final bytes = await buildOperationalReportPdf(
+        section: OperationalReportSection.resale,
+        collection: collection,
+        smartBins: null,
+        from: DateTime(2026, 11, 1),
+        to: DateTime(2026, 11, 22),
+        generatedAt: DateTime(2026, 11, 22),
+      );
+      expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+      expect(bytes.length, greaterThan(3000));
+    }
+  });
+  test('every export has its column order', () {
+    for (final kind in reportKinds.keys) {
+      expect(reportColumns[kind], isNotEmpty, reason: kind);
+    }
+    expect(
+      reportColumns['resale'],
+      containsAll(['refurbishment_cost', 'gross_margin']),
+    );
   });
   test(
     'printable report builds with normal, empty and long item labels',
@@ -219,8 +273,11 @@ void main() {
 
 class EmptyReportStore extends bins.ReportAdminStore {
   @override
-  Future<ReportSummary> reportSummary(DateTime from, DateTime to, {bool includeDemo = false}) async =>
-      ReportSummary.fromMap({});
+  Future<ReportSummary> reportSummary(
+    DateTime from,
+    DateTime to, {
+    bool includeDemo = false,
+  }) async => ReportSummary.fromMap({});
 
   @override
   Future<SmartBinReportSummary> smartBinReportSummary(

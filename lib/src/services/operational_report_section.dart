@@ -26,6 +26,12 @@ enum OperationalReportSection {
     'Collection payments',
     'Accepted offers and paid buybacks cover the selected period. Outstanding payouts show the current balance.',
   ),
+  resale(
+    ReportGroup.collection,
+    'resale_margin',
+    'Resale margin',
+    'Devices sold and paid for in the selected period. Margin is the sale price less the buyback price and the refurbishment cost.',
+  ),
   service(
     ReportGroup.collection,
     'service_quality',

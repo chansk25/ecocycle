@@ -61,6 +61,9 @@ class AccountAvatar extends StatelessWidget {
                       fit: BoxFit.cover,
                       width: size,
                       height: size,
+                      // The initial stays visible until the photo arrives.
+                      frameBuilder: (_, child, frame, synchronous) =>
+                          frame == null && !synchronous ? fallback : child,
                       errorBuilder: (_, _, _) => fallback,
                     ),
             ),

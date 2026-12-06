@@ -478,7 +478,7 @@ class _AppointmentFormState extends State<_AppointmentForm> {
             Text(
               widget.quote.estimatedPrice == null
                   ? 'Estimate unavailable'
-                  : 'Estimated buyback  RM ${widget.quote.estimatedPrice!.toStringAsFixed(0)}',
+                  : 'Estimated buyback  ${formatRmWhole(widget.quote.estimatedPrice!)}',
               style: TextStyle(
                 color: context.colors.green,
                 fontSize: 18,

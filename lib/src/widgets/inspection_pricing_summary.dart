@@ -6,6 +6,7 @@ import '../models/inspection_pricing_data.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'app_widgets.dart';
+import '../models/service_flow_data.dart';
 
 class InspectionPricingSummary extends StatelessWidget {
   const InspectionPricingSummary({
@@ -47,7 +48,7 @@ class InspectionPricingSummary extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'RM ${price.toStringAsFixed(2)}',
+            formatRm(price),
             style: TextStyle(
               fontSize: 25,
               fontWeight: FontWeight.w800,
@@ -78,8 +79,10 @@ class InspectionPricingSummary extends StatelessWidget {
                 children: [
                   InfoRow(
                     label: 'Reference value',
-                    value:
-                        'RM ${(snapshot['reference_price'] as num?)?.toStringAsFixed(2) ?? '—'}',
+                    value: switch (snapshot['reference_price']) {
+                      final num price => formatRm(price.toDouble()),
+                      _ => 'RM —',
+                    },
                   ),
                   for (final entry in components.entries)
                     if (entry.value is num && (entry.value as num) < .999)

@@ -22,7 +22,7 @@ DashboardWeek weekFixture() => DashboardWeek.fromMap({
 
 void main() {
   testWidgets(
-    'weekly totals count test-mode orders, leave out demo pickups and switch metric without extra reads',
+    'weekly totals count test-mode orders and demo-shortcut pickups, leave out demo deposits and switch metric without extra reads',
     (t) async {
       t.view.physicalSize = const Size(1000, 800);
       t.view.devicePixelRatio = 1;
@@ -46,21 +46,23 @@ void main() {
       }
 
       await draw(0);
-      // Demo records are never added, and there is no switch to add them.
+      // There is no switch for demo records.
       expect(find.byType(Switch), findsNothing);
       expect(find.textContaining('Demo'), findsNothing);
       Finder total(String metric, String n) => find.descendant(
         of: find.widgetWithText(InkWell, metric),
         matching: find.text(n),
       );
-      expect(total('Completed pickups', '1'), findsOneWidget);
+      // A pickup finished with a demo shortcut is counted: 1 real on the
+      // 18th plus 4 on the 12th.
+      expect(total('Completed pickups', '5'), findsOneWidget);
       await t.tap(find.text('Paid orders'));
       await t.pumpAndSettle();
       // Orders paid in Stripe test mode arrive as demo and are counted:
       // 2 real on the 18th plus 4 test-mode on the 12th.
       expect(total('Paid orders', '6'), findsOneWidget);
-      // Pickups and deposits made with a demo shortcut stay out.
-      expect(total('Completed pickups', '1'), findsOneWidget);
+      // Deposits made in demo mode stay out.
+      expect(total('Completed pickups', '5'), findsOneWidget);
       expect(total('Accepted deposits', '3'), findsOneWidget);
       expect(find.textContaining('unverified source'), findsOneWidget);
       expect(reads, 1);

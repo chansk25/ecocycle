@@ -34,6 +34,15 @@ class FakeAdminMarketStore implements MarketplaceStore {
   List<MarketplaceProduct> listings = [listing];
   MarketplaceListingDraft? draft;
   Map<String, Object?>? published;
+  Map<String, ListingCost> costs = const {};
+  RefurbishmentNotes? notes;
+
+  @override
+  Future<Map<String, ListingCost>> loadListingCosts() async => costs;
+
+  @override
+  Future<RefurbishmentNotes?> loadRefurbishmentNotes(String productId) async =>
+      notes;
 
   @override
   Future<MarketplaceListingDraft?> loadListingDraft(String itemId) async =>
@@ -662,11 +671,148 @@ void main() {
       MaterialApp(
         theme: AppTheme.light,
         home: Scaffold(
-          body: AdminMarketplacePage(store: FakeAdminMarketStore()),
+          body: AdminMarketplacePage(
+            store: FakeAdminMarketStore()
+              ..costs = const {
+                'product-1': ListingCost(
+                  buybackPrice: 1091,
+                  refurbishmentCost: 80,
+                ),
+              },
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('listing-cost-product-1')), findsOne);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a listing shows what the device cost and the margin left', (
+    tester,
+  ) async {
+    Future<void> show(FakeAdminMarketStore store) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AppTheme.light,
+          home: Scaffold(body: AdminMarketplacePage(store: store)),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    String line() => tester
+        .widget<Text>(find.byKey(const ValueKey('listing-cost-product-1')))
+        .textSpan!
+        .toPlainText();
+
+    // RM 1,199.00 listed, bought for RM 900.00, RM 75.50 spent on it.
+    await show(
+      FakeAdminMarketStore()
+        ..costs = const {
+          'product-1': ListingCost(buybackPrice: 900, refurbishmentCost: 75.5),
+        },
+    );
+    expect(
+      line(),
+      'Buyback RM 900.00 · Refurbishment RM 75.50 · Expected margin RM 223.50',
+    );
+
+    // A loss is shown as a loss; a sold device has a margin, not a forecast.
+    await show(
+      FakeAdminMarketStore()
+        ..listings = [
+          MarketplaceProduct(
+            productId: listing.productId,
+            itemId: listing.itemId,
+            refurbishmentId: listing.refurbishmentId,
+            productName: listing.productName,
+            price: 1199,
+            productStatus: 'sold',
+            stockQuantity: 0,
+            category: listing.category,
+            brand: listing.brand,
+            grade: listing.grade,
+            capacity: listing.capacity,
+            warrantyMonths: 3,
+            batteryHealth: 90,
+            diagnostics: listing.diagnostics,
+          ),
+        ]
+        ..costs = const {
+          'product-1': ListingCost(buybackPrice: 1200, refurbishmentCost: 99),
+        },
+    );
+    expect(
+      line(),
+      'Buyback RM 1,200.00 · Refurbishment RM 99.00 · Margin -RM 100.00',
+    );
+
+    // A demo listing has no collection behind it.
+    await show(
+      FakeAdminMarketStore()
+        ..costs = const {'product-1': ListingCost(refurbishmentCost: 25)},
+    );
+    expect(line(), startsWith('No buyback record · Refurbishment RM 25.00'));
+
+    // Before the database update the inventory looks as it did.
+    await show(FakeAdminMarketStore());
+    expect(find.byKey(const ValueKey('listing-cost-product-1')), findsNothing);
+    expect(find.text('iPhone 13 128GB'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('editing a listing shows its refurbishment record read only', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> open(FakeAdminMarketStore store) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AppTheme.light,
+          home: Scaffold(body: AdminMarketplacePage(store: store)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit listing'));
+      await tester.pumpAndSettle();
+    }
+
+    await open(
+      FakeAdminMarketStore()
+        ..notes = const RefurbishmentNotes(
+          conditionAfter: 'Cleaned and tested, light marks on the frame',
+          repairNote: 'Battery replaced, ports cleaned',
+        )
+        ..costs = const {
+          'product-1': ListingCost(buybackPrice: 900, refurbishmentCost: 75.5),
+        },
+    );
+    final record = find.byKey(const ValueKey('refurbishment-record'));
+    Finder inRecord(String text) =>
+        find.descendant(of: record, matching: find.text(text));
+    expect(inRecord('Refurbishment record'), findsOneWidget);
+    expect(
+      inRecord('Cleaned and tested, light marks on the frame'),
+      findsOneWidget,
+    );
+    expect(inRecord('Battery replaced, ports cleaned'), findsOneWidget);
+    expect(inRecord('RM 75.50'), findsOneWidget);
+    // Nothing in it can be typed into.
+    expect(
+      find.descendant(of: record, matching: find.byType(TextField)),
+      findsNothing,
+    );
+
+    // Before the database update the dialog looks as it did.
+    await open(FakeAdminMarketStore());
+    expect(record, findsNothing);
+    expect(find.text('Edit listing'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -732,6 +732,30 @@ renamed.
   wipe certificates, visit-exception decisions, notices, notification and demo
   switches, pricing edits, order status, and return requests. Only admins can
   read it (Reports & Audit page). An audit failure never blocks the action.
+  `audit_trail_gaps_20261206.sql` (run after this file) adds the customer and
+  listing events: booking created, rescheduled or cancelled by the customer,
+  the customer's answer to the inspected offer, and a Marketplace listing
+  being published, repriced, archived or restored. It adds triggers only.
+  The same file saves every booking, order, listing and collector-account
+  entry as `<reference>: <what happened>` (for example
+  `BK-1234ABCD: customer confirmed receipt`), using names instead of ids.
+  `audit_wording_backfill_20261206.sql` is optional: it puts older entries
+  into the same wording and changes nothing but their `summary` text.
+  `audit_order_paid_20261206.sql` (run after this file) records the moment a
+  Marketplace order is paid for (`order.paid`, for example
+  `ORD-1234ABCD: RM 109.00 paid by Stripe checkout`) against the customer who
+  bought it. It adds one trigger on `payment` and starts from the day it is
+  run; later order events were already recorded.
+- **Refurbishment records are read back.**
+  `refurbishment_visibility_20261206.sql` (run after
+  `marketplace_report_scope_20261126.sql`) lets a buyer read
+  `condition_after` and `repair_note` on the product page, shows the admin
+  each listing's buyback price, refurbishment cost and margin, and adds
+  "Resale margin" to Reports, its PDF and a CSV export. It adds no table or
+  column, and `refurbishment_cost` stays admin only. Until it is run the app
+  shows what it showed before. Local checks:
+  `node tool/qa/refurbishment_visibility_test.mjs` and
+  `node tool/qa/audit_trail_gaps_test.mjs`.
 - **Users & Roles.** `admin_set_user_role` and `admin_set_user_status`. An
   admin cannot change their own account, the last active admin is kept, and a
   collector with active pickups (or a customer with an open booking or an

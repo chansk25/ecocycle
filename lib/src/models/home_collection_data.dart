@@ -31,6 +31,7 @@ class CollectionJob {
     this.declineReason,
     this.processRating,
     this.collectorRating,
+    this.ratingComment,
     this.exceptionStatus,
     this.exceptionReason,
     this.exceptionCollectorNote,
@@ -87,6 +88,9 @@ class CollectionJob {
   final String? declineReason;
   final int? processRating;
   final int? collectorRating;
+
+  /// What the customer wrote with the ratings. Administrators only.
+  final String? ratingComment;
   final String? exceptionStatus;
   final String? exceptionReason;
   final String? exceptionCollectorNote;
@@ -182,6 +186,7 @@ class CollectionJob {
     declineReason: row['decline_reason'] as String?,
     processRating: (row['process_rating'] as num?)?.toInt(),
     collectorRating: (row['collector_rating'] as num?)?.toInt(),
+    ratingComment: row['rating_comment'] as String?,
     exceptionStatus: row['exception_status'] as String?,
     exceptionReason: row['exception_reason'] as String?,
     exceptionCollectorNote: row['exception_collector_note'] as String?,

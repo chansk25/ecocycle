@@ -21,7 +21,11 @@ class MarketplaceDetail extends StatelessWidget {
     required this.onBuy,
     required this.onCart,
     required this.onAdd,
+    this.refurbishment,
   });
+
+  /// What was done to this device before it was listed, when recorded.
+  final Future<RefurbishmentNotes?>? refurbishment;
   final MarketplaceProduct product;
   final Widget header;
   final bool loading, failed, unavailable, inCart;
@@ -139,6 +143,39 @@ class MarketplaceDetail extends StatelessWidget {
                     ? 'Inspection notes have not been recorded.'
                     : diagnostics,
               ),
+              if (refurbishment != null)
+                FutureBuilder<RefurbishmentNotes?>(
+                  future: refurbishment,
+                  builder: (context, snapshot) {
+                    final notes = snapshot.data;
+                    if (notes == null) return const SizedBox.shrink();
+                    return Column(
+                      key: const Key('refurbishment-notes'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (label, text) in [
+                          (
+                            'Condition after refurbishment',
+                            notes.conditionAfter,
+                          ),
+                          ('Repair work', notes.repairNote),
+                        ])
+                          if (text.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              label,
+                              style: theme.bodySmall?.copyWith(
+                                color: colors.muted,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(text),
+                          ],
+                      ],
+                    );
+                  },
+                ),
               const Divider(height: 32),
               Text(
                 'Warranty & returns',

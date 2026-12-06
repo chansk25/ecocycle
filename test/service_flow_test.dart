@@ -623,7 +623,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('Cash on collection · After you accept the final offer'),
+      find.text('Cash on collection · After the final offer is accepted'),
       findsOneWidget,
     );
     expect(

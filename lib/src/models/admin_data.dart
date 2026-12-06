@@ -172,6 +172,33 @@ class PriceReference {
   String get name => deviceDisplayName(brand, model, capacity);
 }
 
+/// Devices sold and paid for in the report period: what they sold for, what
+/// they were bought for and what refurbishing them cost.
+class ResaleMargin {
+  const ResaleMargin({
+    required this.devices,
+    required this.sales,
+    required this.buybackCost,
+    required this.refurbishmentCost,
+    required this.grossMargin,
+    required this.withoutBuyback,
+  });
+  factory ResaleMargin.fromMap(Map<String, dynamic> row) => ResaleMargin(
+    devices: _count(row['devices']),
+    sales: _number(row['sales']),
+    buybackCost: _number(row['buyback_cost']),
+    refurbishmentCost: _number(row['refurbishment_cost']),
+    grossMargin: _number(row['gross_margin']),
+    withoutBuyback: _count(row['without_buyback']),
+  );
+  final int devices;
+  final double sales, buybackCost, refurbishmentCost, grossMargin;
+
+  /// Sold devices with no buyback record (demo listings); their buyback cost
+  /// counts as zero.
+  final int withoutBuyback;
+}
+
 class ReportSummary {
   const ReportSummary({
     required this.bookings,
@@ -190,6 +217,7 @@ class ReportSummary {
     required this.newCustomers,
     this.avgProcessRating,
     this.avgCollectorRating,
+    this.resale,
   });
 
   factory ReportSummary.fromMap(Map<String, dynamic> row) => ReportSummary(
@@ -217,6 +245,9 @@ class ReportSummary {
     avgCollectorRating: row['avg_collector_rating'] == null
         ? null
         : _number(row['avg_collector_rating']),
+    resale: row['resale'] is Map
+        ? ResaleMargin.fromMap(Map<String, dynamic>.from(row['resale'] as Map))
+        : null,
   );
 
   final int bookings;
@@ -235,12 +266,16 @@ class ReportSummary {
   final int newCustomers;
   final double? avgProcessRating;
   final double? avgCollectorRating;
+
+  /// Null until refurbishment_visibility_20261206.sql has been run.
+  final ResaleMargin? resale;
 }
 
 const reportKinds = <String, String>{
   'bookings': 'Pickup bookings',
   'orders': 'Marketplace orders',
   'payouts': 'Buyback payouts',
+  'resale': 'Resale margin',
   ...smartBinReportKinds,
 };
 
@@ -288,6 +323,19 @@ const reportColumns = <String, List<String>>{
     'paid_at',
     'payout_ref',
     'paid_by',
+  ],
+  'resale': [
+    'order',
+    'paid_at',
+    'product',
+    'sale_price',
+    'buyback_price',
+    'refurbishment_cost',
+    'gross_margin',
+    'condition_after',
+    'repair_note',
+    'payment_source',
+    'report_scope',
   ],
 };
 
@@ -349,6 +397,7 @@ const auditFilters = <String, String>{
   'user': 'Accounts',
   'booking': 'Collections',
   'order': 'Orders & refunds',
+  'product': 'Listings',
   'pricing': 'Pricing',
   'setting': 'Settings & notices',
   'smart_bin': 'Smart Bins',

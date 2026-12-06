@@ -15,7 +15,7 @@ import 'redeem_rewards_page.dart';
 import '../../services/reward_store.dart';
 import '../../models/reward_data.dart';
 import '../../models/marketplace_order.dart';
-import '../../models/service_flow_data.dart' show orderRef;
+import '../../models/service_flow_data.dart' show formatRm, orderRef;
 import '../../services/marketplace_store.dart';
 import '../../services/marketplace_cart.dart';
 import '../../theme/app_icons.dart';
@@ -129,6 +129,9 @@ class _MarketplacePageState extends State<_AccountMarket>
   Set<String> get _selectedCartIds => _draft.selected;
   String? _storageNotice;
   List<MarketplaceProduct> _products = [];
+
+  /// One read per opened product; a reload of the catalogue starts again.
+  final _refurbishment = <String, Future<RefurbishmentNotes?>>{};
   List<MarketplaceOrder> _orders = [];
   (String, String)? _lastPaymentNotice;
   String? _selectedId;
@@ -320,6 +323,7 @@ class _MarketplacePageState extends State<_AccountMarket>
               'Price updated from ${previous.priceLabel} to ${updated.priceLabel}.';
         }
         _products = products;
+        _refurbishment.clear();
         _loading = false;
         if (_selectedId != null &&
             _removedDetail == null &&
@@ -1241,6 +1245,10 @@ class _MarketplacePageState extends State<_AccountMarket>
   Widget _detailView(MarketplaceProduct product) => MarketplaceDetail(
     key: ValueKey('market-detail-${product.productId}'),
     product: product,
+    // Optional detail: the page is complete without it.
+    refurbishment: _refurbishment[product.productId] ??= Future.sync(
+      () => store.loadRefurbishmentNotes(product.productId),
+    ).then<RefurbishmentNotes?>((notes) => notes, onError: (_) => null),
     header: _MarketSubHeader(
       title: 'Product detail',
       onBack: _back,
@@ -1403,7 +1411,7 @@ class _MarketplacePageState extends State<_AccountMarket>
             ],
             AmountRow(
               label: 'Selected subtotal',
-              value: 'RM ${_cartTotal.toStringAsFixed(2)}',
+              value: formatRm(_cartTotal),
               emphasized: true,
             ),
             const SizedBox(height: 16),
@@ -1610,7 +1618,7 @@ class _MarketplacePageState extends State<_AccountMarket>
               ),
             ),
           const Divider(height: 24),
-          AmountRow(label: 'Subtotal', value: 'RM ${total.toStringAsFixed(2)}'),
+          AmountRow(label: 'Subtotal', value: formatRm(total)),
           const AmountRow(label: 'Shipping', value: 'RM 0.00'),
           if (_checkoutLink == null)
             TextButton.icon(
@@ -1627,8 +1635,7 @@ class _MarketplacePageState extends State<_AccountMarket>
           if (_voucher != null) ...[
             AmountRow(
               label: _voucher!.offer.title,
-              value:
-                  '-RM ${(_voucher!.offer.discountCents / 100).toStringAsFixed(2)}',
+              value: '-${formatRm((_voucher!.offer.discountCents / 100))}',
             ),
             if (_checkoutLink == null)
               TextButton(
@@ -1641,8 +1648,9 @@ class _MarketplacePageState extends State<_AccountMarket>
           const Divider(height: 26),
           AmountRow(
             label: 'Total',
-            value:
-                'RM ${(total - (_voucher?.offer.discountCents ?? 0) / 100).toStringAsFixed(2)}',
+            value: formatRm(
+              (total - (_voucher?.offer.discountCents ?? 0) / 100),
+            ),
             emphasized: true,
           ),
           const SizedBox(height: 12),

@@ -3,6 +3,7 @@ import '../models/onsite_collection_data.dart';
 import '../services/onsite_collection_store.dart';
 import 'app_notice.dart';
 import 'app_widgets.dart';
+import '../models/service_flow_data.dart';
 
 /// These controls are explicit to the staff surface. Every write is also
 /// role-, assignment-, state- and quote-version-checked by the database.
@@ -162,7 +163,7 @@ class _PriceDecisionDialogState extends State<_PriceDecisionDialog> {
             Text(widget.review.deviceName),
             const SizedBox(height: 12),
             Text(
-              'Suggested RM ${widget.review.recommendedPrice?.toStringAsFixed(2) ?? '—'} · Proposed RM ${widget.review.proposedPrice.toStringAsFixed(2)}',
+              'Suggested ${widget.review.recommendedPrice == null ? 'RM —' : formatRm(widget.review.recommendedPrice!)} · Proposed ${formatRm(widget.review.proposedPrice)}',
             ),
             const SizedBox(height: 16),
             if (revise) ...[

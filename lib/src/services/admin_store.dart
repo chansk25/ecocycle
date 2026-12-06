@@ -260,11 +260,17 @@ class SupabaseAdminStore implements AdminStore {
       }
     }
     final owner = currentUserId;
+    // These two follow the "Include Sandbox payments" switch.
+    final scoped = kind == 'orders' || kind == 'resale';
     final result = await _client.rpc(
-      kind == 'orders' ? 'admin_scoped_order_rows' : 'admin_report_rows',
+      switch (kind) {
+        'orders' => 'admin_scoped_order_rows',
+        'resale' => 'admin_resale_margin_rows',
+        _ => 'admin_report_rows',
+      },
       params: {
-        if (kind != 'orders') 'p_kind': kind,
-        if (kind == 'orders') 'p_include_demo': includeDemo,
+        if (!scoped) 'p_kind': kind,
+        if (scoped) 'p_include_demo': includeDemo,
         'p_from': _day(from),
         'p_to': _day(to),
       },

@@ -5,7 +5,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../models/admin_data.dart';
-import '../models/service_flow_data.dart' show formatDay, formatRm;
+import '../models/service_flow_data.dart'
+    show formatDay, formatRm, formatRmSigned;
 import '../models/smart_bin_report_data.dart';
 import 'operational_report_section.dart';
 import 'pdf_design.dart';
@@ -84,6 +85,29 @@ _Breakdown _breakdown(
           _Row('Paid in period', formatRm(s.payoutsPaidAmount)),
           _Row('Outstanding now', formatRm(s.payoutsPendingAmount)),
         ],
+      );
+    case _Section.resale:
+      final r = collection!.resale;
+      return _Breakdown(
+        [
+          ('Devices sold', r == null ? 'Not available' : '${r.devices}'),
+          (
+            'Gross margin',
+            r == null ? 'Not available' : formatRmSigned(r.grossMargin),
+          ),
+        ],
+        [
+          if (r != null) ...[
+            _Row('Sales', formatRm(r.sales), r.sales),
+            _Row('Buyback cost', formatRm(r.buybackCost), r.buybackCost),
+            _Row(
+              'Refurbishment cost',
+              formatRm(r.refurbishmentCost),
+              r.refurbishmentCost,
+            ),
+          ],
+        ],
+        note: resaleInsight(collection),
       );
     case _Section.service:
       final s = collection!;
@@ -240,7 +264,7 @@ Future<Uint8List> buildOperationalReportPdf({
         ]
       : const [
           [_Section.bookings, _Section.payments],
-          [_Section.payouts, _Section.service],
+          [_Section.payouts, _Section.resale, _Section.service],
           [_Section.outcomes, _Section.items],
           [_Section.inventory, _Section.sources, _Section.qr],
           [_Section.points, _Section.wallets],

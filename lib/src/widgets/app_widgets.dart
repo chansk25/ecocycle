@@ -1576,11 +1576,29 @@ class FitHeadline extends StatelessWidget {
         maxLines: 1,
       )..layout();
       final natural = painter.size;
-      painter.dispose();
-      if (natural.width <= box.maxWidth ||
-          natural.width * floor > box.maxWidth) {
+      if (natural.width <= box.maxWidth) {
+        painter.dispose();
         return plain;
       }
+      if (natural.width * floor > box.maxWidth) {
+        // Too long for one line, so it wraps. A word wider than the box
+        // would be cut in the middle, so shrink until the longest one fits.
+        var widest = 0.0;
+        for (final word in text.split(' ')) {
+          painter
+            ..text = TextSpan(text: word, style: style)
+            ..layout();
+          if (painter.width > widest) widest = painter.width;
+        }
+        painter.dispose();
+        final size = style.fontSize;
+        if (widest <= box.maxWidth || size == null) return plain;
+        return Text(
+          text,
+          style: style.copyWith(fontSize: size * box.maxWidth / widest * .97),
+        );
+      }
+      painter.dispose();
       // The line keeps its full height, so nothing below it moves.
       return SizedBox(
         height: natural.height,

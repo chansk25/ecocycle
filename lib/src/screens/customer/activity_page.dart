@@ -589,7 +589,7 @@ class _ActivityPageState extends State<ActivityPage> {
                   Text(
                     quote.estimatedPrice == null
                         ? 'No saved estimate'
-                        : 'RM ${quote.estimatedPrice!.toStringAsFixed(0)} estimated',
+                        : '${formatRmWhole(quote.estimatedPrice!)} estimated',
                     style: TextStyle(
                       color: context.colors.green,
                       fontWeight: FontWeight.w900,
@@ -721,14 +721,14 @@ class _BookingCard extends StatelessWidget {
           const SizedBox(height: 6),
           _DetailLine(
             AppIcons.quote,
-            'Estimated RM ${booking.estimatedPrice!.toStringAsFixed(0)}',
+            'Estimated ${formatRmWhole(booking.estimatedPrice!)}',
           ),
         ],
         if (booking.finalPrice != null) ...[
           const SizedBox(height: 6),
           _DetailLine(
             AppIcons.badgeCheck,
-            'Final RM ${booking.finalPrice!.toStringAsFixed(0)}',
+            'Final ${formatRm(booking.finalPrice!)}',
           ),
         ],
         if (booking.payout case final payout?) ...[

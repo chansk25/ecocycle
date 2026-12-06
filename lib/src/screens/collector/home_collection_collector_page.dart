@@ -1136,7 +1136,10 @@ class _HomeCollectionCollectorPageState
           admin: false,
           store: widget.scheduleStore,
           onOpenTasks: widget.onOpenTasks,
-          collectorActions: _bell(),
+          collectorActions: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [_bell(), const ThemeToggleButton()],
+          ),
           refreshRevision: _scheduleRevision,
         );
       }
@@ -1750,7 +1753,9 @@ class _HomeCollectionCollectorPageState
                 ),
                 InfoRow(
                   label: 'Availability',
-                  value: profile.availabilityStatus,
+                  value: profile.availabilityStatus == 'available'
+                      ? 'Available'
+                      : 'Unavailable',
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
@@ -1836,7 +1841,14 @@ class _CollectorJobCard extends StatelessWidget {
             icon: AppIcons.truck,
             title: job.deviceName,
             reference: job.reference,
-            status: collectionStatusLabel(job.taskStatus ?? job.bookingStatus),
+            // Once the customer has accepted, the next step is the collector's.
+            status:
+                job.taskStatus == 'awaiting_customer' &&
+                    job.inspectionStatus == 'accepted'
+                ? (job.payout?.paid == true
+                      ? 'Awaiting receipt'
+                      : 'Price accepted')
+                : collectionStatusLabel(job.taskStatus ?? job.bookingStatus),
             statusColor: job.bookingStatus == 'completed'
                 ? AppColors.green
                 : AppColors.blue,
@@ -1847,7 +1859,7 @@ class _CollectorJobCard extends StatelessWidget {
             // Lines up with the device name above it.
             padding: const EdgeInsetsDirectional.fromSTEB(68, 0, 16, 12),
             child: Text(
-              'RM ${job.estimatedPrice!.toStringAsFixed(0)} estimated',
+              '${formatRmWhole(job.estimatedPrice!)} estimated',
               style: AppType.heading(
                 size: 16,
                 weight: FontWeight.w800,
@@ -1878,10 +1890,7 @@ class _CollectorJobCard extends StatelessWidget {
                     : null,
               ),
               if (job.finalPrice != null)
-                InfoRow(
-                  label: 'Final price',
-                  value: 'RM ${job.finalPrice!.toStringAsFixed(2)}',
-                ),
+                InfoRow(label: 'Final price', value: formatRm(job.finalPrice!)),
               if (job.inspectionStatus != null)
                 InspectionReviewButton(
                   canRevisePrice: true,
@@ -1897,7 +1906,7 @@ class _CollectorJobCard extends StatelessWidget {
               if (job.proposedPrice != null && job.finalPrice == null)
                 InfoRow(
                   label: 'On-site offer',
-                  value: 'RM ${job.proposedPrice!.toStringAsFixed(2)}',
+                  value: formatRm(job.proposedPrice!),
                 ),
               if (job.declineReason?.isNotEmpty == true)
                 InfoRow(label: 'Decline reason', value: job.declineReason!),
@@ -2174,7 +2183,8 @@ class _TaskProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final stage = switch (status) {
       'en_route' => 2,
-      'arrived' => 3,
+      // The visit stays at the door while the customer decides on the offer.
+      'arrived' || 'awaiting_customer' || 'completed' => 3,
       _ => 1,
     };
     const names = ['Start', 'Travel', 'Handover'];

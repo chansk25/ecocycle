@@ -25,10 +25,11 @@ class ActivityCounts {
   final int real, demo, unknown;
 
   /// What the dashboard counts. This project takes payments in Stripe test
-  /// mode only, so an order paid there is a paid order; pickups and deposits
-  /// made with a demo shortcut stay out.
+  /// mode only, so an order paid there is a paid order. A pickup finished
+  /// with a demo shortcut such as "Demo: start today" is still a completed
+  /// pickup. Smart Bin deposits made in demo mode stay out.
   int counted(WeeklyMetric metric) =>
-      metric == WeeklyMetric.orders ? real + demo : real;
+      metric == WeeklyMetric.deposits ? real : real + demo;
 }
 
 class ActivityDay {

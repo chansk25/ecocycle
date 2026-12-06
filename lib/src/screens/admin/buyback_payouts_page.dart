@@ -133,70 +133,70 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: SurfaceCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.text('device_name'),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '${p.text('customer_name')} · ${bookingRef(p.bookingId)}',
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        final details = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              p.amountLabel,
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: context.colors.green,
-                              ),
+                              p.text('device_name'),
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                            StatusBadge(
-                              p.statusLabel,
-                              color: p.paid
-                                  ? context.colors.green
-                                  : context.colors.amber,
+                            const SizedBox(height: 8),
+                            Text(
+                              '${p.text('customer_name')} · ${bookingRef(p.bookingId)}',
                             ),
-                            if (p.issueOpen)
-                              StatusBadge(
-                                'Payment issue',
-                                color: context.colors.amber,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(p.methodLabel),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: () async {
-                            await Navigator.push(
-                              context,
-                              StaffAppearance.route<void>(
-                                context,
-                                builder: (_) => BuybackPaymentPage(
-                                  bookingId: p.bookingId,
-                                  admin: true,
-                                  store: store,
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  p.amountLabel,
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: context.colors.green,
+                                  ),
                                 ),
-                              ),
-                            );
-                            if (mounted) refresh();
-                          },
-                          icon: const Icon(Icons.receipt_long_outlined),
-                          label: Text(
-                            p.status == 'pending' && !p.cash
-                                ? 'Review & record transfer'
-                                : 'View payment details',
-                          ),
-                        ),
-                      ],
+                                StatusBadge(
+                                  p.statusLabel,
+                                  color: p.paid
+                                      ? context.colors.green
+                                      : context.colors.amber,
+                                ),
+                                if (p.issueOpen)
+                                  StatusBadge(
+                                    'Payment issue',
+                                    color: context.colors.amber,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(p.methodLabel),
+                          ],
+                        );
+                        final action = _action(p);
+                        // A phone keeps the button under the details.
+                        if (box.maxWidth < 560) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              details,
+                              const SizedBox(height: 12),
+                              action,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: details),
+                            const SizedBox(width: 16),
+                            action,
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -206,4 +206,38 @@ class _BuybackPayoutsPageState extends State<BuybackPayoutsPage> {
       ),
     ],
   );
+
+  /// Opens the payment. Only a transfer still to be made is the main action.
+  Widget _action(BuybackPayment p) {
+    Future<void> open() async {
+      await Navigator.push(
+        context,
+        StaffAppearance.route<void>(
+          context,
+          builder: (_) => BuybackPaymentPage(
+            bookingId: p.bookingId,
+            admin: true,
+            store: store,
+          ),
+        ),
+      );
+      if (mounted) refresh();
+    }
+
+    const icon = Icon(Icons.receipt_long_outlined);
+    const compact = Size(0, 44);
+    return p.status == 'pending' && !p.cash
+        ? FilledButton.icon(
+            onPressed: open,
+            style: FilledButton.styleFrom(minimumSize: compact),
+            icon: icon,
+            label: const Text('Review & record transfer'),
+          )
+        : OutlinedButton.icon(
+            onPressed: open,
+            style: OutlinedButton.styleFrom(minimumSize: compact),
+            icon: icon,
+            label: const Text('View payment details'),
+          );
+  }
 }
